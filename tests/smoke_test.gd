@@ -69,8 +69,11 @@ func _physics_process(_delta: float) -> bool:
 			check(absf(truck.speed) < 0.6, "detenido tras frenar (%.2f m/s)" % truck.speed)
 			check(truck.flipped_time == 0.0, "el camión no ha volcado")
 			truck.brake = 0.0
-			truck.gear_mode = "R"
-			truck.brake = 1.0       # en automático, en R el pedal de freno hace retroceder
+		1290:
+			# Soltar y volver a pisar el freno estando parado mete la marcha atrás sola
+			truck.brake = 1.0
+		1380:
+			check(truck.gear_mode == "R", "freno pisado parado -> marcha atrás automática (%s)" % truck.gear_mode)
 		1560:
 			print("Fase 4: marcha atrás")
 			check(truck.speed < -0.8, "retrocede (%.2f m/s)" % truck.speed)

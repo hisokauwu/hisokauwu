@@ -41,7 +41,7 @@ lane‑changing traffic · bigger/multiple maps · importing your own 3D models 
 | Accelerate | **GAS** pedal (right) | W / ↑ |
 | Brake | **FRENO** pedal | S / ↓ / Space |
 | Steer | Drag the wheel (left), or change mode with the top button | A D / ← → |
-| Reverse | Stop, hold brake ~1 s (or tap the **R** button); in reverse the brake pedal drives backwards | |
+| Reverse | Stop, lift your finger, then hold brake ~1 s (or tap the **R** button); in reverse the brake pedal drives backwards | |
 | Camera | **Cám** button | C |
 | Look around | Drag on an empty part of the screen | |
 

@@ -110,8 +110,14 @@ func _physics_process(delta: float) -> void:
 	on_road = world.is_on_road(pos.x, pos.z)
 
 	# --- Cambio de sentido automático (D/R) como en los juegos de móvil
+	# Solo cuenta un pisotón de freno que empieza ya parado (frenar hasta parar no mete la R)
+	if brake > 0.5 and not _brake_was_down:
+		_brake_from_stop = absf(speed) < 0.5
+	if brake <= 0.5:
+		_brake_from_stop = false
+	_brake_was_down = brake > 0.5
 	if not manual:
-		if gear_mode == "D" and absf(speed) < 0.5 and brake > 0.5 and throttle < 0.1:
+		if gear_mode == "D" and absf(speed) < 0.5 and brake > 0.5 and throttle < 0.1 and _brake_from_stop:
 			_reverse_hold += delta
 			if _reverse_hold > 0.8:
 				gear_mode = "R"
@@ -212,6 +218,8 @@ func _physics_process(delta: float) -> void:
 
 
 var _reverse_hold := 0.0
+var _brake_was_down := false
+var _brake_from_stop := false
 
 
 func _torque(r: float) -> float:
