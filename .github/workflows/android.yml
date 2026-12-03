@@ -1,8 +1,8 @@
 name: Compilar APK
 
+# Desactivado temporalmente: el proyecto está pasando de Kotlin a Godot 4
+# y este flujo compila la versión antigua en Kotlin. Se reemplazará por la compilación de Godot.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
