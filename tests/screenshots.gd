@@ -49,9 +49,8 @@ func _process(_delta: float) -> bool:
 				main._apply_camera()
 			main.hours = s[3]
 			main.weather = s[4]
-			if s[4] == 2:
-				main.rain_amount = 1.0
-				main.wetness = 1.0
+			main.rain_amount = 1.0 if s[4] == 2 else 0.0
+			main.wetness = main.rain_amount
 			truck.lights_on = s[5]
 			truck.wipers_on = s[4] == 2
 		elif frame == at:

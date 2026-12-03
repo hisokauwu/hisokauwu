@@ -44,7 +44,7 @@ var paused := false
 
 func _ready() -> void:
 	font = ThemeDB.fallback_font
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # ocupar toda la pantalla
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	resized.connect(_layout)
 	_layout()

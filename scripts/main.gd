@@ -208,7 +208,7 @@ func _update_daylight() -> void:
 	sun.light_energy = day * 1.25 * cloud
 	sun.light_color = Color(1.0, 0.78, 0.6).lerp(Color(1.0, 0.97, 0.92), clampf(elev * 2.0, 0.0, 1.0))
 	sun.visible = day > 0.01
-	env.ambient_light_energy = lerpf(0.12, 1.0, day)
+	env.ambient_light_energy = lerpf(0.3, 1.0, day)   # de noche se sigue viendo algo (luz de luna)
 	env.background_energy_multiplier = lerpf(0.35, 1.0, day)
 	sky_mat.set_shader_parameter("night", night)
 	var dark := night > 0.3
