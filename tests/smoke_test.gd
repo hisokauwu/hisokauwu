@@ -1,0 +1,105 @@
+## Prueba automática: carga el juego sin pantalla, conduce el camión y comprueba que todo responde.
+## Uso: godot --headless --path . -s res://tests/smoke_test.gd
+extends SceneTree
+
+var main
+var frame := 0
+var failures: Array = []
+var start_pos := Vector3.ZERO
+var phase_log := []
+
+
+func _initialize() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+
+
+func check(cond: bool, what: String) -> void:
+	if cond:
+		print("  OK   ", what)
+	else:
+		print("  FALLO ", what)
+		failures.append(what)
+
+
+func _physics_process(_delta: float) -> bool:
+	frame += 1
+	if main.truck == null or main.truck.tractor == null:
+		return false
+	var truck = main.truck
+	# La interfaz sobrescribe los pedales cada frame; la desconectamos para controlar el camión desde aquí.
+	main.hud.truck = null
+	var t := frame / 60.0
+	match frame:
+		120:
+			print("Fase 1: el camión reposa sobre el suelo")
+			var p: Vector3 = truck.tractor.global_position
+			var g: float = main.world.ground_height(p.x, p.z)
+			check(absf(p.y - g) < 2.0, "tractora a ras de suelo (y=%.2f, suelo=%.2f)" % [p.y, g])
+			check(absf(truck.speed) < 0.5, "parado al empezar (%.2f m/s)" % truck.speed)
+			check(main.world.depots.size() >= 6, "hay %d depósitos" % main.world.depots.size())
+			check(main.traffic.cars.size() > 0, "hay %d coches de tráfico" % main.traffic.cars.size())
+			start_pos = p
+			truck.gear_mode = "D"
+			truck.throttle = 1.0
+			truck.brake = 0.0
+		900:
+			print("Fase 2: acelerar 13 s")
+			var d: float = truck.tractor.global_position.distance_to(start_pos)
+			check(truck.speed > 8.0, "velocidad tras acelerar %.1f km/h" % (truck.speed * 3.6))
+			check(d > 60.0, "distancia recorrida %.0f m" % d)
+			check(truck.gear > 2, "la caja automática ha subido a la marcha %d" % truck.gear)
+			check(truck.rpm > 900.0 and truck.rpm <= 2300.0, "rpm del motor %.0f" % truck.rpm)
+			check(absf(truck.articulation()) < 0.6, "remolque alineado (%.2f rad)" % truck.articulation())
+			truck.throttle = 0.0
+			truck.brake = 1.0
+		1260:
+			print("Fase 3: frenar")
+			check(absf(truck.speed) < 0.6, "detenido tras frenar (%.2f m/s)" % truck.speed)
+			check(truck.flipped_time == 0.0, "el camión no ha volcado")
+			truck.brake = 0.0
+			truck.gear_mode = "R"
+			truck.brake = 1.0       # en automático, en R el pedal de freno hace retroceder
+		1560:
+			print("Fase 4: marcha atrás")
+			check(truck.speed < -0.8, "retrocede (%.2f m/s)" % truck.speed)
+			truck.brake = 0.0
+			truck.throttle = 0.0
+			truck.gear_mode = "D"
+			# Recorre los sistemas de la interfaz
+			for i in 3:
+				main.cycle_camera()
+			for i in 4:
+				main.cycle_weather()
+			for i in 3:
+				main.cycle_quality()
+			main.skip_time()
+			main.weather = 2
+		1800:
+			print("Fase 5: lluvia, noche, misiones")
+			check(main.wetness > 0.0, "la carretera se moja con lluvia (%.2f)" % main.wetness)
+			main.hours = 23.0
+			check(main.missions.target().has("pos"), "hay una misión con destino")
+			check(main.missions.estimated_pay() > 0, "la misión paga $%d" % main.missions.estimated_pay())
+			var moved := false
+			for car in main.traffic.cars:
+				if car.speed > 1.0:
+					moved = true
+			check(moved, "el tráfico circula")
+			main.reset_truck()
+		1900:
+			print("Fase 6: carga pesada")
+			truck.set_cargo(24000.0, Color.WHITE)
+			check(truck.trailer.mass > 30000.0, "el remolque pesa %.0f kg con carga" % truck.trailer.mass)
+			print("")
+			if failures.is_empty():
+				print("RESULTADO: TODAS LAS PRUEBAS SUPERADAS")
+			else:
+				print("RESULTADO: %d PRUEBAS FALLIDAS" % failures.size())
+			quit(1 if failures.size() > 0 else 0)
+			return true
+	if frame > 60 * 60:
+		print("Tiempo agotado")
+		quit(2)
+		return true
+	return false

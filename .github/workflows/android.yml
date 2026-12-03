@@ -1,13 +1,18 @@
 name: Compilar APK
 
-# Desactivado temporalmente: el proyecto está pasando de Kotlin a Godot 4
-# y este flujo compila la versión antigua en Kotlin. Se reemplazará por la compilación de Godot.
+# En cada push: descarga Godot, prueba el juego, saca capturas y compila el APK de Android.
+# El APK y las capturas aparecen en la pestaña Actions -> (la ejecución) -> Artifacts.
 on:
+  push:
   workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.4.1
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -16,15 +21,89 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Caché de Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
 
-      - name: Pruebas unitarias
-        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Descargar Godot y plantillas de exportación
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSL -o godot.zip $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          curl -sSL -o templates.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q godot.zip && mv Godot_v${GODOT_VERSION}-stable_linux.x86_64 godot
+          unzip -q templates.tpz && rm godot.zip templates.tpz
+
+      - name: Instalar Godot
+        run: |
+          sudo ln -sf ~/godot/godot /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -sfn ~/godot/templates ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          godot --version
+
+      - name: Importar el proyecto
+        run: godot --headless --import --path . 2>&1 | tail -20 || true
+
+      - name: Prueba de conducción
+        run: |
+          set -o pipefail
+          godot --headless --path . -s res://tests/smoke_test.gd 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script|Invalid call|Invalid access" smoke.log; then
+            echo "::error::Hay errores en los scripts"; exit 1
+          fi
+
+      - name: Capturas de pantalla
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb mesa-utils libgl1-mesa-dri > /dev/null
+          mkdir -p build/capturas
+          xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 \
+            --rendering-method gl_compatibility --resolution 1280x720 \
+            -s res://tests/screenshots.gd -- "$PWD/build/capturas" 2>&1 | tail -40
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: |
+            build/capturas/*.png
+            smoke.log
+          if-no-files-found: ignore
+
+      - name: Preparar firma y SDK de Android
+        run: |
+          keytool -genkeypair -v -keystore $RUNNER_TEMP/debug.keystore -storepass android \
+            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" > /dev/null 2>&1
+          mkdir -p ~/.config/godot
+          for f in editor_settings-4.tres editor_settings-4.4.tres; do
+            cat > ~/.config/godot/$f <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK_ROOT"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          done
 
       - name: Compilar APK
-        run: ./gradlew --no-daemon assembleDebug
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" build/RutaDeCarga3D.apk 2>&1 | tail -40
+          ls -la build/RutaDeCarga3D.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: RutaDeCarga3D-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: build/RutaDeCarga3D.apk
