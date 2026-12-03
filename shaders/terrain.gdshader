@@ -90,12 +90,12 @@ void fragment() {
 		vec3 p = wpos * 0.085;
 		vec3 rock = mix(mix(vec3(0.3, 0.29, 0.28), vec3(0.55, 0.54, 0.51), triplanar(rock_tex, p, tw).r),
 			triplanar(rock_tex, p, tw), rock_tex_is_color);
-		float w_moss = clamp(smoothstep(0.45, 0.7, macro2) * (1.0 - smoothstep(0.3, 0.55, slope)) * 1.3, 0.0, 1.0);
+		float w_moss = clamp((smoothstep(0.35, 0.65, macro2) + 0.25) * (1.0 - smoothstep(0.35, 0.65, slope)) * 1.3, 0.0, 1.0);
 		if (w_moss > 0.001) {
 			vec3 moss = mix(rock, triplanar(rock_moss_tex, p * 1.1, tw), rock_moss_tex_is_color);
 			rock = mix(rock, moss, w_moss);
 		}
-		rock *= mix(0.85, 1.08, macro);
+		rock *= mix(0.72, 0.95, macro);   // la roca clara de la foto, algo más oscura para que no se confunda con el cielo
 		c = mix(c, rock, w_rock);
 		rock_n = triplanar_n(rock_normal, p, tw);
 	}

@@ -79,9 +79,13 @@ func base_height(x: float, z: float) -> float:
 		+ 6.0 * sin(x * 0.017 + 1.3) * sin(z * 0.015 + 0.7) \
 		+ 2.0 * sin(x * 0.051) * cos(z * 0.047 + 2.0)
 	var r := sqrt(x * x + z * z)
-	if r > 610.0:
-		var e := r - 610.0
-		h += e * e * 0.006
+	if r > 590.0:
+		# Montañas del borde: crestas y picos irregulares en vez de un cuenco liso
+		var e := r - 590.0
+		var ang := atan2(z, x)
+		var ridge := 0.55 + 0.3 * sin(ang * 5.0 + 1.3) + 0.2 * sin(ang * 13.0 + 0.4) + 0.12 * sin(ang * 31.0)
+		var rough := 6.0 * sin(x * 0.045 + z * 0.02) * cos(z * 0.05 - x * 0.015) + 3.0 * sin(x * 0.11) * sin(z * 0.13)
+		h += e * e * 0.005 * ridge + rough * clampf(e / 60.0, 0.0, 1.0)
 	return h
 
 
