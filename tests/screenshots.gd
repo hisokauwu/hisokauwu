@@ -58,6 +58,9 @@ func _process(_delta: float) -> bool:
 			var img := root.get_texture().get_image()
 			var path := "%s/%s.png" % [out_dir, s[1]]
 			img.save_png(path)
+			var small := img.duplicate()
+			small.resize(960, int(960.0 * img.get_height() / img.get_width()))
+			small.save_jpg(path.replace(".png", "_mini.jpg"), 0.78)
 			print("Captura guardada: ", path)
 	if frame > 600:
 		quit(0)

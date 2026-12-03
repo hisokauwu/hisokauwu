@@ -81,8 +81,8 @@ jobs:
             --rendering-method gl_compatibility --resolution 1280x720 \
             -s res://tests/screenshots.gd -- "$PWD/build/capturas" 2>&1 | tail -40
           # Copia reducida de cada captura en el registro (para revisarlas sin descargar artefactos)
-          for f in build/capturas/*.png; do
-            convert "$f" -resize 960x -quality 78 /tmp/c.jpg && echo "CAPTURA $(basename "$f" .png) $(base64 -w0 /tmp/c.jpg)"
+          for f in build/capturas/*_mini.jpg; do
+            echo "CAPTURA $(basename "$f" _mini.jpg) $(base64 -w0 "$f")"
           done
 
       - uses: actions/upload-artifact@v4
