@@ -24,13 +24,15 @@ Las crea el script `tools/preparar_naturaleza.py`. Si cambias la lámina, vuelve
 | `vegetacion/tree_pine.png` | Árbol 4 | Pino |
 | `vegetacion/tree_shrub.png` | Árbol 5 | Arbolillo |
 | `vegetacion/bush_*.png` | Los 5 arbustos | Arbustos junto a la carretera y en los bordes del bosque |
-| `vegetacion/leaf_*.png` | Las 4 hojas | Guardadas; todavía no se usan |
+| `vegetacion/leaf_*.png` | Las 4 hojas | Se usan para hacer los racimos de los árboles 3D |
+| `vegetacion/cluster_*.png` | Hechos con tus hojas y los colores de cada árbol (`tools/preparar_arboles.py`) | Copas de los árboles 3D |
+| `vegetacion/bark_*.png` | Generadas (`tools/preparar_arboles.py`) | Troncos y ramas de los árboles 3D |
+| `asphalt.png`, `asphalt_normal.png` | Tu foto de carretera sin las marcas (`tools/preparar_carretera.py`) | Asfalto (las marcas se dibujan encima) |
 
 ## Otras texturas que puedes añadir
 
 | Archivo | Dónde se usa |
 |---|---|
-| `asphalt.png`, `asphalt_normal.png` | Asfalto |
 | `gravel.png` | Arcén |
 | `grass_blades.png` | Matas de hierba alta (con transparencia) |
 | `concrete.png` | Suelo de los depósitos |

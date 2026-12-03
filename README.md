@@ -19,19 +19,20 @@ The same page also has **capturas** (screenshots taken automatically by the buil
 | Area | Status |
 |---|---|
 | Open world | One procedural map, about 1.4 × 1.4 km: hills, a ~3.5 km road loop with slopes, guardrails, fields, rugged mountains at the edge, 6 depots with warehouses and street lights |
-| Nature (your textures) | Terrain with green grass, flower meadows, dry grass and dirt; rock with moss on slopes and mountains. ~2,400 photo trees (oak, birch, spruce, pine, small tree), ~2,100 bushes, ~450 3D rocks with collision (roadside stones, hillside boulders, rock walls). Grass tufts vary in density and turn yellow in dry areas |
-| Truck | Tractor unit + articulated semi‑trailer with real physics (Godot `VehicleBody3D`), dual rear wheels, lights, indicators, cabin interior with animated steering wheel, gauges, working mirrors and wipers |
+| Nature (your textures) | Terrain with green grass, flower meadows, dry grass and dirt; rock with moss on slopes and mountains. ~2,400 trees (oak, birch, spruce, pine, small tree): near the camera they are real 3D trees (trunk, branches and rounded, irregular crowns made of clusters of your leaf images, 2 shapes per species), far away the light photo version; the switch is a soft dither. ~2,100 bushes, ~450 3D rocks with collision. Grass tufts turn yellow in dry areas |
+| Road (your texture) | Your asphalt photo with the paint removed, made seamless (no visible repetition); white edge lines and yellow dashed centre line drawn on top in the right place (proportions taken from your photo); wet asphalt with puddles in the rain |
+| Truck | Scania S 770 V8 style tractor (blue, like your reference photo): high flat‑floor cab, grille with silver bars, LED headlights in the bumper, roof lights, side skirts, aero mirrors, steel wheels with round holes. Articulated semi‑trailer with real physics (Godot `VehicleBody3D`). Interior: digital instrument cluster, large centre screen, leather seats with red stitching, bunk and light‑grey cabinets, animated steering wheel, working mirrors and wipers |
 | Driving physics | Engine torque curve, 10‑speed gearbox (auto or manual), 90 km/h limiter, engine braking, cargo weight changes handling, less grip off‑road and in the rain |
-| Controls | Touch steering wheel / arrows / tilt, gas and brake pedals, D‑N‑R, manual +/−, handbrake, horn, indicators, lights, wipers, 3 cameras, look around by dragging |
+| Controls | Touch steering wheel / arrows / tilt, gas and brake pedals, D‑N‑R, manual +/−, handbrake, horn, indicators, lights, wipers, engine on/off, 3 cameras, look around by dragging |
 | Traffic | AI cars in both lanes that brake for the truck and each other |
 | Missions & economy | Pick up cargo at one depot, deliver to another; pay per km, on‑time bonus, damage penalty, repairs, tow truck; money is saved |
-| Weather & time | Day/night cycle, clear / cloudy / rain / fog, wet roads, rain on the windshield |
-| Sound | Diesel engine, turbo, rain, horn, indicator click, air brakes — all synthesized |
+| Weather & time | Dynamic weather that changes by itself with smooth transitions (or pick one): clear, partly cloudy, overcast, light rain, heavy rain, fog, morning mist, thunderstorm (lightning + thunder). Moving clouds, wind in the trees, wet roads, rain on the windshield. Day/night cycle with sunrise/sunset colours, moonlight, street lights; truck lights switch on by themselves at dusk |
+| Sound | Your real Scania V8 recording, cleaned up and turned into layers that mix by rpm, throttle and load: idle, medium and high load, engine braking, start‑up, shutdown, gear changes (air puff), turbo. Inside the cab the engine sounds muffled with cabin vibration; outside it is open with more exhaust; quieter from the far camera. Rain, horn, thunder, indicator, air brakes are synthesized |
 | Settings | Graphics quality Low / Medium / High (pause menu) |
 
 ### Not done yet (planned stages)
 
-Fuel and gas stations · garage and truck customization (paint, parts) · several truck models · more trailer types ·
+Interior/exterior 3D model files (the Scania is still built by code) · fuel and gas stations · garage and truck customization (paint, parts) · several truck models · more trailer types ·
 cities, villages, intersections, roundabouts, traffic lights, bridges, tunnels · buses and AI trucks ·
 lane‑changing traffic · bigger/multiple maps · importing your own 3D models and sounds.
 
@@ -44,6 +45,8 @@ lane‑changing traffic · bigger/multiple maps · importing your own 3D models 
 | Steer | Drag the wheel (left), or change mode with the top button | A D / ← → |
 | Reverse | Stop, lift your finger, then hold brake ~1 s (or tap the **R** button); in reverse the brake pedal drives backwards | |
 | Camera | **Cám** button | C |
+| Engine on / off | **Motor** button (above "Freno P"); pressing gas with the engine off also starts it | I |
+| Weather | Top button: Auto (changes by itself) → each weather type → Auto | |
 | Look around | Drag on an empty part of the screen | |
 
 Follow the yellow arrow and minimap to the marked depot, stop inside the yellow zone and wait to load/unload.
@@ -52,7 +55,13 @@ Follow the yellow arrow and minimap to the marked depot, stop inside the yellow 
 
 - **Textures**: copy images into the `textures/` folder with the exact names listed in `textures/LEEME.md`. The game picks them up automatically.
 - **Nature sheet**: your original sheet is kept untouched in `assets_originales/naturaleza.png`. `tools/preparar_naturaleza.py` cuts it into the separate grass, rock, tree and bush textures in `textures/`.
-- **3D models, sounds, logos**: not wired up yet. Upload them and Claude will add the import code for them.
+- **Road**: your road photo is kept in `assets_originales/carretera.jpg`; `tools/preparar_carretera.py` makes `textures/asphalt.png` (+ relief) from it.
+- **Trees**: `tools/preparar_arboles.py` makes the leaf clusters and barks for the 3D trees from your leaf and tree images.
+- **Engine sound**: your recording is kept in `assets_originales/scania_v8.mp3`; `tools/preparar_sonido_motor.py` cleans it and cuts the loops into `sounds/`.
+- **3D models, logos**: not wired up yet. Upload them and Claude will add the import code for them.
+
+> If you ever publish the game in a store: the brand name on the grille (`BRAND` in `scripts/truck.gd`) and the engine
+> recording (taken from a game mod video) may need permission from their owners. For a personal game it's fine.
 
 ## Project layout
 
@@ -68,9 +77,10 @@ scripts/
   traffic.gd           AI cars
   missions.gd          Deliveries and money
   hud.gd               Touch controls and dashboard
-  audio.gd             Synthesized sound
+  audio.gd             Engine sound layers (sounds/) + synthesized effects
   materials.gd         Materials; loads your textures if present
-shaders/               Sky, road, terrain, grass, windshield, mirror shaders
+shaders/               Sky, road, terrain, grass, 3D trees, windshield, mirror shaders
+sounds/                Engine sounds made from your recording
 textures/              Put your own textures here
 tests/
   smoke_test.gd        Automatic driving test run on every build
