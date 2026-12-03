@@ -226,7 +226,7 @@ func _update_weather(delta: float) -> void:
 	world.road_material.set_shader_parameter("wetness", wetness)
 	world.terrain_material.set_shader_parameter("wetness", wetness)
 	truck.set_rain(rain_amount)
-	var cover := {0: 0.25, 1: 0.75, 2: 0.95, 3: 0.6}[weather]
+	var cover: float = [0.25, 0.75, 0.95, 0.6][weather]
 	sky_mat.set_shader_parameter("cloud_cover", cover)
 	sky_mat.set_shader_parameter("storm", rain_amount * 0.9)
 	var fog_target := 0.0008 + rain_amount * 0.004 + (0.012 if weather == 3 else 0.0)

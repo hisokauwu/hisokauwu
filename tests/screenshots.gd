@@ -27,7 +27,15 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	frame += 1
+	if main.get_script() == null or not ("truck" in main):
+		print("ERROR: no se pudo cargar el script principal")
+		quit(3)
+		return true
 	if main.truck == null or main.truck.tractor == null:
+		if frame > 600:
+			print("ERROR: el camión no se ha creado")
+			quit(3)
+			return true
 		return false
 	var truck = main.truck
 	# Simula un dedo sobre el pedal (gas al principio, freno al final)

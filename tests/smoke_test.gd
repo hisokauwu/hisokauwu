@@ -24,7 +24,15 @@ func check(cond: bool, what: String) -> void:
 
 func _physics_process(_delta: float) -> bool:
 	frame += 1
+	if main.get_script() == null or not ("truck" in main):
+		print("ERROR: no se pudo cargar el script principal")
+		quit(3)
+		return true
 	if main.truck == null or main.truck.tractor == null:
+		if frame > 600:
+			print("ERROR: el camión no se ha creado")
+			quit(3)
+			return true
 		return false
 	var truck = main.truck
 	# La interfaz sobrescribe los pedales cada frame; la desconectamos para controlar el camión desde aquí.

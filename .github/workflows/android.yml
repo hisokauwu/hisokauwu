@@ -48,7 +48,23 @@ jobs:
       - name: Importar el proyecto
         run: godot --headless --import --path . 2>&1 | tail -20 || true
 
+      - name: Revisar la sintaxis de todos los scripts
+        run: |
+          fail=0
+          for f in scripts/*.gd tests/*.gd; do
+            out=$(timeout 60 godot --headless --path . --check-only -s "res://$f" 2>&1 || true)
+            if echo "$out" | grep -qE "Parse Error|SCRIPT ERROR"; then
+              echo "::error file=$f::$(echo "$out" | grep -E 'Parse Error|SCRIPT ERROR|at:' | head -6 | tr '\n' ' ')"
+              echo "$out" | grep -E "Parse Error|SCRIPT ERROR|at:" | head -12
+              fail=1
+            else
+              echo "OK $f"
+            fi
+          done
+          exit $fail
+
       - name: Prueba de conducción
+        timeout-minutes: 5
         run: |
           set -o pipefail
           godot --headless --path . -s res://tests/smoke_test.gd 2>&1 | tee smoke.log
