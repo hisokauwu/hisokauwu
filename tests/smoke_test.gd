@@ -51,7 +51,10 @@ func _physics_process(_delta: float) -> bool:
 			truck.gear_mode = "D"
 			truck.throttle = 1.0
 			truck.brake = 0.0
+		180, 300, 600:
+			_diag(truck)
 		900:
+			_diag(truck)
 			print("Fase 2: acelerar 13 s")
 			var d: float = truck.tractor.global_position.distance_to(start_pos)
 			check(truck.speed > 8.0, "velocidad tras acelerar %.1f km/h" % (truck.speed * 3.6))
@@ -111,3 +114,19 @@ func _physics_process(_delta: float) -> bool:
 		quit(2)
 		return true
 	return false
+
+
+func _diag(truck) -> void:
+	var p: Vector3 = truck.tractor.global_position
+	var near := INF
+	for car in main.traffic.cars:
+		near = minf(near, Vector2(car.pos.x - p.x, car.pos.z - p.z).length())
+	var contact := 0
+	var ef := 0.0
+	for w in truck.all_wheels:
+		if w.is_in_contact():
+			contact += 1
+		ef += w.engine_force
+	print("    diag f%d pos=%s vel=%s rpm=%.0f marcha=%s contacto=%d/%d fuerza=%.0f coche_mas_cerca=%.1fm suelo=%.2f" % [
+		frame, p, truck.tractor.linear_velocity, truck.rpm, truck.gear_label(), contact, truck.all_wheels.size(), ef, near,
+		main.world.ground_height(p.x, p.z)])

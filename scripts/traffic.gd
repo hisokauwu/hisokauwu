@@ -42,6 +42,13 @@ func setup(p_world, p_truck, count: int = 12, seed: int = 42) -> void:
 			"pos": Vector3.ZERO, "fwd": Vector3.FORWARD,
 		}
 		car.speed = car.cruise
+		# No aparecer encima o cerca del camión
+		var tp: Vector3 = truck.tractor.global_position
+		for tries in 40:
+			var sp: Vector3 = road.sample(car.s).pos
+			if Vector2(sp.x - tp.x, sp.z - tp.z).length() > 70.0:
+				break
+			car.s += 30.0 / road.spacing
 		cars.append(car)
 		_place(car)
 
