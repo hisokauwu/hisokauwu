@@ -16,7 +16,10 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(blades, UV);
-	ALBEDO = t.rgb * (0.8 + 0.35 * COLOR.r);
+	vec3 col = t.rgb * (0.8 + 0.35 * COLOR.r);
+	// Matas secas (amarillentas) donde el terreno tiene hierba seca
+	col = mix(col, vec3(dot(col, vec3(0.4, 0.5, 0.1))) * vec3(1.35, 1.15, 0.62), COLOR.g * 0.85);
+	ALBEDO = col;
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = 0.9;

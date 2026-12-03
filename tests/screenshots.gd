@@ -13,6 +13,7 @@ const SHOTS := [
 	[360, "3_lejos", 2, 17.5, 1, false],
 	[480, "4_lluvia_cabina", 1, 13.0, 2, true],
 	[560, "5_noche", 0, 22.5, 0, true],
+	[640, "6_paisaje", 2, 15.0, 0, false],
 ]
 
 
@@ -32,7 +33,7 @@ func _process(_delta: float) -> bool:
 		quit(3)
 		return true
 	if main.truck == null or main.truck.tractor == null:
-		if frame > 600:
+		if frame > 680:
 			print("ERROR: el camión no se ha creado")
 			quit(3)
 			return true
@@ -61,7 +62,7 @@ func _process(_delta: float) -> bool:
 			small.resize(960, int(960.0 * img.get_height() / img.get_width()))
 			small.save_jpg(path.replace(".png", "_mini.jpg"), 0.78)
 			print("Captura guardada: ", path)
-	if frame > 600:
+	if frame > 680:
 		quit(0)
 		return true
 	return false

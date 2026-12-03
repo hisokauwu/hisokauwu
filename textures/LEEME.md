@@ -1,23 +1,42 @@
-# Tus texturas
+# Texturas
 
-Copia aquí tus imágenes (PNG o JPG) con **exactamente** estos nombres y el juego las usará
-en lugar de las texturas generadas por ordenador. No hace falta tocar código.
+El juego usa automáticamente las imágenes de esta carpeta. Si falta alguna, genera la suya por ordenador.
 
-| Nombre del archivo | Dónde se usa |
+## Naturaleza (sacadas de tu lámina `assets_originales/naturaleza.png`)
+
+Las crea el script `tools/preparar_naturaleza.py`. Si cambias la lámina, vuelve a ejecutarlo
+(o pídeselo a Claude).
+
+| Archivo | De qué parte de la lámina sale | Dónde se usa |
+|---|---|---|
+| `grass.png` | Hierba 1 (verde densa) | Campos verdes |
+| `dirt.png` | Hierba 2 (con calvas de tierra) | Bordes de la carretera, depósitos, cuestas suaves |
+| `grass_flowers.png` | Hierba 3 (pradera con flores) | Praderas con flores |
+| `grass_dry.png` | Hierba 4 (seca) | Zonas de hierba seca (las matas también amarillean) |
+| `rock_moss.png` | Roca 1 (con musgo) | Laderas con musgo y rocas 3D musgosas |
+| `rock.png` | Roca 2 (gris) | Laderas, montañas y rocas 3D |
+| `rock_warm.png` | Roca 3 (ocre con musgo) | Rocas 3D |
+| `rock_rust.png` | Roca 4 (oscura con óxido) | Rocas 3D |
+| `grass_normal.png`, `rock_normal.png`, `rock_moss_normal.png` | Calculados de las fotos | Relieve |
+| `vegetacion/tree_oak.png` | Árbol 1 | Árbol frondoso |
+| `vegetacion/tree_birch.png` | Árbol 2 | Abedul |
+| `vegetacion/tree_spruce.png` | Árbol 3 | Abeto (zonas altas y bosques de coníferas) |
+| `vegetacion/tree_pine.png` | Árbol 4 | Pino |
+| `vegetacion/tree_shrub.png` | Árbol 5 | Arbolillo |
+| `vegetacion/bush_*.png` | Los 5 arbustos | Arbustos junto a la carretera y en los bordes del bosque |
+| `vegetacion/leaf_*.png` | Las 4 hojas | Guardadas; todavía no se usan |
+
+## Otras texturas que puedes añadir
+
+| Archivo | Dónde se usa |
 |---|---|
-| `asphalt.png` | Asfalto de la carretera |
-| `asphalt_normal.png` | Relieve del asfalto (mapa de normales) |
-| `gravel.png` | Arcén de grava |
-| `grass.png` | Hierba del terreno |
-| `grass_normal.png` | Relieve de la hierba (mapa de normales) |
-| `grass_blades.png` | Mechones de hierba alta (con transparencia) |
-| `dirt.png` | Tierra |
-| `rock.png` | Roca de las montañas |
+| `asphalt.png`, `asphalt_normal.png` | Asfalto |
+| `gravel.png` | Arcén |
+| `grass_blades.png` | Matas de hierba alta (con transparencia) |
 | `concrete.png` | Suelo de los depósitos |
 | `corrugated.png` | Chapa de las naves |
-| `bark.png` | Corteza de los árboles |
-| `leaves.png` | Hojas |
+| `bark.png`, `leaves.png` | Solo para los árboles simples (si quitas las fotos de árboles) |
 | `hay.png` | Pacas de heno |
 
-Consejos: imágenes cuadradas (512×512, 1024×1024 o 2048×2048) que se repitan sin costuras.
-Si borras una imagen, el juego vuelve a usar la suya.
+Consejos: imágenes cuadradas que se repitan sin costuras (512, 1024 o 2048 px).
+Cada `.png` lleva al lado un `.png.import` con los ajustes para móvil; no lo borres.

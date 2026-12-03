@@ -47,6 +47,11 @@ func _physics_process(_delta: float) -> bool:
 			check(absf(truck.speed) < 0.5, "parado al empezar (%.2f m/s)" % truck.speed)
 			check(main.world.depots.size() >= 6, "hay %d depósitos" % main.world.depots.size())
 			check(main.traffic.cars.size() > 0, "hay %d coches de tráfico" % main.traffic.cars.size())
+			var nat = main.world.nature
+			check(nat.tree_count > 1500, "árboles con fotos del usuario: %d" % nat.tree_count)
+			check(nat.bush_count > 800, "arbustos: %d" % nat.bush_count)
+			check(nat.rock_count > 150, "rocas 3D: %d" % nat.rock_count)
+			check(main.world.road.nearest(p.x, p.z, 10.0), "la carretera sigue despejada en la salida")
 			start_pos = p
 			truck.gear_mode = "D"
 			truck.throttle = 1.0

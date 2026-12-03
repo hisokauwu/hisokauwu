@@ -4,6 +4,7 @@ extends Node3D
 
 const Road = preload("res://scripts/road.gd")
 const Mat = preload("res://scripts/materials.gd")
+const Nature = preload("res://scripts/nature.gd")
 
 const MAP_RADIUS := 700.0
 const HALF := 780.0
@@ -21,6 +22,8 @@ var grass_material: ShaderMaterial
 var lamp_lights: Array = []      # OmniLight3D que se encienden de noche
 
 var rng := RandomNumberGenerator.new()
+var nature: Nature                 # árboles, arbustos y rocas con las texturas del usuario
+var _macro := FastNoiseLite.new()
 
 const DEPOT_NAMES := ["Puerto", "Aserradero", "Granja", "Fábrica", "Mina", "Ciudad"]
 const DEPOT_COLORS := [Color("3e7cb1"), Color("8b5a2b"), Color("6ba34a"), Color("8f9499"), Color("7a6248"), Color("c9a227")]
@@ -43,9 +46,31 @@ func build(seed: int = 1977) -> void:
 	_build_road()
 	_build_guardrails_and_posts()
 	_build_depots()
-	_build_trees()
+	_setup_macro()
+	nature = Nature.new()
+	nature.build(self)
+	if not Nature.has_vegetation():
+		_build_trees()            # árboles hechos con formas simples si no hay fotos de árboles
 	_build_grass()
 	_build_props()
+
+
+# ------------------------------------------------------------------ Zonas secas
+## El mismo ruido que usa el sombreador del terreno para las zonas de hierba seca (0..1).
+func _setup_macro() -> void:
+	_macro.seed = 5
+	_macro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_macro.frequency = 0.004
+	_macro.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_macro.fractal_octaves = 5
+
+
+## Cuánto de "hierba seca" hay en un punto (coincide aproximadamente con el terreno).
+func macro_at(x: float, z: float) -> float:
+	var px := fposmod(x * 0.0012, 1.0) * 512.0
+	var pz := fposmod(z * 0.0012, 1.0) * 512.0
+	var m := _macro.get_noise_2d(px, pz) * 0.5 + 0.5
+	return smoothstep(0.56, 0.72, m)
 
 
 # ------------------------------------------------------------------ Alturas
@@ -207,8 +232,12 @@ func _build_terrain() -> void:
 	_set_tex(terrain_material, "grass_tex", "grass", 21, 0.08)
 	_set_tex(terrain_material, "dirt_tex", "dirt", 22, 0.12)
 	_set_tex(terrain_material, "rock_tex", "rock", 23, 0.05)
+	_set_tex(terrain_material, "grass_dry_tex", "grass_dry", 25, 0.08)
+	_set_tex(terrain_material, "grass_flowers_tex", "grass_flowers", 26, 0.08)
+	_set_tex(terrain_material, "rock_moss_tex", "rock_moss", 27, 0.05)
 	terrain_material.set_shader_parameter("macro_noise", Mat.noise_texture(5, 0.004, 512))
 	terrain_material.set_shader_parameter("detail_normal", Mat.tex_or_noise("grass_normal", 24, 0.06, true))
+	terrain_material.set_shader_parameter("rock_normal", Mat.tex_or_noise("rock_normal", 28, 0.05, true))
 	mesh.surface_set_material(0, terrain_material)
 
 	var mi := MeshInstance3D.new()
@@ -639,7 +668,7 @@ func _build_grass() -> void:
 	var chunks := 24
 	for c in chunks:
 		items.append([])
-	for n in 9000:
+	for n in 14000:
 		var k := rng.randi_range(0, road.count - 1)
 		var side := -1.0 if rng.randf() < 0.5 else 1.0
 		var off := road.half_width + rng.randf_range(2.6, 40.0) * (0.3 + 0.7 * rng.randf())
@@ -650,16 +679,39 @@ func _build_grass() -> void:
 			continue
 		if road.nearest(p.x, p.z, road.half_width + 2.4):
 			continue
+		# Densidad variable: matas agrupadas en unas zonas y claros en otras
+		var clump := 0.5 + 0.5 * sin(p.x * 0.09 + 0.3) * cos(p.z * 0.07 - 1.1)
+		if rng.randf() > 0.35 + 0.65 * clump:
+			continue
 		var sc := rng.randf_range(0.6, 1.4)
 		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.7, 1.3), sc)),
 			Vector3(p.x, terrain_height(p.x, p.z) - 0.05, p.z))
-		items[k * chunks / road.count].append(t)
+		items[k * chunks / road.count].append([t, macro_at(p.x, p.z)])
 	for c in chunks:
-		var mmi := _multimesh("Hierba_%d" % c, mesh, items[c], true)
+		var mmi := _grass_chunk("Hierba_%d" % c, mesh, items[c])
 		if mmi != null:
 			mmi.visibility_range_end = 170.0
 			mmi.visibility_range_end_margin = 20.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Matas de hierba de un sector. Color por instancia: R = brillo al azar, G = cuánto de seca está.
+func _grass_chunk(node_name: String, mesh: Mesh, entries: Array) -> MultiMeshInstance3D:
+	if entries.is_empty():
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = entries.size()
+	for i in entries.size():
+		mm.set_instance_transform(i, entries[i][0])
+		mm.set_instance_color(i, Color(rng.randf(), entries[i][1], 0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	add_child(mmi)
+	return mmi
 
 
 func _build_props() -> void:
