@@ -359,7 +359,7 @@ func _draw() -> void:
 		_panel(pause_panel, Color(0.06, 0.08, 0.12, 0.95))
 		_text(pause_panel.position + Vector2(0, 60), "PAUSA", 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, pause_panel.size.x)
 		for b in pause_buttons:
-			var label := {"resume": "Continuar", "quality": "Gráficos: " + main.quality_name(), "reset": "Recolocar camión (sin coste)"}[b.id]
+			var label: String = {"resume": "Continuar", "quality": "Gráficos: " + main.quality_name(), "reset": "Recolocar camión (sin coste)"}[b.id]
 			draw_rect(b.rect, Color(0.18, 0.4, 0.7, 0.9))
 			_text(b.rect.position + Vector2(0, 37), label, 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, b.rect.size.x)
 

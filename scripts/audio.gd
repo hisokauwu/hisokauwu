@@ -40,7 +40,7 @@ func _process(_delta: float) -> void:
 		return
 	var target_freq: float = truck.rpm / 60.0 * 3.0
 	var eng_load: float = maxf(truck.engine_load, truck.throttle * 0.4)
-	var target_vol := 0.16 + 0.3 * eng_load + 0.08 * (truck.rpm / 2300.0)
+	var target_vol: float = 0.16 + 0.3 * eng_load + 0.08 * (truck.rpm / 2300.0)
 	var muffle := 0.16 if cabin else 0.28
 	var horn_on: bool = truck.horn
 	var offroad: bool = not truck.on_road and absf(truck.speed) > 1.0

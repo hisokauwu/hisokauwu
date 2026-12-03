@@ -443,7 +443,7 @@ func _build_tractor() -> void:
 		_box(body, Vector3(1.5, 0.05, 0.03), Vector3(0, 1.35 + i * 0.18, 5.17), chrome)
 	_box(body, Vector3(0.5, 0.12, 0.02), Vector3(0, 2.05, 5.19), chrome)                 # emblema
 	_box(body, Vector3(2.55, 0.38, 0.3), Vector3(0, 0.88, 5.2), Mat.pbr(Color(0.2, 0.2, 0.21), 0.5, 0.4))  # parachoques
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		_box(body, Vector3(0.48, 0.2, 0.05), Vector3(0.85 * s, 1.2, 5.13), head_mat)      # faros
 		_box(body, Vector3(0.14, 0.12, 0.04), Vector3(1.18 * s, 1.2, 5.12), ind_mats["L" if s > 0 else "R"])
 		_box(body, Vector3(0.2, 0.1, 0.04), Vector3(0.95 * s, 0.88, 5.36), Mat.emissive(Color(1, 1, 0.9), 0.3))  # antiniebla
@@ -463,7 +463,7 @@ func _build_tractor() -> void:
 		_box(body, Vector3(0.18, 0.08, 0.08), Vector3(-0.6 + i * 0.3, 3.98, 4.2), Mat.emissive(Color(1, 0.75, 0.2), 0.8))  # luces de techo
 
 	# Luces delanteras reales
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		var sl := SpotLight3D.new()
 		sl.position = Vector3(0.85 * s, 1.2, 5.3)
 		sl.rotation = Vector3(deg_to_rad(-4), PI, 0)   # el foco mira a -Z; lo giramos hacia +Z
@@ -477,7 +477,7 @@ func _build_tractor() -> void:
 		headlights.append(sl)
 
 	# Ruedas: delanteras directrices, eje motriz trasero tándem (gemelas)
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		var fw := _add_wheel(tractor, Vector3(1.05 * s, 0.8, 3.9), true, false, false)
 		steer_wheels.append(fw); all_wheels.append(fw)
 		for z in [0.65, -0.65]:
@@ -490,7 +490,7 @@ func _build_tractor() -> void:
 
 func _build_mirrors(body: Node3D) -> void:
 	var frame := Mat.pbr(Color(0.08, 0.08, 0.09), 0.5, 0.3)
-	for s in [1.0, -1.0]:
+	for s: float in [1.0, -1.0]:
 		var arm_pos := Vector3(1.55 * s, 2.72, 4.95)
 		_box(body, Vector3(0.36, 0.05, 0.05), Vector3(1.38 * s, 3.1, 4.97), frame)
 		_box(body, Vector3(0.36, 0.05, 0.05), Vector3(1.38 * s, 2.3, 4.97), frame)
@@ -550,7 +550,7 @@ func _build_interior() -> void:
 	_box(interior, Vector3(0.85, 0.32, 0.45), Vector3(0.6, 2.28, 4.62), dash_mat, Vector3(deg_to_rad(-28), 0, 0))  # cuadro
 	_box(interior, Vector3(0.5, 0.9, 0.55), Vector3(-0.1, 1.55, 4.4), dash_mat)
 	_box(interior, Vector3(2.45, 0.08, 1.9), Vector3(0, 3.45, 4.05), fabric)              # techo
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		_box(interior, Vector3(0.12, 1.1, 0.14), Vector3(1.17 * s, 2.72, 5.0), trim, Vector3(deg_to_rad(-8), 0, 0))  # pilares A
 		_box(interior, Vector3(0.06, 0.9, 1.6), Vector3(1.22 * s, 1.75, 4.15), trim)     # puertas
 		_box(interior, Vector3(0.6, 0.04, 0.32), Vector3(0.6 * s, 3.36, 4.88), trim, Vector3(deg_to_rad(15), 0, 0))  # parasoles
@@ -619,9 +619,9 @@ func _build_interior() -> void:
 	steering_spin.add_child(logo)
 	var glove := Mat.pbr(Color(0.05, 0.05, 0.05), 0.8)
 	var skin := Mat.pbr(Color(0.75, 0.55, 0.42), 0.7)
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		var hand := Node3D.new()
-		var a := deg_to_rad(62.0) * s
+		var a: float = deg_to_rad(62.0) * s
 		hand.position = Vector3(sin(a) * 0.22, 0.03, -cos(a) * 0.22 * -1.0)
 		hand.rotation = Vector3(0, -a, 0)
 		steering_spin.add_child(hand)
@@ -686,14 +686,14 @@ func _build_trailer() -> void:
 	_box(vis, Vector3(2.58, 0.12, 13.64), Vector3(0, 4.12, -5.6), alu)                   # techo
 	_box(vis, Vector3(2.58, 0.18, 13.64), Vector3(0, 1.23, -5.6), alu)                   # larguero inferior
 	for i in 8:
-		for s in [-1.0, 1.0]:
+		for s: float in [-1.0, 1.0]:
 			_box(vis, Vector3(0.03, 2.85, 0.07), Vector3(1.29 * s, 2.65, 1.0 - i * 1.94), alu)   # postes laterales
 	_box(vis, Vector3(2.4, 2.7, 0.04), Vector3(0, 2.65, -12.42), Mat.pbr(Color(0.8, 0.8, 0.82), 0.4, 0.6))  # puertas
 	_box(vis, Vector3(0.05, 2.6, 0.03), Vector3(0, 2.65, -12.45), alu)
 	for x in [-0.45, 0.45]:
 		_box(vis, Vector3(0.18, 0.4, 12.8), Vector3(x, 0.95, -5.8), dark)               # chasis
 	_box(vis, Vector3(2.3, 0.12, 0.12), Vector3(0, 0.7, -12.3), Mat.pbr(Color(0.75, 0.2, 0.1), 0.5))  # paragolpes
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		_box(vis, Vector3(0.06, 0.06, 5.0), Vector3(1.2 * s, 0.75, -3.8), alu)          # protección lateral
 		_box(vis, Vector3(0.06, 0.06, 5.0), Vector3(1.2 * s, 1.0, -3.8), alu)
 		_box(vis, Vector3(0.1, 0.9, 0.1), Vector3(0.8 * s, 0.55, -1.7), dark)           # patas de apoyo
@@ -734,7 +734,7 @@ func _build_trailer() -> void:
 	vis.add_child(plate)
 	_box(vis, Vector3(0.55, 0.14, 0.02), Vector3(0, 0.95, -12.46), Mat.pbr(Color(0.95, 0.95, 0.9), 0.5))
 
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		for z in [-7.4, -8.7, -10.0]:
 			trailer_wheels.append(_add_wheel(trailer, Vector3(0.95 * s, 0.8, z), false, false, true))
 

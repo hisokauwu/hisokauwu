@@ -310,7 +310,7 @@ func _build_guardrails_and_posts() -> void:
 	rail.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var posts := []
 	var has_rail := false
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		for k in road.count:
 			var j := road.index(k + 1)
 			if not _needs_rail(k, side) or not _needs_rail(j, side):
@@ -319,8 +319,8 @@ func _build_guardrails_and_posts() -> void:
 				continue
 			has_rail = true
 			var off := hw + 1.3
-			var a := road.point(k) + road.right(k) * off * side
-			var b := road.point(j) + road.right(j) * off * side
+			var a: Vector3 = road.point(k) + road.right(k) * off * side
+			var b: Vector3 = road.point(j) + road.right(j) * off * side
 			for band in [[0.55, 0.92]]:
 				var y0: float = band[0]
 				var y1: float = band[1]
@@ -353,10 +353,10 @@ func _build_guardrails_and_posts() -> void:
 	# Hitos de borde cada 50 m con reflectante
 	var marks := []
 	for k in range(0, road.count, 25):
-		for side in [-1.0, 1.0]:
+		for side: float in [-1.0, 1.0]:
 			if _near_depot(road.point(k), 40.0):
 				continue
-			var p := road.point(k) + road.right(k) * (hw + 1.0) * side
+			var p: Vector3 = road.point(k) + road.right(k) * (hw + 1.0) * side
 			marks.append(Transform3D(Basis(Vector3.UP, road.heading(k)), p + Vector3(0, 0.55, 0)))
 	var hm := _combine([
 		[_box_mesh(Vector3(0.12, 1.1, 0.12)), Transform3D(), Mat.pbr(Color(0.93, 0.93, 0.93), 0.6)],

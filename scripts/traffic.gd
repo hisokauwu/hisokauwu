@@ -67,7 +67,7 @@ func _build_car(body: Node3D, kind: int, color: Color) -> void:
 		_b(body, Vector3(1.66, 0.55, roof_len), Vector3(0, 1.24, -0.25 if kind == 0 else -0.45), paint)
 		_b(body, Vector3(1.6, 0.5, 0.04), Vector3(0, 1.22, roof_len / 2.0 - 0.25 + 0.03 if kind == 0 else roof_len / 2.0 - 0.45 + 0.03), glass)
 		_b(body, Vector3(1.68, 0.42, roof_len - 0.4), Vector3(0, 1.24, -0.25 if kind == 0 else -0.45), glass)
-	for s in [-1.0, 1.0]:
+	for s: float in [-1.0, 1.0]:
 		_b(body, Vector3(0.36, 0.14, 0.04), Vector3(0.62 * s, 0.75, l + 0.01), head)
 		_b(body, Vector3(0.36, 0.14, 0.04), Vector3(0.62 * s, 0.85, -l - 0.01), tail)
 		for z in [l - 0.8, -l + 0.8]:
