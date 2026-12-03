@@ -18,7 +18,8 @@ The same page also has **capturas** (screenshots taken automatically by the buil
 
 | Area | Status |
 |---|---|
-| Open world | One procedural map, about 1.4 × 1.4 km: hills, a ~3.5 km road loop with slopes, guardrails, forests, fields, mountains at the edge, 6 depots with warehouses and street lights |
+| Open world | One procedural map, about 1.4 × 1.4 km: hills, a ~3.5 km road loop with slopes, guardrails, fields, rugged mountains at the edge, 6 depots with warehouses and street lights |
+| Nature (your textures) | Terrain with green grass, flower meadows, dry grass and dirt; rock with moss on slopes and mountains. ~2,400 photo trees (oak, birch, spruce, pine, small tree), ~2,100 bushes, ~450 3D rocks with collision (roadside stones, hillside boulders, rock walls). Grass tufts vary in density and turn yellow in dry areas |
 | Truck | Tractor unit + articulated semi‑trailer with real physics (Godot `VehicleBody3D`), dual rear wheels, lights, indicators, cabin interior with animated steering wheel, gauges, working mirrors and wipers |
 | Driving physics | Engine torque curve, 10‑speed gearbox (auto or manual), 90 km/h limiter, engine braking, cargo weight changes handling, less grip off‑road and in the rain |
 | Controls | Touch steering wheel / arrows / tilt, gas and brake pedals, D‑N‑R, manual +/−, handbrake, horn, indicators, lights, wipers, 3 cameras, look around by dragging |
@@ -50,6 +51,7 @@ Follow the yellow arrow and minimap to the marked depot, stop inside the yellow 
 ## Adding your own assets
 
 - **Textures**: copy images into the `textures/` folder with the exact names listed in `textures/LEEME.md`. The game picks them up automatically.
+- **Nature sheet**: your original sheet is kept untouched in `assets_originales/naturaleza.png`. `tools/preparar_naturaleza.py` cuts it into the separate grass, rock, tree and bush textures in `textures/`.
 - **3D models, sounds, logos**: not wired up yet. Upload them and Claude will add the import code for them.
 
 ## Project layout
