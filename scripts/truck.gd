@@ -681,7 +681,7 @@ func _build_tractor() -> void:
 		_box(shell, Vector3(0.015, 0.06, 0.35), Vector3(sx + 0.01 * s, 2.62, 3.32), plastic)               # rejilla lateral
 		_box(shell, Vector3(0.05, 0.45, 0.32), Vector3(sx + 0.01 * s, 1.95, 3.25), paint)                   # escalón superior pintado
 		_rbox(body, Vector3(0.1, 2.45, 0.42), Vector3(1.27 * s, 2.65, 3.08), paint, 0.04)                  # deflector trasero de la cabina
-		_box(body, Vector3(0.06, 1.2, 0.08), Vector3(1.24 * s, 2.7, 5.06), paint)                          # pilares A
+		_box(shell, Vector3(0.06, 1.2, 0.08), Vector3(1.24 * s, 2.7, 5.06), paint)                         # pilares A
 		_rbox(body, Vector3(0.12, 0.04, 0.26), Vector3(1.24 * s, 0.98, 3.25), silver, 0.01)                # escalones
 		_rbox(body, Vector3(0.12, 0.04, 0.26), Vector3(1.24 * s, 0.66, 3.25), silver, 0.01)
 		_rbox(body, Vector3(0.5, 0.22, 1.25), Vector3(1.02 * s, 1.5, 3.9), black, 0.08)                     # aleta delantera
@@ -869,6 +869,16 @@ func _build_interior() -> void:
 		_rbox(interior, Vector3(0.08, 0.95, 1.6), Vector3(1.2 * s, 1.75, 4.15), dash_mat, 0.03)       # puertas
 		_rbox(interior, Vector3(0.1, 0.06, 0.6), Vector3(1.14 * s, 2.18, 4.15), trim, 0.02)           # reposabrazos de la puerta
 		_rbox(interior, Vector3(0.6, 0.04, 0.32), Vector3(0.6 * s, 3.5, 4.88), mid_grey, 0.015, Vector3(deg_to_rad(15), 0, 0))   # parasoles
+	# Panel sobre el parabrisas y paneles laterales alrededor de las ventanillas (cierran la cabina por dentro)
+	_box(interior, Vector3(2.44, 0.42, 0.06), Vector3(0, 3.42, 5.06), light_grey)
+	var side_glass := Mat.glass()
+	for s: float in [-1.0, 1.0]:
+		var x := 1.21 * s
+		_box(interior, Vector3(0.05, 1.42, 1.0), Vector3(x, 2.91, 3.49), light_grey)       # detrás de la ventanilla
+		_box(interior, Vector3(0.05, 0.48, 1.1), Vector3(x, 3.38, 4.5), light_grey)        # encima de la ventanilla
+		_box(interior, Vector3(0.05, 0.24, 1.1), Vector3(x, 2.31, 4.5), dash_mat)          # debajo de la ventanilla
+		_box(interior, Vector3(0.05, 1.2, 0.12), Vector3(x, 2.8, 5.0), trim)               # junto al pilar
+		_box(interior, Vector3(0.01, 0.72, 0.92), Vector3(1.235 * s, 2.78, 4.45), side_glass)   # cristal
 	# Armarios superiores sobre el parabrisas
 	_rbox(interior, Vector3(2.2, 0.32, 0.45), Vector3(0, 3.42, 4.72), light_grey, 0.05)
 	# --- Zona trasera: pared clara, litera y armarios (como en la foto)

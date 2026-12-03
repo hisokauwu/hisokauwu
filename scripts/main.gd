@@ -21,7 +21,7 @@ const WX := [
 	{"cover": 0.95, "storm": 0.6, "rain": 0.45, "fog": 0.003, "wind": 0.55, "sun": 0.32, "mist": 0.1},
 	{"cover": 1.0, "storm": 0.85, "rain": 1.0, "fog": 0.0055, "wind": 0.8, "sun": 0.22, "mist": 0.2},
 	{"cover": 0.75, "storm": 0.3, "rain": 0.0, "fog": 0.02, "wind": 0.05, "sun": 0.4, "mist": 0.6},
-	{"cover": 0.35, "storm": 0.05, "rain": 0.0, "fog": 0.0025, "wind": 0.1, "sun": 0.85, "mist": 1.0},
+	{"cover": 0.35, "storm": 0.05, "rain": 0.0, "fog": 0.0035, "wind": 0.1, "sun": 0.85, "mist": 1.0},
 	{"cover": 1.0, "storm": 1.0, "rain": 1.0, "fog": 0.0065, "wind": 1.0, "sun": 0.15, "mist": 0.15},
 ]
 # Qué tiempo puede venir después de cada uno (modo automático)
@@ -293,7 +293,7 @@ func _update_weather(delta: float) -> void:
 	if weather <= 1 and hours > 5.0 and hours < 9.0:
 		var m := 1.0 - absf(hours - 7.0) / 2.0
 		target.mist = maxf(target.mist, 0.55 * m)
-		target.fog = maxf(target.fog, 0.0022 * m)
+		target.fog = maxf(target.fog, 0.0018 * m)
 	# Transición suave: unos 40 s en automático, unos 8 s si lo elige el jugador
 	var k := 1.0 - exp(-delta / (8.0 if _wx_fast else 40.0))
 	for key in target:
@@ -314,7 +314,7 @@ func _update_weather(delta: float) -> void:
 	sky_mat.set_shader_parameter("cloud_offset", _cloud_off)
 	sky_mat.set_shader_parameter("cloud_cover", wx.cover)
 	sky_mat.set_shader_parameter("storm", wx.storm)
-	sky_mat.set_shader_parameter("haze", clampf(wx.mist * 0.8 + wx.fog * 25.0, 0.0, 1.0))
+	sky_mat.set_shader_parameter("haze", clampf(wx.mist * 0.5 + wx.fog * 25.0, 0.0, 1.0))
 	# Relámpagos y truenos en las tormentas
 	if wx.storm > 0.85 and wx.rain > 0.7:
 		_bolt_timer -= delta
@@ -328,7 +328,7 @@ func _update_weather(delta: float) -> void:
 	# Niebla y neblina baja (pegada al suelo)
 	env.fog_density = wx.fog
 	env.fog_height = 14.0
-	env.fog_height_density = wx.mist * 0.08
+	env.fog_height_density = wx.mist * 0.012
 	var night: float = sky_mat.get_shader_parameter("night")
 	var fog_col := Color(0.72, 0.78, 0.86).lerp(Color(0.62, 0.64, 0.66), wx.storm).lerp(Color(0.8, 0.82, 0.84), clampf(wx.mist, 0.0, 1.0) * 0.6)
 	env.fog_light_color = fog_col.lerp(Color(0.03, 0.04, 0.06), night)
