@@ -85,7 +85,7 @@ func _layout() -> void:
 	var x0 := (s.x - total) * 0.5 - 40.0
 	for i in ids.size():
 		top_buttons.append({"rect": Rect2(x0 + i * (bw + 8.0), 10.0, bw, bh), "id": ids[i]})
-	var iy := h - pad - bs - 70.0
+	var iy := minf(h - pad - bs - 70.0, wheel_c.y - wheel_r * 1.25 - 50.0)   # encima del volante
 	ind_rects = {
 		-1: Rect2(pad, iy, 62, 44),
 		2: Rect2(pad + 70, iy, 62, 44),
