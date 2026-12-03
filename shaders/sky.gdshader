@@ -32,7 +32,7 @@ void sky() {
 	if (LIGHT0_ENABLED) {
 		float sd = max(dot(d, sun_dir), 0.0);
 		float vis = (1.0 - storm) * (1.0 - night);
-		col += LIGHT0_COLOR * (pow(sd, 1200.0) * 30.0 + pow(sd, 12.0) * 0.25) * vis;
+		col += LIGHT0_COLOR * (smoothstep(0.99985, 0.99995, sd) * 12.0 + pow(sd, 400.0) * 0.6 + pow(sd, 12.0) * 0.12) * vis;
 	}
 
 	if (h > -0.02) {

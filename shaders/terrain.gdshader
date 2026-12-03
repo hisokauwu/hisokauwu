@@ -100,7 +100,7 @@ void fragment() {
 		rock_n = triplanar_n(rock_normal, p, tw);
 	}
 
-	float snow = smoothstep(58.0, 72.0, wpos.y + macro2 * 10.0) * (1.0 - smoothstep(0.35, 0.55, slope));
+	float snow = smoothstep(95.0, 115.0, wpos.y + macro2 * 12.0) * (1.0 - smoothstep(0.3, 0.5, slope));
 	c = mix(c, vec3(0.92, 0.93, 0.96), snow);
 
 	ALBEDO = c * (1.0 - wetness * 0.3);
