@@ -41,6 +41,11 @@ vec3 triplanar(sampler2D t, vec3 p, vec3 w) {
 	return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z;
 }
 
+// Igual, para el mapa de relieve (Godot no deja usar la misma función con texturas de distinto tipo)
+vec3 triplanar_n(sampler2D t, vec3 p, vec3 w) {
+	return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z;
+}
+
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -92,7 +97,7 @@ void fragment() {
 		}
 		rock *= mix(0.85, 1.08, macro);
 		c = mix(c, rock, w_rock);
-		rock_n = triplanar(rock_normal, p, tw);
+		rock_n = triplanar_n(rock_normal, p, tw);
 	}
 
 	float snow = smoothstep(58.0, 72.0, wpos.y + macro2 * 10.0) * (1.0 - smoothstep(0.35, 0.55, slope));

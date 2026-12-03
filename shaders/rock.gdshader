@@ -16,6 +16,10 @@ vec3 tri(sampler2D t, vec3 p, vec3 w) {
 	return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z;
 }
 
+vec3 tri_n(sampler2D t, vec3 p, vec3 w) {
+	return texture(t, p.zy).rgb * w.x + texture(t, p.xz).rgb * w.y + texture(t, p.xy).rgb * w.z;
+}
+
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -35,6 +39,6 @@ void fragment() {
 	ALBEDO = c * (1.0 - wetness * 0.35);
 	ROUGHNESS = mix(0.92, 0.45, wetness);
 	SPECULAR = 0.35 + 0.25 * wetness;
-	NORMAL_MAP = tri(rock_normal, p, w);
+	NORMAL_MAP = tri_n(rock_normal, p, w);
 	NORMAL_MAP_DEPTH = 1.0;
 }
