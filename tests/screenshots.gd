@@ -6,14 +6,19 @@ var main
 var frame := 0
 var out_dir := "user://capturas"
 
-# [frame, nombre, cámara, hora, clima, luces]
+# [frame, nombre, cámara, hora, clima, luces, giro de la cámara (NAN = detrás)]
+# Climas: 0 despejado, 1 poco nuboso, 2 cubierto, 3 lluvia débil, 4 lluvia fuerte, 5 niebla, 6 neblina, 7 tormenta
 const SHOTS := [
-	[240, "1_dia_detras", 0, 10.0, 0, false],
-	[300, "2_cabina", 1, 10.0, 0, false],
-	[360, "3_lejos", 2, 17.5, 1, false],
-	[480, "4_lluvia_cabina", 1, 13.0, 2, true],
-	[560, "5_noche", 0, 22.5, 0, true],
-	[640, "6_paisaje", 2, 15.0, 0, false],
+	[200, "0_camion_frente", 0, 11.0, 0, false, 2.6],
+	[240, "1_dia_detras", 0, 10.0, 0, false, NAN],
+	[300, "2_cabina", 1, 10.0, 0, false, NAN],
+	[360, "3_lejos", 2, 17.5, 1, false, NAN],
+	[420, "4_lluvia_cabina", 1, 13.0, 4, true, NAN],
+	[480, "5_noche", 0, 22.5, 0, true, NAN],
+	[540, "6_paisaje", 2, 15.0, 0, false, NAN],
+	[590, "7_tormenta", 0, 16.0, 7, true, NAN],
+	[640, "8_neblina_amanecer", 0, 6.8, 6, false, NAN],
+	[680, "9_cubierto_lateral", 0, 12.0, 2, false, 1.6],
 ]
 
 
@@ -33,7 +38,7 @@ func _process(_delta: float) -> bool:
 		quit(3)
 		return true
 	if main.truck == null or main.truck.tractor == null:
-		if frame > 680:
+		if frame > 700:
 			print("ERROR: el camión no se ha creado")
 			quit(3)
 			return true
@@ -49,11 +54,10 @@ func _process(_delta: float) -> bool:
 				main.cam_mode = s[2]
 				main._apply_camera()
 			main.hours = s[3]
-			main.weather = s[4]
-			main.rain_amount = 1.0 if s[4] == 2 else 0.0
-			main.wetness = main.rain_amount
+			main.set_weather(s[4], true)
+			main.view_yaw_override = s[6]
 			truck.lights_on = s[5]
-			truck.wipers_on = s[4] == 2
+			truck.wipers_on = s[4] in [3, 4, 7]
 		elif frame == at:
 			var img := root.get_texture().get_image()
 			var path := "%s/%s.png" % [out_dir, s[1]]
@@ -62,7 +66,7 @@ func _process(_delta: float) -> bool:
 			small.resize(960, int(960.0 * img.get_height() / img.get_width()))
 			small.save_jpg(path.replace(".png", "_mini.jpg"), 0.78)
 			print("Captura guardada: ", path)
-	if frame > 680:
+	if frame > 700:
 		quit(0)
 		return true
 	return false

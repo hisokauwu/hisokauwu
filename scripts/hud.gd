@@ -25,6 +25,7 @@ var top_buttons: Array = []    # [{rect, id}]
 var ind_rects := {}
 var horn_rect := Rect2()
 var hand_rect := Rect2()
+var engine_rect := Rect2()
 var map_rect := Rect2()
 var pause_panel := Rect2()
 var pause_buttons: Array = []
@@ -93,6 +94,7 @@ func _layout() -> void:
 	}
 	horn_rect = Rect2(s.x * 0.5 - 250.0, h - 78.0, 88.0, 56.0)
 	hand_rect = Rect2(s.x * 0.5 + 162.0, h - 78.0, 88.0, 56.0)
+	engine_rect = Rect2(s.x * 0.5 + 162.0, h - 142.0, 88.0, 56.0)
 	var ms := minf(h * 0.36, 210.0)
 	map_rect = Rect2(s.x - pad - ms, 64.0, ms, ms)
 	pause_panel = Rect2(s.x * 0.5 - 220, h * 0.5 - 170, 440, 340)
@@ -154,6 +156,9 @@ func _touch_down(idx: int, p: Vector2) -> void:
 			return
 	if hand_rect.has_point(p):
 		truck.handbrake = not truck.handbrake
+		return
+	if engine_rect.has_point(p):
+		_toggle_engine()
 		return
 	for g in gear_rects:
 		if gear_rects[g].has_point(p):
@@ -225,9 +230,19 @@ func _key(e: InputEventKey) -> void:
 		KEY_Q: truck.indicator = 0 if truck.indicator == -1 else -1
 		KEY_E: truck.indicator = 0 if truck.indicator == 1 else 1
 		KEY_B: truck.handbrake = not truck.handbrake
+		KEY_I: _toggle_engine()
 		KEY_PAGEUP: truck.shift_up()
 		KEY_PAGEDOWN: truck.shift_down()
 	_apply()
+
+
+func _toggle_engine() -> void:
+	if truck.is_running() and absf(truck.speed) > 3.0:
+		show_message("Para el camión antes de apagar el motor", 2.5)
+		return
+	truck.toggle_engine()
+	if truck.engine_state == "stopping":
+		show_message("Motor apagado. Pulsa Motor (o pisa el gas) para arrancar", 3.0)
 
 
 func _top_action(id: String) -> void:
@@ -459,7 +474,7 @@ func _draw_top_buttons() -> void:
 				label = "Manual" if truck.manual else "Auto"
 				on = truck.manual
 			"pause": label = "Pausa"
-		_btn(b.rect, label, on, 15)
+		_btn(b.rect, label, on, 15 if label.length() <= 11 else (12 if label.length() <= 15 else 10))
 
 
 func _draw_steering() -> void:
@@ -542,3 +557,5 @@ func _draw_small_buttons() -> void:
 		_text(Vector2(r.position.x, r.position.y + 30), label, 22, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	_btn(horn_rect, "Bocina", _has_role("horn"), 15)
 	_btn(hand_rect, "Freno P", truck.handbrake, 15)
+	var es: String = truck.engine_state
+	_btn(engine_rect, "Motor" if es != "starting" else "Arrancando", es == "on" or es == "starting", 15 if es != "starting" else 12)

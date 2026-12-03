@@ -51,13 +51,23 @@ func _physics_process(_delta: float) -> bool:
 			check(nat.tree_count > 1500, "árboles con fotos del usuario: %d" % nat.tree_count)
 			check(nat.bush_count > 800, "arbustos: %d" % nat.bush_count)
 			check(nat.rock_count > 150, "rocas 3D: %d" % nat.rock_count)
+			check(nat.tree_cells.size() > 20, "árboles 3D cercanos en %d trozos" % nat.tree_cells.size())
+			check(truck.engine_state == "on", "el motor ha arrancado solo al empezar (%s)" % truck.engine_state)
+			check(truck.rpm > 450.0 and truck.rpm < 900.0, "ralentí estable %.0f rpm" % truck.rpm)
+			check(main.audio.levels.idle > 0.3, "suena el ralentí (%.2f)" % main.audio.levels.idle)
 			check(main.world.road.nearest(p.x, p.z, 10.0), "la carretera sigue despejada en la salida")
 			start_pos = p
 			truck.gear_mode = "D"
 			truck.throttle = 1.0
 			truck.brake = 0.0
+		30:
+			check(truck.engine_state == "starting", "arranque del motor en marcha (%s, %.0f rpm)" % [truck.engine_state, truck.rpm])
 		180, 300, 600:
 			_diag(truck)
+		400:
+			var lv: Dictionary = main.audio.levels
+			check(lv.mid + lv.high > lv.idle, "acelerando suenan las capas de carga (media %.2f, alta %.2f, ralentí %.2f)" % [lv.mid, lv.high, lv.idle])
+			check(main.audio._load > 0.5, "el sonido nota la carga del motor (%.2f)" % main.audio._load)
 		900:
 			_diag(truck)
 			print("Fase 2: acelerar 13 s")
@@ -67,11 +77,17 @@ func _physics_process(_delta: float) -> bool:
 			check(truck.gear > 2, "la caja automática ha subido a la marcha %d" % truck.gear)
 			check(truck.rpm > 900.0 and truck.rpm <= 2300.0, "rpm del motor %.0f" % truck.rpm)
 			check(absf(truck.articulation()) < 0.6, "remolque alineado (%.2f rad)" % truck.articulation())
+			check(main.audio._last_gear == truck.gear, "el sonido sigue los cambios de marcha")
+			var layer := "mid" if truck.rpm < 1450.0 else "high"
+			var native: float = main.audio.LAYERS[layer][1]
+			var pitch: float = main.audio._players[layer].pitch_scale
+			check(absf(pitch - truck.rpm / native) < 0.06, "el tono sigue a las rpm (x%.2f a %.0f rpm)" % [pitch, truck.rpm])
 			truck.throttle = 0.0
 			truck.brake = 1.0
 		1260:
 			print("Fase 3: frenar")
 			check(absf(truck.speed) < 0.6, "detenido tras frenar (%.2f m/s)" % truck.speed)
+			check(main.audio.levels.idle > main.audio.levels.mid, "parado vuelve el ralentí")
 			check(truck.flipped_time == 0.0, "el camión no ha volcado")
 			truck.brake = 0.0
 		1290:
@@ -93,10 +109,17 @@ func _physics_process(_delta: float) -> bool:
 			for i in 3:
 				main.cycle_quality()
 			main.skip_time()
-			main.weather = 2
+			main.set_weather(4, true)
+			main.cam_mode = 1
+			main._apply_camera()
 		1800:
 			print("Fase 5: lluvia, noche, misiones")
 			check(main.wetness > 0.0, "la carretera se moja con lluvia (%.2f)" % main.wetness)
+			check(main.rain_fx.emitting, "cae la lluvia")
+			check(main.audio._lowpass.cutoff_hz < 2000.0, "en la cabina el motor suena filtrado (%.0f Hz)" % main.audio._lowpass.cutoff_hz)
+			main.cam_mode = 0
+			main._apply_camera()
+			main.set_weather(7)
 			main.hours = 23.0
 			check(main.missions.target().has("pos"), "hay una misión con destino")
 			check(main.missions.estimated_pay() > 0, "la misión paga $%d" % main.missions.estimated_pay())
@@ -107,9 +130,26 @@ func _physics_process(_delta: float) -> bool:
 			check(moved, "el tráfico circula")
 			main.reset_truck()
 		1900:
-			print("Fase 6: carga pesada")
+			print("Fase 6: carga pesada, clima y apagado del motor")
 			truck.set_cargo(24000.0, Color.WHITE)
 			check(truck.trailer.mass > 30000.0, "el remolque pesa %.0f kg con carga" % truck.trailer.mass)
+			check(main.wx.storm > 0.85 and main.wx.storm < 1.0, "la tormenta llega poco a poco (%.2f)" % main.wx.storm)
+			check(main.audio._lowpass.cutoff_hz > 10000.0, "fuera el motor suena abierto (%.0f Hz)" % main.audio._lowpass.cutoff_hz)
+			truck.brake = 0.0
+			truck.throttle = 0.0
+			truck.stop_engine()
+		2000:
+			check(truck.engine_state == "off", "el motor se apaga (%s)" % truck.engine_state)
+			check(truck.rpm < 60.0, "rpm a cero con el motor apagado (%.0f)" % truck.rpm)
+			var total := 0.0
+			for k in main.audio.levels:
+				total += main.audio.levels[k]
+			check(total < 0.01, "silencio del motor apagado (%.3f)" % total)
+			truck.start_engine()
+		2040:
+			check(truck.engine_state == "starting", "vuelve a arrancar")
+		2140:
+			check(truck.engine_state == "on" and truck.rpm > 450.0, "motor en marcha otra vez (%.0f rpm)" % truck.rpm)
 			print("")
 			if failures.is_empty():
 				print("RESULTADO: TODAS LAS PRUEBAS SUPERADAS")
@@ -117,7 +157,7 @@ func _physics_process(_delta: float) -> bool:
 				print("RESULTADO: %d PRUEBAS FALLIDAS" % failures.size())
 			quit(1 if failures.size() > 0 else 0)
 			return true
-	if frame > 60 * 60:
+	if frame > 60 * 60 * 2:
 		print("Tiempo agotado")
 		quit(2)
 		return true

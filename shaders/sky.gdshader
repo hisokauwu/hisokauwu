@@ -5,6 +5,9 @@ uniform sampler2D cloud_noise : filter_linear_mipmap, repeat_enable;
 uniform float cloud_cover : hint_range(0.0, 1.0) = 0.35;
 uniform float storm : hint_range(0.0, 1.0) = 0.0;
 uniform float night : hint_range(0.0, 1.0) = 0.0;
+uniform float flash : hint_range(0.0, 1.0) = 0.0;     // relámpago
+uniform vec2 cloud_offset = vec2(0.0);                // las nubes se mueven con el viento
+uniform float haze : hint_range(0.0, 1.0) = 0.0;      // neblina en el horizonte
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -36,7 +39,7 @@ void sky() {
 	}
 
 	if (h > -0.02) {
-		vec2 uv = d.xz / (max(h, 0.0) + 0.12) * 0.22 + vec2(TIME * 0.004, TIME * 0.0015);
+		vec2 uv = d.xz / (max(h, 0.0) + 0.12) * 0.22 + cloud_offset;
 		float n = texture(cloud_noise, uv).r * 0.6 + texture(cloud_noise, uv * 2.9 + 0.31).r * 0.3 + texture(cloud_noise, uv * 7.3).r * 0.1;
 		float cover = mix(cloud_cover, 1.0, storm * 0.9);
 		float c = smoothstep(1.05 - cover, 1.35 - cover, n);
@@ -46,6 +49,10 @@ void sky() {
 		vec3 cc = mix(lit, shade, smoothstep(0.4, 1.0, n)) * mix(1.0, 0.06, night);
 		col = mix(col, cc, c * smoothstep(-0.02, 0.12, h));
 	}
+	// Neblina: el horizonte se vuelve blanquecino
+	col = mix(col, mix(vec3(0.78, 0.8, 0.82), vec3(0.04, 0.05, 0.07), night), haze * (1.0 - smoothstep(0.0, 0.35, abs(h))));
+	// Relámpago: ilumina todo el cielo y sobre todo las nubes
+	col += vec3(0.75, 0.8, 1.0) * flash * (0.6 + 0.4 * smoothstep(-0.05, 0.4, h));
 	if (h < 0.0) {
 		col = mix(col, hor * mix(0.55, 0.05, night), smoothstep(0.0, -0.15, h));
 	}
