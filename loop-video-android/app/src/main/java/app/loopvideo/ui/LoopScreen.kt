@@ -2,6 +2,7 @@ package app.loopvideo.ui
 
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -165,8 +167,12 @@ private fun PlayerScreen(vm: LoopViewModel, onPickVideo: () -> Unit) {
     val isPlaying by vm.isPlaying.collectAsStateWithLifecycle()
     val muted by vm.muted.collectAsStateWithLifecycle()
     val fill by vm.fill.collectAsStateWithLifecycle()
+    val locked by vm.locked.collectAsStateWithLifecycle()
+    val player by vm.playerFlow.collectAsStateWithLifecycle()
 
     var controlsVisible by remember { mutableStateOf(false) }
+    var lockHint by remember { mutableStateOf<String?>(null) }
+    var lockHintKey by remember { mutableIntStateOf(0) } // re-shows the same hint
     var poke by remember { mutableIntStateOf(0) }      // bumps the auto-hide timer
     var dragging by remember { mutableStateOf(false) }
 
@@ -178,10 +184,16 @@ private fun PlayerScreen(vm: LoopViewModel, onPickVideo: () -> Unit) {
         }
     }
 
+    fun hint(text: String) { lockHint = text; lockHintKey++ }
+
+    // While locked, Back does nothing either (it only reminds how to unlock).
+    BackHandler(enabled = locked) { hint(LOCKED_HINT) }
+
     Box(Modifier.fillMaxSize()) {
         // SurfaceView-backed PlayerView: the most efficient video path. Built-in controller off.
         AndroidView(
-            modifier = Modifier.fillMaxSize(),
+            // Frames are reframed to exactly this size on the GPU.
+            modifier = Modifier.fillMaxSize().onSizeChanged { vm.setScreenSize(it.width, it.height) },
             factory = { ctx ->
                 PlayerView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(
@@ -190,29 +202,38 @@ private fun PlayerScreen(vm: LoopViewModel, onPickVideo: () -> Unit) {
                     useController = false
                     setShutterBackgroundColor(AndroidColor.BLACK)
                     setKeepContentOnPlayerReset(true)
-                    player = vm.player
                 }
             },
             update = {
+                it.player = player
                 it.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 else AspectRatioFrameLayout.RESIZE_MODE_FIT
             },
             onRelease = { it.player = null },
         )
 
-        // Gestures: tap shows/hides controls, double-tap switches fit ↔ fill.
+        // Gestures. Unlocked: tap shows/hides controls, double-tap switches fill ↔ fit.
+        // Locked: this layer swallows every touch (taps, drags, long presses); only a
+        // double-tap unlocks.
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures(
-                        onTap = { controlsVisible = !controlsVisible; poke++ },
-                        onDoubleTap = { vm.toggleFill() },
-                    )
+                .pointerInput(locked) {
+                    if (locked) {
+                        detectTapGestures(
+                            onTap = { hint(LOCKED_HINT) },
+                            onDoubleTap = { vm.unlock(); hint("Unlocked") },
+                        )
+                    } else {
+                        detectTapGestures(
+                            onTap = { controlsVisible = !controlsVisible; poke++ },
+                            onDoubleTap = { vm.toggleFill() },
+                        )
+                    }
                 },
         )
 
-        AnimatedVisibility(visible = controlsVisible, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = controlsVisible && !locked, enter = fadeIn(), exit = fadeOut()) {
             Controls(
                 vm = vm,
                 isPlaying = isPlaying,
@@ -220,7 +241,39 @@ private fun PlayerScreen(vm: LoopViewModel, onPickVideo: () -> Unit) {
                 onInteract = { poke++ },
                 onDragChange = { dragging = it },
                 onChange = { controlsVisible = false; onPickVideo() },
+                onLock = { controlsVisible = false; vm.lock(); hint(LOCKED_HINT) },
             )
+        }
+
+        LockHint(lockHint, lockHintKey)
+    }
+}
+
+private const val LOCKED_HINT = "Screen locked · double-tap to unlock"
+
+/** Brief, centred pill that confirms lock state; never blocks touches. */
+@Composable
+private fun LockHint(text: String?, key: Int) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        if (text == null) return@LaunchedEffect
+        visible = true
+        delay(1600)
+        visible = false
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+            Row(
+                Modifier
+                    .background(Glass, CircleShape)
+                    .border(1.dp, Accent.copy(alpha = .45f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Glyph(if (text == "Unlocked") LoopIcons.Unlock else LoopIcons.Lock, Accent, 16)
+                Spacer(Modifier.width(8.dp))
+                Label(text.orEmpty(), Color.White, 13.sp)
+            }
         }
     }
 }
@@ -233,6 +286,7 @@ private fun Controls(
     onInteract: () -> Unit,
     onDragChange: (Boolean) -> Unit,
     onChange: () -> Unit,
+    onLock: () -> Unit,
 ) {
     var position by remember { mutableLongStateOf(vm.player.currentPosition) }
     var duration by remember { mutableLongStateOf(vm.player.duration.coerceAtLeast(0L)) }
@@ -260,8 +314,11 @@ private fun Controls(
             .windowInsetsPadding(WindowInsets.displayCutout)
             .padding(16.dp),
     ) {
-        Fab(Modifier.align(Alignment.TopStart), if (muted) LoopIcons.SoundOff else LoopIcons.SoundOn) {
-            vm.toggleMute(); onInteract()
+        Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Fab(Modifier, if (muted) LoopIcons.SoundOff else LoopIcons.SoundOn) {
+                vm.toggleMute(); onInteract()
+            }
+            Fab(Modifier, LoopIcons.Lock, onClick = onLock)
         }
         Fab(Modifier.align(Alignment.TopEnd), LoopIcons.Change, label = "Change", onClick = onChange)
 

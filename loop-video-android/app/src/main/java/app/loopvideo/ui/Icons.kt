@@ -16,6 +16,8 @@ object LoopIcons {
     val SoundOff = icon("M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6")
     val Change = icon("M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5")
     val Import = icon("M12 16V4M6 10l6-6 6 6M4 20h16")
+    val Lock = icon("M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4")
+    val Unlock = icon("M6 11h12v10H6zM8 11V7a4 4 0 0 1 7.75-1.4")
 
     private fun icon(path: String, filled: Boolean = false): ImageVector =
         ImageVector.Builder(

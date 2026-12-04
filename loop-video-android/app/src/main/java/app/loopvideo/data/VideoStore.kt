@@ -118,7 +118,7 @@ class VideoStore(private val context: Context) {
 
     suspend fun isMuted() = context.dataStore.data.first()[Keys.MUTED] ?: false
     suspend fun setMuted(value: Boolean) { context.dataStore.edit { it[Keys.MUTED] = value } }
-    suspend fun isFill() = context.dataStore.data.first()[Keys.FILL] ?: false
+    suspend fun isFill() = context.dataStore.data.first()[Keys.FILL] ?: true // fill the screen by default
     suspend fun setFill(value: Boolean) { context.dataStore.edit { it[Keys.FILL] = value } }
 
     private fun querySize(uri: Uri): Long {
