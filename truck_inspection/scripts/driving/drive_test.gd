@@ -294,10 +294,10 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 		for w in truck.wheels:
 			if w.is_front:
 				max_vis_err = maxf(max_vis_err, absf(visual_steer(w) - w.steer))
-			if t > 0.5:
-				min_load = minf(min_load, w.load_n if w.contact else 0.0)
 			elif w.contact and absf(w.long_speed) > 2.0:
 				max_rear = maxf(max_rear, absf(rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))))
+			if t > 0.5:
+				min_load = minf(min_load, w.load_n if w.contact else 0.0)
 	var v := truck.linear_velocity.length()
 	var r := truck.angular_velocity.y
 	var res := {
@@ -348,7 +348,7 @@ func test_steering_speeds() -> void:
 	var m70: Dictionary = res["70_1.00"]
 	check("70 km/h full steer: wheels turned (≥ 4°)", m70.steer_deg > 4.0 and m70.lat_g < 0.75, _fmt(m70))
 	var hi: Dictionary = res["90_1.00"]
-	check("90 km/h full steer: wheels turned (≥ 2.6°), firm turn, within grip", hi.steer_deg > 2.6 and hi.lat_g > 0.55 and hi.lat_g < 0.72, _fmt(hi))
+	check("90 km/h full steer: wheels turned (≥ 2.9°), firm turn, within grip", hi.steer_deg > 2.9 and hi.lat_g > 0.55 and hi.lat_g < 0.72, _fmt(hi))
 	var mid_part: Dictionary = res["50_0.20"]
 	check("50 km/h quarter turn of the touch wheel: clear turn (≥ 0.15 g)", mid_part.lat_g > 0.15, _fmt(mid_part))
 	var hi_part: Dictionary = res["90_0.20"]

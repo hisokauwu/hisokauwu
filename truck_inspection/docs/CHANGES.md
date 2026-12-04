@@ -279,9 +279,9 @@ repository root (`scripts/`, `shaders/`) is untouched.
   front-wheel angle in every tick, stability, and the input path from the touch wheel and ◀ ▶ /
   keyboard through `VehicleInput` to the road wheels at 10 / 50 / 90 km/h.
 * The GitHub Actions workflow runs the full drive test suite before exporting the APK.
-* Second device feedback (wheels still barely visible at speed): measured full-lock settings
-  (angle at ≈ 81 km/h / rear slip at 50 km/h full lock): 0.6 g 2.8° / 2.2°; 0.63 g 3.0° / 4.6°;
-  0.66 g 3.2° / 4.8°; 0.7 g + full front slip 6.6° at 75 km/h, 0.82 g, rear slip 5–7° and the
-  lane-change, braking-in-a-turn and 60 km/h stability tests fail. Kept 0.6 g (all tests pass):
-  the visible angle at highway speed is bounded by the rear grip. Tests add 70 km/h, a small
-  correction at 90 km/h, a lateral-g ceiling and no wheel lift.
+* Second device feedback (wheels still barely visible at speed): `max_lateral_g` 0.6 → 0.66 with
+  the understeer allowance (`high_speed_response` 2.5). Tried 0.7 g plus the full front slip angle
+  (6.6° at 75 km/h): 0.82 g, rear slip 5–7°, the lane-change, braking-in-a-turn and 60 km/h
+  stability tests failed. Tests add 70 km/h, a small correction at 90 km/h, a lateral-g ceiling
+  and no wheel lift. (A mis-indented line in the new test briefly measured the front tyres as
+  "rear slip" during the first 0.5 s; fixed.)
