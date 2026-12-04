@@ -22,7 +22,11 @@ func run(p_main: Node3D) -> void:
 	if shots != "":
 		DirAccess.make_dir_recursive_absolute(shots)
 	await _frames(10)
+	main.input.set_physics_process(false) # M4 part drives the truck's inputs directly
 	await test_cameras()
+	main.input.set_physics_process(true)
+	await test_controls()
+	await test_exit()
 	print("VIEWTEST: renderer=%s adapter=%s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
 	print("VIEWTEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	get_tree().quit(0 if fails == 0 else 1)
@@ -148,3 +152,150 @@ func test_cameras() -> void:
 func _truck_yaw() -> float:
 	var z := truck.global_transform.basis.z
 	return atan2(z.x, z.z)
+
+
+# ------------------------------------------------------------------ M5: touch controls, keyboard, HUD
+
+func _center(c: Control) -> Vector2:
+	return c.get_global_rect().get_center()
+
+
+func _tap(index: int, pos: Vector2) -> void:
+	_touch(index, pos, true)
+	await _frames(2)
+	_touch(index, pos, false)
+	await _frames(2)
+
+
+func _key(code: Key, pressed: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func test_controls() -> void:
+	var touch: TouchControls = main.touch
+	var d := truck.drivetrain
+	truck.place(Transform3D(Basis(), Vector3(0.0, 0.0, -30.0)))
+	d.stop_engine()
+	d.manual = false
+	d.selector = "N"
+	d.gear = 0
+	d.shifting = false
+	d.rpm = 0.0
+	truck.handbrake = true
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	await _frames(5)
+	await shot("m5_controls_parked")
+	var screen := get_viewport().get_visible_rect()
+	var off := PackedStringArray()
+	for c in touch.get_children():
+		if not screen.encloses((c as Control).get_global_rect()):
+			off.append(c.name)
+	if not screen.encloses(main.hud.get_global_rect()):
+		off.append("Hud")
+	check("all controls and the HUD are fully on screen", off.is_empty(), "off screen: %s" % ", ".join(off) if off.size() else "%d controls" % touch.get_child_count())
+	var overlaps := PackedStringArray()
+	var kids := touch.get_children()
+	for i in kids.size():
+		for j in range(i + 1, kids.size()):
+			if (kids[i] as Control).get_global_rect().intersects((kids[j] as Control).get_global_rect()):
+				overlaps.append("%s/%s" % [kids[i].name, kids[j].name])
+	check("controls do not overlap", overlaps.is_empty(), ", ".join(overlaps) if overlaps.size() else "ok")
+	# buttons by touch
+	await _tap(0, _center(touch.buttons["engine"]))
+	await _seconds(2.0)
+	check("ENGINE button starts the engine", d.is_running(), "state %d, rpm %.0f" % [d.engine_state, d.rpm])
+	await _tap(0, _center(touch.buttons["sel_D"]))
+	await _seconds(1.0)
+	check("D button selects drive", d.selector == "D" and d.gear >= 1, "selector %s, gear %d" % [d.selector, d.gear])
+	# multi-touch: steer (finger 0) + accelerate (finger 1) + shift up (finger 2), all at once
+	var wc := _center(touch.wheel)
+	var rad := touch.wheel.size.x * 0.36
+	_touch(0, wc + Vector2(0.0, -rad), true)
+	var prev := wc + Vector2(0.0, -rad)
+	for i in range(1, 11):
+		var a := -PI / 2.0 + (PI / 2.0) * i / 10.0 # top -> right: clockwise on screen
+		var pos := wc + Vector2(cos(a), sin(a)) * rad
+		_drag(0, pos, pos - prev)
+		prev = pos
+		await get_tree().process_frame
+	var thr_rect := touch.throttle.get_global_rect()
+	_touch(1, Vector2(thr_rect.get_center().x, thr_rect.position.y + thr_rect.size.y * 0.1), true)
+	await _seconds(1.0)
+	check("on-screen wheel turned clockwise steers right", truck.steer_input < -0.15 and truck.steer_input > -0.3,
+		"steer_input %.2f (wheel %.0f°)" % [truck.steer_input, touch.wheel.rotation_deg])
+	check("second finger on GAS accelerates while steering", truck.throttle_input > 0.9, "throttle %.2f" % truck.throttle_input)
+	check("GAS in D releases the parking brake (drive-away assist)", not truck.handbrake, "handbrake %s" % truck.handbrake)
+	await _seconds(2.0)
+	var g0 := d.gear if not d.shifting else d._shift_target
+	await _tap(2, _center(touch.buttons["up"]))
+	await _seconds(0.2)
+	check("third finger on + shifts up while steering and accelerating", d.manual and (d._shift_target == g0 + 1 or d.gear == g0 + 1),
+		"gear %d -> target %d, manual %s, steer %.2f, throttle %.2f" % [g0, d._shift_target, d.manual, truck.steer_input, truck.throttle_input])
+	await shot("m5_multitouch_driving")
+	check("truck is moving and turning right", truck.speed_kmh() > 5.0 and truck.angular_velocity.y < -0.01,
+		"%.1f km/h, yaw rate %.3f" % [truck.speed_kmh(), truck.angular_velocity.y])
+	_touch(0, prev, false)
+	_touch(1, Vector2(thr_rect.get_center().x, thr_rect.position.y + thr_rect.size.y * 0.1), false)
+	await _seconds(1.0)
+	check("released wheel returns to centre, GAS released", absf(truck.steer_input) < 0.01 and truck.throttle_input == 0.0,
+		"steer %.3f, throttle %.2f" % [truck.steer_input, truck.throttle_input])
+	await _tap(0, _center(touch.buttons["mode"]))
+	check("AUTO/MAN button toggles back to automatic", not d.manual, "manual %s" % d.manual)
+	# brake pedal
+	var br := touch.brake.get_global_rect()
+	_touch(3, br.get_center(), true)
+	await _seconds(0.5)
+	var b_val := truck.brake_input
+	await _seconds(3.0)
+	_touch(3, br.get_center(), false)
+	check("BRAKE pedal brakes", b_val > 0.5 and truck.speed_kmh() < 3.0, "brake %.2f, %.1f km/h" % [b_val, truck.speed_kmh()])
+	# a touch on empty screen moves the camera but not the truck controls
+	var p := Vector2(640, 330)
+	_touch(4, p, true)
+	for i in 5:
+		_drag(4, p + Vector2(30.0 * (i + 1), 0.0), Vector2(30.0, 0.0))
+		await get_tree().process_frame
+	var looked := absf(cam.look_yaw) > 0.3
+	_touch(4, p + Vector2(150.0, 0.0), false)
+	check("empty-screen drag turns the camera only", looked and truck.steer_input == 0.0 and truck.throttle_input == 0.0,
+		"look_yaw %.2f, steer %.2f" % [cam.look_yaw, truck.steer_input])
+	# camera button
+	var m0 := cam.mode
+	await _tap(0, _center(touch.buttons["camera"]))
+	check("CAMERA button changes the view", cam.mode != m0, cam.mode_name())
+	await shot("m5_controls_cabin")
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	# PARK toggle and keyboard
+	await _tap(0, _center(touch.buttons["park"]))
+	check("PARK button applies the parking brake", truck.handbrake, "handbrake %s" % truck.handbrake)
+	_key(KEY_W, true)
+	await _seconds(1.0)
+	var kb_thr := truck.throttle_input
+	_key(KEY_W, false)
+	_key(KEY_A, true)
+	await _seconds(1.0)
+	var kb_steer := truck.steer_input
+	_key(KEY_A, false)
+	check("keyboard W accelerates, A steers left", kb_thr > 0.99 and kb_steer > 0.9, "throttle %.2f, steer %.2f" % [kb_thr, kb_steer])
+	await _seconds(1.0)
+	await shot("m5_hud_after_keyboard")
+
+
+func test_exit() -> void:
+	var touch: TouchControls = main.touch
+	var pos := _center(touch.buttons["exit"])
+	var tree := get_tree()
+	reparent(tree.root) # survive the scene change
+	_touch(0, pos, true)
+	await tree.process_frame
+	await tree.process_frame
+	_touch(0, pos, false)
+	for i in 30:
+		await tree.process_frame
+	var scene := tree.current_scene.scene_file_path if tree.current_scene else "none"
+	check("INSPECT button returns to the inspection scene", scene == "res://scenes/inspection.tscn", scene)
+	check("physics interpolation is off again in the inspection scene", not tree.physics_interpolation, str(tree.physics_interpolation))

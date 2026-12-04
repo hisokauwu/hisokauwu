@@ -136,3 +136,24 @@ repository root (`scripts/`, `shaders/`) is untouched.
 * Tests: `--viewtest` 7/7 (chase stays behind after a 90° turn, touch-drag look + ease back, cabin
   eye inside the cab and looking forward, camera cycling); `--drivetest` still 43/43.
   Draw calls on llvmpipe: chase 17–25, cabin 7–9, wheel 26.
+
+## M5 – Android touch controls, keyboard, HUD
+* New multi-touch widgets in `scripts/driving/ui/`: `touch_steering_wheel.gd` (turn it like a
+  real wheel, ±450° = full lock, springs back), `touch_pedal.gd` (GAS / BRAKE, the higher the
+  finger the harder, slide to modulate), `touch_button.gd`, and `touch_controls.gd` (layout:
+  wheel, ENGINE, PARK, HORN on the left; pedals, P/R/N/D, +/−, AUTO/MAN on the right; CAMERA and
+  INSPECT top right). Godot's Button only reacts to the first finger, so every control handles
+  all touch indices itself – steer, accelerate and shift at the same time.
+* `scripts/driving/vehicle_input.gd`: touch + keyboard → vehicle inputs and actions; drive-away
+  assist (GAS in D/R releases the parking brake); messages for refused actions. Keyboard actions
+  are registered at run time (no change to `project.godot`).
+* `scripts/driving/driving_hud.gd`: speed, gear (shows shifts), AUTO/MANUAL, rpm bar with green
+  band, lamps (PARK, ENGINE OFF, STARTING, ABS, LIMIT), camera name, FPS, messages; one `_draw`,
+  refreshed at 10 Hz. The CC BY credit stays on screen (bottom centre).
+* Fixed during testing: the controls' container had zero size (anchors set after entering the
+  tree), so every right/bottom-anchored control was off screen – the input checks still passed
+  because simulated touches can land off screen. Added on-screen and no-overlap checks.
+* Tests: `--viewtest` 25/25 (adds: all 15 controls on screen and not overlapping, ENGINE, D,
+  three fingers at once – wheel + GAS + "+", wheel springs back, AUTO/MAN, BRAKE, empty-screen
+  drag moves only the camera, CAMERA, PARK, keyboard, INSPECT returns to the inspection scene with
+  physics interpolation off); `--drivetest` 43/43.

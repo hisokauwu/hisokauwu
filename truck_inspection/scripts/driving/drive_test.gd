@@ -12,6 +12,7 @@ var checks := 0
 func run(p_main: Node3D) -> void:
 	main = p_main
 	truck = main.truck
+	main.input.set_physics_process(false) # the tests drive the truck's inputs directly
 	await _ticks(2)
 	await test_settle_flat()
 	await test_drop()

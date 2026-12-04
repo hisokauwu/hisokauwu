@@ -347,6 +347,15 @@ func _anti_roll(up: Vector3) -> void:
 			r.load_n = maxf(r.load_n - f, 0.0)
 
 
+func abs_active() -> bool:
+	if brake_pressure < 0.05:
+		return false
+	for w in wheels:
+		if w.abs_factor < 0.95:
+			return true
+	return false
+
+
 func speed_kmh() -> float:
 	return linear_velocity.dot(global_transform.basis.z) * 3.6
 
