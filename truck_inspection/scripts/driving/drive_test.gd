@@ -1160,7 +1160,7 @@ func test_language() -> void:
 		and (I18n.t("TRIP %.1f km   %d:%02d:%02d") % [1.25, 0, 5, 9]).begins_with("VIAJE 1.2"), "")
 	# the language item in the pause menu
 	main.open_menu("PAUSED")
-	var item := main.menu.item_button("language")
+	var item: UiButton = main.menu.item_button("language")
 	check("pause menu has a language item, showing the current language", item != null and I18n.t("LANGUAGE: %s") % "X" == "IDIOMA: X"
 		and item.text.begins_with("IDIOMA: ESPA"), item.text if item else "no item")
 	main._on_menu("language")
