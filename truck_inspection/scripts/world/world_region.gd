@@ -18,6 +18,9 @@ var junctions: Array[Dictionary] = []
 var lay_bys: Array[Dictionary] = []
 var pads: Array[Dictionary] = []
 var flat_sections := {} ## road id -> Array[Vector2(s0, s1)]
+var tunnels: Array[Dictionary] = [] ## {"road", "s0", "s1"} as requested; the built span is trimmed to real rock cover
+const TUNNEL_COVER := 9.0 ## a portal sits where at least this much ground lies above the road
+const RIVER_CLEARANCE := 10.5 ## road surface above the water where a road crosses a river
 var structures: StructureBuilder
 var road_builder: RoadBuilder
 var vegetation := VegetationBuilder.new()
@@ -110,6 +113,8 @@ func _step_conform() -> void:
 	for pad in pads:
 		terrain.conform_area(pad["poly"], pad["h"], 1.5, -0.15)
 	terrain.finish_conform()
+	for road in roads:
+		terrain.cut_portals(road)
 
 
 func _step_terrain_mesh() -> void:
@@ -121,6 +126,7 @@ func _step_roads() -> void:
 	for road in roads:
 		road_builder.build_road(road, _roads_node)
 		road_builder.build_bridges(road, _roads_node, terrain)
+		road_builder.build_tunnels(road, _roads_node)
 		road_builder.build_furniture(road, _roads_node)
 
 
@@ -160,7 +166,70 @@ func _step_water() -> void:
 			mi.visibility_range_end = 2600.0
 			_water_node.add_child(mi)
 			start = stop
+	for lake in def.lakes():
+		var md := MeshData.new()
+		var c: Vector2 = lake["centre"]
+		var rad: Vector2 = lake["radii"]
+		var lvl: float = lake["level"]
+		md.add_vertex(Vector3(c.x, lvl, c.y), Vector3.UP)
+		var sides := 48
+		for k in sides:
+			var a := TAU * k / sides
+			md.add_vertex(Vector3(c.x + cos(a) * rad.x * 1.08, lvl, c.y + sin(a) * rad.y * 1.08), Vector3.UP)
+		for k in sides:
+			PropMeshes.tri_facing(md, 0, 1 + k, 1 + (k + 1) % sides, Vector3.UP)
+		var mi := MeshInstance3D.new()
+		mi.name = "Lake"
+		mi.mesh = md.to_mesh(mats.water)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 3500.0
+		_water_node.add_child(mi)
+	for wf in def.waterfalls():
+		_waterfall(wf)
 	built = true
+
+
+## A falling sheet of water (curved lip, vertical drop) with a foam pool at its foot.
+func _waterfall(wf: Dictionary) -> void:
+	var top: Vector3 = wf["top"]
+	var bottom: Vector3 = wf["bottom"]
+	var width: float = wf["width"]
+	var fwd := Vector3(bottom.x - top.x, 0.0, bottom.z - top.z)
+	if fwd.length() < 0.1:
+		fwd = Vector3(0, 0, 1)
+	fwd = fwd.normalized()
+	var rt := fwd.cross(Vector3.UP)
+	var md := MeshData.new()
+	var drop := top.y - bottom.y
+	var rows := 10
+	var cols := 8
+	for j in rows + 1:
+		var t := float(j) / rows
+		# lip: water curls over the edge, then falls almost vertically
+		var out := 2.5 * sqrt(t) + 2.0 * t
+		var p := top + fwd * out - Vector3(0, drop * t * t * 0.15 + drop * t * 0.85, 0)
+		for i in cols + 1:
+			var u := float(i) / cols - 0.5
+			md.add_vertex(p + rt * u * width * (1.0 + t * 0.15), (fwd + Vector3(0, 0.4, 0)).normalized(), Vector2(u, t))
+	for j in rows:
+		for i in cols:
+			var a := j * (cols + 1) + i
+			PropMeshes.tri_facing(md, a, a + 1, a + cols + 2, fwd)
+			PropMeshes.tri_facing(md, a, a + cols + 2, a + cols + 1, fwd)
+	var mi := MeshInstance3D.new()
+	mi.name = "Waterfall"
+	mi.mesh = md.to_mesh(mats.waterfall)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 3000.0
+	_water_node.add_child(mi)
+	var foam := PropMeshes.disc(width * 0.75, 20, Color.WHITE, Vector3.ZERO, false)
+	var fm := MeshInstance3D.new()
+	fm.name = "WaterfallFoam"
+	fm.mesh = foam.to_mesh(mats.foam)
+	fm.position = bottom + fwd * 6.0 + Vector3(0, 0.08, 0)
+	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fm.visibility_range_end = 1500.0
+	_water_node.add_child(fm)
 
 
 # ------------------------------------------------------------------ API for region definitions
@@ -219,6 +288,13 @@ func add_flat_section(r: RoadPath, s0: float, s1: float) -> void:
 		flat_sections[r.id] = []
 	flat_sections[r.id].append(Vector2(s0, s1))
 	r.add_span("flat", s0, s1)
+
+
+## A tunnel from about s0 to s1: the road keeps a straight grade between the two ends (no keys
+## from the natural ground in between). The portals are moved inwards to where at least
+## TUNNEL_COVER of ground lies above the road; with too little cover it stays an open cut.
+func add_tunnel(r: RoadPath, s0: float, s1: float) -> void:
+	tunnels.append({"road": r, "s0": s0, "s1": s1})
 
 
 ## Paved area beside r from s0 to s1 on side, depth m deep. bays = (x0, y0, x1, y1) in the
@@ -284,7 +360,7 @@ func roadside(r: RoadPath, s: float, dir: int, offset := 2.0) -> Dictionary:
 	var fr := r.frame_at(s, dir * w)
 	var ri := r.row_at(s)
 	var vflag := RoadPath.NO_VERGE_R if dir > 0 else RoadPath.NO_VERGE_L
-	var ok := not (r.row_flags[ri] & (vflag | RoadPath.BRIDGE)) and (r.closed or (s > 5.0 and s < r.length - 5.0))
+	var ok := not (r.row_flags[ri] & (vflag | RoadPath.BRIDGE | RoadPath.TUNNEL)) and (r.closed or (s > 5.0 and s < r.length - 5.0))
 	var rt := Vector3(-fr.basis.x.x, 0.0, -fr.basis.x.z).normalized() * dir
 	var drop := 0.06 * offset if offset <= 1.0 else 0.06 + (offset - 1.0) / (p.verge_width - 1.0) * (p.verge_drop - 0.06)
 	var pos := fr.origin + rt * offset - Vector3(0.0, drop, 0.0)
@@ -297,6 +373,15 @@ func roadside(r: RoadPath, s: float, dir: int, offset := 2.0) -> Dictionary:
 # ------------------------------------------------------------------ profiles and bridges
 
 func _profile(r: RoadPath) -> void:
+	if not is_nan(r.level):
+		var lk: Array[Vector2] = [Vector2(0.0, r.level), Vector2(r.length, r.level)]
+		r.set_profile(lk)
+		r.add_span("flat", 0.0, r.length)
+		r.build_rows()
+		r.row_ground.resize(r.rows())
+		for i in r.rows():
+			r.row_ground[i] = def.natural_height(r.row_pos[i].x, r.row_pos[i].z)
+		return
 	var highway := r.profile.design_speed > 80.0
 	var spacing := 100.0 if highway else 50.0
 	var window := 300.0 if highway else 110.0
@@ -345,6 +430,26 @@ func _profile(r: RoadPath) -> void:
 			for d: float in [-55.0, 0.0, 55.0]:
 				fixed.append(Vector2(s + d, h0))
 			clear.append(Vector2(s - 130.0, s + 130.0))
+	# tunnels: a straight grade from portal to portal, end heights from the ground outside
+	var soft: Array[Vector2] = []
+	for t in tunnels:
+		if t["road"] != r:
+			continue
+		var t0: float = t["s0"]
+		var t1: float = t["s1"]
+		var h0 := _ground_mean(r, t0 - 60.0, t0)
+		var h1 := _ground_mean(r, t1, t1 + 60.0)
+		soft.append(Vector2(t0, h0)) # grade-limited like the ground keys: the portals sink if they must
+		soft.append(Vector2(t1, h1))
+		clear.append(Vector2(t0 - 60.0, t1 + 60.0))
+	# rivers: the road crosses high enough for a bridge
+	for c in _river_crossings(r):
+		var sc: float = c.x
+		var half: float = c.y
+		var h := maxf(_interp(auto, sc), c.z + RIVER_CLEARANCE)
+		for d: float in [-half, 0.0, half]:
+			fixed.append(Vector2(sc + d, h))
+		clear.append(Vector2(sc - half - 60.0, sc + half + 60.0))
 	var keys: Array[Vector2] = []
 	var is_fixed: Array[bool] = []
 	for a in auto:
@@ -358,6 +463,9 @@ func _profile(r: RoadPath) -> void:
 	for f in fixed:
 		keys.append(f)
 		is_fixed.append(true)
+	for f in soft:
+		keys.append(f)
+		is_fixed.append(false)
 	# sort keys with their flags
 	var order: Array = range(keys.size())
 	order.sort_custom(func(a: int, b: int) -> bool: return keys[a].x < keys[b].x)
@@ -366,6 +474,10 @@ func _profile(r: RoadPath) -> void:
 	for o in order:
 		sk.append(keys[o])
 		sf.append(is_fixed[o])
+	# a loop's profile ends where it starts
+	if r.closed and not sk.is_empty() and sk[sk.size() - 1].x < r.length - 1.0:
+		sk.append(Vector2(r.length, sk[0].y))
+		sf.append(true)
 	# grade limit (fixed keys stay)
 	for _pass in 3:
 		for i in range(1, sk.size()):
@@ -376,12 +488,132 @@ func _profile(r: RoadPath) -> void:
 			if not sf[i]:
 				var ds := sk[i + 1].x - sk[i].x
 				sk[i].y = clampf(sk[i].y, sk[i + 1].y - g_max * ds, sk[i + 1].y + g_max * ds)
+	if OS.has_environment("PROFILE_DEBUG") and r.id == OS.get_environment("PROFILE_DEBUG"):
+		for q in sk.size():
+			print("KEY %s s %.0f h %.1f fixed %s" % [r.id, sk[q].x, sk[q].y, sf[q]])
 	r.set_profile(sk)
 	_auto_bridges(r)
+	_trim_tunnels(r)
 	r.build_rows()
 	r.row_ground.resize(r.rows())
 	for i in r.rows():
 		r.row_ground[i] = def.natural_height(r.row_pos[i].x, r.row_pos[i].z)
+
+
+func _ground_mean(r: RoadPath, s0: float, s1: float) -> float:
+	var sum := 0.0
+	var cnt := 0
+	var s := s0
+	while s <= s1:
+		var ss := s if r.closed else clampf(s, 0.0, r.length)
+		var ev := r.eval_xz(fposmod(ss, r.length) if r.closed else ss)
+		var xz: Vector2 = ev[0]
+		sum += def.natural_height(xz.x, xz.y)
+		cnt += 1
+		s += 20.0
+	return sum / maxi(cnt, 1)
+
+
+var _river_segs := [] ## [a: Vector3, b: Vector3, width] for every river segment
+var _river_grid := {} ## Vector2i(100 m cell) -> Array of segment indices near it
+
+
+func _river_index() -> void:
+	if not _river_segs.is_empty():
+		return
+	for river in def.rivers():
+		var pts: PackedVector3Array = river["points"]
+		for k in pts.size() - 1:
+			var idx := _river_segs.size()
+			_river_segs.append([pts[k], pts[k + 1], float(river["width"])])
+			var lo := Vector2(minf(pts[k].x, pts[k + 1].x), minf(pts[k].z, pts[k + 1].z)) - Vector2(60, 60)
+			var hi := Vector2(maxf(pts[k].x, pts[k + 1].x), maxf(pts[k].z, pts[k + 1].z)) + Vector2(60, 60)
+			for cz in range(int(floor(lo.y / 100.0)), int(floor(hi.y / 100.0)) + 1):
+				for cx in range(int(floor(lo.x / 100.0)), int(floor(hi.x / 100.0)) + 1):
+					var key := Vector2i(cx, cz)
+					if key not in _river_grid:
+						_river_grid[key] = []
+					_river_grid[key].append(idx)
+
+
+## Where r crosses a river: Vector3(s, half length to keep high, water level).
+func _river_crossings(r: RoadPath) -> Array[Vector3]:
+	_river_index()
+	var out: Array[Vector3] = []
+	var best_s := -1.0
+	var best_d := INF
+	var best_lvl := 0.0
+	var best_w := 0.0
+	var s := 0.0
+	while s <= r.length:
+		var ev := r.eval_xz(s)
+		var q: Vector2 = ev[0]
+		var key := Vector2i(int(floor(q.x / 100.0)), int(floor(q.y / 100.0)))
+		var d := INF
+		var lvl := 0.0
+		var wdt := 0.0
+		for idx: int in _river_grid.get(key, []):
+			var seg: Array = _river_segs[idx]
+			var a3: Vector3 = seg[0]
+			var b3: Vector3 = seg[1]
+			var a := Vector2(a3.x, a3.z)
+			var ab := Vector2(b3.x, b3.z) - a
+			var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+			var dd := q.distance_to(a + ab * t)
+			if dd < d:
+				d = dd
+				lvl = lerpf(a3.y, b3.y, t)
+				wdt = seg[2]
+		if d < wdt * 0.5 + 8.0:
+			if d < best_d:
+				best_d = d
+				best_s = s
+				best_lvl = lvl
+				best_w = wdt
+		elif best_s >= 0.0:
+			out.append(Vector3(best_s, best_w * 0.5 + 22.0, best_lvl))
+			best_s = -1.0
+			best_d = INF
+		s += 4.0
+	if best_s >= 0.0:
+		out.append(Vector3(best_s, best_w * 0.5 + 22.0, best_lvl))
+	return out
+
+
+## Tunnel spans: from each requested end inwards to the first point with TUNNEL_COVER of ground above.
+func _trim_tunnels(r: RoadPath) -> void:
+	for t in tunnels:
+		if t["road"] != r:
+			continue
+		var t0: float = t["s0"]
+		var t1: float = t["s1"]
+		var a := -1.0
+		var b := -1.0
+		var s := t0
+		while s <= t1:
+			if _cover(r, s) >= TUNNEL_COVER:
+				a = s
+				break
+			s += 2.0
+		s = t1
+		while s >= t0:
+			if _cover(r, s) >= TUNNEL_COVER:
+				b = s
+				break
+			s -= 2.0
+		if a >= 0.0 and b - a >= 30.0:
+			r.add_span("tunnel", a, b)
+			t["a"] = a
+			t["b"] = b
+			print("WORLD: tunnel on %s s %.0f-%.0f (%.0f m)" % [r.id, a, b, b - a])
+		else:
+			print("WORLD: tunnel on %s s %.0f-%.0f has too little cover, left as a cut" % [r.id, t0, t1])
+
+
+func _cover(r: RoadPath, s: float) -> float:
+	var ev := r.eval_xz(s)
+	var xz: Vector2 = ev[0]
+	return def.natural_height(xz.x, xz.y) - r.height_at(s)
 
 
 func _in_range(r: RoadPath, s: float, c: Vector2) -> bool:
@@ -412,6 +644,8 @@ static func _key_height(keys: Array[Vector2], s: float, fallback: float) -> floa
 
 ## Where the road runs more than 7.5 m above the natural ground, it becomes a bridge.
 func _auto_bridges(r: RoadPath) -> void:
+	if not r.auto_bridges:
+		return
 	var avoid: Array[Vector2] = []
 	for j in junctions:
 		if j["main"] == r:
@@ -455,6 +689,8 @@ func _auto_bridges(r: RoadPath) -> void:
 
 func _auto_signs() -> void:
 	for r in roads:
+		if not r.auto_signs:
+			continue
 		var p := r.profile
 		var highway := p.design_speed > 80.0
 		var warn_r := 420.0 if highway else 160.0

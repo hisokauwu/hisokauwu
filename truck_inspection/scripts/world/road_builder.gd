@@ -180,6 +180,121 @@ func build_bridges(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> voi
 		stats["bridges"] += 1
 
 
+# ------------------------------------------------------------------ tunnels
+
+## Contiguous tunnel row ranges [first, last] (the rows flagged TUNNEL; portals at both ends).
+static func tunnel_ranges(road: RoadPath) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var count := road.rows()
+	var i := 0
+	while i < count:
+		if road.row_flags[i] & RoadPath.TUNNEL:
+			var j := i
+			while j + 1 < count and road.row_flags[j + 1] & RoadPath.TUNNEL:
+				j += 1
+			out.append(Vector2i(i, j))
+			i = j + 1
+		else:
+			i += 1
+	return out
+
+
+const TUNNEL_PORTAL_OUT := 9.0 ## the portal block starts this far outside the portal row
+const TUNNEL_PORTAL_IN := 22.0 ## and reaches this far into the mountain
+const TUNNEL_CLEAR := 1.0 ## wall distance beyond the paved edge
+const TUNNEL_HEIGHT := 7.0 ## crown above the road
+
+var stats_tunnels := {"tunnels": 0, "tunnel_m": 0.0}
+
+
+## Tube (walls, arched roof), lights, wall collision and a concrete portal block at each end.
+func build_tunnels(road: RoadPath, parent: Node3D) -> void:
+	var w := road.profile.paved_half_width()
+	var x := w + TUNNEL_CLEAR
+	# cross-section (lateral, height) from the right foot over the crown to the left foot
+	var sect: Array[Vector2] = [Vector2(x, -0.3), Vector2(x, 4.4)]
+	for k in range(1, 8):
+		var a := PI * 0.5 * k / 8.0
+		sect.append(Vector2(x * cos(a), 4.4 + (TUNNEL_HEIGHT - 4.4) * sin(a)))
+	sect.append(Vector2(0.0, TUNNEL_HEIGHT))
+	for k in range(sect.size() - 2, -1, -1):
+		sect.append(Vector2(-sect[k].x, sect[k].y))
+	var rows_out := int(ceil(TUNNEL_PORTAL_OUT / RoadPath.STEP))
+	for rng in tunnel_ranges(road):
+		var r0 := maxi(rng.x - rows_out, 0)
+		var r1 := mini(rng.y + rows_out, road.rows() - 1)
+		var md := MeshData.new()
+		for k in sect.size() - 1:
+			var pa: Vector2 = sect[k]
+			var pb: Vector2 = sect[k + 1]
+			var base := md.verts.size()
+			for i in range(r0, r1 + 1):
+				var c := road.row_pos[i]
+				var rt := road.row_right[i]
+				var up := Vector3.UP
+				var mid := (pa + pb) * 0.5
+				var nrm := -(rt * mid.x + up * (mid.y - 3.0)).normalized() # towards the inside
+				md.add_vertex(c + rt * pa.x + up * pa.y, nrm)
+				md.add_vertex(c + rt * pb.x + up * pb.y, nrm)
+			for i in range(r1 - r0):
+				var a := base + i * 2
+				var b := a + 2
+				var nrm := md.normals[a]
+				PropMeshes.tri_facing(md, a, a + 1, b + 1, nrm)
+				PropMeshes.tri_facing(md, a, b + 1, b, nrm)
+		# portal blocks
+		for end in 2:
+			var ri := rng.x if end == 0 else rng.y
+			var o := road.row_pos[ri]
+			var t := _horizontal(road.row_tan[ri]) * (1.0 if end == 0 else -1.0)
+			var rt := t.cross(Vector3.UP).normalized() * -1.0
+			var depth := TUNNEL_PORTAL_OUT + TUNNEL_PORTAL_IN
+			var cz := (TUNNEL_PORTAL_IN - TUNNEL_PORTAL_OUT) * 0.5
+			var top := TUNNEL_HEIGHT + 6.0
+			var outer := x + 11.0
+			var b := Basis(rt, Vector3.UP, t)
+			var xf := Transform3D(b, o)
+			var side_w := outer - x - 0.2
+			for sgn: float in [-1.0, 1.0]:
+				md.append(PropMeshes.box(Vector3(side_w, top + 3.0, depth), Vector3(sgn * (x + 0.2 + side_w * 0.5), (top + 3.0) * 0.5 - 3.0, cz)), xf)
+			md.append(PropMeshes.box(Vector3(2.0 * (x + 0.2), top - TUNNEL_HEIGHT, depth), Vector3(0, TUNNEL_HEIGHT + (top - TUNNEL_HEIGHT) * 0.5, cz)), xf)
+			# dark band over the mouth
+			md.append(PropMeshes.box(Vector3(2.0 * outer, 0.6, 0.3), Vector3(0, top - 1.2, -TUNNEL_PORTAL_OUT - 0.1)), xf)
+		var mi := MeshInstance3D.new()
+		mi.name = "%s_tunnel_%d" % [road.id, stats_tunnels["tunnels"]]
+		mi.mesh = md.to_mesh(mats.tunnel_wall)
+		mi.visibility_range_end = ROAD_RANGE
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		parent.add_child(mi)
+		# lights: a strip every 12 m on both sides of the crown
+		var lights := MeshData.new()
+		var lamp := PropMeshes.box(Vector3(0.35, 0.12, 1.6), Vector3.ZERO)
+		var s := road.row_s[rng.x] + 6.0
+		while s < road.row_s[rng.y] - 4.0:
+			var fr := road.frame_at(s)
+			for lx: float in [-x * 0.55, x * 0.55]:
+				var p := fr.origin + fr.basis.x * lx + Vector3(0, TUNNEL_HEIGHT - 0.55, 0)
+				lights.append(lamp, Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), p))
+			s += 12.0
+		if lights.verts.size() > 0:
+			var lm := MeshInstance3D.new()
+			lm.name = "%s_tunnel_lights_%d" % [road.id, stats_tunnels["tunnels"]]
+			lm.mesh = lights.to_mesh(mats.tunnel_light)
+			lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lm.visibility_range_end = 900.0
+			parent.add_child(lm)
+		# walls and portal sides: barrier layer (the body hits them, the wheel rays do not)
+		var body := StaticBody3D.new()
+		body.name = "%s_tunnel_walls_%d" % [road.id, stats_tunnels["tunnels"]]
+		body.collision_layer = LAYER_BARRIER
+		body.collision_mask = 0
+		for side: int in [-1, 1]:
+			_barrier_boxes(body, road, r0, r1, side * (x + 0.15), 0.3, 4.4)
+		parent.add_child(body)
+		stats_tunnels["tunnels"] += 1
+		stats_tunnels["tunnel_m"] += road.row_s[rng.y] - road.row_s[rng.x]
+
+
 ## Extrudes a cross-section profile (outward offset u from the paved edge, height v) along rows
 ## r0..r1 on one side; faces are oriented away from the deck (normal from the profile).
 func _extrude(md: MeshData, road: RoadPath, r0: int, r1: int, profile: Array, side: int, w: float) -> void:
@@ -395,7 +510,20 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 		var a := corner + along * radius
 		var b := corner + n * radius
 		var o := corner + along * radius + n * radius
-		var pts: Array[Vector3] = [corner, a]
+		var pts: Array[Vector3] = [corner]
+		# a curved main road (a roundabout): follow its edge first, so no gap is left between
+		# the curved edge and the straight start of the fillet
+		var wm := main.profile.paved_half_width()
+		var side_m := signf((corner - mf.origin).dot(_horizontal(mf.basis.x)))
+		var ds := signf(along.dot(t_main))
+		var s_corner := s_main + (corner - mf.origin).dot(t_main)
+		for k in range(1, 7):
+			var e := main.frame_at(s_corner + ds * radius * k / 6.0, side_m * wm).origin
+			var lin := corner + along * (radius * k / 6.0)
+			if Vector2(e.x - lin.x, e.z - lin.z).length() > 0.05:
+				pts.append(e)
+		var first_arc := pts.size()
+		pts.append(a)
 		var steps := 10
 		for k in range(1, steps):
 			var phi := PI * 0.5 * k / steps
@@ -412,16 +540,40 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 			PropMeshes.tri_facing(md, base, base + k, base + k + 1, Vector3.UP)
 		polys.append(poly)
 		# skirt (verge) along the arc, falling away from the corner
+		# a level gravel band (a wheel that cuts the corner stays on the ground), then the verge
 		var sbase := skirt.verts.size()
-		for k in range(1, pts.size()):
+		for k in range(first_arc, pts.size()):
 			var top := md.verts[base + k]
 			var out := _horizontal(o - top)
 			skirt.add_vertex(top, Vector3.UP, Vector2.ZERO, Color(1, 0, 0, 1))
-			skirt.add_vertex(top + out * 4.0 - Vector3(0, 0.45, 0), Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
-		for k in range(pts.size() - 2):
-			var i0 := sbase + k * 2
-			PropMeshes.tri_facing(skirt, i0, i0 + 1, i0 + 3, Vector3.UP)
-			PropMeshes.tri_facing(skirt, i0, i0 + 3, i0 + 2, Vector3.UP)
+			skirt.add_vertex(top + out * 1.5 - Vector3(0, 0.03, 0), Vector3.UP, Vector2.ZERO, Color(0.7, 0, 0, 1))
+			skirt.add_vertex(top + out * 5.0 - Vector3(0, 0.45, 0), Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
+		for k in range(pts.size() - first_arc - 1):
+			var i0 := sbase + k * 3
+			for r in 2:
+				PropMeshes.tri_facing(skirt, i0 + r, i0 + r + 1, i0 + r + 4, Vector3.UP)
+				PropMeshes.tri_facing(skirt, i0 + r, i0 + r + 4, i0 + r + 3, Vector3.UP)
+	# the mouth: on a curved main road its edge bows away from the branch's straight start line;
+	# fill that thin lens (fan from the branch's start point over the main edge)
+	var wm2 := main.profile.paved_half_width()
+	var side2 := signf((bf.origin - mf.origin).dot(_horizontal(mf.basis.x)))
+	var p_lo := (bf.origin + _horizontal(bf.basis.x) * -wb - mf.origin).dot(t_main)
+	var p_hi := (bf.origin + _horizontal(bf.basis.x) * wb - mf.origin).dot(t_main)
+	var mid_e := main.frame_at(s_main + (p_lo + p_hi) * 0.5, side2 * wm2).origin
+	if Vector2(mid_e.x - bf.origin.x, mid_e.z - bf.origin.z).length() > 0.03:
+		var mb := md.verts.size()
+		var on0 := main.nearest(bf.origin)
+		md.add_vertex(Vector3(bf.origin.x, main.surface_height(on0.x, clampf(on0.y, -wm2, wm2)), bf.origin.z), Vector3.UP, Vector2.ZERO, Color(0, 0, 0, 0))
+		var lens: Array[Vector3] = [bf.origin + _horizontal(bf.basis.x) * -wb]
+		for k in 9:
+			var ext := signf(p_hi - p_lo) # 1 m past each corner, 0.3 m inside the main's edge
+			lens.append(main.frame_at(s_main + lerpf(p_lo - ext, p_hi + ext, k / 8.0), side2 * (wm2 - 0.3)).origin)
+		lens.append(bf.origin + _horizontal(bf.basis.x) * wb)
+		for q in lens:
+			var on_q := main.nearest(q)
+			md.add_vertex(Vector3(q.x, main.surface_height(on_q.x, clampf(on_q.y, -wm2, wm2)), q.z), Vector3.UP, Vector2.ZERO, Color(0, 0, 0, 0))
+		for k in lens.size() - 1:
+			PropMeshes.tri_facing(md, mb, mb + 1 + k, mb + 2 + k, Vector3.UP)
 	var mesh := ArrayMesh.new()
 	md.commit(mesh, mats.road(main.profile))
 	skirt.commit(mesh, mats.verge)

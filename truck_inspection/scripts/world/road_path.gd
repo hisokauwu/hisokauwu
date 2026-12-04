@@ -26,12 +26,16 @@ const FLAT := 64
 const NO_MARKINGS := 128
 const NO_GUARD_L := 256
 const NO_GUARD_R := 512
+const TUNNEL := 1024
 
 var id := ""
 var display_name := ""
 var profile: RoadProfile
 var closed := false
 var length := 0.0
+var auto_signs := true ## curve warnings / chevrons / km markers (off for roundabouts)
+var level := NAN ## if set, the road is level at this height (roundabouts)
+var auto_bridges := true ## false: high sections become embankments instead of bridges (mountain roads)
 
 # horizontal elements
 var _el_type := PackedInt32Array() ## 0 = line, 1 = arc
@@ -54,7 +58,7 @@ var _vs := PackedFloat32Array()
 var _vh := PackedFloat32Array()
 var _vm := PackedFloat32Array()
 
-## Spans: {"kind": "bridge"|"no_verge"|"no_edge"|"flat"|"no_markings"|"no_guard", "from": s, "to": s, "side": -1|0|1}
+## Spans: {"kind": "bridge"|"tunnel"|"no_verge"|"no_edge"|"flat"|"no_markings"|"no_guard", "from": s, "to": s, "side": -1|0|1}
 var spans: Array[Dictionary] = []
 
 # rows (index 0..rows-1; a closed road repeats row 0 as its last row)
@@ -335,6 +339,8 @@ func build_rows() -> void:
 			match sp["kind"]:
 				"bridge":
 					f |= BRIDGE | NO_VERGE_L | NO_VERGE_R | SOLID_CENTER
+				"tunnel":
+					f |= TUNNEL | NO_VERGE_L | NO_VERGE_R | NO_GUARD_L | NO_GUARD_R | SOLID_CENTER
 				"no_verge":
 					f |= (NO_VERGE_L if side <= 0 else 0) | (NO_VERGE_R if side >= 0 else 0)
 				"no_edge":

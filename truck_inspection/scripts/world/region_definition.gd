@@ -43,6 +43,38 @@ func rivers() -> Array[Dictionary]:
 	return []
 
 
+## Lakes: Array of {"centre": Vector2, "radii": Vector2, "level": float}
+func lakes() -> Array[Dictionary]:
+	return []
+
+
+## Waterfalls: Array of {"top": Vector3 (centre of the lip, water level), "bottom": Vector3, "width": float}
+func waterfalls() -> Array[Dictionary]:
+	return []
+
+
+## 0 … 1: cultivated field (striped crops on the terrain, no trees)
+func field(_x: float, _z: float) -> float:
+	return 0.0
+
+
+## Routes the world test drives (and the minimap can show): Array of routes, each an Array of
+## legs [road id, s_from, s_to] that meet at junctions. s_to may pass the end of a closed road.
+## A leg's s_from of -1 means "where the truck is" (first leg only).
+func test_routes(_r: WorldRegion) -> Array:
+	return []
+
+
+## Places the minimap can route to: Array of {"name": String (English key, translated by I18n),
+## "road": RoadPath, "s": float}. Default: the middle of every lay-by.
+func destinations(r: WorldRegion) -> Array:
+	var out := []
+	for k in r.lay_bys.size():
+		var lb: Dictionary = r.lay_bys[k]
+		out.append({"name": "Rest area", "road": lb["road"], "s": (float(lb["s0"]) + float(lb["s1"])) * 0.5})
+	return out
+
+
 func layout(_r: WorldRegion) -> void:
 	pass
 

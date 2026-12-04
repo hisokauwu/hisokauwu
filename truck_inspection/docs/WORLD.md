@@ -15,9 +15,11 @@ WorldDrive (world_drive.gd)
     │   ├── Roads     (road chunks, bridges, guardrails, fillets, lay-bys)
     │   ├── Structures (buildings, signs, lamps, poles; batched per cluster and material)
     │   ├── Vegetation (MultiMeshes)
-    │   └── Water
+    │   └── Water (river, lake, waterfall)
     ├── TimeOfDay (time_of_day.gd)
-    └── WorldHud  (world_hud.gd)
+    ├── WorldHud  (world_hud.gd)
+    │   └── WorldMinimap (world_minimap.gd)  circular GPS map, top right
+    └── TruckRecovery (truck_recovery.gd)
 ```
 
 ## Files
@@ -33,8 +35,12 @@ WorldDrive (world_drive.gd)
 | `world_drive.gd` | WorldDrive | Loading screen; builds the region step by step; instances `driving.tscn` and removes its test track; places the truck at the spawn; adds TimeOfDay and WorldHud; runs `WorldTest` when asked |
 | `world_region.gd` | WorldRegion | Builds a region in steps. Holds the API that regions use (roads, junctions, flat sections, lay-bys, pads, roadside placement) |
 | `region_definition.gd` | RegionDefinition | Base class of a region: landscape functions, `layout()`, `decorate()`, `spawn()`, sky and fog colours |
-| `region_registry.gd` | RegionRegistry | Region id → script. Default `valle_alto` |
-| `regions/region_valle_alto.gd` | – | The first region |
+| `region_registry.gd` | RegionRegistry | Region id → script. Default `valle_grande` |
+| `regions/region_valle_grande.gd` | – | The current region (5.6 × 5.6 km, see below) |
+| `regions/region_valle_alto.gd` | – | The first region (still available with `-- --region=valle_alto`) |
+| `region_natural_cache.gd` | RegionNaturalCache | Baked natural terrain layers (`data/regions/<id>_natural.res`) |
+| `route_planner.gd` | RoutePlanner | Shortest route over the road network (junction graph, Dijkstra; roundabouts one-way) |
+| `world_minimap.gd` | WorldMinimap | Circular GPS minimap |
 | `country_style.gd` | CountryStyle | Sign colours, sign words, marking colours, traffic side, per country |
 | `road_profile.gd` | RoadProfile | Cross-section and rules of a road class (`highway()`, `secondary()`) |
 | `road_path.gd` | RoadPath | Road geometry: alignment, vertical profile, superelevation, rows, spans, queries |
@@ -47,10 +53,18 @@ WorldDrive (world_drive.gd)
 | `world_materials.gd` | WorldMaterials | Shared materials with runtime noise textures; `set_night()`, `set_wetness()` |
 | `time_of_day.gd` | TimeOfDay | Day/night cycle |
 | `world_hud.gd` | WorldHud | Clock and on-device performance readout |
+| `truck_recovery.gd` | TruckRecovery | Puts a rolled-over truck back on the nearest lane (asks first) |
 | `world_test.gd` | WorldTest | Automated world checks (`--worldtest`) and screenshots (`--worldshots=<dir>`) |
 
 ### Shaders (`materials/world/`)
-`road`, `lot`, `terrain`, `water`, `foliage`, `grass`, `building`, `roof`, `lamp` (`.gdshader`).
+`road`, `lot`, `terrain` (with crop fields), `water`, `waterfall`, `foliage`, `grass`, `building`,
+`roof`, `lamp` (`.gdshader`).
+
+### Tools (`tools/`, not exported)
+| File | Purpose |
+|---|---|
+| `bake_region.gd` | `godot --headless --path . -s tools/bake_region.gd` bakes the natural terrain layers of every region into `data/regions/<id>_natural.res`. **Run it after changing a region's landscape functions.** The files are not in git; CI bakes them before the tests and the export, and the APK contains them. Without a cache the region is computed at start-up (slower, same result; the world test checks they match) |
+| `region_probe.gd` | Builds a region without the driving scene, prints build times, road lengths, grades, bridges and tunnels, and saves a top-down PNG |
 Every texture is a `NoiseTexture2D` generated at runtime. There are **no image assets and no
 third-party assets** in the world.
 
@@ -115,6 +129,56 @@ guardrail rules are all fields of the profile.
 Placement is deterministic and avoids roads, flat areas, buildings, water, steep slopes and the
 tree line. Only trees cast shadows.
 
+## Region "Valle Grande" (default)
+A fictional mountain valley, 5.6 × 5.6 km, laid out after the owner's reference map. Spanish
+signs, right-hand traffic.
+- **Highway loop** (10.9 km, 44–113 m): sweeping curves, 7 bridges, **5 tunnels** (918 m in all)
+  through the northern spurs, guardrails, shoulders, markings; steepest 9.7 %.
+- **Roundabout** (R 30 m, one-way anticlockwise) joining the highway, the central road and the
+  industrial road.
+- **Central road** (3.2 km) with a 246 m viaduct over the river; **village road** (0.9 km) past
+  the church plaza; **access road** (1.9 km) to the truck stop; **river road** (1.8 km) with a
+  182 m bridge; **industrial road** (0.75 km) with two loading yards.
+- **Mirador road** (1.4 km, 113–196 m): hairpins built as pairs of 90° corners, up to 10.1 %, a
+  viewpoint lay-by at the top.
+- **River** from the north lake (with a **waterfall**) down the valley, rocky banks; **lake**.
+- **Village** with church (tower and spire), houses on pads, plaza, benches, lamps; **3 farms**
+  with crop fields (drawn by the terrain shader).
+- **Industrial park**: warehouses, factory with chimneys, silos, containers, parked trucks.
+- **Truck stop** (spawn): 112 × 260 m lot with truck bays, fuel canopy and pumps, shop, lamps.
+- **Forests**: about 66,000 trees of 7 species (spruce, pine, birch, 2 conifers, 2 broadleaf),
+  chosen by noise patches and altitude, plus bushes, rocks and grass.
+
+### Tunnels
+`r.add_tunnel(road, s0, s1)`. The road profile through a tunnel is smooth (soft keys at the
+portals); the portals move inwards until at least 9 m of rock cover them. The terrain is kept at
+least 8.5 m over the tube, but only between the portals, so the approach cuttings stay at road
+level. At each portal the terrain has a hole (NaN vertices: no mesh, no collision) as wide as the
+portal blocks that hide its edges. Inside: an arched concrete tube, lights every 12 m, wall
+collision on layer 2. The tests check the paved surface and both lanes of every portal.
+
+### Baked terrain
+The natural height, forest, wetness and field layers are baked by `tools/bake_region.gd`
+(`data/regions/valle_grande_natural.res`, about 3 MB). Start-up: about 4 s on the CI machine
+(vegetation 2.2 s is the largest step).
+
+## Minimap (`WorldMinimap`)
+- Top right, 145 px at 1280×720 (scaled with the controls), placed automatically in the
+  right-most free spot along the top edge, clear of every visible control, the dashboard and the
+  clock (re-checked on resize and after the layout editor).
+- Dark metallic ring; inside: terrain colours (grass, forest, fields, rock, snow, water, hill
+  shading) from the region's own terrain arrays, the lake and rivers, lay-bys, and every road at
+  its real paved width with bridges, tunnels and centre-line dashes when zoomed in.
+- The truck is an arrow at the centre. Heading-up (map turns) or north-up.
+- A **red route** to the current destination (truck stop, village, industrial park, viewpoint),
+  computed by `RoutePlanner` (Dijkstra over the junction graph; roundabouts one-way) and
+  recomputed when the truck leaves it; the remaining distance is shown at the bottom. On arrival
+  the next destination is chosen.
+- Touch: **tap** = zoom (220 / 450 / 900 m); **tap the N** = heading-up / north-up; **hold** =
+  next destination. Saved in `user://settings.cfg` `[minimap]`.
+- Cost: the map is drawn once in world coordinates; following the truck only changes a Node2D
+  transform. The frame and arrow redraw at 20 Hz, the route check runs every 2 s.
+
 ## Region "Valle Alto"
 A fictional South American mountain valley with Spanish signs and right-hand traffic.
 - **Highway "Carretera del Valle":** an 8.4 km loop from −12 m to 69 m height.
@@ -165,25 +229,37 @@ whose colours and words still need checking against each country's rules**.
 ```
 godot --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --worldtest
 ```
-24 checks; prints `WORLDTEST: PASS (24 checks, 0 failed)`. It runs in CI before the APK is exported.
+Prints `WORLDTEST: PASS (N checks, 0 failed)` (see the latest report in `docs/informes/` for the
+count and timings). It runs in CI before the APK is exported. Development helpers:
+`-- --wtonly=test_surface_sweep,test_minimap` runs only those checks; `WT_ROUTE=2,3` drives only
+those test routes; `WT_TRACE=1` prints the autopilot every 0.5 s.
 
 | Check | What it does |
 |---|---|
-| Spawn | Truck rests in the rest area: 4/4 wheels down, level, not moving |
-| Collision sweep | Rays down on every road row, at mid-row and 2 cm either side of every row (every chunk seam), at 5 lateral positions across the paved width. Every ray must hit layer 1 within 5 cm of the road surface. Highway 63,315 rays, secondary 18,120 rays, plus the lay-by grid (3,500 rays) |
-| Drops | Truck dropped from 0.5 m on 3 chunk seams and the middle of every bridge: lands, rests on the road |
-| Hill start | On the steepest grade of each road: the parking brake holds in D, then it pulls away with no rollback and reaches 20 km/h |
-| Downhill braking | Full braking from 60 km/h on the steepest descent: distance and lane keeping; then the parking brake holds |
-| Curves | Tightest highway curve (R 220 m) at 40, 60 and 80 km/h: stays in lane, all wheels down, roll |
-| Route | Autopilot (pure pursuit + PI speed control) drives 17 km: out of the rest area (U-turn over the bays), secondary road to junction 1, a full highway lap and on to junction 2, then the whole secondary road through the hamlet back to the rest area. Checks lane keeping, wheel contact, chassis contact (lamp posts, buildings, parapets, guardrails), never below the surface, roll |
+| Natural cache | The baked layers match a fresh computation at 3000 vertices |
+| Road network | Every road reachable from the highway; the test routes drive ≥ 90 % of every road (roundabouts: half a lap) |
+| Spawn | Truck rests at the truck stop: 4/4 wheels down, level, not moving |
+| Collision sweep | Rays down on every road row, at mid-row and 2 cm either side of every row (every chunk seam), at 5 lateral positions across the paved width, and a grid over every lay-by. Every ray must hit layer 1 within 5 cm of the road surface (about 160,000 rays) |
+| Lanes clear | Rays along every lane at 1.2 m and 3.6 m height: nothing in the way (terrain, walls, portals, signs) |
+| Tunnel portals | Both lanes open at 1 / 2.5 / 4.5 m height through every portal |
+| Drops | Truck dropped from 0.5 m on chunk seams and the middle of every bridge: lands, rests on the road |
+| Hill start | On the steepest grade of the highway and of the steepest other road: parking brake holds in D, then it pulls away with no rollback and reaches 20 km/h |
+| Downhill braking | Full braking from 60 km/h on the steepest descent; then the parking brake holds |
+| Curves | Tightest highway curve at 40, 60 and 80 km/h: stays in lane, all wheels down, roll |
+| Routes | 6 autopilot routes from the region (`test_routes`): truck stop → full highway lap (through all 5 tunnels and 7 bridges), the village, the roundabout and the industrial park, the river road, up and down the mirador hairpins. Lane keeping (0.45 m on roads; 1.2 m in junction turns, roundabouts and hairpins; 1.5 m in lots), wheel contact, chassis contact, never below the surface, roll |
+| Minimap | Placement on 7 screen shapes (incl. 2436×1080) clear of every control and the clock; truck at the centre and heading up/north up on 18 road positions; route from the truck to the destination; a route to every destination; the distance shrinks as the truck advances |
+| Rollovers and recovery | See [`CHANGES.md`](CHANGES.md): side, roof, sliding, 80 km/h, hillside, embankment, guardrail; the recovery button and its confirmation |
 
 ### Screenshots (`--worldshots=<dir>`, needs a display)
 ```
 xvfb-run -a -s "-screen 0 1280x720x24" godot --path truck_inspection --rendering-method mobile \
   --resolution 1280x720 --fixed-fps 30 res://scenes/world_drive.tscn -- --worldshots=/abs/dir
 ```
-Driving-camera views of the rest area, the junctions, the highway, the hamlet, every bridge, the
-climb, the pass and the descent; night, sunset and an overview. It also prints draws, objects and
+Minimap views (`m01…m02`, cropped at every zoom and north-up), then driving-camera views of the
+region's `shot_spots` (truck stop, village, church, viaduct, tunnel portal and inside, roundabout,
+industrial park, hairpins, viewpoint, bridges, waterfall, forest), the cabin view, night, sunset,
+a straight-down map of the whole region and an oblique overview. `-- --minimaponly` stops after
+the minimap views. It also prints draws, objects and
 primitives per view, and a primitive breakdown per world layer.
 
 ### The existing driving test suite

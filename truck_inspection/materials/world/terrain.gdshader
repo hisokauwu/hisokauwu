@@ -37,6 +37,15 @@ void fragment() {
 	float dirt_f = clamp(COLOR.r * (0.75 + d2 * 0.5), 0.0, 1.0);
 	vec3 col = mix(grass, dirt * (0.8 + d1 * 0.4), dirt_f);
 	col = mix(col, col * vec3(0.7, 0.72, 0.7), COLOR.b);
+	// cultivated fields (1 - COLOR.a): a patchwork of plots, each with its own crop and row direction
+	float fld = 1.0 - COLOR.a;
+	vec2 plot = floor(w / 85.0);
+	float ph = fract(sin(dot(plot, vec2(12.9898, 78.233))) * 43758.5453);
+	float pa = ph * 3.14159;
+	float rows = sin(dot(w, vec2(cos(pa), sin(pa))) * 2.2) * 0.5 + 0.5;
+	vec3 crop = ph < 0.3 ? vec3(0.62, 0.54, 0.26) : (ph < 0.62 ? vec3(0.27, 0.40, 0.12) : (ph < 0.85 ? vec3(0.38, 0.29, 0.19) : vec3(0.46, 0.48, 0.18)));
+	crop *= 0.82 + rows * 0.26 + (d1 - 0.5) * 0.2;
+	col = mix(col, crop, smoothstep(0.05, 0.5, fld));
 	// rock: a side projection on steep slopes avoids the stretched look
 	float r1 = texture(detail_tex, vec2(wpos.x + wpos.z, wpos.y) * 0.09).r;
 	vec3 rock = mix(rock_dark, rock_light, r1 * 0.8 + d2 * 0.3);

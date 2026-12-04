@@ -18,7 +18,7 @@ env:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,6 +97,13 @@ jobs:
       - name: Import project
         run: timeout 900 "$GODOT" --headless --path truck_inspection --import || true
 
+      - name: Bake region terrain caches (data/regions/*_natural.res, packed into the APK)
+        run: |
+          set -o pipefail
+          timeout 900 "$GODOT" --headless --path truck_inspection -s tools/bake_region.gd 2>&1 | tee bake.log | grep -E "BAKE|SCRIPT ERROR"
+          grep -q "BAKE: OK" bake.log
+          ls -l truck_inspection/data/regions/
+
       - name: Vehicle physics tests (drive test suite, headless)
         run: |
           set -o pipefail
@@ -104,10 +111,10 @@ jobs:
             | tee drivetest.log | grep --line-buffered -E "DRIVETEST|SCRIPT ERROR|Parse Error|ERROR"
           grep -q "DRIVETEST: PASS" drivetest.log
 
-      - name: World tests (collision sweep, drops, grades, curves, autopilot route, rollovers; headless)
+      - name: World tests (collision sweep, tunnels, drops, grades, curves, autopilot routes, minimap, rollovers; headless)
         run: |
           set -o pipefail
-          timeout 1500 "$GODOT" --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --worldtest 2>&1 \
+          timeout 2400 "$GODOT" --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --worldtest 2>&1 \
             | tee worldtest.log | grep --line-buffered -E "WORLDTEST|SCRIPT ERROR|Parse Error"
           grep -q "WORLDTEST: PASS" worldtest.log
 
@@ -135,6 +142,8 @@ jobs:
           grep -rqa "res://scenes/world_drive.tscn" apk_x/assets/project.binary
           if grep -rqa "rutadecarga" apk_x; then echo "old game package found"; exit 1; fi
           for f in scenes/world_drive.tscn scripts/world/world_drive scripts/world/world_region scripts/world/regions/region_valle_alto \
+                   scripts/world/regions/region_valle_grande scripts/world/world_minimap scripts/world/route_planner \
+                   data/regions/valle_grande_natural data/regions/valle_alto_natural \
                    scenes/driving.tscn scripts/driving/truck_vehicle scripts/driving/truck_wheel \
                    scripts/driving/truck_drivetrain scripts/driving/vehicle_input scripts/driving/ui/driving_controls; do
             if find apk_x/assets -path "*$f*" | grep -q .; then echo "OK   $f"; \

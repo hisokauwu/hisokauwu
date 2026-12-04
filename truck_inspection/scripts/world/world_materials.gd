@@ -29,6 +29,10 @@ var painted: StandardMaterial3D ## vertex colours (signs, posts, small props)
 var wood: StandardMaterial3D
 var dark: StandardMaterial3D
 var glass: StandardMaterial3D
+var tunnel_wall: StandardMaterial3D
+var tunnel_light: StandardMaterial3D
+var waterfall: ShaderMaterial
+var foam: StandardMaterial3D
 
 var road_materials := {} ## RoadProfile.name -> ShaderMaterial
 var night_materials: Array[ShaderMaterial] = []
@@ -98,6 +102,28 @@ func _init() -> void:
 	dark = StandardMaterial3D.new()
 	dark.albedo_color = Color(0.09, 0.09, 0.1)
 	dark.roughness = 0.6
+
+	tunnel_wall = concrete.duplicate() as StandardMaterial3D
+	tunnel_wall.albedo_color = Color(0.5, 0.5, 0.48)
+	tunnel_wall.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	tunnel_light = StandardMaterial3D.new()
+	tunnel_light.albedo_color = Color(1.0, 0.85, 0.55)
+	tunnel_light.emission_enabled = true
+	tunnel_light.emission = Color(1.0, 0.78, 0.45)
+	tunnel_light.emission_energy_multiplier = 2.5
+	tunnel_light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+	waterfall = _shader("waterfall.gdshader")
+	waterfall.set_shader_parameter("noise_tex", detail)
+
+	foam = StandardMaterial3D.new()
+	foam.albedo_color = Color(0.86, 0.9, 0.92)
+	foam.albedo_texture = detail
+	foam.uv1_triplanar = true
+	foam.uv1_world_triplanar = true
+	foam.uv1_scale = Vector3(0.3, 0.3, 0.3)
+	foam.roughness = 0.4
 
 	glass = StandardMaterial3D.new()
 	glass.albedo_color = Color(0.12, 0.15, 0.17)

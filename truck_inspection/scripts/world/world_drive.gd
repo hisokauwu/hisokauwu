@@ -18,6 +18,7 @@ var driving: Node3D
 var tod: TimeOfDay
 var hud: WorldHud
 var recovery: TruckRecovery
+var minimap: WorldMinimap
 var build_ms := 0.0
 var _loading: CanvasLayer
 var _label: Label
@@ -60,6 +61,9 @@ func _ready() -> void:
 	hud.name = "WorldHud"
 	add_child(hud)
 	hud.setup(tod)
+	minimap = WorldMinimap.new()
+	hud.add_child(minimap)
+	minimap.setup(region, driving.get("controls"), hud, driving.get_node("Truck"))
 	recovery = TruckRecovery.new()
 	recovery.name = "TruckRecovery"
 	add_child(recovery)

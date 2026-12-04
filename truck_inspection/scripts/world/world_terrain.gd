@@ -28,6 +28,9 @@ var forest := PackedFloat32Array()
 var wet := PackedFloat32Array()
 var _target := PackedFloat32Array()
 var _ceiling := PackedFloat32Array() ## under bridge decks the terrain stays below this
+var _floor := PackedFloat32Array() ## over tunnels the terrain stays above this
+var hole := PackedByteArray() ## 1 = no terrain at this vertex (tunnel portals): render and collision skip its cells
+var field := PackedFloat32Array() ## cultivated fields (vertex alpha of the render mesh)
 
 
 func setup(p_size: float, p_spacing: float) -> void:
@@ -43,6 +46,11 @@ func setup(p_size: float, p_spacing: float) -> void:
 	_target.resize(count)
 	_ceiling.resize(count)
 	_ceiling.fill(1e9)
+	_floor.resize(count)
+	_floor.fill(-1e9)
+	hole.resize(count)
+	hole.fill(0)
+	field.resize(count)
 	dirt.resize(count)
 	forest.resize(count)
 	wet.resize(count)
@@ -52,7 +60,28 @@ func vertex_pos(i: int, j: int) -> Vector2:
 	return Vector2(origin.x + i * spacing, origin.y + j * spacing)
 
 
+var from_cache := false ## the natural layers came from the baked file
+
+
+## Natural height, forest, wetness and fields at every vertex: from the baked file when it fits
+## this grid, else computed from the region's functions.
 func fill_natural(def: RegionDefinition) -> void:
+	var path := RegionNaturalCache.path_for(def.id)
+	if ResourceLoader.exists(path):
+		var c := load(path) as RegionNaturalCache
+		if c and c.n == n and is_equal_approx(c.size, size) and is_equal_approx(c.spacing, spacing) \
+				and c.heights.size() == n * n and c.forest.size() == n * n and c.wet.size() == n * n and c.field.size() == n * n:
+			natural = c.heights
+			forest = c.forest
+			wet = c.wet
+			field = c.field
+			heights = natural.duplicate()
+			from_cache = true
+			return
+	compute_natural(def)
+
+
+func compute_natural(def: RegionDefinition) -> void:
 	for j in n:
 		var z := origin.y + j * spacing
 		for i in n:
@@ -61,7 +90,22 @@ func fill_natural(def: RegionDefinition) -> void:
 			natural[k] = def.natural_height(x, z)
 			forest[k] = def.forest_density(x, z)
 			wet[k] = def.wetness(x, z)
+			field[k] = def.field(x, z)
 	heights = natural.duplicate()
+	from_cache = false
+
+
+## Natural forest density / wetness at the nearest vertex (cheap lookups for the scatterers).
+func forest_at(x: float, z: float) -> float:
+	var i := clampi(int(round((x - origin.x) / spacing)), 0, n - 1)
+	var j := clampi(int(round((z - origin.y) / spacing)), 0, n - 1)
+	return forest[j * n + i]
+
+
+func wet_at(x: float, z: float) -> float:
+	var i := clampi(int(round((x - origin.x) / spacing)), 0, n - 1)
+	var j := clampi(int(round((z - origin.y) / spacing)), 0, n - 1)
+	return wet[j * n + i]
 
 
 ## Bilinear height of the final terrain (or of the natural one).
@@ -113,6 +157,8 @@ func conform_road(road: RoadPath) -> void:
 		# DECK_CLEARANCE below the deck surface
 		if road.row_flags[i] & RoadPath.BRIDGE and road.row_flags[j] & RoadPath.BRIDGE:
 			_ceiling_segment(road, i, j, w)
+		elif road.row_flags[i] & RoadPath.TUNNEL and road.row_flags[j] & RoadPath.TUNNEL:
+			_floor_segment(road, i, j, w)
 		else: # includes the strides that reach onto a bridge end: abutment fill
 			_conform_segment(road, i, j, w, flat, reach, p.verge_drop)
 		i = j
@@ -147,6 +193,69 @@ func _ceiling_segment(road: RoadPath, ia: int, ib: int, w: float) -> void:
 			var low := minf(a3.y, b3.y) - absf(road.row_bank[ia]) * w
 			var k := j * n + i
 			_ceiling[k] = minf(_ceiling[k], low - DECK_CLEARANCE + maxf(d - w, 0.0))
+
+
+const TUNNEL_ROOF := 8.5 ## ground over a tunnel stays at least this far above the road
+const TUNNEL_WIDTH := 7.0 ## beyond the paved edge
+
+
+func _floor_segment(road: RoadPath, ia: int, ib: int, w: float) -> void:
+	var a3 := road.row_pos[ia]
+	var b3 := road.row_pos[ib]
+	var a := Vector2(a3.x, a3.z)
+	var b := Vector2(b3.x, b3.z)
+	var ab := b - a
+	var len2 := maxf(ab.length_squared(), 1e-6)
+	var reach := w + TUNNEL_WIDTH
+	# segment ends where the neighbouring stride is tunnel too (not the portal)
+	var stride := ib - ia
+	var open_a := ia - stride >= 0 and road.row_flags[ia - stride] & RoadPath.TUNNEL != 0
+	var open_b := ib + stride < road.rows() and road.row_flags[ib + stride] & RoadPath.TUNNEL != 0
+	var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(reach, reach)
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(reach, reach)
+	var i0 := clampi(int(floor((lo.x - origin.x) / spacing)), 0, n - 1)
+	var i1 := clampi(int(ceil((hi.x - origin.x) / spacing)), 0, n - 1)
+	var j0 := clampi(int(floor((lo.y - origin.y) / spacing)), 0, n - 1)
+	var j1 := clampi(int(ceil((hi.y - origin.y) / spacing)), 0, n - 1)
+	for j in range(j0, j1 + 1):
+		var z := origin.y + j * spacing
+		for i in range(i0, i1 + 1):
+			var q := Vector2(origin.x + i * spacing, z)
+			var tu := (q - a).dot(ab) / len2
+			# only beside the segment (a little overlap at joints, none at the portals):
+			# the approach cutting stays at road level
+			if tu < (-0.15 if open_a else 0.0) or tu > (1.15 if open_b else 1.0):
+				continue
+			var t := clampf(tu, 0.0, 1.0)
+			if q.distance_to(a + ab * t) > reach:
+				continue
+			var k := j * n + i
+			_floor[k] = maxf(_floor[k], lerpf(a3.y, b3.y, t) + TUNNEL_ROOF)
+
+
+## Portal openings: no terrain where the tunnel mouth is (the portal structure hides the edges).
+## Call after finish_conform().
+func cut_portals(road: RoadPath) -> void:
+	var w := road.profile.paved_half_width()
+	for rng in RoadBuilder.tunnel_ranges(road):
+		for end in 2:
+			var ri := rng.x if end == 0 else rng.y
+			var o := road.row_pos[ri]
+			var t := RoadBuilder._horizontal(road.row_tan[ri]) * (1.0 if end == 0 else -1.0) # into the tunnel
+			var rt := RoadBuilder._horizontal(road.row_right[ri])
+			var reach := w + 20.0
+			var i0 := clampi(int(floor((o.x - reach - origin.x) / spacing)), 0, n - 1)
+			var i1 := clampi(int(ceil((o.x + reach - origin.x) / spacing)), 0, n - 1)
+			var j0 := clampi(int(floor((o.z - reach - origin.y) / spacing)), 0, n - 1)
+			var j1 := clampi(int(ceil((o.z + reach - origin.y) / spacing)), 0, n - 1)
+			for j in range(j0, j1 + 1):
+				for i in range(i0, i1 + 1):
+					var q := Vector3(origin.x + i * spacing, 0.0, origin.y + j * spacing) - Vector3(o.x, 0.0, o.z)
+					var along := q.dot(t)
+					# as wide as the portal's side blocks hide (a raised vertex beside the mouth
+					# would tilt its terrain cell over the lane edge)
+					if absf(q.dot(rt)) < w + 9.0 and along > -2.0 and along < 18.0:
+						hole[j * n + i] = 1
 
 
 func _conform_segment(road: RoadPath, ia: int, ib: int, w: float, flat: float, reach: float, drop: float) -> void:
@@ -240,6 +349,8 @@ func finish_conform() -> void:
 	for k in heights.size():
 		if _ceiling[k] < heights[k]:
 			heights[k] = _ceiling[k]
+		if _floor[k] > heights[k]:
+			heights[k] = _floor[k]
 
 
 # ------------------------------------------------------------------ meshes and collision
@@ -275,7 +386,7 @@ func build(parent: Node3D, material: Material) -> void:
 	var scaled := PackedFloat32Array()
 	scaled.resize(heights.size())
 	for k in heights.size():
-		scaled[k] = heights[k] / spacing
+		scaled[k] = NAN if hole[k] else heights[k] / spacing
 	shape.map_data = scaled
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
@@ -309,9 +420,13 @@ func _chunk_mesh(ci: int, cj: int, step: int, skirts: bool) -> MeshData:
 			var j := j0 + b * step
 			var k := j * n + i
 			var p := Vector3(origin.x + i * spacing, heights[k], origin.y + j * spacing)
-			md.add_vertex(p, _normal(i, j), Vector2(p.x, p.z), Color(dirt[k], forest[k], wet[k], 1.0))
+			md.add_vertex(p, _normal(i, j), Vector2(p.x, p.z), Color(dirt[k], forest[k], wet[k], 1.0 - field[k] * (1.0 - dirt[k])))
 	for b in cells:
 		for a in cells:
+			if step == 1:
+				var kk := (j0 + b) * n + i0 + a
+				if hole[kk] or hole[kk + 1] or hole[kk + n] or hole[kk + n + 1]:
+					continue
 			var v00 := b * side + a
 			var v10 := v00 + 1
 			var v01 := v00 + side

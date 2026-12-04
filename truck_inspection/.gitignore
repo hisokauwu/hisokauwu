@@ -1,3 +1,4 @@
 # Godot cache
 .godot/
 *.tmp
+data/regions/*_natural.res

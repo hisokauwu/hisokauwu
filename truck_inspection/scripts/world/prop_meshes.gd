@@ -302,6 +302,44 @@ static func broadleaf(rng: RandomNumberGenerator, lod := 0) -> MeshData:
 	return md
 
 
+## Tall narrow spruce (six tiers); lod 1 = one narrow cone.
+static func spruce(rng: RandomNumberGenerator, lod := 0) -> MeshData:
+	var md := MeshData.new()
+	md.use_colors = true
+	var green := Color(0.10, 0.20, 0.12, 1.0)
+	if lod == 0:
+		md.append(cylinder(0.2, 2.0, 5, Color(0.28, 0.2, 0.15, 0.0), Vector3.ZERO, false, 0.1))
+		for t in 6:
+			var r := 1.85 * (1.0 - t * 0.15)
+			var shade := 0.88 + t * 0.05
+			md.append(cone(r, 2.9 - t * 0.2, 7, Color(green.r * shade, green.g * shade, green.b * shade, 1.0), Vector3(0, 1.2 + t * 1.9, 0), 0.1, rng))
+	else:
+		md.append(cone(1.7, 13.0, 5, green, Vector3(0, 0.8, 0)))
+	return md
+
+
+## Pine: long bare trunk, crown at the top.
+static func pine(rng: RandomNumberGenerator) -> MeshData:
+	var md := MeshData.new()
+	md.use_colors = true
+	md.append(cylinder(0.24, 8.0, 6, Color(0.42, 0.28, 0.18, 0.0), Vector3.ZERO, false, 0.13))
+	var green := Color(0.16, 0.27, 0.13, 1.0)
+	md.append(cone(2.8, 2.4, 8, green * 0.92, Vector3(0, 6.2, 0), 0.18, rng))
+	md.append(cone(2.3, 2.3, 8, green, Vector3(0, 7.7, 0), 0.18, rng))
+	md.append(cone(1.5, 2.2, 7, green * 1.08, Vector3(0, 9.2, 0), 0.15, rng))
+	return md
+
+
+## Birch-like tree: pale trunk, light oval crown.
+static func birch(rng: RandomNumberGenerator) -> MeshData:
+	var md := MeshData.new()
+	md.use_colors = true
+	md.append(cylinder(0.18, 5.5, 6, Color(0.82, 0.8, 0.74, 0.0), Vector3.ZERO, false, 0.1))
+	md.append(blob(Vector3(1.9, 3.3, 1.9), Color(0.33, 0.44, 0.15, 1.0), rng, 0.2, Vector3(0, 6.6, 0), 1.0, 0))
+	md.append(blob(Vector3(1.3, 1.9, 1.3), Color(0.36, 0.47, 0.16, 1.0), rng, 0.25, Vector3(0.6, 8.6, 0.3), 1.0, 0))
+	return md
+
+
 static func bush(rng: RandomNumberGenerator) -> MeshData:
 	var md := blob(Vector3(1.0, 0.7, 1.0), Color(0.2, 0.29, 0.11, 0.6), rng, 0.3, Vector3(0, 0.45, 0), 0.6, 0)
 	return md

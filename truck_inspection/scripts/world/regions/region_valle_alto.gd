@@ -289,3 +289,28 @@ func spawn(r: WorldRegion) -> Transform3D:
 	var fwd := Vector3(lot["frame"].basis.z)
 	var left := Vector3.UP.cross(fwd).normalized()
 	return Transform3D(Basis(left, Vector3.UP, fwd), p + Vector3(0, 0.05, 0))
+
+
+# ------------------------------------------------------------------ test routes and screenshots
+
+## Rest area -> secondary road back to junction 1 -> a full lap of the highway -> junction 2 ->
+## the whole secondary road (hamlet) back towards the rest area.
+func test_routes(r: WorldRegion) -> Array:
+	var hw := r.road("highway")
+	var sec := r.road("secondary")
+	var s_end := s_j2
+	while s_end < s_j1 + hw.length:
+		s_end += hw.length
+	return [[["lot", 0], ["secondary", -1.0, 0.0], ["highway", s_j1, s_end], ["secondary", sec.length, 260.0]]]
+
+
+func shot_spots(r: WorldRegion) -> Array:
+	var hw := r.road("highway")
+	var lw := hw.profile.lane_width * 0.5
+	var out := [["w02_junction1.jpg", "secondary", 60.0, -1.6, -1], ["w03_highway_east.jpg", "highway", s_j1 + 400.0, lw, 1],
+		["w04_hamlet.jpg", "secondary", hamlet_s - 150.0, 1.6, 1]]
+	var br := RoadBuilder.bridge_ranges(hw)
+	for k in br.size():
+		out.append(["w05_bridge_%d.jpg" % k, "highway", hw.row_s[br[k].x] - 60.0, lw, 1])
+	out.append(["w09_junction2.jpg", "highway", s_j2 - 150.0, lw, 1])
+	return out

@@ -38,12 +38,23 @@ func run(p: WorldDrive) -> void:
 		await take_shots(shots)
 	elif "--rollovertest" in OS.get_cmdline_user_args():
 		await test_rollovers()
+	elif _only() != "":
+		# development: --wtonly=test_surface_sweep,test_curves runs just those checks
+		for m in _only().split(","):
+			await call(m)
 	else:
 		await checks_all()
 	print("WORLDTEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	main.sound._exit_tree()
 	OS.delay_msec(200)
 	get_tree().quit(0 if fails == 0 else 1)
+
+
+func _only() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--wtonly="):
+			return a.substr(9)
+	return ""
 
 
 func _ticks(n: int) -> void:
@@ -63,15 +74,133 @@ func check(label: String, ok: bool, detail := "") -> void:
 
 
 func checks_all() -> void:
+	test_natural_cache()
+	test_network()
 	await test_spawn_settles()
 	await test_surface_sweep()
+	await test_lanes_clear()
+	await test_tunnel_portals()
 	await test_drops()
 	await test_uphill_start(wd.region.road("highway"))
-	await test_uphill_start(wd.region.road("secondary"))
+	await test_uphill_start(_steepest_secondary())
 	await test_downhill_braking()
 	await test_curves()
 	await test_route_drive()
+	await test_minimap()
 	await test_rollovers()
+
+
+# ------------------------------------------------------------------ minimap
+
+func test_minimap() -> void:
+	var mm := wd.minimap
+	var c: DrivingControls = main.controls
+	# placement on common phone / tablet shapes, including the Infinix GT30 Pro (2436×1080)
+	var shapes := [Vector2(1280, 720), Vector2(1600, 720), Vector2(2436, 1080), Vector2(1920, 1080), Vector2(2400, 1080), Vector2(1024, 768), Vector2(1280, 800)]
+	var bad := []
+	var hud_w := mm.hud.info.size.x + mm.hud.speed_btn.size.x + 6.0
+	for vp: Vector2 in shapes:
+		var rects: Array[Rect2] = []
+		for id in c.element_ids():
+			if (c.elements[id] as Control).visible:
+				rects.append(c.layout.rect_for(id, vp))
+		rects.append(Rect2(vp.x * 0.5 - hud_w * 0.5, 4.0, hud_w, 30.0))
+		var r := WorldMinimap.place(vp, rects)
+		var inside := Rect2(Vector2.ZERO, vp).encloses(r)
+		var hit := ""
+		for b in rects:
+			if r.intersects(b):
+				hit = str(b)
+		var want := roundf(WorldMinimap.BASE_SIZE * UiLayout.unit(vp))
+		if not inside or hit != "" or absf(r.size.x - want) > 0.5 or r.position.y > vp.y * 0.2:
+			bad.append("%s: %s inside %s overlaps %s" % [vp, r, inside, hit])
+	check("minimap: top right, full size, clear of every control and the clock on 7 screen shapes", bad.is_empty(),
+		", ".join(bad) if not bad.is_empty() else "e.g. 1280×720 → %s" % mm.get_global_rect())
+	# the live minimap on this screen
+	var vp_rect := mm.get_viewport_rect()
+	var g := mm.get_global_rect()
+	var hits := []
+	for b in mm.blocked_rects():
+		if g.intersects(b):
+			hits.append(str(b))
+	check("minimap: on screen, %.0f px, overlaps nothing" % g.size.x, vp_rect.encloses(g) and hits.is_empty() and mm.visible,
+		"rect %s, overlaps %s" % [g, hits])
+	# position and heading follow the truck (heading-up and north-up), route starts at the truck
+	var keep := [mm.zoom, mm.heading_up]
+	var worst_px := 0.0
+	var worst_deg := 0.0
+	var worst_route := 0.0
+	var worst_txt := ""
+	var r := wd.region
+	var cases := []
+	for rid: String in ["highway", "central", "mirador", "rotonda", "industrial"]:
+		var rd := r.road(rid)
+		for f: float in [0.15, 0.6]:
+			for dir: int in [1, -1]:
+				if rid == "rotonda" and dir < 0:
+					continue
+				cases.append([rd, rd.length * f, dir])
+	for cs: Array in cases:
+		var rd: RoadPath = cs[0]
+		var lw: float = rd.profile.lane_width * 0.5 * cs[2]
+		place(rd.frame_at(cs[1], lw, cs[2]))
+		await _ticks(10)
+		for hu: bool in [true, false]:
+			mm.heading_up = hu
+			mm.update_now()
+			var p := truck.global_position
+			var px := mm.world_to_local(Vector2(p.x, p.z)).distance_to(mm.size * 0.5)
+			var up := mm.truck_forward().rotated(mm.map_rotation)
+			var deg := rad_to_deg(absf(up.angle_to(Vector2(0, -1)))) if hu else rad_to_deg(absf(mm.map_rotation))
+			if px > worst_px:
+				worst_px = px
+				worst_txt = "%s s %.0f" % [rd.id, cs[1]]
+			worst_deg = maxf(worst_deg, deg)
+		mm.update_route()
+		var pts: PackedVector2Array = mm.route.get("points", PackedVector2Array())
+		var d0 := INF if pts.is_empty() else pts[0].distance_to(mm.centre_world)
+		var d1 := INF if pts.is_empty() else pts[pts.size() - 1].distance_to(mm.destination_point())
+		worst_route = maxf(worst_route, maxf(d0, d1))
+	mm.zoom = keep[0]
+	mm.heading_up = keep[1]
+	mm.update_now()
+	check("minimap: truck at the centre (< 0.5 px), heading up (< 1°) / north up, %d places both ways" % cases.size(),
+		worst_px < 0.5 and worst_deg < 1.0, "worst %.2f px (%s), %.2f°" % [worst_px, worst_txt, worst_deg])
+	check("minimap: red route from the truck to the destination from every test place", worst_route < 12.0,
+		"worst gap %.1f m (start or end)" % worst_route)
+	# every destination can be reached from the truck stop; the route's length is sensible
+	place(r.spawn_xf)
+	await _ticks(10)
+	var lens := []
+	var ok := true
+	var keep_d := mm.dest_index
+	for k in mm.destinations.size():
+		mm.dest_index = k
+		mm.update_route()
+		var straight := mm.centre_world.distance_to(mm.destination_point())
+		var l: float = mm.route.get("length", 0.0)
+		ok = ok and bool(mm.route.get("ok", false)) and l >= straight - 150.0 and l < straight * 6.0 + 1500.0
+		lens.append("%s %.1f km" % [mm.destination()["name"], l / 1000.0])
+	mm.dest_index = keep_d
+	mm.update_route()
+	check("minimap: a route to every destination (%d)" % mm.destinations.size(), ok and not mm.destinations.is_empty(), ", ".join(lens))
+	# the remaining distance shrinks as the truck drives along the route
+	place(r.spawn_xf)
+	await _ticks(5)
+	mm.update_route()
+	var before := mm.remaining_m
+	var pts2: PackedVector2Array = mm.route.get("points", PackedVector2Array())
+	var mid := pts2[mini(pts2.size() - 1, pts2.size() / 3)] if not pts2.is_empty() else Vector2.ZERO
+	var here: Array = mm.planner.locate(Vector3(mid.x, truck.global_position.y, mid.y))
+	var rd2: RoadPath = here[0]
+	var fr := rd2.frame_at(here[1])
+	truck.place(Transform3D(truck.global_transform.basis, fr.origin + Vector3(0, 0.05, 0)))
+	await _ticks(5)
+	mm.update_now()
+	check("minimap: distance to go follows the truck", mm.remaining_m < before - 100.0,
+		"%.2f km → %.2f km" % [before / 1000.0, mm.remaining_m / 1000.0])
+	place(r.spawn_xf)
+	await _ticks(5)
 
 
 # ------------------------------------------------------------------ helpers
@@ -293,7 +422,8 @@ func path_join(pts: PackedVector3Array, d: float, v: float, tag: String, lane_v:
 	path_add_all(pts, lane_v, lane_tag, k, 40.0)
 
 
-## Speed profile: no faster than lateral 1.4 m/s² in curves, braking 1.2 m/s² before them.
+## Speed profile: no faster than lateral 1.4 m/s² in curves, 45 km/h down grades over 7 %,
+## braking 1.2 m/s² before them (less on descents, where the brakes also hold the slope).
 func path_finish(stop_at_end := true) -> void:
 	var n := _path.size()
 	for i in range(2, n - 2):
@@ -307,11 +437,28 @@ func path_finish(stop_at_end := true) -> void:
 		if area2 > 1e-6:
 			var radius := ab * bc * ac / (2.0 * area2)
 			_path_v[i] = minf(_path_v[i], sqrt(1.4 * radius))
+			# hairpins (R < 80 m) and the 40 m after them are judged like turns: the long truck
+			# uses its lane's width there and settles on the way out
+			if radius < 80.0 and _path_tag[i] == "sec":
+				var run2 := 0.0
+				var q := i
+				while q < n and run2 < 40.0 + ab and _path_tag[q] in ["sec", "turn"]:
+					_path_tag[q] = "turn"
+					if q + 1 < n:
+						run2 += _horiz(_path[q + 1] - _path[q]).length()
+					q += 1
+		# like a truck driver: no more than 45 km/h down a steep mountain road (over 7 %)
+		var run := _horiz(_path[i + 2] - _path[i - 2]).length()
+		if run > 0.1 and (_path[i + 2].y - _path[i - 2].y) / run < -0.07:
+			_path_v[i] = minf(_path_v[i], 12.5)
 	if stop_at_end:
 		_path_v[n - 1] = 0.0
 	for i in range(n - 2, -1, -1):
 		var ds := _horiz(_path[i + 1] - _path[i]).length()
-		_path_v[i] = minf(_path_v[i], sqrt(_path_v[i + 1] * _path_v[i + 1] + 2.0 * 1.2 * ds))
+		# downhill the brakes also hold the slope: plan the slowing-down earlier
+		var grade := (_path[i + 1].y - _path[i].y) / maxf(ds, 0.01)
+		var decel := clampf(1.2 + 9.8 * minf(grade, 0.0), 0.5, 1.2)
+		_path_v[i] = minf(_path_v[i], sqrt(_path_v[i + 1] * _path_v[i + 1] + 2.0 * decel * ds))
 	_idx = 0
 
 
@@ -445,11 +592,16 @@ func drive_path(max_time: float, fixed_speed := -1.0) -> Dictionary:
 			print("TRACE t %.1f idx %d tag %s dev %.2f kmh %.1f vt %.1f steer %.2f" % [t, _idx, tag, dev, truck.speed_kmh(), target * 3.6, truck.steer_input])
 		res["n"][tag] = res["n"].get(tag, 0) + 1
 		if wheels_in_contact() < truck.wheels.size():
+			if res["lost_contact_ticks"] == 0:
+				res["first_off"] = "first at (%.0f, %.0f) %.0f km/h" % [truck.global_position.x, truck.global_position.z, truck.speed_kmh()]
 			res["lost_contact_ticks"] += 1
 		res["max_roll"] = maxf(res["max_roll"], absf(tilt_deg().y))
 		res["max_kmh"] = maxf(res["max_kmh"], truck.speed_kmh())
 		if truck.contact_monitor:
-			res["body_contacts"] += truck.get_colliding_bodies().size()
+			var bodies := truck.get_colliding_bodies()
+			if not bodies.is_empty() and res["body_contacts"] == 0:
+				res["first_contact"] = "first %s at (%.0f, %.0f)" % [bodies[0].name, truck.global_position.x, truck.global_position.z]
+			res["body_contacts"] += bodies.size()
 		if int(t / dt) % 10 == 0:
 			var hit := _ray_down(space, truck.global_position, 3.0, 40.0)
 			res["min_gap"] = minf(res["min_gap"], truck.global_position.y - hit["position"].y if hit else -99.0)
@@ -484,7 +636,7 @@ func _dev_text(res: Dictionary) -> String:
 func _drive_ok(res: Dictionary, lane_tol: float, turn_tol: float, lot_tol := 1.5) -> bool:
 	for tag: String in res["max_dev"]:
 		var tol := lane_tol
-		if tag == "turn":
+		if tag == "turn" or tag == "rb":
 			tol = turn_tol
 		elif tag == "lot":
 			tol = lot_tol
@@ -607,23 +759,87 @@ func test_curves() -> void:
 
 # ------------------------------------------------------------------ full route
 
-## Rest area -> secondary road back to junction 1 -> a full lap of the highway -> junction 2 ->
-## the whole secondary road (hamlet) back to the rest area.
+## The region's test routes (RegionDefinition.test_routes): legs along lanes, joined by turns at
+## the junctions. A route may start with the lot manoeuvre: out of the parking place, a U-turn
+## over the bays and onto the road.
 func test_route_drive() -> void:
+	var routes: Array = wd.region.def.test_routes(wd.region)
+	check("region provides test routes", routes.size() > 0, "%d routes" % routes.size())
+	var k := 0
+	for legs: Array in routes:
+		k += 1
+		if OS.has_environment("WT_ROUTE") and str(k) not in OS.get_environment("WT_ROUTE").split(","):
+			continue
+		var start := build_route(legs)
+		var names := PackedStringArray()
+		for leg: Array in legs:
+			names.append(str(leg[0]))
+		var label := "route %d (%s, %.1f km)" % [k, " > ".join(names), path_length() / 1000.0]
+		print("WORLDTEST: info %s, %d points" % [label, _path.size()])
+		place_running(start)
+		await _seconds(1.0)
+		truck.handbrake = false
+		_enable_contacts()
+		var t0 := Time.get_ticks_msec()
+		var res: Dictionary = await drive_path(path_length() / 6.0 + 180.0)
+		truck.contact_monitor = false
+		print("WORLDTEST: info %s driven in %.0f s game time (%.1f s real), top %.0f km/h" % [label, res["time"], (Time.get_ticks_msec() - t0) / 1000.0, res["max_kmh"]])
+		check("%s: autopilot completes it" % label, res["done"] and not res["stuck"],
+			"done %s, stuck %s, stopped at point %d/%d after %.0f s" % [res["done"], res["stuck"], _idx, _path.size(), res["time"]])
+		check("%s: in lane on the roads (<= 0.45 m), on line in turns and roundabouts (<= 1.2 m) and the lot (<= 1.5 m)" % label,
+			_drive_ok(res, 0.45, 1.2, 1.5), _dev_text(res))
+		check("%s: all wheels down, no body contact, never below the surface, roll < 6°" % label,
+			res["lost_contact_ticks"] == 0 and res["body_contacts"] == 0 and res["min_gap"] > -0.3 and res["max_roll"] < 6.0,
+			"wheel-off ticks %d %s, body contact ticks %d %s, lowest body-to-ground %.2f m, max roll %.1f°" % [res["lost_contact_ticks"], res.get("first_off", ""), res["body_contacts"], res.get("first_contact", ""), res["min_gap"], res["max_roll"]])
+
+
+## Builds the autopilot path for a list of legs; returns the start transform.
+func build_route(legs: Array) -> Transform3D:
 	var reg := wd.region
-	var hw := reg.road("highway")
-	var sec := reg.road("secondary")
-	var lb: Dictionary = reg.lay_bys[0]
-	var lwh := hw.profile.lane_width * 0.5
-	var lws := sec.profile.lane_width * 0.5
-	var phw := sec.profile.paved_half_width()
-	var vh := 80.0 / 3.6
-	var vs := 55.0 / 3.6
-	var vl := 12.0 / 3.6
-	var s_j1: float = reg.def.get("s_j1")
-	var s_j2: float = reg.def.get("s_j2")
 	path_clear()
-	# out of the lot: ahead, a U-turn over the bays, back towards the entrance and onto the road
+	var start := Transform3D()
+	var after_lot := false
+	var prev: RoadPath = null
+	for leg: Array in legs:
+		if str(leg[0]) == "lot":
+			_lot_uturn(reg.lay_bys[int(leg[1])])
+			start = reg.spawn_xf
+			after_lot = true
+			continue
+		var rd := reg.road(str(leg[0]))
+		var s0: float = leg[1]
+		var s1: float = leg[2]
+		if s0 < 0.0:
+			s0 = rd.nearest(_path[-1]).x - 2.0 * signf(s1 - rd.nearest(_path[-1]).x)
+		var dir := 1 if s1 > s0 else -1
+		var lat := rd.profile.lane_width * 0.5 * dir
+		var tag := "hw" if rd.profile.design_speed > 80.0 else "sec"
+		if not rd.auto_signs:
+			tag = "rb"
+		var v := (80.0 if tag == "hw" else 55.0) / 3.6
+		var pts := lane(rd, s0, s1, lat, v, tag)
+		if _path.is_empty():
+			path_add_all(pts, v, tag)
+			start = rd.frame_at(s0, lat, dir)
+		elif after_lot:
+			path_add_all(pts, v, tag, 0, 30.0)
+		else:
+			var small := not rd.auto_signs or (prev != null and not prev.auto_signs)
+			path_join(pts, 12.0 if small else 20.0, 5.0, "turn", v, tag)
+		after_lot = false
+		prev = rd
+	path_finish(true)
+	return start
+
+
+## Out of the parking place (spawn), a U-turn over the bays, back to the entrance and across into
+## the far lane (the lot is on the road's right, the truck leaves towards -s).
+func _lot_uturn(lb: Dictionary) -> void:
+	var reg := wd.region
+	var rd: RoadPath = lb["road"]
+	var lws := rd.profile.lane_width * 0.5
+	var phw := rd.profile.paved_half_width()
+	var vl := 12.0 / 3.6
 	var u_lane := -phw - lws
 	var lot_pts := PackedVector3Array()
 	for k in 9:
@@ -648,31 +864,151 @@ func test_route_drive() -> void:
 		var a := PI * 0.5 * k / 12.0
 		lot_pts.append(reg.lay_by_point(lb, cu - r2 * sin(a), 6.0 - r2 + r2 * cos(a)))
 	path_add_all(lot_pts, vl, "lot")
-	var s_exit := sec.nearest(_path[-1]).x
-	path_add_all(lane(sec, s_exit - 2.0, 0.0, -lws, vs, "sec"), vs, "sec", 0, 30.0)
-	path_join(lane(hw, s_j1, s_j1 + 300.0, lwh, vh, "hw"), 20.0, 5.0, "turn", vh, "hw")
-	var s_end := s_j2
-	while s_end < s_j1 + hw.length:
-		s_end += hw.length
-	path_add_all(lane(hw, s_j1 + 300.0, s_end, lwh, vh, "hw"), vh, "hw")
-	path_join(lane(sec, sec.length, 260.0, -lws, vs, "sec"), 20.0, 5.0, "turn", vs, "sec")
-	path_finish(true)
-	print("WORLDTEST: info route %.0f m, %d points" % [path_length(), _path.size()])
-	place_running(reg.spawn_xf)
-	await _seconds(1.0)
-	truck.handbrake = false
-	_enable_contacts()
-	var t0 := Time.get_ticks_msec()
-	var res: Dictionary = await drive_path(1800.0)
-	truck.contact_monitor = false
-	print("WORLDTEST: info route driven in %.0f s game time (%.1f s real), top %.0f km/h" % [res["time"], (Time.get_ticks_msec() - t0) / 1000.0, res["max_kmh"]])
-	check("autopilot completes the route (lot, secondary, junctions, highway lap, hamlet)", res["done"] and not res["stuck"],
-		"done %s, stuck %s, stopped at point %d/%d after %.0f s" % [res["done"], res["stuck"], _idx, _path.size(), res["time"]])
-	check("route: stays in its lane on the roads (<= 0.45 m), on line in junction turns (<= 1.2 m) and the lot (<= 1.5 m)", _drive_ok(res, 0.45, 1.2, 1.5), _dev_text(res))
-	check("route: all wheels on the ground, no chassis contact, never below the surface",
-		res["lost_contact_ticks"] == 0 and res["body_contacts"] == 0 and res["min_gap"] > -0.3,
-		"wheel-off ticks %d, chassis contact ticks %d, lowest body-to-ground %.2f m" % [res["lost_contact_ticks"], res["body_contacts"], res["min_gap"]])
-	check("route: no excessive roll", res["max_roll"] < 6.0, "max roll %.1f°" % res["max_roll"])
+
+
+# ------------------------------------------------------------------ network
+
+## Every road is reachable from the highway through junctions; the test routes drive (almost) all of it.
+func test_network() -> void:
+	var reg := wd.region
+	var adj := {}
+	for r in reg.roads:
+		adj[r.id] = []
+	for j in reg.junctions:
+		var a: RoadPath = j["main"]
+		var b: RoadPath = j["branch"]
+		adj[a.id].append(b.id)
+		adj[b.id].append(a.id)
+	var seen := {"highway": true}
+	var todo: Array = ["highway"]
+	while not todo.is_empty():
+		var c: String = todo.pop_back()
+		for nb: String in adj[c]:
+			if nb not in seen:
+				seen[nb] = true
+				todo.append(nb)
+	var missing := PackedStringArray()
+	for r in reg.roads:
+		if r.id not in seen:
+			missing.append(r.id)
+	check("road network: every road connected to the highway (%d roads, %d junctions)" % [reg.roads.size(), reg.junctions.size()],
+		missing.is_empty(), "unreachable: %s" % ", ".join(missing))
+	# coverage of the test routes
+	var cover := {}
+	for legs: Array in reg.def.test_routes(reg):
+		for leg: Array in legs:
+			if str(leg[0]) == "lot":
+				continue
+			var rd := reg.road(str(leg[0]))
+			var s0: float = leg[1]
+			var s1: float = leg[2]
+			if s0 < 0.0:
+				s0 = float(reg.lay_bys[0]["s0"]) if rd == reg.lay_bys[0]["road"] else 0.0
+			cover[rd.id] = cover.get(rd.id, 0.0) + absf(s1 - s0)
+	var parts := PackedStringArray()
+	var ok := true
+	for r in reg.roads:
+		var f := minf(cover.get(r.id, 0.0) / r.length, 9.99)
+		parts.append("%s %.0f%%" % [r.id, f * 100.0])
+		if f < (0.45 if not r.auto_signs else 0.9):
+			ok = false
+	check("road network: the test routes drive every road (roundabouts: half a lap)", ok, ", ".join(parts))
+
+
+## Nothing stands in any lane: rays along every lane at 1.2 m and 3.6 m above the road hit no
+## collider (terrain, buildings, signs, guardrails, tunnel walls).
+func test_lanes_clear() -> void:
+	await _ticks(1)
+	var space := truck.get_world_3d().direct_space_state
+	for r in wd.region.roads:
+		var hits := 0
+		var first := ""
+		var rays := 0
+		for dir: int in [1, -1]:
+			var lat := r.profile.lane_width * 0.5 * dir
+			var s := 2.0
+			while s < r.length - 6.0:
+				for h: float in [1.2, 3.6]:
+					var a := r.frame_at(s, lat)
+					var b := r.frame_at(s + 4.0, lat)
+					var q := PhysicsRayQueryParameters3D.create(a.origin + a.basis.y * h, b.origin + b.basis.y * h, 3)
+					q.exclude = [truck.get_rid()]
+					var hit := space.intersect_ray(q)
+					rays += 1
+					if hit:
+						hits += 1
+						if first == "":
+							first = "s %.0f lat %.1f h %.1f: %s" % [s, lat, h, hit["collider"].name]
+				s += 4.0
+		check("road '%s': nothing in the lanes up to 3.6 m" % r.id, hits == 0, "%d rays, %d hits %s" % [rays, hits, first])
+
+
+## Tunnel mouths are open: rays along both lanes from 40 m outside to 40 m inside each portal at
+## 1, 2.5 and 4.5 m above the road hit nothing; inside, the ground under the truck is the road.
+func test_tunnel_portals() -> void:
+	await _ticks(1)
+	var space := truck.get_world_3d().direct_space_state
+	var count := 0
+	var blocked := 0
+	var first := ""
+	for r in wd.region.roads:
+		for rng in RoadBuilder.tunnel_ranges(r):
+			count += 1
+			for end in 2:
+				var sp := r.row_s[rng.x] if end == 0 else r.row_s[rng.y]
+				var inward := 1.0 if end == 0 else -1.0
+				for lat: float in [-r.profile.lane_width * 0.5, r.profile.lane_width * 0.5]:
+					for h: float in [1.0, 2.5, 4.5]:
+						var s := sp - inward * 40.0
+						while (s - sp) * inward < 40.0:
+							var a := r.frame_at(s, lat)
+							var b := r.frame_at(s + inward * 4.0, lat)
+							var q := PhysicsRayQueryParameters3D.create(a.origin + Vector3.UP * h, b.origin + Vector3.UP * h, 3)
+							q.exclude = [truck.get_rid()]
+							var hit := space.intersect_ray(q)
+							if hit:
+								blocked += 1
+								if first == "":
+									first = "%s s %.0f lat %.1f h %.1f: %s" % [r.id, s, lat, h, hit["collider"].name]
+							s += inward * 4.0
+	check("tunnels: %d tunnels, both portals open along both lanes (1 / 2.5 / 4.5 m)" % count, blocked == 0, "%d blocked rays %s" % [blocked, first])
+
+
+## The baked natural layers (data/regions/<id>_natural.res) match the region's functions.
+func test_natural_cache() -> void:
+	var t := wd.region.terrain
+	var def := wd.region.def
+	if not t.from_cache:
+		check("terrain: baked natural layers in use", false, "not found or not matching the grid: run tools/bake_region.gd")
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var worst := 0.0
+	var worst_f := 0.0
+	for k in 3000:
+		var i := rng.randi_range(0, t.n - 1)
+		var jj := rng.randi_range(0, t.n - 1)
+		var p := t.vertex_pos(i, jj)
+		var idx := jj * t.n + i
+		worst = maxf(worst, absf(t.natural[idx] - def.natural_height(p.x, p.y)))
+		worst_f = maxf(worst_f, absf(t.forest[idx] - def.forest_density(p.x, p.y)))
+		worst_f = maxf(worst_f, absf(t.wet[idx] - def.wetness(p.x, p.y)))
+		worst_f = maxf(worst_f, absf(t.field[idx] - def.field(p.x, p.y)))
+	check("terrain: baked natural layers match the region (3000 vertices)", worst < 0.01 and worst_f < 0.001,
+		"max height difference %.4f m, max layer difference %.4f" % [worst, worst_f])
+
+
+func _steepest_secondary() -> RoadPath:
+	var best: RoadPath = null
+	var g := -1.0
+	for r in wd.region.roads:
+		if r.id == "highway" or not is_nan(r.level):
+			continue
+		var i := _steepest(r)
+		if absf(r.row_tan[i].y) > g:
+			g = absf(r.row_tan[i].y)
+			best = r
+	return best
 
 
 # ------------------------------------------------------------------ screenshots
@@ -694,6 +1030,48 @@ func shot(dir: String, file: String) -> void:
 	var prims := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 	var objs := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
 	print("WORLDTEST: shot %s  draws %d  objects %d  primitives %d" % [file, draws, objs, prims])
+
+
+## The minimap at the truck stop and on the highway: the whole screen, and the minimap alone
+## (cropped, 2× enlarged) at each zoom level and in north-up mode.
+func minimap_shots(dir: String) -> void:
+	var mm := wd.minimap
+	var r := wd.region
+	var hw := r.road("highway")
+	var keep := [mm.zoom, mm.heading_up]
+	var spots := [["m01", r.spawn_xf], ["m02", hw.frame_at(hw.length * 0.22, hw.profile.lane_width * 0.5)]]
+	for sp: Array in spots:
+		place(sp[1])
+		await _seconds(2.0)
+		mm.update_route()
+		for z in WorldMinimap.ZOOMS.size():
+			mm.zoom = z
+			mm.heading_up = true
+			mm._content.redraw_all()
+			mm.update_now()
+			if z == 1:
+				await shot(dir, "%s_minimap_zoom%d.jpg" % [sp[0], z])
+			await _crop_minimap(dir, "%s_minimap_crop_zoom%d.png" % [sp[0], z])
+		mm.heading_up = false
+		mm.update_now()
+		await _crop_minimap(dir, "%s_minimap_crop_north_up.png" % sp[0])
+	mm.zoom = keep[0]
+	mm.heading_up = keep[1]
+	mm._content.redraw_all()
+	mm.update_now()
+
+
+func _crop_minimap(dir: String, file: String) -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var mm := wd.minimap
+	var img := get_viewport().get_texture().get_image()
+	var rc := Rect2i(mm.get_global_rect().grow(4.0))
+	rc = rc.intersection(Rect2i(Vector2i.ZERO, img.get_size()))
+	var crop := img.get_region(rc)
+	crop.resize(crop.get_width() * 2, crop.get_height() * 2, Image.INTERPOLATE_LANCZOS)
+	crop.save_png(dir.path_join(file))
+	print("WORLDTEST: shot %s (minimap %s)" % [file, mm.get_global_rect()])
 
 
 ## Primitives per frame with each world layer hidden in turn (and the sun's shadows off).
@@ -720,58 +1098,66 @@ func _prims() -> int:
 	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 
 
+## Spawn, the region's spots (RegionDefinition.shot_spots: [file, road, s, lateral, dir]), a cabin
+## view, night and sunset, and top-down overviews.
 func take_shots(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
+	await minimap_shots(dir)
+	if "--minimaponly" in OS.get_cmdline_user_args():
+		return
 	var r := wd.region
-	var hw := r.road("highway")
-	var sec := r.road("secondary")
-	var lw := hw.profile.lane_width * 0.5
-	var spots := [
-		["w01_spawn_rest_area.jpg", wd.region.spawn_xf],
-		["w02_junction1.jpg", sec.frame_at(60.0, -1.6, -1)],
-		["w03_highway_east.jpg", hw.frame_at(r.def.get("s_j1") + 400.0, lw)],
-		["w04_hamlet.jpg", sec.frame_at(r.def.get("hamlet_s") - 150.0, 1.6)],
-	]
-	var br := RoadBuilder.bridge_ranges(hw)
-	for k in br.size():
-		spots.append(["w05_bridge_%d.jpg" % k, hw.frame_at(hw.row_s[br[k].x] - 60.0, lw)])
-	var top_i := 0
-	for i in hw.rows():
-		if hw.row_pos[i].y > hw.row_pos[top_i].y:
-			top_i = i
-	spots.append(["w06_climb.jpg", hw.frame_at(hw.row_s[top_i] - 500.0, lw)])
-	spots.append(["w07_pass.jpg", hw.frame_at(hw.row_s[top_i] + 20.0, lw)])
-	spots.append(["w08_descent.jpg", hw.frame_at(hw.row_s[top_i] + 300.0, lw)])
-	spots.append(["w09_junction2.jpg", hw.frame_at(r.def.get("s_j2") - 150.0, lw)])
+	var spots := [["w01_spawn_truck_stop.jpg", r.spawn_xf]]
+	if r.def.has_method("shot_spots"):
+		for sp: Array in r.def.call("shot_spots", r):
+			var rd := r.road(str(sp[1]))
+			spots.append([sp[0], rd.frame_at(float(sp[2]), float(sp[3]), int(sp[4]))])
+	var first_road := true
 	for sp in spots:
 		var xf: Transform3D = sp[1]
 		place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.05, 0)))
 		await _seconds(2.5)
 		await shot(dir, sp[0])
-		if sp[0] == "w03_highway_east.jpg":
+		if first_road and sp[0] != "w01_spawn_truck_stop.jpg":
+			first_road = false
 			await breakdown()
-	# night at the rest area
+	# cabin view on the highway
+	var hw := r.road("highway")
+	var lw := hw.profile.lane_width * 0.5
+	place(hw.frame_at(hw.length * 0.3, lw))
+	main.camera.set_mode(DrivingCamera.Mode.CABIN)
+	await _seconds(2.0)
+	await shot(dir, "w20_cabin_view.jpg")
+	main.camera.set_mode(DrivingCamera.Mode.CHASE)
+	# night at the truck stop, sunset on the highway
 	wd.tod.hour = 21.5
 	wd.tod.apply()
-	place(wd.region.spawn_xf)
+	place(r.spawn_xf)
 	await _seconds(2.0)
-	await shot(dir, "w10_night_rest_area.jpg")
+	await shot(dir, "w21_night_truck_stop.jpg")
 	wd.tod.hour = 18.2
 	wd.tod.apply()
-	place(hw.frame_at(r.def.get("s_j1") + 400.0, lw))
+	place(hw.frame_at(hw.length * 0.55, lw))
 	await _seconds(2.0)
-	await shot(dir, "w11_sunset.jpg")
+	await shot(dir, "w22_sunset.jpg")
 	wd.tod.hour = 10.0
 	wd.tod.apply()
-	# overview from above
+	# overviews: straight down over the whole region, and an oblique view from the south
 	var cam := Camera3D.new()
-	cam.far = 9000.0
+	cam.far = 12000.0
 	main.add_child(cam)
-	cam.global_transform = Transform3D(Basis(), Vector3(0, 2600, 2600)).looking_at(Vector3(0, 0, -200), Vector3.UP)
+	wd.tod.env.fog_enabled = false # the overview is kilometres away: fog would hide everything
+	var half := r.terrain.size * 0.5
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = r.terrain.size * 0.62
+	cam.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 3000, 0))
 	cam.current = true
-	wd.tod.env.fog_enabled = false # the overview is 3.7 km away: fog would hide everything
 	await _ticks(10)
-	await shot(dir, "w12_overview.jpg")
+	await shot(dir, "w30_top_down.jpg")
+	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+	cam.fov = 55.0
+	cam.global_transform = Transform3D(Basis(), Vector3(0, half * 0.9, half * 1.25)).looking_at(Vector3(0, 0, -half * 0.1), Vector3.UP)
+	await _ticks(10)
+	await shot(dir, "w31_overview.jpg")
 	wd.tod.env.fog_enabled = true
 	cam.queue_free()
 	main.camera.current = true
@@ -1036,9 +1422,9 @@ func test_recovery(flat: Transform3D) -> void:
 	await get_tree().process_frame
 	menu.chosen.emit("recover_yes")
 	await _seconds(3.0)
-	var sl := wd.region.road("secondary").nearest(truck.global_position)
-	var hwl := wd.region.road("highway").nearest(truck.global_position)
-	var lat := absf(sl.y) if absf(sl.y) < absf(hwl.y) else absf(hwl.y)
+	var lat := INF
+	for rd in wd.region.roads:
+		lat = minf(lat, absf(rd.nearest(truck.global_position).y))
 	check("recovery: truck upright on its wheels in a lane, at rest, button hidden",
 		not menu.visible and not get_tree().paused and truck.global_transform.basis.y.y > 0.98 and wheels_in_contact() == 4
 		and truck.linear_velocity.length() < 0.05 and lat < 3.0 and not rec.button.visible,

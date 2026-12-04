@@ -4,8 +4,9 @@
 class_name RegionRegistry
 extends RefCounted
 
-const DEFAULT := "valle_alto"
+const DEFAULT := "valle_grande"
 const REGIONS := {
+	"valle_grande": "res://scripts/world/regions/region_valle_grande.gd",
 	"valle_alto": "res://scripts/world/regions/region_valle_alto.gd",
 }
 
