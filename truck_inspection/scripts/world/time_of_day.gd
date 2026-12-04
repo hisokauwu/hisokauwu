@@ -1,0 +1,102 @@
+## Basic day / night cycle: moves the sun (a dim blue "moon" at night, no shadows), blends the
+## procedural sky, ambient light and fog, and switches lamps, lit windows and the few night
+## lights on. Updates once per second (sky changes re-render the small radiance map, so they are
+## kept rare). One game day = day_minutes real minutes (default 24: one game hour per minute).
+## Prepared for later: sunrise / sunset tints are here; weather would scale daylight and fog.
+class_name TimeOfDay
+extends Node
+
+const UPDATE_INTERVAL := 1.0
+const SPEEDS := [1.0, 20.0, 0.0] ## cycle speed multipliers offered by the HUD (x1, x20, paused)
+
+var hour := 10.0
+var speed_index := 0
+var day_minutes := 24.0
+var night_factor := 0.0
+
+var sun: DirectionalLight3D
+var env: Environment
+var sky: ProceduralSkyMaterial
+var region: WorldRegion
+var _accum := 0.0
+var _base_energy := 1.5
+var _base_ambient := 0.9
+
+
+func setup(p_sun: DirectionalLight3D, p_env: Environment, p_region: WorldRegion) -> void:
+	sun = p_sun
+	env = p_env
+	region = p_region
+	sky = (env.sky.sky_material as ProceduralSkyMaterial) if env and env.sky else null
+	_base_energy = sun.light_energy
+	_base_ambient = env.ambient_light_energy
+	hour = region.def.start_hour
+	env.fog_enabled = true
+	env.fog_density = region.def.fog_density
+	env.fog_sky_affect = 0.35
+	apply()
+
+
+func speed() -> float:
+	return SPEEDS[speed_index]
+
+
+func cycle_speed() -> void:
+	speed_index = (speed_index + 1) % SPEEDS.size()
+
+
+func clock_text() -> String:
+	var h := int(hour)
+	var m := int((hour - h) * 60.0)
+	return "%02d:%02d" % [h, m]
+
+
+func _process(delta: float) -> void:
+	hour = fposmod(hour + delta * speed() * 24.0 / (day_minutes * 60.0), 24.0)
+	_accum += delta
+	if _accum >= UPDATE_INTERVAL:
+		_accum = 0.0
+		apply()
+
+
+## Sun elevation in degrees for the current hour (sunrise 6:00, sunset 18:00, noon 62°).
+func sun_elevation() -> float:
+	return sin((hour - 6.0) / 12.0 * PI) * 62.0
+
+
+func apply() -> void:
+	var def := region.def
+	var elev := sun_elevation()
+	var phase := (hour - 6.0) / 12.0
+	var daylight := smoothstep(-6.0, 10.0, elev)
+	var golden := (1.0 - smoothstep(3.0, 22.0, elev)) * smoothstep(-6.0, 2.0, elev)
+	night_factor = 1.0 - smoothstep(-5.0, 5.0, elev)
+	if elev > -3.0:
+		var az := lerpf(-110.0, 110.0, clampf(phase, 0.0, 1.0))
+		sun.rotation_degrees = Vector3(-maxf(elev, 1.0), az, 0.0)
+		sun.light_energy = _base_energy * smoothstep(-3.0, 8.0, elev)
+		sun.light_color = Color(1.0, 0.98, 0.94).lerp(Color(1.0, 0.62, 0.36), golden)
+		sun.shadow_enabled = elev > 2.0
+	else:
+		# moon: opposite side, dim and blue, no shadows
+		var mphase := fposmod(hour - 18.0, 24.0) / 12.0
+		sun.rotation_degrees = Vector3(-35.0 * sin(clampf(mphase, 0.0, 1.0) * PI) - 8.0, lerpf(-80.0, 80.0, clampf(mphase, 0.0, 1.0)), 0.0)
+		sun.light_energy = 0.16
+		sun.light_color = Color(0.6, 0.7, 1.0)
+		sun.shadow_enabled = false
+	var night_top := Color(0.02, 0.03, 0.07)
+	var night_hor := Color(0.05, 0.07, 0.12)
+	var top := night_top.lerp(def.sky_top, daylight)
+	var hor := night_hor.lerp(def.sky_horizon, daylight).lerp(Color(0.95, 0.62, 0.4), golden * 0.7)
+	if sky:
+		sky.sky_top_color = top
+		sky.sky_horizon_color = hor
+		sky.ground_horizon_color = def.ground_horizon * (0.15 + 0.85 * daylight)
+		sky.ground_bottom_color = def.ground_horizon * 0.5 * (0.15 + 0.85 * daylight)
+		sky.sky_energy_multiplier = lerpf(0.25, 1.0, daylight)
+	env.ambient_light_energy = lerpf(0.35, _base_ambient, daylight)
+	env.fog_light_color = def.fog_color.lerp(night_hor, 1.0 - daylight).lerp(Color(0.95, 0.68, 0.5), golden * 0.5)
+	region.mats.set_night(night_factor)
+	var lights_on := night_factor > 0.5
+	for l in region.structures.night_lights:
+		l.visible = lights_on

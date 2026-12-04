@@ -1,0 +1,495 @@
+## Builds the visible and physical road network from RoadPath rows: asphalt and verges in chunks
+## (with collision), bridges (deck, parapets, piers), guardrails, delineator posts, junction
+## corner fillets and paved areas (lay-bys, parking).
+##
+## Collision layers: drivable surfaces on layer 1 (read by the truck's wheel rays); barriers
+## (guardrails, parapets) on layer 2, which the truck body collides with but the wheel rays ignore.
+class_name RoadBuilder
+extends RefCounted
+
+const ROWS_PER_CHUNK := 50 ## 100 m of road per mesh / collision chunk
+const ROAD_RANGE := 2600.0
+const FURNITURE_RANGE := 700.0
+const LAYER_GROUND := 1
+const LAYER_BARRIER := 2
+
+var mats: WorldMaterials
+var stats := {"road_tris": 0, "road_chunks": 0, "bridges": 0, "guardrail_m": 0.0, "fillets": 0}
+var guard_metal: StandardMaterial3D
+
+
+func _init(p_mats: WorldMaterials) -> void:
+	mats = p_mats
+	guard_metal = mats.metal.duplicate() as StandardMaterial3D
+	guard_metal.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+static func _horizontal(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z).normalized()
+
+
+# ------------------------------------------------------------------ road surface and verges
+
+func build_road(road: RoadPath, parent: Node3D) -> void:
+	var count := road.rows()
+	var start := 0
+	var k := 0
+	while start < count - 1:
+		var stop := mini(start + ROWS_PER_CHUNK, count - 1)
+		_build_chunk(road, start, stop, parent, k)
+		start = stop
+		k += 1
+
+
+func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) -> void:
+	var p := road.profile
+	var w := p.paved_half_width()
+	var vw := p.verge_width
+	var paved := MeshData.new()
+	paved.use_colors = true
+	var verge := MeshData.new()
+	verge.use_colors = true
+	var lat := [-w, 0.0, w]
+	for i in range(r0, r1 + 1):
+		var f := road.row_flags[i]
+		var c := Color(1.0 if f & RoadPath.SOLID_CENTER else 0.0, 0.0 if f & RoadPath.NO_EDGE_L else 1.0,
+			0.0 if f & RoadPath.NO_EDGE_R else 1.0, 0.0 if f & RoadPath.NO_MARKINGS else 1.0)
+		for x in lat:
+			var lx: float = x
+			paved.add_vertex(road.row_point(i, lx), road.row_up[i], Vector2(lx + w, road.row_s[i]), c)
+	for i in range(r1 - r0):
+		var a := i * 3
+		var b := a + 3
+		for col in 2:
+			paved.add_quad(a + col + 1, a + col, b + col, b + col + 1)
+	# verges: [outer, 1 m, edge] on the left, [edge, 1 m, outer] on the right
+	for side in [-1, 1]:
+		var no_flag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
+		var base := verge.verts.size()
+		for i in range(r0, r1 + 1):
+			var edge := road.row_point(i, side * w)
+			var rh := _horizontal(road.row_right[i]) * side
+			var pts := [edge, edge + rh * 1.0 - Vector3(0, 0.06, 0), edge + rh * vw - Vector3(0, p.verge_drop, 0)]
+			var dirt := [1.0, 0.85, 0.35]
+			if side < 0:
+				pts.reverse()
+				dirt.reverse()
+			var across: Vector3 = (pts[2] - pts[0]).normalized()
+			var nrm := across.cross(road.row_tan[i]).normalized()
+			for q in 3:
+				verge.add_vertex(pts[q], nrm, Vector2.ZERO, Color(dirt[q], 0.0, 0.0, 1.0))
+		for i in range(r1 - r0):
+			if road.row_flags[r0 + i] & no_flag or road.row_flags[r0 + i + 1] & no_flag:
+				continue
+			var a := base + i * 3
+			var b := a + 3
+			for col in 2:
+				verge.add_quad(a + col + 1, a + col, b + col, b + col + 1)
+	var mesh := ArrayMesh.new()
+	paved.commit(mesh, mats.road(p))
+	verge.commit(mesh, mats.verge)
+	var mi := MeshInstance3D.new()
+	mi.name = "%s_%03d" % [road.id, index]
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = ROAD_RANGE
+	parent.add_child(mi)
+	var faces := paved.collision_faces()
+	faces.append_array(verge.collision_faces())
+	_static_trimesh(parent, faces, "%s_col_%03d" % [road.id, index])
+	stats["road_tris"] += (paved.indices.size() + verge.indices.size()) / 3
+	stats["road_chunks"] += 1
+
+
+func _static_trimesh(parent: Node3D, faces: PackedVector3Array, node_name: String) -> void:
+	if faces.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.collision_layer = LAYER_GROUND
+	body.collision_mask = 0
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	shape.backface_collision = false
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	body.add_child(cs)
+	parent.add_child(body)
+
+
+# ------------------------------------------------------------------ bridges
+
+## Contiguous bridge row ranges [first, last].
+static func bridge_ranges(road: RoadPath) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var count := road.rows()
+	var i := 0
+	while i < count:
+		if road.row_flags[i] & RoadPath.BRIDGE:
+			var j := i
+			while j + 1 < count and road.row_flags[j + 1] & RoadPath.BRIDGE:
+				j += 1
+			out.append(Vector2i(maxi(i - 1, 0), mini(j + 1, count - 1)))
+			i = j + 1
+		else:
+			i += 1
+	return out
+
+
+func build_bridges(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> void:
+	var w := road.profile.paved_half_width()
+	# (outward offset from the paved edge, height) – New Jersey parapet, deck edge and underside
+	var profile := [Vector2(0.0, 0.0), Vector2(0.06, 0.3), Vector2(0.22, 0.86), Vector2(0.5, 0.86),
+		Vector2(0.5, -1.6), Vector2(-w, -1.6)]
+	for rng in bridge_ranges(road):
+		var md := MeshData.new()
+		for side in [-1, 1]:
+			_extrude(md, road, rng.x, rng.y, profile, side, w)
+		# piers every ~32 m (not too close to the ends)
+		var first_s := road.row_s[rng.x]
+		var last_s := road.row_s[rng.y]
+		var span := last_s - first_s
+		var piers := maxi(int(span / 32.0) - 1, 0)
+		for k in piers:
+			var s := first_s + span * float(k + 1) / (piers + 1)
+			var fr := road.frame_at(s)
+			var deck_bottom := fr.origin.y - 1.6
+			var cap := PropMeshes.box(Vector3(2 * w + 0.6, 1.0, 1.6), Vector3(0, -0.5, 0))
+			var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), Vector3(fr.origin.x, deck_bottom, fr.origin.z))
+			md.append(cap, xf)
+			for lx in [-w * 0.55, w * 0.55]:
+				var top := fr.origin + fr.basis.x * lx
+				var ground := terrain.height_at(top.x, top.z, true) - 2.0
+				var hgt := deck_bottom - 1.0 - ground
+				if hgt > 0.5:
+					md.append(PropMeshes.cylinder(0.85, hgt, 10, Color.WHITE, Vector3(top.x, ground, top.z), false))
+		var mi := MeshInstance3D.new()
+		mi.name = "%s_bridge_%d" % [road.id, stats["bridges"]]
+		mi.mesh = md.to_mesh(mats.concrete)
+		mi.visibility_range_end = ROAD_RANGE
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		parent.add_child(mi)
+		# parapet collision: boxes every 4 rows on both sides
+		var body := StaticBody3D.new()
+		body.name = "%s_bridge_barrier_%d" % [road.id, stats["bridges"]]
+		body.collision_layer = LAYER_BARRIER
+		body.collision_mask = 0
+		for side in [-1, 1]:
+			_barrier_boxes(body, road, rng.x, rng.y, side * (w + 0.25), 0.5, 0.9)
+		parent.add_child(body)
+		stats["bridges"] += 1
+
+
+## Extrudes a cross-section profile (outward offset u from the paved edge, height v) along rows
+## r0..r1 on one side; faces are oriented away from the deck (normal from the profile).
+func _extrude(md: MeshData, road: RoadPath, r0: int, r1: int, profile: Array, side: int, w: float) -> void:
+	for k in profile.size() - 1:
+		var pa: Vector2 = profile[k]
+		var pb: Vector2 = profile[k + 1]
+		var d := pb - pa
+		var n2 := Vector2(-d.y, d.x).normalized() # left of travel in (u, v) = outward
+		var base := md.verts.size()
+		for i in range(r0, r1 + 1):
+			var rt := road.row_right[i] * side
+			var up := road.row_up[i]
+			var c := road.row_pos[i]
+			var nrm := (rt * n2.x + up * n2.y).normalized()
+			md.add_vertex(c + rt * (w + pa.x) + up * pa.y, nrm)
+			md.add_vertex(c + rt * (w + pb.x) + up * pb.y, nrm)
+		for i in range(r1 - r0):
+			var a := base + i * 2
+			var b := a + 2
+			var nrm := md.normals[a]
+			PropMeshes.tri_facing(md, a, a + 1, b + 1, nrm)
+			PropMeshes.tri_facing(md, a, b + 1, b, nrm)
+
+
+func _barrier_boxes(body: StaticBody3D, road: RoadPath, r0: int, r1: int, lateral: float, thickness: float, height: float) -> void:
+	var i := r0
+	while i < r1:
+		var j := mini(i + 4, r1)
+		var a := road.row_point(i, lateral)
+		var b := road.row_point(j, lateral)
+		var mid := (a + b) * 0.5
+		var fw := (b - a)
+		var length := fw.length()
+		if length > 0.1:
+			var z := fw / length
+			var x := Vector3.UP.cross(z).normalized()
+			var y := z.cross(x)
+			var cs := CollisionShape3D.new()
+			var shape := BoxShape3D.new()
+			shape.size = Vector3(thickness, height, length + 0.3)
+			cs.shape = shape
+			cs.transform = Transform3D(Basis(x, y, z), mid + y * height * 0.5)
+			body.add_child(cs)
+		i = j
+
+
+# ------------------------------------------------------------------ guardrails and delineators
+
+## Per-row guardrail need on one side: high fill or the outside of a tight curve.
+func guardrail_rows(road: RoadPath, side: int) -> PackedByteArray:
+	var p := road.profile
+	var count := road.rows()
+	var need := PackedByteArray()
+	need.resize(count)
+	var w := p.footprint_half_width()
+	for i in count:
+		var f := road.row_flags[i]
+		if f & RoadPath.BRIDGE:
+			continue
+		var outside := p.guardrail_curve_radius > 0.0 and road.row_curv[i] * side < 0.0 \
+			and absf(road.row_curv[i]) > 1.0 / p.guardrail_curve_radius
+		var fill := road.row_pos[i].y - road.row_ground[i]
+		var probe := road.row_point(i, side * w)
+		var fill_side := fill
+		if _ground_at.is_valid():
+			var g: float = _ground_at.call(probe.x, probe.z)
+			fill_side = road.row_pos[i].y - g
+		if outside or maxf(fill, fill_side) > p.guardrail_fill:
+			need[i] = 1
+	# extend 12 rows each way, then drop short runs; never across flagged spans or bridges
+	var ext := need.duplicate()
+	for i in count:
+		if need[i]:
+			for j in range(maxi(i - 12, 0), mini(i + 13, count)):
+				ext[j] = 1
+	var no_flag := RoadPath.NO_GUARD_L if side < 0 else RoadPath.NO_GUARD_R
+	var verge_flag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
+	for i in count:
+		if road.row_flags[i] & (no_flag | verge_flag | RoadPath.BRIDGE):
+			ext[i] = 0
+	var i := 0
+	while i < count:
+		if ext[i]:
+			var j := i
+			while j + 1 < count and ext[j + 1]:
+				j += 1
+			if j - i < 20:
+				for q in range(i, j + 1):
+					ext[q] = 0
+			i = j + 1
+		else:
+			i += 1
+	return ext
+
+
+var _ground_at := Callable() ## (x, z) -> natural ground height, set by the region
+
+
+func build_furniture(road: RoadPath, parent: Node3D) -> void:
+	var p := road.profile
+	var w := p.paved_half_width()
+	var count := road.rows()
+	var rails := {-1: guardrail_rows(road, -1), 1: guardrail_rows(road, 1)}
+	var start := 0
+	var chunk := 0
+	var post := PropMeshes.box(Vector3(0.14, 1.0, 0.1), Vector3(0, 0.25, 0), Color.WHITE, true)
+	var delin := MeshData.new()
+	delin.use_colors = true
+	delin.append(PropMeshes.box(Vector3(0.12, 1.0, 0.12), Vector3(0, 0.5, 0), Color(0.92, 0.92, 0.9)))
+	delin.append(PropMeshes.box(Vector3(0.13, 0.18, 0.13), Vector3(0, 0.82, 0), Color(0.08, 0.08, 0.08)))
+	delin.append(PropMeshes.box(Vector3(0.14, 0.08, 0.14), Vector3(0, 0.74, 0), Color(0.95, 0.6, 0.1)))
+	var body := StaticBody3D.new()
+	body.name = "%s_guardrail_col" % road.id
+	body.collision_layer = LAYER_BARRIER
+	body.collision_mask = 0
+	while start < count - 1:
+		var stop := mini(start + ROWS_PER_CHUNK, count - 1)
+		var beam := MeshData.new()
+		var posts := MeshData.new()
+		var paint := MeshData.new()
+		paint.use_colors = true
+		for side in [-1, 1]:
+			var need: PackedByteArray = rails[side]
+			var lateral: float = side * (w + 0.75)
+			# beams: continuous runs inside this chunk
+			var i := start
+			while i < stop:
+				if need[i] and need[i + 1]:
+					var j := i
+					while j + 1 <= stop and need[j + 1]:
+						j += 1
+					_beam(beam, road, i, j, lateral, side)
+					_barrier_boxes(body, road, i, j, lateral, 0.3, 0.85)
+					stats["guardrail_m"] += road.row_s[j] - road.row_s[i]
+					i = j
+				else:
+					i += 1
+			for i2 in range(start, stop):
+				if need[i2] and i2 % 2 == 0:
+					var fr := road.frame_at(road.row_s[i2], lateral)
+					var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), fr.origin - Vector3(0, 0.05, 0))
+					posts.append(post, xf)
+		# delineators every N m where there is no guardrail
+		if p.delineator_spacing > 0.0:
+			for side in [-1, 1]:
+				var need: PackedByteArray = rails[side]
+				var vflag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
+				var s := ceilf(road.row_s[start] / p.delineator_spacing) * p.delineator_spacing
+				while s < road.row_s[stop]:
+					var ri := road.row_at(s)
+					if not need[ri] and not (road.row_flags[ri] & (vflag | RoadPath.BRIDGE)):
+						var fr := road.frame_at(s, side * (w + 1.3))
+						var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), fr.origin - Vector3(0, 0.1, 0))
+						paint.append(delin, xf)
+					s += p.delineator_spacing
+		var mesh := ArrayMesh.new()
+		beam.commit(mesh, guard_metal)
+		posts.commit(mesh, mats.metal)
+		paint.commit(mesh, mats.painted)
+		if mesh.get_surface_count() > 0:
+			var mi := MeshInstance3D.new()
+			mi.name = "%s_furniture_%03d" % [road.id, chunk]
+			mi.mesh = mesh
+			mi.visibility_range_end = FURNITURE_RANGE
+			parent.add_child(mi)
+		start = stop
+		chunk += 1
+	parent.add_child(body)
+
+
+## W-beam guardrail: a folded ribbon 0.55–0.85 m above the verge, facing the road.
+func _beam(md: MeshData, road: RoadPath, r0: int, r1: int, lateral: float, side: int) -> void:
+	var prof := [Vector2(0.0, 0.5), Vector2(-0.07, 0.58), Vector2(-0.07, 0.72), Vector2(0.0, 0.8)]
+	for k in 3:
+		var pa: Vector2 = prof[k]
+		var pb: Vector2 = prof[k + 1]
+		var base := md.verts.size()
+		for i in range(r0, r1 + 1):
+			var rt := _horizontal(road.row_right[i]) * side
+			var o := road.row_point(i, lateral) - Vector3(0, 0.05, 0)
+			var nrm := -rt
+			md.add_vertex(o + rt * pa.x + Vector3.UP * pa.y, nrm, Vector2(road.row_s[i], pa.y))
+			md.add_vertex(o + rt * pb.x + Vector3.UP * pb.y, nrm, Vector2(road.row_s[i], pb.y))
+		for i in range(r1 - r0):
+			var a := base + i * 2
+			var b := a + 2
+			md.add_tri(a, a + 1, b + 1)
+			md.add_tri(a, b + 1, b)
+
+
+# ------------------------------------------------------------------ junction corners
+
+## T-junction corner fillets where `branch` meets `main` at main.s = s_main on `side` (+1 right).
+## The branch must start (at_start) or end at the main road's paved edge. Returns the fillet
+## polygons (x, z) for the terrain.
+func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bool, radius: float, parent: Node3D) -> Array[PackedVector2Array]:
+	var polys: Array[PackedVector2Array] = []
+	var wb := branch.profile.paved_half_width()
+	var bs := 0.0 if at_start else branch.length
+	var bf := branch.frame_at(bs)
+	var n := bf.basis.z if at_start else -bf.basis.z # away from the main road
+	n = _horizontal(n)
+	var mf := main.frame_at(s_main)
+	var t_main := _horizontal(mf.basis.z)
+	var md := MeshData.new()
+	md.use_colors = true
+	var skirt := MeshData.new()
+	skirt.use_colors = true
+	for sgn in [-1.0, 1.0]:
+		# branch edge point on the main road's edge, and the direction along the main edge away from the mouth
+		var corner := bf.origin + _horizontal(bf.basis.x) * (wb * sgn)
+		var along := t_main * signf((corner - bf.origin).dot(t_main))
+		var a := corner + along * radius
+		var b := corner + n * radius
+		var o := corner + along * radius + n * radius
+		var pts: Array[Vector3] = [corner, a]
+		var steps := 10
+		for k in range(1, steps):
+			var phi := PI * 0.5 * k / steps
+			pts.append(o - n * radius * cos(phi) - along * radius * sin(phi))
+		pts.append(b)
+		var poly := PackedVector2Array([Vector2(corner.x, corner.z), Vector2(a.x, a.z), Vector2(b.x, b.z)])
+		var base := md.verts.size()
+		for q in pts:
+			var on_main := main.nearest(q)
+			var h := main.surface_height(on_main.x, clampf(on_main.y, -main.profile.paved_half_width(), main.profile.paved_half_width()))
+			var v := Vector3(q.x, h, q.z)
+			md.add_vertex(v, Vector3.UP, Vector2(0.0, 0.0), Color(0, 0, 0, 0))
+		for k in range(1, pts.size() - 1):
+			PropMeshes.tri_facing(md, base, base + k, base + k + 1, Vector3.UP)
+		polys.append(poly)
+		# skirt (verge) along the arc, falling away from the corner
+		var sbase := skirt.verts.size()
+		for k in range(1, pts.size()):
+			var top := md.verts[base + k]
+			var out := _horizontal(o - top)
+			skirt.add_vertex(top, Vector3.UP, Vector2.ZERO, Color(1, 0, 0, 1))
+			skirt.add_vertex(top + out * 4.0 - Vector3(0, 0.45, 0), Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
+		for k in range(pts.size() - 2):
+			var i0 := sbase + k * 2
+			PropMeshes.tri_facing(skirt, i0, i0 + 1, i0 + 3, Vector3.UP)
+			PropMeshes.tri_facing(skirt, i0, i0 + 3, i0 + 2, Vector3.UP)
+	var mesh := ArrayMesh.new()
+	md.commit(mesh, mats.road(main.profile))
+	skirt.commit(mesh, mats.verge)
+	var mi := MeshInstance3D.new()
+	mi.name = "Junction_%s_%s" % [main.id, branch.id]
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = ROAD_RANGE
+	parent.add_child(mi)
+	var faces := md.collision_faces()
+	faces.append_array(skirt.collision_faces())
+	_static_trimesh(parent, faces, "Junction_col_%s_%s" % [main.id, branch.id])
+	stats["fillets"] += 2
+	return polys
+
+
+# ------------------------------------------------------------------ paved areas
+
+## Rectangular paved area at height h. frame: origin = corner on the road edge, basis.x = across
+## (away from the road), basis.z = along. size = (depth across, length along). open_road_edge:
+## no skirt on the edge that touches the road.
+func build_area(frame: Transform3D, size: Vector2, h: float, material: Material, parent: Node3D, area_name: String) -> PackedVector2Array:
+	var x := _horizontal(frame.basis.x)
+	var z := _horizontal(frame.basis.z)
+	var o := Vector3(frame.origin.x, h, frame.origin.z)
+	var md := MeshData.new()
+	md.use_colors = true
+	var nx := maxi(int(size.x / 10.0), 1)
+	var nz := maxi(int(size.y / 10.0), 1)
+	for b in nz + 1:
+		for a in nx + 1:
+			var u := size.x * a / nx
+			var v := size.y * b / nz
+			md.add_vertex(o + x * u + z * v, Vector3.UP, Vector2(u, v), Color(0, 0, 0, 0))
+	for b in nz:
+		for a in nx:
+			var i := b * (nx + 1) + a
+			PropMeshes.tri_facing(md, i, i + 1, i + nx + 2, Vector3.UP)
+			PropMeshes.tri_facing(md, i, i + nx + 2, i + nx + 1, Vector3.UP)
+	# skirts on the three sides away from the road
+	var skirt := MeshData.new()
+	skirt.use_colors = true
+	var corners := [o, o + x * size.x, o + x * size.x + z * size.y, o + z * size.y]
+	var outs := [-z, x, z]
+	for e in 3:
+		var a: Vector3 = corners[e]
+		var b: Vector3 = corners[e + 1]
+		var out: Vector3 = outs[e]
+		var i := skirt.add_vertex(a, Vector3.UP, Vector2.ZERO, Color(1, 0, 0, 1))
+		skirt.add_vertex(b, Vector3.UP, Vector2.ZERO, Color(1, 0, 0, 1))
+		skirt.add_vertex(b + out * 3.0 - Vector3(0, 0.45, 0), Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
+		skirt.add_vertex(a + out * 3.0 - Vector3(0, 0.45, 0), Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
+		PropMeshes.tri_facing(skirt, i, i + 1, i + 2, Vector3.UP)
+		PropMeshes.tri_facing(skirt, i, i + 2, i + 3, Vector3.UP)
+	var mesh := ArrayMesh.new()
+	md.commit(mesh, material)
+	skirt.commit(mesh, mats.verge)
+	var mi := MeshInstance3D.new()
+	mi.name = area_name
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = ROAD_RANGE
+	parent.add_child(mi)
+	var faces := md.collision_faces()
+	faces.append_array(skirt.collision_faces())
+	_static_trimesh(parent, faces, area_name + "_col")
+	var poly := PackedVector2Array()
+	for c in corners:
+		var cv: Vector3 = c
+		poly.append(Vector2(cv.x, cv.z))
+	return poly

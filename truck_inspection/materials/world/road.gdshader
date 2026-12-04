@@ -1,0 +1,69 @@
+// Asphalt road surface with painted markings computed from the road UVs (no marking geometry,
+// so lines always follow the surface and never z-fight).
+// UV.x = metres across the paved surface from its left edge (0 .. 2 * half_width)
+// UV.y = metres along the road (s)
+// COLOR: r = solid centre line (else dashed), g = left edge line, b = right edge line,
+//        a = markings on (0 for junction fillets and lay-bys)
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D grain_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
+uniform vec3 asphalt_dark : source_color = vec3(0.13, 0.13, 0.135);
+uniform vec3 asphalt_light : source_color = vec3(0.33, 0.325, 0.32);
+uniform vec3 center_color : source_color = vec3(0.93, 0.93, 0.9);
+uniform vec3 edge_color : source_color = vec3(0.93, 0.93, 0.9);
+uniform float half_width = 6.15;
+uniform float shoulder = 2.5;
+uniform float lane_width = 3.65;
+uniform float line_width = 0.15;
+uniform float dash_length = 4.5;
+uniform float dash_period = 12.0;
+uniform float wetness : hint_range(0.0, 1.0) = 0.0; // prepared for rain (0 = dry)
+
+varying vec3 world_pos;
+
+void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+float band(float x, float centre, float w) {
+	float fw = max(fwidth(x), 0.002);
+	return 1.0 - smoothstep(w * 0.5 - fw, w * 0.5 + fw, abs(x - centre));
+}
+
+void fragment() {
+	float x = UV.x;
+	float s = UV.y;
+	vec2 w = world_pos.xz;
+	float g1 = texture(grain_tex, w * 0.37).r;
+	float g2 = texture(grain_tex, w * 0.053).r;
+	float mac = texture(macro_tex, w * 0.0045).r;
+	float tone = clamp(g1 * 0.5 + g2 * 0.3 + mac * 0.45 - 0.3, 0.0, 1.0);
+	vec3 col = mix(asphalt_dark, asphalt_light, tone);
+	// polished, darker wheel tracks in each lane
+	float lat = abs(x - half_width);
+	float in_lane = mod(lat, lane_width) - lane_width * 0.5;
+	float tracks = band(abs(in_lane), 0.95, 0.75) * step(lat, half_width - shoulder);
+	col *= 1.0 - tracks * 0.12 * COLOR.a;
+	// shoulder slightly lighter, worn edge
+	float on_shoulder = step(half_width - shoulder, lat);
+	col = mix(col, col * 1.12, on_shoulder * COLOR.a);
+	// markings
+	float dash = step(mod(s, dash_period), dash_length);
+	float solid = step(0.5, COLOR.r);
+	float c = band(x, half_width, line_width) * max(dash, solid);
+	float el = band(x, shoulder, line_width) * step(0.5, COLOR.g);
+	float er = band(x, 2.0 * half_width - shoulder, line_width) * step(0.5, COLOR.b);
+	float m = max(c, max(el, er)) * COLOR.a;
+	m *= smoothstep(0.05, 0.4, texture(grain_tex, w * 0.9 + vec2(0.31, 0.17)).r + 0.32);
+	vec3 paint = mix(edge_color, center_color, step(max(el, er), c));
+	ALBEDO = mix(col, paint * 0.95, m);
+	float wet = wetness * (0.6 + 0.4 * mac);
+	ALBEDO *= 1.0 - wet * 0.35;
+	ROUGHNESS = mix(mix(0.92 - tracks * 0.1, 0.62, m), 0.12, wet);
+	SPECULAR = 0.4;
+	NORMAL_MAP = texture(normal_tex, w * 0.37).rgb;
+	NORMAL_MAP_DEPTH = 0.7 * (1.0 - m * 0.6) * (1.0 - wet * 0.7);
+}

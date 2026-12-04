@@ -1,0 +1,513 @@
+## Geometry of one road: horizontal alignment, vertical profile, superelevation and span flags,
+## sampled every ~STEP metres into "rows" that the mesh, collision, terrain, props and tests share.
+##
+## Horizontal alignment: a polyline of control points (x, z) whose corners are rounded with
+## circular arcs of a given radius (tangent – arc – tangent, like a real road design). Open roads
+## start and end at their first/last point; closed roads (loops) round every corner.
+## Vertical profile: height keys (s, h) joined by a monotone cubic (no overshoot, flat where two
+## keys have the same height). Superelevation follows curvature, smoothed, and is forced to zero
+## on "flat" spans (junctions, lay-bys).
+##
+## Conventions: s = distance along the centre line (m). lateral = offset from the centre line,
+## + = right when looking in the +s direction. Godot axes: +Y up.
+class_name RoadPath
+extends RefCounted
+
+const STEP := 2.0
+
+# row flags
+const BRIDGE := 1
+const NO_VERGE_L := 2
+const NO_VERGE_R := 4
+const NO_EDGE_L := 8
+const NO_EDGE_R := 16
+const SOLID_CENTER := 32
+const FLAT := 64
+const NO_MARKINGS := 128
+const NO_GUARD_L := 256
+const NO_GUARD_R := 512
+
+var id := ""
+var display_name := ""
+var profile: RoadProfile
+var closed := false
+var length := 0.0
+
+# horizontal elements
+var _el_type := PackedInt32Array() ## 0 = line, 1 = arc
+var _el_s0 := PackedFloat32Array()
+var _el_len := PackedFloat32Array()
+var _el_a := PackedVector2Array() ## line: start point / arc: centre
+var _el_b := PackedVector2Array() ## line: unit direction / arc: start radius vector
+var _el_sgn := PackedFloat32Array() ## arc: rotation sign
+var _el_r := PackedFloat32Array() ## arc radius (0 = line)
+var _el_turn := PackedFloat32Array() ## +1 = turns right, -1 = left
+var corner_s := PackedFloat32Array() ## s of the middle of every corner (control points 1..n-2, or all when closed)
+var corner_radius := PackedFloat32Array() ## radius actually used at each corner (after clamping)
+var corner_len := PackedFloat32Array() ## arc length of each corner
+var corner_turn := PackedFloat32Array() ## +1 = curve to the right (in the +s direction)
+var start_point := Vector2.ZERO
+var end_point := Vector2.ZERO
+
+# vertical profile (monotone cubic)
+var _vs := PackedFloat32Array()
+var _vh := PackedFloat32Array()
+var _vm := PackedFloat32Array()
+
+## Spans: {"kind": "bridge"|"no_verge"|"no_edge"|"flat"|"no_markings"|"no_guard", "from": s, "to": s, "side": -1|0|1}
+var spans: Array[Dictionary] = []
+
+# rows (index 0..rows-1; a closed road repeats row 0 as its last row)
+var row_s := PackedFloat32Array()
+var row_pos := PackedVector3Array() ## centre-line surface point
+var row_tan := PackedVector3Array() ## unit tangent (with grade)
+var row_right := PackedVector3Array() ## unit right vector across the (banked) surface
+var row_up := PackedVector3Array()
+var row_bank := PackedFloat32Array() ## cross slope, + = right side higher
+var row_curv := PackedFloat32Array() ## horizontal curvature 1/m, + = turning right
+var row_flags := PackedInt32Array()
+var row_ground := PackedFloat32Array() ## natural terrain height under the centre line (set by the region)
+
+
+func rows() -> int:
+	return row_s.size()
+
+
+# ------------------------------------------------------------------ horizontal alignment
+
+func set_alignment(points: PackedVector2Array, radii: PackedFloat32Array, is_closed: bool) -> void:
+	closed = is_closed
+	var n := points.size()
+	assert(n >= 2)
+	_el_type.clear(); _el_s0.clear(); _el_len.clear(); _el_a.clear(); _el_b.clear()
+	_el_sgn.clear(); _el_r.clear(); _el_turn.clear()
+	corner_s.clear(); corner_radius.clear(); corner_len.clear(); corner_turn.clear()
+	var corners: Array[int] = []
+	if closed:
+		for i in n:
+			corners.append(i)
+	else:
+		for i in range(1, n - 1):
+			corners.append(i)
+	# tangent lengths, clamped so neighbouring curves never overlap
+	var r := {}
+	var t := {}
+	for i in corners:
+		var d_in := (points[i] - points[(i - 1 + n) % n]).normalized()
+		var d_out := (points[(i + 1) % n] - points[i]).normalized()
+		var theta := acos(clampf(d_in.dot(d_out), -1.0, 1.0))
+		var rad := radii[i] if i < radii.size() else 0.0
+		r[i] = rad
+		t[i] = rad * tan(theta * 0.5)
+	for _pass in 3:
+		for k in range(n if closed else n - 1):
+			var a := k
+			var b := (k + 1) % n
+			var seg := points[a].distance_to(points[b])
+			var ta: float = t.get(a, 0.0)
+			var tb: float = t.get(b, 0.0)
+			if ta + tb > seg * 0.98 and ta + tb > 0.0:
+				var f := seg * 0.98 / (ta + tb)
+				if a in t:
+					t[a] = ta * f
+					r[a] = float(r[a]) * f
+				if b in t:
+					t[b] = tb * f
+					r[b] = float(r[b]) * f
+				push_warning("RoadPath %s: curves at points %d/%d shortened to fit" % [id, a, b])
+	# elements
+	var cur := points[0]
+	if closed:
+		var last := corners[corners.size() - 1]
+		var d_last := (points[0] - points[last]).normalized()
+		cur = points[last] + d_last * float(t[last])
+	start_point = cur
+	var s := 0.0
+	for i in corners:
+		var d_in := (points[i] - points[(i - 1 + n) % n]).normalized()
+		var d_out := (points[(i + 1) % n] - points[i]).normalized()
+		var tl: float = t[i]
+		var t1 := points[i] - d_in * tl
+		var t2 := points[i] + d_out * tl
+		s = _add_line(cur, t1, s)
+		var cross := d_in.x * d_out.y - d_in.y * d_out.x
+		var theta := acos(clampf(d_in.dot(d_out), -1.0, 1.0))
+		var rad: float = r[i]
+		if theta > 1e-4 and rad > 0.5:
+			var turn := signf(cross)
+			var centre := t1 + Vector2(-d_in.y, d_in.x) * rad * turn
+			var r0 := t1 - centre
+			var sgn := 1.0 if Vector2(-r0.y, r0.x).dot(d_in) > 0.0 else -1.0
+			_el_type.append(1)
+			_el_s0.append(s)
+			_el_len.append(rad * theta)
+			_el_a.append(centre)
+			_el_b.append(r0)
+			_el_sgn.append(sgn)
+			_el_r.append(rad)
+			_el_turn.append(turn)
+			corner_s.append(s + rad * theta * 0.5)
+			corner_radius.append(rad)
+			corner_len.append(rad * theta)
+			corner_turn.append(turn)
+			s += rad * theta
+		else:
+			corner_s.append(s)
+			corner_radius.append(0.0)
+			corner_len.append(0.0)
+			corner_turn.append(0.0)
+		cur = t2
+	if closed:
+		s = _add_line(cur, start_point, s)
+	else:
+		s = _add_line(cur, points[n - 1], s)
+	end_point = points[n - 1] if not closed else start_point
+	length = s
+
+
+func _add_line(a: Vector2, b: Vector2, s: float) -> float:
+	var l := a.distance_to(b)
+	if l < 1e-3:
+		return s
+	_el_type.append(0)
+	_el_s0.append(s)
+	_el_len.append(l)
+	_el_a.append(a)
+	_el_b.append((b - a) / l)
+	_el_sgn.append(0.0)
+	_el_r.append(0.0)
+	_el_turn.append(0.0)
+	return s + l
+
+
+func _element_at(s: float) -> int:
+	var lo := 0
+	var hi := _el_s0.size() - 1
+	while lo < hi:
+		var mid := (lo + hi + 1) >> 1
+		if _el_s0[mid] <= s:
+			lo = mid
+		else:
+			hi = mid - 1
+	return lo
+
+
+## [position (Vector2 x,z), direction (Vector2), curvature (+ = right)]
+func eval_xz(s: float) -> Array:
+	if closed:
+		s = fposmod(s, length)
+	s = clampf(s, 0.0, length)
+	var e := _element_at(s)
+	var t := s - _el_s0[e]
+	if _el_type[e] == 0:
+		return [_el_a[e] + _el_b[e] * t, _el_b[e], 0.0]
+	var rad := _el_r[e]
+	var rv := _el_b[e].rotated(t / rad * _el_sgn[e])
+	var dir := Vector2(-rv.y, rv.x).normalized() * _el_sgn[e]
+	return [_el_a[e] + rv, dir, _el_turn[e] / rad]
+
+
+# ------------------------------------------------------------------ vertical profile
+
+## keys: Array of Vector2(s, h). Sorted here; s outside [0, length] is clamped (open) or wrapped (closed).
+func set_profile(keys: Array[Vector2]) -> void:
+	var k := keys.duplicate()
+	k.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+	if closed and k.size() >= 2:
+		var pre := [k[k.size() - 2] - Vector2(length, 0.0), k[k.size() - 1] - Vector2(length, 0.0)]
+		var post := [k[0] + Vector2(length, 0.0), k[1] + Vector2(length, 0.0)]
+		k = pre + k + post
+	_vs.clear(); _vh.clear(); _vm.clear()
+	for v in k:
+		if _vs.size() > 0 and v.x - _vs[_vs.size() - 1] < 0.5:
+			continue
+		_vs.append(v.x)
+		_vh.append(v.y)
+	var m := _vs.size()
+	var delta := PackedFloat32Array()
+	delta.resize(maxi(m - 1, 0))
+	for i in m - 1:
+		delta[i] = (_vh[i + 1] - _vh[i]) / (_vs[i + 1] - _vs[i])
+	_vm.resize(m)
+	for i in m:
+		if i == 0:
+			_vm[i] = delta[0] if m > 1 else 0.0
+		elif i == m - 1:
+			_vm[i] = delta[m - 2]
+		elif delta[i - 1] * delta[i] <= 0.0:
+			_vm[i] = 0.0
+		else:
+			_vm[i] = (delta[i - 1] + delta[i]) * 0.5
+	for i in m - 1:
+		if absf(delta[i]) < 1e-6:
+			_vm[i] = 0.0
+			_vm[i + 1] = 0.0
+			continue
+		var a := _vm[i] / delta[i]
+		var b := _vm[i + 1] / delta[i]
+		var h := a * a + b * b
+		if h > 9.0:
+			var tau := 3.0 / sqrt(h)
+			_vm[i] = tau * a * delta[i]
+			_vm[i + 1] = tau * b * delta[i]
+
+
+func height_at(s: float) -> float:
+	if _vs.is_empty():
+		return 0.0
+	if closed:
+		s = fposmod(s, length)
+	if s <= _vs[0]:
+		return _vh[0]
+	var m := _vs.size()
+	if s >= _vs[m - 1]:
+		return _vh[m - 1]
+	var lo := 0
+	var hi := m - 2
+	while lo < hi:
+		var mid := (lo + hi + 1) >> 1
+		if _vs[mid] <= s:
+			lo = mid
+		else:
+			hi = mid - 1
+	var dx := _vs[lo + 1] - _vs[lo]
+	var t := (s - _vs[lo]) / dx
+	var t2 := t * t
+	var t3 := t2 * t
+	return (2.0 * t3 - 3.0 * t2 + 1.0) * _vh[lo] + (t3 - 2.0 * t2 + t) * dx * _vm[lo] \
+		+ (-2.0 * t3 + 3.0 * t2) * _vh[lo + 1] + (t3 - t2) * dx * _vm[lo + 1]
+
+
+func grade_at(s: float) -> float:
+	return (height_at(s + 0.5) - height_at(s - 0.5)) if (closed or (s > 0.5 and s < length - 0.5)) \
+		else (height_at(minf(s + 1.0, length)) - height_at(maxf(s - 1.0, 0.0))) * 0.5
+
+
+# ------------------------------------------------------------------ spans
+
+func add_span(kind: String, from_s: float, to_s: float, side := 0) -> void:
+	spans.append({"kind": kind, "from": from_s, "to": to_s, "side": side})
+
+
+func in_span(s: float, sp: Dictionary) -> bool:
+	var a: float = sp["from"]
+	var b: float = sp["to"]
+	if closed:
+		return fposmod(s - a, length) <= fposmod(b - a, length)
+	return s >= a and s <= b
+
+
+func is_bridge_at(s: float) -> bool:
+	for sp in spans:
+		if sp["kind"] == "bridge" and in_span(s, sp):
+			return true
+	return false
+
+
+# ------------------------------------------------------------------ sampling
+
+func build_rows() -> void:
+	var n := maxi(int(ceil(length / STEP)), 2)
+	var step := length / n
+	var count := n + 1
+	row_s.resize(count); row_pos.resize(count); row_tan.resize(count); row_right.resize(count)
+	row_up.resize(count); row_bank.resize(count); row_curv.resize(count); row_flags.resize(count)
+	var dirs := PackedVector2Array()
+	dirs.resize(count)
+	for i in count:
+		var s := step * i
+		if closed and i == n:
+			s = 0.0
+		var ev := eval_xz(s)
+		var p: Vector2 = ev[0]
+		row_s[i] = step * i
+		row_pos[i] = Vector3(p.x, height_at(s), p.y)
+		dirs[i] = ev[1]
+		row_curv[i] = ev[2]
+	# flags
+	for i in count:
+		var s := row_s[i]
+		var f := 0
+		for sp in spans:
+			if not in_span(s, sp):
+				continue
+			var side: int = sp["side"]
+			match sp["kind"]:
+				"bridge":
+					f |= BRIDGE | NO_VERGE_L | NO_VERGE_R | SOLID_CENTER
+				"no_verge":
+					f |= (NO_VERGE_L if side <= 0 else 0) | (NO_VERGE_R if side >= 0 else 0)
+				"no_edge":
+					f |= (NO_EDGE_L if side <= 0 else 0) | (NO_EDGE_R if side >= 0 else 0)
+				"no_guard":
+					f |= (NO_GUARD_L if side <= 0 else 0) | (NO_GUARD_R if side >= 0 else 0)
+				"flat":
+					f |= FLAT
+				"no_markings":
+					f |= NO_MARKINGS
+				"solid":
+					f |= SOLID_CENTER
+		row_flags[i] = f
+	# no-passing zones: tight curves, extended 60 m before and after
+	var tight := 1.0 / profile.no_passing_radius
+	var ext := int(60.0 / step)
+	var solid := PackedByteArray()
+	solid.resize(count)
+	for i in count:
+		if absf(row_curv[i]) > tight:
+			for j in range(i - ext, i + ext + 1):
+				var jj := _wrap_row(j, count)
+				if jj >= 0:
+					solid[jj] = 1
+	for i in count:
+		if solid[i]:
+			row_flags[i] |= SOLID_CENTER
+	# superelevation: from curvature, smoothed over ±30 m, zero on flat spans (eroded, then smoothed)
+	var raw := PackedFloat32Array()
+	raw.resize(count)
+	var mask := PackedFloat32Array()
+	mask.resize(count)
+	for i in count:
+		var k := row_curv[i]
+		raw[i] = -signf(k) * minf(profile.max_bank, profile.max_bank * profile.bank_radius * absf(k))
+		mask[i] = 0.0 if (row_flags[i] & FLAT) else 1.0
+	var bank := _smooth(raw, int(30.0 / step))
+	var m2 := _smooth(_erode(mask, int(12.0 / step)), int(12.0 / step))
+	for i in count:
+		row_bank[i] = bank[i] * m2[i]
+	# frames
+	for i in count:
+		var s := row_s[i]
+		var g := grade_at(s)
+		var d := dirs[i]
+		var tan3 := Vector3(d.x, g, d.y).normalized()
+		var right_h := Vector3(-d.y, 0.0, d.x)
+		var rb := (right_h + Vector3.UP * row_bank[i]).normalized()
+		var up := rb.cross(tan3).normalized()
+		row_tan[i] = tan3
+		row_up[i] = up
+		row_right[i] = tan3.cross(up).normalized()
+	if closed:
+		row_pos[n] = row_pos[0]
+		row_tan[n] = row_tan[0]
+		row_right[n] = row_right[0]
+		row_up[n] = row_up[0]
+		row_bank[n] = row_bank[0]
+		row_flags[n] = row_flags[0]
+
+
+func _wrap_row(j: int, count: int) -> int:
+	if closed:
+		return posmod(j, count - 1)
+	return j if j >= 0 and j < count else -1
+
+
+func _smooth(a: PackedFloat32Array, half: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var count := a.size()
+	out.resize(count)
+	for i in count:
+		var sum := 0.0
+		var cnt := 0
+		for j in range(i - half, i + half + 1):
+			var jj := _wrap_row(j, count)
+			if jj >= 0:
+				sum += a[jj]
+				cnt += 1
+		out[i] = sum / maxi(cnt, 1)
+	return out
+
+
+func _erode(a: PackedFloat32Array, half: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var count := a.size()
+	out.resize(count)
+	for i in count:
+		var v := 1.0
+		for j in range(i - half, i + half + 1):
+			var jj := _wrap_row(j, count)
+			if jj >= 0:
+				v = minf(v, a[jj])
+		out[i] = v
+	return out
+
+
+# ------------------------------------------------------------------ queries
+
+func row_at(s: float) -> int:
+	var count := row_s.size()
+	if closed:
+		s = fposmod(s, length)
+	var step := length / (count - 1)
+	return clampi(int(s / step), 0, count - 2)
+
+
+## Surface point at row i, lateral offset (m, + = right).
+func row_point(i: int, lateral: float) -> Vector3:
+	return row_pos[i] + row_right[i] * lateral
+
+
+## Frame on the road surface at (s, lateral): basis x = left, y = up, z = forward (+s); the same
+## convention as the truck (+Z forward, +X left), so a vehicle can be placed with it directly.
+func frame_at(s: float, lateral := 0.0, dir := 1) -> Transform3D:
+	if closed:
+		s = fposmod(s, length)
+	s = clampf(s, 0.0, length)
+	var i := row_at(s)
+	var t := clampf((s - row_s[i]) / maxf(row_s[i + 1] - row_s[i], 1e-4), 0.0, 1.0)
+	var p := row_pos[i].lerp(row_pos[i + 1], t)
+	var fw := row_tan[i].lerp(row_tan[i + 1], t).normalized()
+	var rt := row_right[i].lerp(row_right[i + 1], t).normalized()
+	var up := rt.cross(fw).normalized()
+	p += rt * lateral
+	if dir < 0:
+		fw = -fw
+		rt = -rt
+	return Transform3D(Basis(-rt, up, fw), p)
+
+
+## Surface height of the road at (s, lateral).
+func surface_height(s: float, lateral := 0.0) -> float:
+	return frame_at(s, lateral).origin.y
+
+
+## Nearest point on the centre line to p (x, z only): Vector2(s, lateral).
+func nearest(p: Vector3) -> Vector2:
+	var best := INF
+	var bi := 0
+	var count := row_s.size()
+	for i in count:
+		var d := Vector2(row_pos[i].x - p.x, row_pos[i].z - p.z).length_squared()
+		if d < best:
+			best = d
+			bi = i
+	var best_s := row_s[bi]
+	var best_lat := 0.0
+	best = INF
+	for j in [bi - 1, bi]:
+		if j < 0 or j >= count - 1:
+			continue
+		var a := Vector2(row_pos[j].x, row_pos[j].z)
+		var b := Vector2(row_pos[j + 1].x, row_pos[j + 1].z)
+		var ab := b - a
+		var q := Vector2(p.x, p.z)
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var c := a + ab * t
+		var d := q.distance_squared_to(c)
+		if d < best:
+			best = d
+			best_s = lerpf(row_s[j], row_s[j + 1], t)
+			var right2 := Vector2(-ab.y, ab.x).normalized()
+			best_lat = (q - c).dot(right2)
+	return Vector2(best_s, best_lat)
+
+
+## Points along a lane between s0 and s1 (either order), every `spacing` m, on the surface.
+func lane_points(s0: float, s1: float, lateral: float, spacing := 2.0) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var d := s1 - s0
+	var n := maxi(int(absf(d) / spacing), 1)
+	for k in n + 1:
+		var s := s0 + d * float(k) / n
+		pts.append(frame_at(s, lateral).origin)
+	return pts
