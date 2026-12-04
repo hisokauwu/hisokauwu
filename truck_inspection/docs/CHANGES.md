@@ -264,3 +264,18 @@ repository root (`scripts/`, `shaders/`) is untouched.
   SSR / volumetrics, track casts no shadows – already minimal, left unchanged.
 * Still not verified (no Android device or emulator here): installing and launching the APK,
   frame rate, temperature and touch feel on the Infinix GT30 Pro.
+
+## Steering at speed (after real-device test on an Infinix GT30 Pro)
+* Problem: above ~50 km/h the front wheels hardly turned and the truck felt unresponsive. The
+  speed limit scaled the whole input range linearly, and the touch wheel locks at 450°, so a
+  quarter turn of it gave 0.40° of road-wheel angle at 90 km/h (≈ 600 m radius). Full lock reached
+  only 0.51 g of the intended 0.6 g, because the limit ignored the tyres' slip angles.
+* `truck_vehicle.gd` `_update_steering`: the speed limit now adds the understeer angle the tyre
+  curve needs for `max_lateral_g` (front minus rear slip angle), and while the limit is active part
+  inputs follow a progressive curve (`high_speed_response`, new in `vehicle_config.gd`). Low-speed
+  steering, full lock, Ackermann, the 18:1 steering wheel, tyres, suspension, drivetrain, brakes,
+  ABS/ASR and the touch controls are unchanged. The speed-dependent reduction is kept.
+* `drive_test.gd`: steering at 20 / 50 / 90 km/h (full and quarter-turn input), visual-vs-physics
+  front-wheel angle in every tick, stability, and the input path from the touch wheel and ◀ ▶ /
+  keyboard through `VehicleInput` to the road wheels at 10 / 50 / 90 km/h.
+* The GitHub Actions workflow runs the full drive test suite before exporting the APK.

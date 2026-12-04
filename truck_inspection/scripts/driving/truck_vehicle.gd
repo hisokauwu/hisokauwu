@@ -214,13 +214,22 @@ func _suspension(w: TruckWheel, space: PhysicsDirectSpaceState3D, xf: Transform3
 
 
 ## Rate-limited steering with a speed-dependent maximum angle and Ackermann geometry.
+## At speed the maximum is the geometric angle for max_lateral_g plus the extra angle the tyres
+## need for it (front minus rear slip angle from the tyre curve: without it the truck reached only
+## ~0.5 g at full lock), and part inputs follow a progressive curve (high_speed_response).
 func _update_steering(dt: float) -> void:
 	var c := config
 	var v := absf(linear_velocity.dot(global_transform.basis.z))
-	var max_rad := deg_to_rad(c.max_steer_deg)
+	var static_max := deg_to_rad(c.max_steer_deg)
+	var max_rad := static_max
 	if v > 1.0:
-		max_rad = minf(max_rad, atan(wheelbase * c.max_lateral_g * _gravity.length() / (v * v)))
-	var target := clampf(steer_input, -1.0, 1.0) * max_rad
+		var a := c.max_lateral_g * _gravity.length()
+		max_rad = minf(static_max, atan(wheelbase * a / (v * v)) + _understeer_angle(c.max_lateral_g))
+	var u := clampf(steer_input, -1.0, 1.0)
+	# 0 while the speed limit is off (low speed: linear, unchanged), towards 1 on the highway
+	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
+	var curved := signf(u) * (1.0 - pow(1.0 - absf(u), c.high_speed_response))
+	var target := lerpf(u, curved, blend) * max_rad
 	steer_angle = move_toward(steer_angle, target, deg_to_rad(c.steer_rate_deg) * dt)
 	for w in wheels:
 		if not w.is_front:
@@ -231,6 +240,20 @@ func _update_steering(dt: float) -> void:
 		var r := wheelbase / tan(steer_angle) # turn radius at the rear axle, + = centre to the left
 		var side := track * 0.5 if w.is_left else -track * 0.5
 		w.steer = atan(wheelbase / (r - side))
+
+
+## Slip angle (rad) a tyre needs to give `ratio` of its grip: inverse of the lateral curve
+## used in _solve_tyres (sin(C · atan(B · α))).
+func _slip_for(ratio: float) -> float:
+	var c := config
+	return tan(asin(clampf(ratio, 0.0, 0.999)) / c.lateral_c) / c.lateral_b
+
+
+## Steady-state understeer angle (front minus rear slip angle) at lateral acceleration lat_g:
+## each axle carries its share of the side force in proportion to its load.
+func _understeer_angle(lat_g: float) -> float:
+	var c := config
+	return maxf(_slip_for(lat_g / c.grip) - _slip_for(lat_g / (c.grip * c.rear_grip_factor)), 0.0)
 
 
 func _update_steering_wheel() -> void:
