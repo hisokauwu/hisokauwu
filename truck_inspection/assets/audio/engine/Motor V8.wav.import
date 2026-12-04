@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://caoipueo1ntmp"
+path="res://.godot/imported/Motor V8.wav-5190fb1f33082a7136287d5b57b0e2dd.sample"
+
+[deps]
+
+source_file="res://assets/audio/engine/Motor V8.wav"
+dest_files=["res://.godot/imported/Motor V8.wav-5190fb1f33082a7136287d5b57b0e2dd.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=2
+edit/loop_begin=29
+edit/loop_end=85837
+compress/mode=2

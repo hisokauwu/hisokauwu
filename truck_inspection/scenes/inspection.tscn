@@ -1,0 +1,97 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/inspection_main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://assets/models/tractor-unit.glb" id="2_truck"]
+[ext_resource type="Script" path="res://scripts/truck_inspector.gd" id="3_insp"]
+[ext_resource type="Script" path="res://scripts/orbit_camera.gd" id="4_orbit"]
+[ext_resource type="Script" path="res://scripts/audio_bank.gd" id="5_audio"]
+[ext_resource type="Shader" path="res://materials/floor_grid.gdshader" id="6_floor"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_neutral"]
+sky_top_color = Color(0.36, 0.39, 0.43, 1)
+sky_horizon_color = Color(0.66, 0.67, 0.69, 1)
+sky_curve = 0.12
+ground_bottom_color = Color(0.2, 0.2, 0.21, 1)
+ground_horizon_color = Color(0.5, 0.51, 0.53, 1)
+sun_angle_max = 20.0
+sun_curve = 0.1
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("Sky_neutral")
+radiance_size = 1
+
+[sub_resource type="Environment" id="Env_inspection"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_sky_contribution = 1.0
+ambient_light_energy = 0.9
+reflected_light_source = 2
+tonemap_mode = 2
+tonemap_white = 6.0
+
+[sub_resource type="ShaderMaterial" id="FloorMat"]
+render_priority = 0
+shader = ExtResource("6_floor")
+
+[sub_resource type="PlaneMesh" id="FloorMesh"]
+material = SubResource("FloorMat")
+size = Vector2(60, 60)
+
+[sub_resource type="CylinderMesh" id="Turntable"]
+top_radius = 5.2
+bottom_radius = 5.3
+height = 0.04
+radial_segments = 64
+rings = 1
+
+[node name="Inspection" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_inspection")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.766, -0.413, 0.492, 0, 0.766, 0.643, -0.643, -0.492, 0.587, 0, 8, 0)
+light_energy = 1.6
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_normal_bias = 1.5
+shadow_blur = 1.5
+directional_shadow_mode = 0
+directional_shadow_max_distance = 22.0
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.819, 0.197, -0.539, 0, 0.94, 0.342, 0.574, 0.281, -0.769, 0, 6, 0)
+light_color = Color(0.82, 0.88, 1, 1)
+light_energy = 0.45
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("FloorMesh")
+
+[node name="Turntable" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0, -0.45)
+cast_shadow = 0
+mesh = SubResource("Turntable")
+
+[node name="Truck" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+script = ExtResource("3_insp")
+
+[node name="tractor-unit" parent="Truck" instance=ExtResource("2_truck")]
+
+[node name="CameraRig" type="Node3D" parent="."]
+script = ExtResource("4_orbit")
+
+[node name="Camera3D" type="Camera3D" parent="CameraRig"]
+current = true
+fov = 50.0
+near = 0.03
+far = 200.0
+
+[node name="AudioBank" type="Node" parent="."]
+script = ExtResource("5_audio")
+
+[node name="UI" type="CanvasLayer" parent="."]

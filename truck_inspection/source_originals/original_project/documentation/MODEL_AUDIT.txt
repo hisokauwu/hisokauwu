@@ -1,0 +1,18 @@
+AUDITORIA DEL GLB RECIBIDO
+Archivo: tractor-unit.glb
+Tamaño: 4,502,268 bytes
+Contenedor: glTF 2.0 binary (GLB)
+Nodos principales: 6
+- Body
+- Steering_Wheel
+- Wheel_1_Left
+- Wheel_1_Right
+- Wheel_2_Left
+- Wheel_2_Right
+Materiales: 63
+Imágenes embebidas: 21
+Dimensiones aproximadas de la caja envolvente: 3.12 x 3.69 x 5.98 unidades glTF.
+
+Los nombres de materiales incluyen Paint_Blue, Rubber, Glass, Glass_Dark, Chrome, Alu, Steel, Engine, Tyre, Tread_Steer, Tread_Drive, Seat, Screens y otros.
+
+Advertencia: el nodo Body contiene múltiples submallas/materiales internos. Las ruedas y el volante aparecen como nodos separados, pero no se verificó todavía la jerarquía de cada componente dentro de Godot.

@@ -1,0 +1,62 @@
+# Testing
+
+## How it was run
+
+* Godot **4.5.1 stable** (official Linux build), **Mobile** renderer (Forward Mobile, Vulkan).
+* No GPU and no sound card in the build container: rendering used Mesa's software Vulkan driver
+  (llvmpipe/lavapipe) under a virtual X display; audio used Godot's dummy driver.
+* Automated test built into the scene:
+
+  ```
+  godot --path truck_inspection -- --autotest --shots=/absolute/output/dir
+  ```
+
+  It prints the model/material statistics and the audio loop check, visits every camera view,
+  compares Original vs Enhanced materials, highlights and frames 5 materials, steers the front
+  axle 30°, runs the engine start → loop → stop sequence, saves screenshots and quits.
+  A second mode sends real input events (mouse, touch, pinch, button click) and checks the result:
+  `godot --path truck_inspection -- --inputtest` (exit code 0 = pass).
+  Extra switches for debugging: `--only=<view or material>`, `--original`, `--noshadow`,
+  `--nomsaa`, `--near=<m>`.
+
+## Results
+
+| Check | Result |
+|---|---|
+| Import (`godot --headless --import`) | OK – no import errors after the fixes below |
+| Script parse / run | OK – no script errors |
+| Missing resources | None (all 17 sounds, 10 derived textures, 21 GLB textures, 6 material resources load) |
+| Model statistics | 109,172 triangles, 88 surfaces, 63 materials, 6 nodes as authored |
+| Camera views (10) | All render (`docs/screenshots/01…10`; all shots are JPEG in that folder) |
+| Original ↔ Enhanced | Switches; enhanced glass shows the interior (`20`, `21`) |
+| Grille culling | Original and Enhanced identical from the front (`22`, `23`) |
+| Material inspection | Highlight + info + focus for Glass, Seat_Insert, Alu, Tread_Drive, Chrome (`31…35`) |
+| Steering / wheels | Front wheels and steering wheel turn together (`40`, `41`); spin slider rolls all four wheels (input test) |
+| Audio loop flags | 3 steady engine clips `loop=true`, the other 14 `loop=false` |
+| Engine sequence | `off → starting → running (loop playing) → off` |
+| Draw calls / primitives (Godot monitors) | ≈ 72 draw calls with UI, 14 without UI (3/4 view); ≈ 180k primitives incl. shadow pass |
+| Real input events (`-- --inputtest`) | PASS 6/6: mouse drag orbits, mouse wheel zooms, one-finger drag orbits exactly once (emulated mouse events ignored), pinch zooms by the finger-distance ratio, clicking the *Front* button sets the view without orbiting, spin slider rolls the wheels |
+| Video memory | ≈ 79 MB reported on the software driver |
+
+Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
+
+## Problems found while testing (fixed)
+
+1. `Steering_Wheel` imported as `VehicleWheel3D "Steering"` → node-type suffixes disabled.
+2. Interior views froze the Mobile renderer on lavapipe. Bisected material by material: only the
+   grille material `Mesh` (alpha scissor, double-sided, mipmapped) triggers it, and only when its
+   back faces are in view. Forward+ and Compatibility renderers on the same driver do not freeze.
+   Most likely a software-driver bug, but Enhanced mode now culls the grille's back faces (no
+   visual change, less overdraw). **Original mode still uses the GLB's double-sided setting** – if
+   that mode ever freezes on a real phone, this is the cause.
+3. Focus camera could end inside the bumper → now frames from outside / from inside the cab.
+4. Interior cameras were inside the seat → moved using the measured seat geometry.
+
+## NOT verified (needs a real device / a person)
+
+* Performance and thermal behaviour on an Android phone (no device here). Suggested check:
+  enable *Debug → Monitors*, target ≥ 30 FPS in the 3/4 and cabin views.
+* Android export/build (no SDK/templates in this container).
+* **Listening**: loop seams, levels and the subjective classification of the sounds.
+* Input was tested with synthetic events injected into the viewport (`--inputtest`), not with
+  fingers on a real touchscreen; two-finger pan was not tested separately.

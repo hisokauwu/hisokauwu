@@ -1,0 +1,14 @@
+[gd_resource type="ORMMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/metal059a_polished/metal059a_albedo.png" id="1_alb"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal059a_polished/metal059a_orm.png" id="2_orm"]
+
+[resource]
+resource_name = "Chrome (supplied Metal059A, triplanar)"
+albedo_color = Color(1.0, 1.02, 1.04, 1)
+albedo_texture = ExtResource("1_alb")
+orm_texture = ExtResource("2_orm")
+metallic = 1.0
+uv1_scale = Vector3(1, 1, 1)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0

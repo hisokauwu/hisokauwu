@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "Glass (clear windshield / side windows)"
+transparency = 1
+cull_mode = 2
+depth_draw_mode = 0
+albedo_color = Color(0.06, 0.09, 0.11, 0.16)
+metallic = 0.0
+metallic_specular = 0.75
+roughness = 0.03
