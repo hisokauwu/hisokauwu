@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#09090b">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Loop">
+<title>Loop</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #09090b;
+    --accent: #a855f7;
+    --accent-soft: rgba(168, 85, 247, .18);
+    --glass: rgba(9, 9, 11, .55);
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+  body { display: grid; place-items: center; }
+
+  /* 9:16 stage: full screen on phones, centred vertical column on wide screens */
+  #stage {
+    position: relative; overflow: hidden; background: #000;
+    height: 100vh; height: 100dvh;
+    width: min(100vw, calc(100dvh * 9 / 16));
+  }
+  @media (max-aspect-ratio: 9/16) { #stage { width: 100vw; } }
+
+  video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; background: #000; display: none;
+  }
+  #stage.fill video { object-fit: cover; }
+  body[data-state="playing"] video { display: block; }
+
+  button {
+    font: inherit; color: var(--text); border: 0; background: none; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: .5em;
+  }
+  svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-width: 2;
+        stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- empty state ---------- */
+  #empty {
+    position: absolute; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
+    background: radial-gradient(60% 40% at 50% 50%, rgba(168, 85, 247, .10), transparent 70%), var(--bg);
+  }
+  body[data-state="empty"] #empty { display: flex; }
+  #importBtn {
+    padding: .9rem 1.6rem; border-radius: 999px; font-weight: 600; letter-spacing: .01em;
+    border: 1px solid rgba(168, 85, 247, .6); background: var(--accent-soft);
+    box-shadow: 0 0 24px rgba(168, 85, 247, .25), inset 0 0 12px rgba(168, 85, 247, .12);
+    transition: transform .15s, box-shadow .2s;
+  }
+  #importBtn:active { transform: scale(.96); }
+  #importBtn svg { color: var(--accent); }
+  #hint { color: var(--muted); font-size: .8rem; text-align: center; padding: 0 2rem; min-height: 1.2em; }
+  #hint.err { color: #f87171; }
+
+  /* ---------- busy (saving / loading) ---------- */
+  #busy {
+    position: absolute; inset: 0; display: none; z-index: 5;
+    flex-direction: column; align-items: center; justify-content: center; gap: .9rem;
+    background: var(--bg);
+  }
+  body[data-state="busy"] #busy { display: flex; }
+  #ring { width: 64px; height: 64px; transform: rotate(-90deg); stroke-width: 3; }
+  #ring .track { stroke: rgba(168, 85, 247, .15); }
+  #ring .bar { stroke: var(--accent); stroke-dasharray: 176; stroke-dashoffset: 176;
+               transition: stroke-dashoffset .2s; filter: drop-shadow(0 0 4px var(--accent)); }
+  #ring.spin { animation: spin 1s linear infinite; }
+  #ring.spin .bar { stroke-dashoffset: 130; transition: none; }
+  @keyframes spin { to { transform: rotate(270deg); } }
+  #busyText { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+
+  /* ---------- tap-to-show controls ---------- */
+  #ui {
+    position: absolute; inset: 0; z-index: 3; opacity: 0; pointer-events: none;
+    transition: opacity .25s;
+    background: linear-gradient(rgba(0,0,0,.45), transparent 22%, transparent 75%, rgba(0,0,0,.55));
+  }
+  #ui.show { opacity: 1; pointer-events: auto; }
+  body:not([data-state="playing"]) #ui { display: none; }
+  .fab {
+    position: absolute; height: 40px; min-width: 40px; padding: 0 .85rem; border-radius: 999px;
+    background: var(--glass); border: 1px solid rgba(168, 85, 247, .45);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: .85rem;
+  }
+  .fab:active { background: var(--accent-soft); }
+  #changeBtn { top: calc(env(safe-area-inset-top) + 14px); right: 14px; }
+  #muteBtn   { top: calc(env(safe-area-inset-top) + 14px); left: 14px; padding: 0; width: 40px; }
+  #playBtn {
+    position: absolute; left: 50%; top: 50%; width: 68px; height: 68px; margin: -34px 0 0 -34px;
+    border-radius: 50%; background: var(--glass); border: 1px solid rgba(168, 85, 247, .6);
+    box-shadow: 0 0 22px rgba(168, 85, 247, .35);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  #playBtn svg { width: 26px; height: 26px; fill: currentColor; stroke: none; }
+  #bottom {
+    position: absolute; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 18px);
+    display: flex; align-items: center; gap: .7rem; font-size: .75rem; color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  #seek {
+    flex: 1; -webkit-appearance: none; appearance: none; height: 22px; background: transparent;
+    --p: 0%;
+  }
+  #seek::-webkit-slider-runnable-track {
+    height: 3px; border-radius: 3px;
+    background: linear-gradient(90deg, var(--accent) var(--p), rgba(255,255,255,.2) var(--p));
+  }
+  #seek::-moz-range-track { height: 3px; border-radius: 3px; background: rgba(255,255,255,.2); }
+  #seek::-moz-range-progress { height: 3px; border-radius: 3px; background: var(--accent); }
+  #seek::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 13px; height: 13px; margin-top: -5px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent); border: 0;
+  }
+  #seek::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; border: 0;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  /* small pill shown when autoplay had to start muted */
+  #soundPill {
+    position: absolute; z-index: 4; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 64px);
+    transform: translateX(-50%); padding: .5rem .9rem; border-radius: 999px; font-size: .8rem;
+    background: var(--glass); border: 1px solid rgba(168, 85, 247, .45);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  #soundPill.show { opacity: 1; pointer-events: auto; }
+  #toast {
+    position: absolute; z-index: 6; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 68px);
+    padding: .6rem .9rem; border-radius: 12px; font-size: .8rem; text-align: center; color: #fecaca;
+    background: var(--glass); border: 1px solid rgba(248, 113, 113, .4);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    opacity: 0; pointer-events: none; transition: opacity .3s;
+  }
+  #toast.show { opacity: 1; }
+
+  #file { display: none; }
+</style>
+</head>
+<body data-state="busy">
+<div id="stage">
+  <video id="video" loop playsinline webkit-playsinline preload="auto" disablepictureinpicture></video>
+
+  <div id="empty">
+    <button id="importBtn" type="button">
+      <svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+      Import Video
+    </button>
+    <p id="hint">Plays on loop · Saved on this device</p>
+  </div>
+
+  <div id="busy">
+    <svg id="ring" class="spin" viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="28"/><circle class="bar" cx="32" cy="32" r="28"/></svg>
+    <p id="busyText">Loading…</p>
+  </div>
+
+  <div id="ui">
+    <button id="muteBtn" class="fab" type="button" aria-label="Sound"></button>
+    <button id="changeBtn" class="fab" type="button">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg>
+      Change
+    </button>
+    <button id="playBtn" type="button" aria-label="Play / pause"></button>
+    <div id="bottom">
+      <span id="cur">0:00</span>
+      <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Seek">
+      <span id="dur">0:00</span>
+    </div>
+  </div>
+
+  <button id="soundPill" type="button">🔇 Tap for sound</button>
+  <div id="toast" role="status"></div>
+  <input id="file" type="file" accept="video/*">
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const video = $('video'), stage = $('stage'), ui = $('ui'), fileInput = $('file');
+  const ring = $('ring'), ringBar = ring.querySelector('.bar'), busyText = $('busyText');
+  const hint = $('hint'), seek = $('seek'), cur = $('cur'), dur = $('dur');
+  const playBtn = $('playBtn'), muteBtn = $('muteBtn'), soundPill = $('soundPill');
+
+  const META = 'vloop.meta';   // { backend: 'opfs' | 'idb', name, type, size }
+  const FIT = 'vloop.fill';
+  const MUTED = 'vloop.muted';
+  const RING_LEN = 176;
+
+  const ICON = {
+    play:  '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    on:    '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+    off:   '<svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/></svg>',
+  };
+
+  const setState = (s) => { document.body.dataset.state = s; };
+  const getMeta = () => { try { return JSON.parse(localStorage.getItem(META)); } catch { return null; } };
+  const setMeta = (m) => m ? localStorage.setItem(META, JSON.stringify(m)) : localStorage.removeItem(META);
+
+  /* ======================= storage ======================= */
+
+  // Origin Private File System: data is written straight to disk in a stream, and the
+  // File we read back is disk-backed, so a multi-GB video never has to fit in RAM.
+  const hasOPFS = async () => {
+    try {
+      if (!navigator.storage?.getDirectory || !window.FileSystemFileHandle) return false;
+      if (!('createWritable' in FileSystemFileHandle.prototype)) return false;
+      await navigator.storage.getDirectory();
+      return true;
+    } catch { return false; }
+  };
+
+  const opfs = {
+    async save(file, onProgress) {
+      const root = await navigator.storage.getDirectory();
+      const name = 'video-' + Date.now();
+      const handle = await root.getFileHandle(name, { create: true });
+      const writable = await handle.createWritable();
+      let done = 0;
+      const counter = new TransformStream({
+        transform(chunk, ctrl) { done += chunk.byteLength; onProgress(done / file.size); ctrl.enqueue(chunk); }
+      });
+      try {
+        await file.stream().pipeThrough(counter).pipeTo(writable); // closes the writable on success
+      } catch (e) {
+        try { await root.removeEntry(name); } catch {}
+        throw e;
+      }
+      return name;
+    },
+    async load(name) {
+      const root = await navigator.storage.getDirectory();
+      return (await root.getFileHandle(name)).getFile();
+    },
+    async clear(keep) {
+      const root = await navigator.storage.getDirectory();
+      const names = [];
+      for await (const key of root.keys()) if (key !== keep) names.push(key);
+      for (const n of names) { try { await root.removeEntry(n); } catch {} }
+    },
+  };
+
+  // IndexedDB fallback (older Safari etc.). Browsers keep IDB blobs on disk as well.
+  const idbOpen = () => new Promise((res, rej) => {
+    const r = indexedDB.open('vloop', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('videos');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  const idbDo = async (mode, fn) => {
+    const db = await idbOpen();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('videos', mode);
+      const req = fn(tx.objectStore('videos'));
+      tx.oncomplete = () => { db.close(); res(req && req.result); };
+      tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
+    });
+  };
+  const idb = {
+    save: (file) => idbDo('readwrite', (s) => s.put(new Blob([file], { type: file.type }), 'current')),
+    load: () => idbDo('readonly', (s) => s.get('current')),
+    clear: () => idbDo('readwrite', (s) => { s.clear(); }),
+  };
+
+  async function clearAll(keepOpfsName) {
+    try { if (await hasOPFS()) await opfs.clear(keepOpfsName); } catch {}
+    try { await idb.clear(); } catch {}
+  }
+
+  /* ======================= playback ======================= */
+
+  let objectUrl = null;
+
+  function detach() {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();                      // releases the decoder and buffered data
+    if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+  }
+
+  function showBusy(text, progress) {
+    setState('busy');
+    busyText.textContent = text;
+    if (progress == null) ring.classList.add('spin');
+    else {
+      ring.classList.remove('spin');
+      ringBar.style.strokeDashoffset = RING_LEN * (1 - Math.min(1, progress));
+    }
+  }
+
+  function showEmpty(message, isError) {
+    detach();
+    setState('empty');
+    hint.textContent = message || 'Plays on loop · Saved on this device';
+    hint.classList.toggle('err', !!isError);
+  }
+
+  async function startPlayback(blob) {
+    detach();
+    showBusy('Loading…');
+    objectUrl = URL.createObjectURL(blob);
+    video.src = objectUrl;
+
+    await new Promise((res, rej) => {
+      const ok = () => { cleanup(); res(); };
+      const bad = () => { cleanup(); rej(video.error || new Error('Cannot play')); };
+      const cleanup = () => { video.removeEventListener('loadeddata', ok); video.removeEventListener('error', bad); };
+      video.addEventListener('loadeddata', ok);
+      video.addEventListener('error', bad);
+    });
+
+    setState('playing');
+    video.muted = localStorage.getItem(MUTED) === '1';
+    try {
+      await video.play();
+    } catch {
+      // Autoplay with sound was blocked: start muted and offer sound with one tap.
+      video.muted = true;
+      try { await video.play(); } catch {}
+      if (localStorage.getItem(MUTED) !== '1') flashSoundPill();
+    }
+    renderButtons();
+  }
+
+  /* ======================= import ======================= */
+
+  async function importFile(file) {
+    if (!file) return;
+    if (file.type && !file.type.startsWith('video/')) { showEmpty('That file is not a video.', true); return; }
+
+    const old = getMeta();
+    detach();
+    try { await navigator.storage?.persist?.(); } catch {}
+
+    // If there isn't room for old + new, drop the old video first.
+    try {
+      const est = await navigator.storage?.estimate?.();
+      if (est?.quota) {
+        const free = est.quota - est.usage;
+        if (file.size > free + (old?.size || 0)) {
+          const msg = `Not enough storage (needs ${fmtBytes(file.size)}, ${fmtBytes(free + (old?.size || 0))} available).`;
+          if (old) { toast(msg); restore(); } else showEmpty(msg, true);
+          return;
+        }
+        if (old && file.size > free) { await clearAll(); setMeta(null); }
+      }
+    } catch {}
+
+    let meta;
+    try {
+      if (await hasOPFS()) {
+        let last = 0;
+        showBusy('Saving… 0%', 0);
+        const name = await opfs.save(file, (p) => {
+          const now = performance.now();
+          if (now - last > 100 || p >= 1) { last = now; showBusy(`Saving… ${Math.floor(p * 100)}%`, p); }
+        });
+        meta = { backend: 'opfs', name, type: file.type, size: file.size };
+        setMeta(meta);
+        await clearAll(name);                 // remove the previous video
+      } else {
+        showBusy(`Saving ${fmtBytes(file.size)}…`);
+        await idb.save(file);                 // overwrites the previous video
+        meta = { backend: 'idb', name: file.name, type: file.type, size: file.size };
+        setMeta(meta);
+        try { if (await hasOPFS()) await opfs.clear(); } catch {}
+      }
+    } catch (e) {
+      console.error(e);
+      const quota = e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message));
+      const msg = quota ? 'Not enough storage on this device.' : 'Could not save this video.';
+      if (getMeta()) { toast(msg); restore(); return; }
+      showEmpty(msg, true);
+      return;
+    }
+    restore();
+  }
+
+  async function restore() {
+    const meta = getMeta();
+    if (!meta) { showEmpty(); return; }
+    showBusy('Loading…');
+    try {
+      const blob = meta.backend === 'opfs' ? await opfs.load(meta.name) : await idb.load();
+      if (!blob || !blob.size) throw new Error('missing');
+      await startPlayback(blob);
+    } catch (e) {
+      console.error(e);
+      if (e && e.message === 'missing' || e?.name === 'NotFoundError') {
+        setMeta(null);
+        showEmpty('Saved video was removed by the system. Import it again.', true);
+      } else {
+        // Unplayable: don't keep hundreds of MB of dead weight on the device.
+        await clearAll(); setMeta(null);
+        showEmpty('This video format cannot be played here.', true);
+      }
+    }
+  }
+
+  /* ======================= controls ======================= */
+
+  let hideTimer = 0, tapTimer = 0;
+
+  function showUI() {
+    ui.classList.add('show');
+    renderButtons(); renderTime();
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => { if (!video.paused && !dragging) ui.classList.remove('show'); }, 2800);
+  }
+  const hideUI = () => { clearTimeout(hideTimer); ui.classList.remove('show'); };
+
+  function renderButtons() {
+    playBtn.innerHTML = video.paused ? ICON.play : ICON.pause;
+    muteBtn.innerHTML = video.muted ? ICON.off : ICON.on;
+  }
+
+  const fmt = (s) => {
+    if (!isFinite(s)) return '0:00';
+    s = Math.floor(s);
+    const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = String(s % 60).padStart(2, '0');
+    return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+  };
+  const fmtBytes = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+
+  let dragging = false;
+  function renderTime() {
+    if (dragging) return;
+    const d = video.duration || 0;
+    const p = d ? video.currentTime / d : 0;
+    seek.value = Math.round(p * 1000);
+    seek.style.setProperty('--p', p * 100 + '%');
+    cur.textContent = fmt(video.currentTime);
+    dur.textContent = fmt(d);
+  }
+
+  function flashSoundPill() {
+    soundPill.classList.add('show');
+    setTimeout(() => soundPill.classList.remove('show'), 5000);
+  }
+
+  let toastTimer = 0;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+  }
+
+  function setMuted(m) {
+    video.muted = m;
+    localStorage.setItem(MUTED, m ? '1' : '0');
+    soundPill.classList.remove('show');
+    renderButtons();
+  }
+
+  // Single tap: toggle controls. Double tap: toggle fit (contain) / fill (cover).
+  stage.addEventListener('click', (e) => {
+    if (document.body.dataset.state !== 'playing') return;
+    if (e.target.closest('button, input')) return;
+    if (tapTimer) {
+      clearTimeout(tapTimer); tapTimer = 0;
+      const fill = !stage.classList.contains('fill');
+      stage.classList.toggle('fill', fill);
+      localStorage.setItem(FIT, fill ? '1' : '0');
+      return;
+    }
+    tapTimer = setTimeout(() => {
+      tapTimer = 0;
+      ui.classList.contains('show') ? hideUI() : showUI();
+    }, 250);
+  });
+
+  playBtn.addEventListener('click', () => {
+    video.paused ? video.play().catch(() => {}) : video.pause();
+    showUI();
+  });
+  muteBtn.addEventListener('click', () => { setMuted(!video.muted); showUI(); });
+  soundPill.addEventListener('click', () => setMuted(false));
+
+  seek.addEventListener('input', () => {
+    dragging = true;
+    const t = (seek.value / 1000) * (video.duration || 0);
+    seek.style.setProperty('--p', seek.value / 10 + '%');
+    cur.textContent = fmt(t);
+    clearTimeout(hideTimer);
+  });
+  seek.addEventListener('change', () => {
+    video.currentTime = (seek.value / 1000) * (video.duration || 0);
+    dragging = false;
+    showUI();
+  });
+
+  $('importBtn').addEventListener('click', () => fileInput.click());
+  $('changeBtn').addEventListener('click', () => { hideUI(); fileInput.click(); });
+  fileInput.addEventListener('change', () => {
+    const f = fileInput.files[0];
+    fileInput.value = '';
+    importFile(f);
+  });
+
+  // Only update the clock while the controls are visible.
+  video.addEventListener('timeupdate', () => { if (ui.classList.contains('show')) renderTime(); });
+  video.addEventListener('play', renderButtons);
+  video.addEventListener('pause', () => { renderButtons(); if (document.body.dataset.state === 'playing') showUI(); });
+  video.addEventListener('volumechange', renderButtons);
+  // Safety net: `loop` should prevent this, but restart if a browser ever fires ended.
+  video.addEventListener('ended', () => { video.currentTime = 0; video.play().catch(() => {}); });
+
+  /* ======================= keep screen awake ======================= */
+
+  let wakeLock = null;
+  async function lockScreen() {
+    try {
+      if ('wakeLock' in navigator && !wakeLock && !video.paused && document.visibilityState === 'visible') {
+        wakeLock = await navigator.wakeLock.request('screen');
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+      }
+    } catch {}
+  }
+  video.addEventListener('playing', lockScreen);
+  video.addEventListener('pause', () => { wakeLock?.release().catch(() => {}); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && document.body.dataset.state === 'playing') {
+      video.play().catch(() => {});
+      lockScreen();
+    }
+  });
+
+  /* ======================= boot ======================= */
+
+  stage.classList.toggle('fill', localStorage.getItem(FIT) === '1');
+  restore();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+})();
+</script>
+</body>
+</html>
