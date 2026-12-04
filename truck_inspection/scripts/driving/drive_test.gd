@@ -408,8 +408,10 @@ func test_braking() -> void:
 	truck.brake_input = 1.0
 	var min_abs := 1.0
 	var locked_ticks := 0
+	var max_pitch := 0.0
 	while truck.speed_kmh() > 0.05:
 		await get_tree().physics_frame
+		max_pitch = maxf(max_pitch, absf(tilt_deg().x))
 		for w in truck.wheels:
 			min_abs = minf(min_abs, w.abs_factor)
 			if absf(w.omega) < 0.05 and truck.speed_kmh() > 10.0:
@@ -418,6 +420,8 @@ func test_braking() -> void:
 	check("full braking from 50 km/h: plausible distance", dist > 12.0 and dist < 30.0, "%.1f m" % dist)
 	check("brakes straight", absf(yaw_deg()) < 2.0 and absf(truck.global_position.x) < 0.3,
 		"yaw %.2f°, x %.2f m" % [yaw_deg(), truck.global_position.x])
+	check("braking dives the cab a little, no bottoming", max_pitch > 0.3 and max_pitch < 4.0,
+		"max pitch %.2f°, front load %.0f N per wheel at the end" % [max_pitch, truck.wheels[0].load_n])
 	check("ABS prevents locked wheels", locked_ticks < 10, "locked wheel-ticks above 10 km/h: %d, min ABS factor %.2f" % [locked_ticks, min_abs])
 	truck.brake_input = 0.0
 
@@ -437,9 +441,33 @@ func test_reverse() -> void:
 	check("R is accepted at standstill", d.set_selector("R", truck.speed_kmh() / 3.6), "selector %s" % d.selector)
 	truck.brake_input = 0.0
 	truck.throttle_input = 1.0
-	await _seconds(8.0)
+	await _seconds(1.5)
+	var rear_t := 0.0
+	var front_t := 0.0
+	for w in truck.wheels:
+		if w.driven:
+			rear_t += w.drive_torque
+		else:
+			front_t += absf(w.drive_torque)
+	check("reverse: rear axle pulls backwards, front axle free (pulling away)", rear_t < 0.0 and front_t == 0.0,
+		"rear %.0f N·m, front %.0f N·m" % [rear_t, front_t])
+	await _seconds(6.5)
 	check("reverses, limited to 12 km/h", truck.speed_kmh() < -6.0 and truck.speed_kmh() > -13.0,
 		"%.1f km/h, gear %s" % [truck.speed_kmh(), d.gear_label()])
+	# wheels in reverse: every wheel turns backwards at road speed, its model with it,
+	# the rear axle pulls (negative engine torque)
+	var spin0 := {}
+	for w in truck.wheels:
+		spin0[w.name] = w.spin
+	await _ticks(10)
+	var ok := true
+	var detail := ""
+	for w in truck.wheels:
+		var ground := w.long_speed
+		var moved := wrapf(w.spin - spin0[w.name], -PI, PI)
+		ok = ok and ground < -1.0 and absf(w.omega * w.radius - ground) < maxf(0.08 * absf(ground), 0.15) and moved < 0.0
+		detail += "%s %.2f/%.2f m/s spin %+.2f  " % [w.name, w.omega * w.radius, ground, moved]
+	check("reverse: all four wheels turn backwards with the road", ok, detail)
 	truck.throttle_input = 0.0
 
 

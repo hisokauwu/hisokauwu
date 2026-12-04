@@ -253,3 +253,14 @@ repository root (`scripts/`, `shaders/`) is untouched.
   tick (was 0.12), interface ≈ 40 draw calls, whole frame 47–71 draw calls. Not measured on an
   Android device (none available here).
 * Debug APK re-exported as version 0.8.0 (code 2), arm64-v8a, signature v2+v3 verified.
+
+## Follow-up checks (no physics or interface change)
+* Dashboard kept at the 0.8.0 size (owner confirmed).
+* New `--drivetest` checks: in reverse all four wheels turn backwards at road speed with their
+  models; the rear axle pulls backwards while the front axle gets no torque; braking from
+  50 km/h dives the cab 1.2° (suspension and weight transfer work, no bottoming).
+  `--drivetest` 68/68.
+* Performance settings reviewed: one sun shadow (35 m), MSAA 2x, depth fog, no glow / SSAO /
+  SSR / volumetrics, track casts no shadows – already minimal, left unchanged.
+* Still not verified (no Android device or emulator here): installing and launching the APK,
+  frame rate, temperature and touch feel on the Infinix GT30 Pro.
