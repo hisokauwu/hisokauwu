@@ -29,7 +29,7 @@ func run(p: WorldDrive) -> void:
 		for i in r.rows():
 			hmin = minf(hmin, r.row_pos[i].y)
 			hmax = maxf(hmax, r.row_pos[i].y)
-		print("WORLDTEST: info road %s %.0f m, height %.1f..%.1f m, bridges [%s]" % [r.id, r.length, hmin, hmax, ", ".join(parts)])
+		print("WORLDTEST: info road %s %.0f m, height %.1f..%.1f m, bridges [%s], %s" % [r.id, r.length, hmin, hmax, ", ".join(parts), _max_grade_text(r)])
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--worldshots="):
@@ -64,7 +64,8 @@ func checks_all() -> void:
 	await test_spawn_settles()
 	await test_surface_sweep()
 	await test_drops()
-	await test_uphill_start()
+	await test_uphill_start(wd.region.road("highway"))
+	await test_uphill_start(wd.region.road("secondary"))
 	await test_downhill_braking()
 	await test_curves()
 	await test_route_drive()
@@ -504,8 +505,7 @@ func _steepest(r: RoadPath) -> int:
 	return best
 
 
-func test_uphill_start() -> void:
-	var hw := wd.region.road("highway")
+func test_uphill_start(hw: RoadPath) -> void:
 	var i := _steepest(hw)
 	var s := hw.row_s[i]
 	var dir := 1 if hw.row_tan[i].y > 0.0 else -1
@@ -518,7 +518,7 @@ func test_uphill_start() -> void:
 	await _seconds(5.0)
 	var p0 := truck.global_position
 	await _seconds(3.0)
-	check("parking brake holds a loaded start in D on the steepest grade (%.1f %%)" % grade,
+	check("%s: parking brake holds in D on the steepest grade (%.1f %%)" % [hw.id, grade],
 		truck.global_position.distance_to(p0) < 0.05, "moved %.3f m in 3 s" % truck.global_position.distance_to(p0))
 	var fwd := truck.global_transform.basis.z
 	p0 = truck.global_position
@@ -536,7 +536,7 @@ func test_uphill_start() -> void:
 		if t20 < 0.0 and truck.speed_kmh() >= 20.0:
 			t20 = t
 	truck.throttle_input = 0.0
-	check("hill start on %.1f %%: no rollback, reaches 20 km/h" % grade, min_prog > -0.3 and t20 > 0.0 and t20 < 20.0,
+	check("%s: hill start on %.1f %%: no rollback, reaches 20 km/h" % [hw.id, grade], min_prog > -0.3 and t20 > 0.0 and t20 < 20.0,
 		"rollback %.2f m, 0-20 km/h %.1f s, %.0f km/h after 25 s (gear %s)" % [-min_prog, t20, truck.speed_kmh(), truck.drivetrain.gear_label()])
 
 
@@ -693,6 +693,30 @@ func shot(dir: String, file: String) -> void:
 	print("WORLDTEST: shot %s  draws %d  objects %d  primitives %d" % [file, draws, objs, prims])
 
 
+## Primitives per frame with each world layer hidden in turn (and the sun's shadows off).
+func breakdown() -> void:
+	var r := wd.region
+	var layers := {"terrain": r._terrain_node, "roads": r._roads_node, "structures": r._structures_node, "vegetation": r._vegetation_node}
+	var base := await _prims()
+	var parts := PackedStringArray(["all %d" % base])
+	for k: String in layers:
+		var nd: Node3D = layers[k]
+		nd.visible = false
+		parts.append("%s %d" % [k, base - await _prims()])
+		nd.visible = true
+	var sun: DirectionalLight3D = main.get_node("Sun")
+	sun.shadow_enabled = false
+	parts.append("sun shadows %d" % [base - await _prims()])
+	sun.shadow_enabled = true
+	print("WORLDTEST: primitives breakdown ", ", ".join(parts))
+
+
+func _prims() -> int:
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+
+
 func take_shots(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	var r := wd.region
@@ -721,6 +745,8 @@ func take_shots(dir: String) -> void:
 		place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.05, 0)))
 		await _seconds(2.5)
 		await shot(dir, sp[0])
+		if sp[0] == "w03_highway_east.jpg":
+			await breakdown()
 	# night at the rest area
 	wd.tod.hour = 21.5
 	wd.tod.apply()
@@ -740,7 +766,14 @@ func take_shots(dir: String) -> void:
 	main.add_child(cam)
 	cam.global_transform = Transform3D(Basis(), Vector3(0, 2600, 2600)).looking_at(Vector3(0, 0, -200), Vector3.UP)
 	cam.current = true
+	wd.tod.env.fog_enabled = false # the overview is 3.7 km away: fog would hide everything
 	await _ticks(10)
 	await shot(dir, "w12_overview.jpg")
+	wd.tod.env.fog_enabled = true
 	cam.queue_free()
 	main.camera.current = true
+
+
+func _max_grade_text(r: RoadPath) -> String:
+	var i := _steepest(r)
+	return "%s max grade %.1f %% at s %.0f" % [r.id, absf(r.row_tan[i].y) * 100.0, r.row_s[i]]

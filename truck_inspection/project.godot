@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Truck Inspection - Generic Tractor Unit"
 config/description="Inspection scene for the supplied generic tractor unit model (vinish.dev, CC BY 4.0). Not an authentic Scania S 770."
-run/main_scene="res://scenes/driving.tscn"
+run/main_scene="res://scenes/world_drive.tscn"
 config/features=PackedStringArray("4.5", "Mobile")
 
 [display]

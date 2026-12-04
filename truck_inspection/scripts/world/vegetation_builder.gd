@@ -12,7 +12,7 @@ extends RefCounted
 
 const CELL := 256.0
 const CHUNK := 512.0
-const NEAR_END := 560.0
+const NEAR_END := 480.0
 const FAR_BEGIN := 380.0
 const FAR_END := 2000.0
 const GRASS_CELL := 128.0
@@ -106,7 +106,7 @@ func build(region: WorldRegion, parent: Node3D) -> void:
 						var s := rng.randf_range(0.6, 1.6)
 						lists["bush"].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.2), s)), Vector3(x, h - 0.15, z)))
 						stats["bushes"] += 1
-					elif rng.randf() < clampf((1.0 - n.y) * 3.0, 0.0, 0.8) + 0.04:
+					elif rng.randf() < clampf((1.0 - n.y) * 2.0, 0.0, 0.5) + 0.02:
 						var s := rng.randf_range(0.4, 2.6) * (1.6 if n.y < 0.8 else 1.0)
 						var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3))
 						lists["rock"].append(Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.6, 1.1), s)), Vector3(x, h - 0.2 * s, z)))

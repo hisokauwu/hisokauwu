@@ -295,15 +295,15 @@ static func broadleaf(rng: RandomNumberGenerator, lod := 0) -> MeshData:
 	if lod == 0:
 		md.append(cylinder(0.28, 3.6, 6, bark, Vector3.ZERO, false, 0.16))
 		md.append(blob(Vector3(2.8, 2.3, 2.8), leaf, rng, 0.22, Vector3(0, 5.2, 0), 1.0))
-		md.append(blob(Vector3(2.0, 1.7, 2.0), leaf * 1.08, rng, 0.25, Vector3(1.3, 6.3, 0.6), 1.0))
-		md.append(blob(Vector3(1.9, 1.6, 1.9), leaf * 0.94, rng, 0.25, Vector3(-1.1, 6.0, -0.9), 1.0))
+		md.append(blob(Vector3(2.0, 1.7, 2.0), leaf * 1.08, rng, 0.25, Vector3(1.3, 6.3, 0.6), 1.0, 0))
+		md.append(blob(Vector3(1.9, 1.6, 1.9), leaf * 0.94, rng, 0.25, Vector3(-1.1, 6.0, -0.9), 1.0, 0))
 	else:
 		md.append(blob(Vector3(3.0, 3.0, 3.0), leaf, rng, 0.15, Vector3(0, 5.5, 0), 1.0, 0))
 	return md
 
 
 static func bush(rng: RandomNumberGenerator) -> MeshData:
-	var md := blob(Vector3(1.0, 0.7, 1.0), Color(0.2, 0.29, 0.11, 0.6), rng, 0.3, Vector3(0, 0.45, 0), 0.6, 1)
+	var md := blob(Vector3(1.0, 0.7, 1.0), Color(0.2, 0.29, 0.11, 0.6), rng, 0.3, Vector3(0, 0.45, 0), 0.6, 0)
 	return md
 
 

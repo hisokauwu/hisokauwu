@@ -300,6 +300,7 @@ func _profile(r: RoadPath) -> void:
 	var highway := r.profile.design_speed > 80.0
 	var spacing := 100.0 if highway else 50.0
 	var window := 300.0 if highway else 110.0
+	# key-to-key limit; the smooth (monotone cubic) profile between keys can be locally steeper
 	var g_max := 0.065 if highway else 0.085
 	var n := maxi(int(r.length / spacing), 2)
 	var auto: Array[Vector2] = []
