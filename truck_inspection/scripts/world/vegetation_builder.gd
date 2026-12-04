@@ -146,7 +146,7 @@ func _grass(region: WorldRegion, parent: Node3D, mesh: Mesh, excl: Array[Vector3
 			var z0 := -half + cj * GRASS_CELL
 			# only cells near a road or area (where the camera goes)
 			var near_road := false
-			for t in [Vector2(0.5, 0.5), Vector2(0.1, 0.1), Vector2(0.9, 0.1), Vector2(0.1, 0.9), Vector2(0.9, 0.9)]:
+			for t: Vector2 in [Vector2(0.5, 0.5), Vector2(0.1, 0.1), Vector2(0.9, 0.1), Vector2(0.1, 0.9), Vector2(0.9, 0.9)]:
 				if terrain.distance_to_road(x0 + t.x * GRASS_CELL, z0 + t.y * GRASS_CELL) < 70.0:
 					near_road = true
 			if not near_road:

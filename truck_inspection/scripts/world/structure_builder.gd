@@ -130,13 +130,13 @@ func flat_building(cluster: String, pos: Vector3, yaw: float, size: Vector3, wal
 ## Fuel station canopy: columns, a deep roof slab with a coloured fascia and light strips underneath.
 func fuel_canopy(cluster: String, pos: Vector3, yaw: float, size: Vector2, height: float, fascia: Color) -> void:
 	var xf := yaw_xf(pos, yaw)
-	for ix in [-1, 1]:
-		for iz in [-1, 0, 1]:
+	for ix: int in [-1, 1]:
+		for iz: int in [-1, 0, 1]:
 			var c := Vector3(ix * (size.x * 0.5 - 1.2), 0, iz * (size.y * 0.5 - 2.0))
 			add_part(cluster, mats.concrete, PropMeshes.box(Vector3(0.6, height, 0.6), c + Vector3(0, height * 0.5, 0)), xf)
 			add_box_collider(cluster, Vector3(0.7, height, 0.7), xf * Transform3D(Basis(), c + Vector3(0, height * 0.5, 0)))
 	add_part(cluster, mats.painted, PropMeshes.box(Vector3(size.x, 1.1, size.y), Vector3(0, height + 0.55, 0), Color(0.92, 0.92, 0.9), true, true), xf)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		add_part(cluster, mats.painted, PropMeshes.box(Vector3(size.x + 0.1, 0.5, 0.06), Vector3(0, height + 0.6, side * (size.y * 0.5 + 0.02)), fascia), xf)
 		add_part(cluster, mats.painted, PropMeshes.box(Vector3(0.06, 0.5, size.y + 0.1), Vector3(side * (size.x * 0.5 + 0.02), height + 0.6, 0), fascia), xf)
 	for k in 4:
@@ -150,7 +150,7 @@ func fuel_canopy(cluster: String, pos: Vector3, yaw: float, size: Vector2, heigh
 func pump_island(cluster: String, pos: Vector3, yaw: float, length: float) -> void:
 	var xf := yaw_xf(pos, yaw)
 	add_part(cluster, mats.concrete, PropMeshes.box(Vector3(1.4, 0.22, length), Vector3(0, 0.11, 0)), xf)
-	for z in [-length * 0.25, length * 0.25]:
+	for z: float in [-length * 0.25, length * 0.25]:
 		add_part(cluster, mats.painted, PropMeshes.box(Vector3(0.8, 1.9, 0.6), Vector3(0, 1.17, z), Color(0.85, 0.85, 0.83)), xf)
 		add_part(cluster, mats.painted, PropMeshes.box(Vector3(0.82, 0.35, 0.62), Vector3(0, 1.95, z), Color(0.1, 0.35, 0.65)), xf)
 		add_part(cluster, mats.dark, PropMeshes.box(Vector3(0.84, 0.4, 0.3), Vector3(0, 1.35, z)), xf)
@@ -188,16 +188,16 @@ func bench(cluster: String, pos: Vector3, yaw: float) -> void:
 	var xf := yaw_xf(pos, yaw)
 	add_part(cluster, mats.wood, PropMeshes.box(Vector3(1.8, 0.06, 0.45), Vector3(0, 0.45, 0)), xf)
 	add_part(cluster, mats.wood, PropMeshes.box(Vector3(1.8, 0.4, 0.06), Vector3(0, 0.75, -0.22)), xf)
-	for x in [-0.75, 0.75]:
+	for x: float in [-0.75, 0.75]:
 		add_part(cluster, mats.metal, PropMeshes.box(Vector3(0.06, 0.45, 0.4), Vector3(x, 0.22, 0)), xf)
 
 
 func picnic_table(cluster: String, pos: Vector3, yaw: float) -> void:
 	var xf := yaw_xf(pos, yaw)
 	add_part(cluster, mats.wood, PropMeshes.box(Vector3(2.0, 0.07, 0.9), Vector3(0, 0.76, 0)), xf)
-	for z in [-0.7, 0.7]:
+	for z: float in [-0.7, 0.7]:
 		add_part(cluster, mats.wood, PropMeshes.box(Vector3(2.0, 0.06, 0.3), Vector3(0, 0.45, z)), xf)
-	for x in [-0.8, 0.8]:
+	for x: float in [-0.8, 0.8]:
 		add_part(cluster, mats.wood, PropMeshes.box(Vector3(0.08, 0.75, 1.6), Vector3(x, 0.37, 0)), xf)
 	exclude(pos, 2.0)
 
@@ -227,7 +227,7 @@ func fence(cluster: String, pts: PackedVector3Array) -> void:
 		for q in steps:
 			var p := a.lerp(b, float(q) / steps)
 			add_part(cluster, mats.wood, PropMeshes.box(Vector3(0.1, 1.2, 0.1), Vector3(0, 0.6, 0)), yaw_xf(p, yaw))
-		for hgt in [0.5, 1.0]:
+		for hgt: float in [0.5, 1.0]:
 			var mid := (a + b) * 0.5 + Vector3(0, hgt, 0)
 			var pitch := atan2(d.y, l)
 			var xf := Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -pitch), mid)
@@ -240,7 +240,7 @@ func utility_pole(cluster: String, pos: Vector3, yaw: float) -> Array[Vector3]:
 	add_part(cluster, mats.wood, PropMeshes.cylinder(0.14, 9.0, 6, Color.WHITE, Vector3.ZERO, true, 0.11), xf)
 	add_part(cluster, mats.wood, PropMeshes.box(Vector3(2.0, 0.12, 0.12), Vector3(0, 8.4, 0)), xf)
 	var out: Array[Vector3] = []
-	for x in [-0.9, 0.0, 0.9]:
+	for x: float in [-0.9, 0.0, 0.9]:
 		var h := 8.55 if x != 0.0 else 8.95
 		add_part(cluster, mats.dark, PropMeshes.cylinder(0.05, 0.15, 5, Color.WHITE, Vector3(x, 8.46 if x != 0.0 else 8.8, 0)), xf)
 		out.append(xf * Vector3(x, h, 0))
@@ -377,7 +377,7 @@ func text_board(pos: Vector3, face: Vector3, size: Vector2, bg: Color, fg: Color
 	if posts == 1:
 		_post("signs", pos, height + size.y, 0.05)
 	else:
-		for x in [-size.x * 0.35, size.x * 0.35]:
+		for x: float in [-size.x * 0.35, size.x * 0.35]:
 			_post("signs", xf * Vector3(x, 0, 0), height + size.y, 0.07)
 	add_part("signs", mats.painted, PropMeshes.box(Vector3(size.x + 0.06, size.y + 0.06, 0.04), c, fg), xf)
 	add_part("signs", mats.painted, PropMeshes.box(Vector3(size.x - 0.04, size.y - 0.04, 0.05), c + Vector3(0, 0, 0.003), bg), xf)

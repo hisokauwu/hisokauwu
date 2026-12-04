@@ -264,7 +264,7 @@ func add_pad(centre: Vector2, size: Vector2, yaw: float) -> Vector3:
 	var h := def.natural_height(centre.x, centre.y)
 	var b := Basis(Vector3.UP, yaw)
 	var poly := PackedVector2Array()
-	for c in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		var v := b * Vector3(c.x * size.x * 0.5, 0.0, c.y * size.y * 0.5)
 		poly.append(centre + Vector2(v.x, v.z))
 	pads.append({"poly": poly, "h": h})
@@ -341,7 +341,7 @@ func _profile(r: RoadPath) -> void:
 		if j["main"] == r:
 			var s: float = j["s"]
 			var h0 := _interp(auto, s)
-			for d in [-55.0, 0.0, 55.0]:
+			for d: float in [-55.0, 0.0, 55.0]:
 				fixed.append(Vector2(s + d, h0))
 			clear.append(Vector2(s - 130.0, s + 130.0))
 	var keys: Array[Vector2] = []
@@ -365,17 +365,38 @@ func _profile(r: RoadPath) -> void:
 	for o in order:
 		sk.append(keys[o])
 		sf.append(is_fixed[o])
-	# grade limit (fixed keys stay)
-	for _pass in 3:
+	# Grade limit (fixed keys stay). The limit is applied to the secants between keys, but the
+	# cubic between them is steeper near crests and sags (up to 4/3 of the secant next to a key
+	# with zero slope). So the real grade is measured and the limit of each offending interval
+	# lowered until the curve itself stays within g_max.
+	var base := sk.duplicate()
+	var lim := PackedFloat32Array()
+	lim.resize(sk.size()) # lim[i]: interval between keys i - 1 and i
+	lim.fill(g_max)
+	for _iter in 10:
+		sk = base.duplicate()
+		for _pass in 3:
+			for i in range(1, sk.size()):
+				if not sf[i]:
+					var ds := sk[i].x - sk[i - 1].x
+					sk[i].y = clampf(sk[i].y, sk[i - 1].y - lim[i] * ds, sk[i - 1].y + lim[i] * ds)
+			for i in range(sk.size() - 2, -1, -1):
+				if not sf[i]:
+					var ds := sk[i + 1].x - sk[i].x
+					sk[i].y = clampf(sk[i].y, sk[i + 1].y - lim[i + 1] * ds, sk[i + 1].y + lim[i + 1] * ds)
+		r.set_profile(sk)
+		var changed := false
 		for i in range(1, sk.size()):
-			if not sf[i]:
-				var ds := sk[i].x - sk[i - 1].x
-				sk[i].y = clampf(sk[i].y, sk[i - 1].y - g_max * ds, sk[i - 1].y + g_max * ds)
-		for i in range(sk.size() - 2, -1, -1):
-			if not sf[i]:
-				var ds := sk[i + 1].x - sk[i].x
-				sk[i].y = clampf(sk[i].y, sk[i + 1].y - g_max * ds, sk[i + 1].y + g_max * ds)
-	r.set_profile(sk)
+			if sf[i] and sf[i - 1]:
+				continue
+			var g := 0.0
+			for q in range(1, 10):
+				g = maxf(g, absf(r.grade_at(lerpf(sk[i - 1].x, sk[i].x, q / 10.0))))
+			if g > g_max * 1.01:
+				lim[i] *= g_max / g * 0.99
+				changed = true
+		if not changed:
+			break
 	_auto_bridges(r)
 	r.build_rows()
 	r.row_ground.resize(r.rows())
@@ -467,7 +488,7 @@ func _auto_signs() -> void:
 			var half := r.corner_len[k] * 0.5
 			var turn_right := r.corner_turn[k] > 0.0
 			var adv := int(clampf(floor(sqrt(0.26 * 9.81 * rad) * 3.6 / 10.0) * 10.0, 30.0, p.speed_limit - 10.0))
-			for dir in [1, -1]:
+			for dir: int in [1, -1]:
 				var s := mid - half - lead if dir > 0 else mid + half + lead
 				_sign_at(r, s, dir, func(rs: Dictionary) -> void:
 					structures.curve_warning(rs["pos"], rs["face"], turn_right == (dir > 0), adv))

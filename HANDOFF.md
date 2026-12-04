@@ -3,6 +3,33 @@
 Written 2026-12-04, when the session was paused because of usage limits. **Read this file first in
 the next session.**
 
+## 0. Update 2026-12-04 (second session): steps 5.1 and 5.2 done
+
+Branch `ccr-620a4a26-q949lo` (starts from `772d0af` on `ccr-1eff2db8-f8t7ff`).
+
+- **5.1** `scenes/world_drive.tscn` + `scripts/world/world_drive.gd` (class `WorldDrive`), as planned
+  in §5.1. User args: `--region=<id>`, `--worldreport` (build times and statistics, 3 s settle check,
+  then quit), `--worldtest` (loads `scripts/world/world_test.gd` if it exists; until then prints
+  `WORLDTEST: FAIL (no test script)` and exits 1).
+  `godot --headless --path truck_inspection res://scenes/world_drive.tscn -- --worldreport`
+- **5.2** Fixes:
+  - 37 untyped `for x in [literal list]` loops broke type inference (`Cannot infer the type`): the
+    loop variables are now typed (`for side: int in [-1, 1]`).
+  - Grade limit: the cubic profile was up to 4/3 steeper than the key secants at crests and sags
+    (8.7 % on the highway, 9.2 % on the secondary road). `_profile()` now measures the real grade
+    and lowers the limit per interval until it holds (now 6.5 % / 8.6 %).
+  - `HIGHWAY_POINTS[4]` (1050,650) → (1000,650) and `[5]` (1250,1150) → (1100,1150): the road ran
+    up the massif flank (31 m cut, then an 812 m viaduct 20–27 m high straight down the fall line).
+- Result: no script errors or warnings. Build ≈ 2.5 s on the container CPU (vegetation 1.1 s,
+  natural terrain 0.6 s, terrain mesh 0.3 s). Highway 8.34 km, secondary 2.42 km.
+  5 bridges on the highway (632 m): both Río Claro crossings (64 m, 156 m), a 276 m viaduct
+  9–13 m high on the pass descent, and 92 m + 44 m over noise dips. Max fill off bridges 6.7 m,
+  max cut 17.5 m. Guardrail 7.1 km (rule: fill > 2.5 m or outside curves < 320 m).
+  Vegetation 22k trees, 8k bushes, 31k rocks, 66k grass in 1657 MultiMeshes (perf to check, §5.7).
+  Truck at the spawn after 3 s: 4/4 wheels in contact, upright, 0 m/s.
+  `DRIVETEST: PASS (140 checks, 0 failed)`; driving files unchanged since `6dda37d`.
+- Next: §5.3 screenshots.
+
 ## 1. Where the project is
 
 | | |

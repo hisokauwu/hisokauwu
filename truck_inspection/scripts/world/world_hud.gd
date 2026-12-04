@@ -50,7 +50,7 @@ func _button() -> Button:
 	sb.content_margin_right = 8
 	sb.content_margin_top = 2
 	sb.content_margin_bottom = 2
-	for st in ["normal", "hover", "pressed", "focus"]:
+	for st: String in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
 	return b
