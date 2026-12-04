@@ -84,6 +84,7 @@ func checks_all() -> void:
 	test_terrain_matches_collision()
 	test_road_edges_continuous()
 	await test_road_edge_transitions()
+	await test_wheel_dust()
 	await test_drops()
 	await test_uphill_start(wd.region.road("highway"))
 	await test_uphill_start(_steepest_secondary())
@@ -567,6 +568,90 @@ func edge_report() -> void:
 		for k in range(0, pr.size(), 5):
 			txt += " %.2f" % (pr[k] - pr[0])
 		print("EDGE profile %s s %.0f (every 0.5 m from 0.5 m inside the edge):%s" % [e[0], e[1], txt])
+
+
+# ------------------------------------------------------------------ wheel dust
+
+## Drives straight from xf at kmh for secs (or full throttle from rest: kmh < 0); returns the
+## dust over the last second: {"front", "rear" (mean intensity), "surf" (surfaces seen), "emitting"}.
+func _dust_run(xf: Transform3D, kmh: float, secs: float) -> Dictionary:
+	var dust: WheelDust = wd.dust
+	place_running(xf, maxf(kmh, 0.0) / 3.6)
+	truck.handbrake = false
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t := 0.0
+	var front := 0.0
+	var rear := 0.0
+	var nf := 0
+	var nr := 0
+	var surf := {}
+	var emitting := 0
+	_int = 0.0
+	while t < secs:
+		if kmh < 0.0:
+			truck.throttle_input = 1.0
+			truck.brake_input = 0.0
+		else:
+			hold_speed(kmh / 3.6, dt)
+		truck.steer_input = 0.0
+		await get_tree().physics_frame
+		t += dt
+		if t > secs - 1.0:
+			for k in truck.wheels.size():
+				var w: TruckWheel = truck.wheels[k]
+				surf[dust.surface[k]] = true
+				if w.is_front:
+					front += dust.intensity[k]
+					nf += 1
+				else:
+					rear += dust.intensity[k]
+					nr += 1
+				if dust.emitters[k].emitting:
+					emitting += 1
+	truck.throttle_input = 0.0
+	return {"front": front / maxf(nf, 1), "rear": rear / maxf(nr, 1), "surf": surf.keys(), "emitting": emitting}
+
+
+func test_wheel_dust() -> void:
+	var dust: WheelDust = wd.dust
+	check("dust: one emitter per wheel", dust != null and dust.emitters.size() == truck.wheels.size(), "")
+	if dust == null:
+		return
+	var sites := _edge_sites(1)
+	if sites.is_empty():
+		check("dust: open ground found for the test", false)
+		return
+	var rd: RoadPath = sites[0][0]
+	var i: int = sites[0][1]
+	var sgn: int = sites[0][2]
+	var w := rd.profile.paved_half_width()
+	var lw := rd.profile.lane_width * 0.5
+	var s0 := rd.row_s[i] - 40.0
+	var on_road := rd.frame_at(s0, sgn * lw)
+	var off_lat := w + rd.profile.verge_width + RoadBuilder.BATTER_MAX + 4.0
+	var off := rd.frame_at(s0, sgn * off_lat)
+	off.origin.y = _ground_y(off.origin) + 0.05
+	var gravel := rd.frame_at(s0, sgn * (w + 2.6))
+	var asphalt: Dictionary = await _dust_run(on_road, 50.0, 3.0)
+	var d20: Dictionary = await _dust_run(off, 20.0, 3.0)
+	var d50: Dictionary = await _dust_run(off, 50.0, 3.0)
+	var g50: Dictionary = await _dust_run(gravel, 50.0, 3.0)
+	var spin: Dictionary = await _dust_run(off, -1.0, 2.0)
+	var crawl: Dictionary = await _dust_run(off, 4.0, 3.0)
+	var txt := func(d: Dictionary) -> String: return "front %.2f rear %.2f surf %s emitting %d" % [d["front"], d["rear"], d["surf"], d["emitting"]]
+	check("dust: none on asphalt at 50 km/h", asphalt["rear"] < 0.01 and asphalt["front"] < 0.01 and asphalt["emitting"] == 0
+		and WheelDust.Surface.ASPHALT in asphalt["surf"], txt.call(asphalt))
+	check("dust: raised on dry dirt, more behind than in front", WheelDust.Surface.DIRT in d50["surf"] and d50["rear"] > 0.3
+		and d50["rear"] > d50["front"] * 1.5 and d50["emitting"] > 0, txt.call(d50))
+	check("dust: grows with speed (20 -> 50 km/h)", d20["rear"] > 0.05 and d50["rear"] > d20["rear"] * 1.3,
+		"20 km/h: %s; 50 km/h: %s" % [txt.call(d20), txt.call(d50)])
+	check("dust: gravel verge raises less than dirt at the same speed", WheelDust.Surface.GRAVEL in g50["surf"]
+		and g50["rear"] > 0.05 and g50["rear"] < d50["rear"] * 0.8, "gravel: %s; dirt: %s" % [txt.call(g50), txt.call(d50)])
+	check("dust: wheelspin / full throttle from rest raises more than crawling", spin["rear"] > crawl["rear"] + 0.1,
+		"full throttle: %s; 4 km/h: %s" % [txt.call(spin), txt.call(crawl)])
+	# back on the asphalt: the emitters stop and the dust settles within ~1 s
+	var back: Dictionary = await _dust_run(on_road, 30.0, 2.0)
+	check("dust: stops back on the asphalt", back["emitting"] == 0 and back["rear"] < 0.01, txt.call(back))
 
 
 # ------------------------------------------------------------------ vegetation vs. bridges and roads
@@ -1595,6 +1680,9 @@ func take_shots(dir: String) -> void:
 		await _seconds(2.5)
 		await breakdown()
 		return
+	if "--dustshots" in OS.get_cmdline_user_args():
+		await dust_shots(dir)
+		return
 	if "--bridgeshots" in OS.get_cmdline_user_args():
 		await bridge_shots(dir)
 		return
@@ -1657,6 +1745,57 @@ func take_shots(dir: String) -> void:
 	wd.tod.env.fog_enabled = true
 	cam.queue_free()
 	main.camera.current = true
+
+
+## Dust behind the truck: on dry dirt at 50 km/h, full throttle from rest, and on the gravel verge.
+func dust_shots(dir: String) -> void:
+	var sites := _edge_sites(1)
+	if sites.is_empty():
+		return
+	var rd: RoadPath = sites[0][0]
+	var i: int = sites[0][1]
+	var sgn: int = sites[0][2]
+	var w := rd.profile.paved_half_width()
+	var s0 := rd.row_s[i] - 40.0
+	var off := rd.frame_at(s0, sgn * (w + rd.profile.verge_width + RoadBuilder.BATTER_MAX + 4.0))
+	off.origin.y = _ground_y(off.origin) + 0.05
+	var gravel := rd.frame_at(s0, sgn * (w + 2.6))
+	main.camera.set_mode(DrivingCamera.Mode.CHASE)
+	for c: Array in [["d01_dust_dirt_50kmh.jpg", off, 50.0, 3.0], ["d02_dust_full_throttle.jpg", off, -1.0, 2.5],
+			["d03_dust_gravel_verge_50kmh.jpg", gravel, 50.0, 3.0]]:
+		var xf: Transform3D = c[1]
+		var kmh: float = c[2]
+		place_running(xf, maxf(kmh, 0.0) / 3.6)
+		truck.handbrake = false
+		main.camera.reset_physics_interpolation()
+		var t := 0.0
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		_int = 0.0
+		while t < float(c[3]):
+			if kmh < 0.0:
+				truck.throttle_input = 1.0
+			else:
+				hold_speed(kmh / 3.6, dt)
+			truck.steer_input = 0.0
+			await get_tree().physics_frame
+			t += dt
+		await shot(dir, str(c[0]))
+		if kmh > 40.0:
+			# the same from the side (the dashboard covers the ground right behind the truck)
+			var cam := Camera3D.new()
+			main.add_child(cam)
+			var side := truck.global_transform.basis.x
+			var eye := truck.global_position + side * 13.0 - truck.global_transform.basis.z * 6.0
+			eye.y = _ground_y(eye) + 2.2
+			cam.global_transform = Transform3D(Basis(), eye).looking_at(truck.global_position - truck.global_transform.basis.z * 4.0, Vector3.UP)
+			cam.current = true
+			for q in 6:
+				hold_speed(kmh / 3.6, dt)
+				await get_tree().physics_frame
+			await shot(dir, str(c[0]).replace(".jpg", "_side.jpg"))
+			cam.queue_free()
+			main.camera.current = true
+		truck.throttle_input = 0.0
 
 
 ## Side views of every bridge from the valley floor: the trees beside and below each deck.
