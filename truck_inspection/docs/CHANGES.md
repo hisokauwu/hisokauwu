@@ -197,3 +197,9 @@ repository root (`scripts/`, `shaders/`) is untouched.
 * New `docs/DRIVING.md`; README, TESTING and HANDOFF (§8) updated; driving screenshots
   `docs/screenshots/60…64_driving_*.jpg`.
 * Tests: `--drivetest` 57/57, `--viewtest` 30/30, inspection `--inputtest` 6/6.
+
+## Android debug build
+* Added `export_presets.cfg` (preset "Android": arm64-v8a, immersive, landscape from the project
+  setting, docs/tools/source_originals excluded, no keystore data stored). Exported a debug APK
+  (≈ 41 MB) with Godot 4.5.1; signature (v2+v3) and manifest verified with apksigner/aapt.
+  Not installed on a device from here (no device/emulator in the build container).

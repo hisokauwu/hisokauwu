@@ -18,10 +18,11 @@ engine sound from the supplied recordings. See [`docs/DRIVING.md`](docs/DRIVING.
 3. The first open imports the assets (model, 31 textures, 17 sounds) – wait for it to finish.
 4. Press **F5** (Run). The main scene is `scenes/inspection.tscn`.
 
-Android: *Project → Export → Add… → Android* (needs the Android export templates and SDK/JDK set
-in *Editor Settings → Export → Android*). The project already targets the **Mobile** renderer and
-imports textures as ETC2/ASTC. No export preset is committed because it holds machine-specific
-paths and keystore settings.
+Android: `export_presets.cfg` has an **Android** preset (arm64-v8a, debug-signable, package
+`com.truckinspection.drive`, no keystore paths – those come from *Editor Settings → Export →
+Android*). Needs the 4.5.1 export templates, an Android SDK (platform-tools + build-tools with
+`apksigner`) and a JDK. Command line:
+`godot --headless --path truck_inspection --export-debug Android ../build/android/truck_drive_debug.apk`
 
 ## Controls
 
