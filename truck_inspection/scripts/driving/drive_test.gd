@@ -32,6 +32,7 @@ func run(p_main: Node3D) -> void:
 	await test_acceleration_and_limiter()
 	await test_braking()
 	await test_reverse()
+	await test_reverse_while_moving()
 	await test_hill_start()
 	await test_manual()
 	await test_engine_off()
@@ -688,12 +689,13 @@ func test_reverse() -> void:
 	await _seconds(1.0)
 	truck.throttle_input = 0.6
 	await _seconds(3.0)
-	check("R is refused while rolling forward", not d.set_selector("R", truck.speed_kmh() / 3.6) and d.selector == "D",
+	check("P is refused while rolling forward", not d.set_selector("P", truck.speed_kmh() / 3.6) and d.selector == "D",
 		"selector %s at %.1f km/h" % [d.selector, truck.speed_kmh()])
 	truck.throttle_input = 0.0
 	truck.brake_input = 1.0
 	await _seconds(3.0)
-	check("R is accepted at standstill", d.set_selector("R", truck.speed_kmh() / 3.6), "selector %s" % d.selector)
+	check("R is accepted at standstill (engages at once, no transition)",
+		d.set_selector("R", truck.speed_kmh() / 3.6) and d.direction_change == 0, "selector %s" % d.selector)
 	truck.brake_input = 0.0
 	truck.throttle_input = 1.0
 	await _seconds(1.5)
@@ -723,6 +725,157 @@ func test_reverse() -> void:
 		ok = ok and ground < -1.0 and absf(w.omega * w.radius - ground) < maxf(0.08 * absf(ground), 0.15) and moved < 0.0
 		detail += "%s %.2f/%.2f m/s spin %+.2f  " % [w.name, w.omega * w.radius, ground, moved]
 	check("reverse: all four wheels turn backwards with the road", ok, detail)
+	truck.throttle_input = 0.0
+
+
+# ------------------------------------------------------------------ R while rolling forward
+
+## Truck rolling straight ahead in D at speed_kmh on the open ground, engine running.
+func roll_in_d(speed_kmh: float) -> void:
+	place(Vector3(-400.0, 0.0, -400.0))
+	var d := truck.drivetrain
+	d.start_engine(true)
+	truck.handbrake = false
+	truck.place(truck.global_transform, speed_kmh / 3.6)
+	d.set_selector("D", speed_kmh / 3.6)
+	truck.throttle_input = 0.25
+	await _seconds(1.5)
+
+
+## Select `sel` while rolling, hold `thr` on the accelerator and no brake pedal, and record the
+## transition until the truck moves the new way (or max_t). Accelerations are 0.1 s averages.
+func direction_change_run(sel: String, thr: float, max_t: float) -> Dictionary:
+	var d := truck.drivetrain
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var start_dir := signf(truck.speed_kmh())
+	var r := {"accepted": d.set_selector(sel, truck.speed_kmh() / 3.6), "v0": truck.speed_kmh(),
+		"gear_wrong": false, "torque_wrong": false, "lock": false, "spin_wrong": false,
+		"max_decel": 0.0, "max_jerk": 0.0, "max_pitch_rate": 0.0, "max_yaw_rate": 0.0,
+		"max_lat": 0.0, "stop_t": -1.0, "engage_t": -1.0, "moving_t": -1.0, "max_brake": 0.0,
+		"stalled": false, "launch_accel": 0.0, "heading_deg": 0.0, "v_end": 0.0, "gear_end": ""}
+	truck.throttle_input = thr
+	truck.brake_input = 0.0
+	var h0 := truck.global_transform.basis.z
+	var win := int(round(0.1 / dt))
+	var hist: Array[float] = []
+	var accels: Array[float] = []
+	var t := 0.0
+	while t < max_t:
+		await get_tree().physics_frame
+		t += dt
+		var v := truck.speed_kmh() / 3.6 # + = forward
+		var along := v * start_dir # > 0 while still rolling the old way
+		hist.append(v)
+		if hist.size() > win:
+			var a := (hist[-1] - hist[-1 - win]) / (win * dt) # m/s², + = forward
+			accels.append(a)
+			if along > 0.3:
+				r.max_decel = maxf(r.max_decel, -a * start_dir)
+			if accels.size() > win:
+				r.max_jerk = maxf(r.max_jerk, absf(accels[-1] - accels[-1 - win]) / (win * dt))
+		var b := truck.global_transform.basis
+		r.max_pitch_rate = maxf(r.max_pitch_rate, rad_to_deg(absf(truck.angular_velocity.dot(b.x))))
+		r.max_yaw_rate = maxf(r.max_yaw_rate, rad_to_deg(absf(truck.angular_velocity.dot(b.y))))
+		r.max_lat = maxf(r.max_lat, absf(truck.linear_velocity.dot(b.x)))
+		r.max_brake = maxf(r.max_brake, truck.brake_pressure)
+		if along > 0.8:
+			# still rolling the old way: no gear in that pulls against the wheels
+			if d.gear != 0 and signf(float(d.gear)) != start_dir:
+				r.gear_wrong = true
+			for w in truck.wheels:
+				if w.drive_torque * start_dir < -1.0 or w.clutch_cap > 0.0:
+					r.torque_wrong = true
+				if w.contact and absf(w.long_speed) > 1.5:
+					if w.omega * w.radius / w.long_speed < 0.75:
+						r.lock = true
+					if signf(w.omega) != signf(w.long_speed):
+						r.spin_wrong = true
+		elif r.stop_t < 0.0:
+			r.stop_t = t
+		if r.engage_t < 0.0 and d.direction_change == 0 and d.gear != 0:
+			r.engage_t = t
+		if r.engage_t > 0.0 and t < r.engage_t + 1.5 and accels.size() > 0:
+			r.launch_accel = maxf(r.launch_accel, absf(accels[-1]))
+		if r.moving_t < 0.0 and along < -0.5: # 1.8 km/h the new way
+			r.moving_t = t
+		if d.engine_state == TruckDrivetrain.EngineState.OFF:
+			r.stalled = true
+		if r.moving_t > 0.0 and t > r.moving_t + 1.0:
+			break
+	r.heading_deg = rad_to_deg(h0.angle_to(truck.global_transform.basis.z))
+	r.v_end = truck.speed_kmh()
+	r.gear_end = d.gear_label()
+	truck.throttle_input = 0.0
+	return r
+
+
+func _dc_detail(r: Dictionary) -> String:
+	return ("from %.0f km/h: stop %.1f s, R/D in %.1f s, moving %.1f s, end %.1f km/h %s; decel max %.2f m/s², " +
+		"jerk max %.1f m/s³, brake max %.2f, pitch rate %.1f °/s, yaw rate %.2f °/s, lateral %.2f m/s, heading %.2f°") % [
+		r.v0, r.stop_t, r.engage_t, r.moving_t, r.v_end, r.gear_end, r.max_decel, r.max_jerk, r.max_brake,
+		r.max_pitch_rate, r.max_yaw_rate, r.max_lat, r.heading_deg]
+
+
+func test_reverse_while_moving() -> void:
+	var d := truck.drivetrain
+	# 1. 30 km/h forward, R selected, accelerator held, the driver never touches the brake
+	await roll_in_d(30.0)
+	var r := await direction_change_run("R", 0.5, 20.0)
+	print("DRIVETEST: R at 30 km/h  ", _dc_detail(r))
+	check("R is accepted while rolling forward (30 km/h)", r.accepted and d.selector == "R", "selector %s" % d.selector)
+	check("R at 30 km/h: decelerates, stops and drives backwards without the driver stopping first",
+		r.stop_t > 0.0 and r.engage_t >= r.stop_t - 0.5 and r.moving_t > 0.0 and r.v_end < -3.0 and d.gear == -1, _dc_detail(r))
+	check("R at 30 km/h: reverse never engaged and no drive torque against the wheels while rolling forward",
+		not r.gear_wrong and not r.torque_wrong, _dc_detail(r))
+	check("R at 30 km/h: smooth – deceleration ≤ 5 m/s², jerk ≤ 25 m/s³, gentle launch backwards",
+		r.max_decel <= 5.0 and r.max_jerk <= 25.0 and r.launch_accel <= 4.0, "launch %.2f m/s², %s" % [r.launch_accel, _dc_detail(r)])
+	check("R at 30 km/h: wheels keep rolling (no lock, no wheel spinning backwards while rolling forward), engine runs",
+		not r.lock and not r.spin_wrong and not r.stalled, _dc_detail(r))
+	check("R at 30 km/h: stays straight and stable", r.heading_deg < 1.5 and r.max_yaw_rate < 2.0 and r.max_lat < 0.3
+		and r.max_pitch_rate < 8.0, _dc_detail(r))
+	check("R at 30 km/h: transition brake released once reverse is in", d.transition_brake < 0.01 and truck.brake_pressure < 0.05,
+		"demand %.3f, pressure %.3f" % [d.transition_brake, truck.brake_pressure])
+
+	# 2. 80 km/h forward, R selected with the foot off the accelerator: the same, from speed
+	await roll_in_d(80.0)
+	r = await direction_change_run("R", 0.0, 30.0)
+	print("DRIVETEST: R at 80 km/h  ", _dc_detail(r))
+	check("R at 80 km/h: neutral and gradual braking (ABS, no lock), stops and creeps backwards",
+		r.accepted and r.stop_t > 0.0 and r.moving_t > 0.0 and d.gear == -1 and not r.gear_wrong and not r.torque_wrong
+		and not r.lock and not r.spin_wrong and not r.stalled, _dc_detail(r))
+	check("R at 80 km/h: smooth and stable (decel ≤ 5 m/s², jerk ≤ 25 m/s³, heading < 1.5°)",
+		r.max_decel <= 5.0 and r.max_jerk <= 25.0 and r.heading_deg < 1.5 and r.max_yaw_rate < 2.0 and r.max_lat < 0.3,
+		_dc_detail(r))
+
+	# 3. the reverse way: rolling backwards in R, D selected with the accelerator held
+	truck.throttle_input = 1.0
+	await _seconds(4.0)
+	r = await direction_change_run("D", 0.4, 20.0)
+	print("DRIVETEST: D at %.0f km/h  " % r.v0, _dc_detail(r))
+	check("D while rolling backwards: brakes, stops and drives forward in the start gear",
+		r.accepted and r.v0 < -5.0 and r.moving_t > 0.0 and r.v_end > 2.0 and d.gear >= 1 and not r.gear_wrong
+		and not r.torque_wrong and not r.lock and not r.stalled and r.max_jerk <= 25.0, _dc_detail(r))
+
+	# 4. changing the mind: N during the transition cancels it, the brake demand fades out
+	await roll_in_d(40.0)
+	truck.throttle_input = 0.0
+	d.set_selector("R", truck.speed_kmh() / 3.6)
+	await _seconds(1.0)
+	var mid := d.transition_brake
+	d.set_selector("N", truck.speed_kmh() / 3.6)
+	await _seconds(1.0)
+	check("N during the transition cancels it: brake demand fades out, gearbox in neutral, still rolling",
+		mid > 0.2 and d.direction_change == 0 and d.transition_brake == 0.0 and d.gear == 0 and truck.speed_kmh() > 15.0,
+		"demand %.2f -> %.2f, gear %s, %.1f km/h" % [mid, d.transition_brake, d.gear_label(), truck.speed_kmh()])
+	# and D again while still rolling forward simply drives on
+	d.set_selector("R", truck.speed_kmh() / 3.6)
+	await _seconds(0.5)
+	d.set_selector("D", truck.speed_kmh() / 3.6)
+	truck.throttle_input = 0.3
+	await _seconds(2.0)
+	check("D during the transition (still rolling forward) cancels it and drives on",
+		d.direction_change == 0 and d.gear >= 1 and d.transition_brake == 0.0 and truck.speed_kmh() > 10.0,
+		"gear %s, %.1f km/h" % [d.gear_label(), truck.speed_kmh()])
 	truck.throttle_input = 0.0
 
 

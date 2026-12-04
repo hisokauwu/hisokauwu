@@ -31,6 +31,11 @@ var engine_torque := 0.0 ## last net engine torque (N·m), for sound / HUD
 var load := 0.0 ## 0..1 engine load, for sound / HUD
 var limiter_active := false
 var traction_factor := 1.0 ## ASR (anti-slip regulation): 1 = full torque, set by the vehicle
+## Direction change in progress: -1 = R selected while rolling forward, +1 = D selected while
+## rolling backward, 0 = none. Neutral is held and the service brakes are applied
+## (transition_brake, read by the vehicle) until the truck nearly stops; then the gear engages.
+var direction_change := 0
+var transition_brake := 0.0 ## 0..1 service-brake demand of the direction change
 
 var _shift_timer := 0.0
 var _shift_target := 0
@@ -108,13 +113,21 @@ func _set_engine(s: EngineState) -> void:
 
 # ------------------------------------------------------------------ selector / shifting
 
-## Returns false when the request is refused (e.g. R while rolling forward).
+## Returns false when the request is refused (P while rolling).
+## R while rolling forward (or D while rolling backward) is accepted: it starts a direction
+## change (see direction_change) instead of engaging the gear against the wheels.
 func set_selector(s: String, speed_ms: float) -> bool:
 	if s == selector:
 		return true
-	if (s == "R" and speed_ms > 0.8) or (s == "D" and speed_ms < -0.8) or (s == "P" and absf(speed_ms) > 0.8):
+	if s == "P" and absf(speed_ms) > 0.8:
 		return false
 	selector = s
+	direction_change = 0
+	var engage := c.direction_change_engage_kmh / 3.6
+	if (s == "R" and speed_ms > engage) or (s == "D" and speed_ms < -engage):
+		direction_change = -1 if s == "R" else 1
+		_begin_shift(0)
+		return true
 	match s:
 		"P", "N":
 			_begin_shift(0)
@@ -152,6 +165,29 @@ func shift_down(wheel_omega := 0.0) -> bool:
 	return true
 
 
+## Neutral and a gradual brake demand while the truck still rolls the old way; near standstill
+## the requested gear engages (the brakes hold until it has), then the demand fades out.
+func _update_direction_change(dt: float, speed_ms: float) -> void:
+	var demand := 0.0
+	if direction_change != 0:
+		var against := -speed_ms * direction_change # > 0 while rolling the old way
+		var engage := c.direction_change_engage_kmh / 3.6
+		var target := -1 if direction_change < 0 else _start_gear(0.0)
+		if against > engage:
+			if not (shifting and _shift_target == 0) and gear != 0:
+				_begin_shift(0)
+			var base := lerpf(c.direction_change_brake, c.direction_change_brake_max, clampf(throttle, 0.0, 1.0))
+			# gentler close to the stop, so the truck does not pitch when it comes to rest
+			demand = base * clampf(against / 3.0, 0.4, 1.0)
+		elif gear == target and not shifting:
+			direction_change = 0 # engaged: release the brakes, the truck moves the new way
+		else:
+			if not (shifting and _shift_target == target):
+				_begin_shift(target)
+			demand = c.direction_change_brake * 0.4 # hold while the gear engages
+	transition_brake = move_toward(transition_brake, demand, c.direction_change_brake_rate * dt)
+
+
 func _start_gear(speed_ms: float) -> int:
 	# Pick the lowest gear in which the engine stays above idle at this speed (min: start gear).
 	var omega := absf(speed_ms) / c.wheel_radius
@@ -184,6 +220,7 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 			shifting = false
 			gear = _shift_target
 			gear_changed.emit(gear)
+	_update_direction_change(dt, speed_ms)
 	if not manual and selector == "D" and not shifting and engine_state == EngineState.RUNNING:
 		_auto_shift(wheel_omega, speed_ms, braking)
 
@@ -207,8 +244,8 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 		limiter_active = k < 1.0 and thr > k
 		thr = minf(thr, k)
 	thr *= traction_factor
-	if shifting:
-		thr = 0.0
+	if shifting or direction_change != 0:
+		thr = 0.0 # the gearbox control ignores the pedal while it changes gear or direction
 	# idle governor
 	if running:
 		thr = maxf(thr, clampf((c.idle_rpm + 30.0 - rpm) / 60.0, 0.0, 1.0))

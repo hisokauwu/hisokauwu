@@ -26,8 +26,9 @@ jobs:
       - name: Check changes since commit 1139d7b are limited to the allowed files
         run: |
           git diff --stat 1139d7b HEAD
-          # Allowed: startup scene, steering limit + display-only wheel angle, touch wheel lock, tests, docs.
-          allowed='^(truck_inspection/project\.godot|truck_inspection/docs/.*|truck_inspection/scripts/driving/(truck_vehicle|truck_wheel|vehicle_config|drive_test|drive_view_test|ui/ui_steering_wheel)\.gd|\.github/workflows/godot-android-debug\.yml)$'
+          # Allowed: startup scene, steering, language (driving scripts + inspection viewer labels),
+          # control layout, reverse while rolling (drivetrain), tests, docs. No scenes, assets or other files.
+          allowed='^(truck_inspection/project\.godot|truck_inspection/docs/.*|truck_inspection/scripts/driving/.*\.gd(\.uid)?|truck_inspection/scripts/inspection_main\.gd|\.github/workflows/godot-android-debug\.yml)$'
           other=$(git diff --name-only 1139d7b HEAD | grep -Ev "$allowed" || true)
           if [ -n "$other" ]; then echo "Unexpected changes:"; echo "$other"; exit 1; fi
           changed=$(git diff -U0 1139d7b HEAD -- truck_inspection/project.godot | grep -E '^[+-][^+-]' || true)

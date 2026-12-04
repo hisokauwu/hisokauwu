@@ -111,6 +111,10 @@ func do_action(a: String) -> void:
 			var s := a.substr(4)
 			if not d.set_selector(s, speed):
 				message.emit("Stop the truck before selecting %s" % s)
+			elif d.direction_change < 0:
+				message.emit("Reverse selected – slowing to a stop, then reversing")
+			elif d.direction_change > 0:
+				message.emit("Drive selected – slowing to a stop, then driving forward")
 		"up":
 			if not d.shift_up():
 				message.emit("Select D to shift")

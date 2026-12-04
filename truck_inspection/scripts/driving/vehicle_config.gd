@@ -81,6 +81,15 @@ extends Resource
 @export var auto_up_rpm_full := 1850.0 ## upshift point at full throttle
 @export var auto_down_rpm := 950.0
 @export var auto_start_gear := 2
+## Direction change while rolling: R selected while moving forward (or D while rolling back).
+## The gearbox goes to neutral at once, the service brakes are applied gradually with this
+## demand (0..1, through the normal air-brake lag and ABS) until the truck is below
+## direction_change_engage_kmh, then the new gear engages and the brake demand fades out.
+## Pressing the accelerator meanwhile raises the demand towards direction_change_brake_max.
+@export_range(0.0, 1.0) var direction_change_brake := 0.3
+@export_range(0.0, 1.0) var direction_change_brake_max := 0.45
+@export var direction_change_engage_kmh := 2.0
+@export var direction_change_brake_rate := 1.0 ## demand change per second (ramp in and out)
 
 @export_group("Brakes")
 @export var brake_torque_front := 11000.0 ## per wheel, N·m

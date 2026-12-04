@@ -160,7 +160,8 @@ func _driven_omega() -> float:
 func _update_drive_and_brakes(dt: float) -> void:
 	var c := config
 	var speed := linear_velocity.dot(global_transform.basis.z)
-	var target := clampf(brake_input, 0.0, 1.0)
+	# the driver's brake, or the gearbox's demand while it changes direction (R while rolling forward)
+	var target := clampf(maxf(brake_input, drivetrain.transition_brake), 0.0, 1.0)
 	brake_pressure += (target - brake_pressure) * clampf(dt / c.brake_lag, 0.0, 1.0)
 	drivetrain.throttle = clampf(throttle_input, 0.0, 1.0)
 	var out := drivetrain.pre_step(dt, _driven_omega(), speed, brake_pressure > 0.05)
@@ -464,4 +465,6 @@ func place(at: Transform3D, speed := 0.0) -> void:
 		w.abs_factor = 1.0
 	if drivetrain:
 		drivetrain.traction_factor = 1.0
+		drivetrain.direction_change = 0
+		drivetrain.transition_brake = 0.0
 	reset_physics_interpolation()
