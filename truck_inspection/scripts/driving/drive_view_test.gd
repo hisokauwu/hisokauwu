@@ -284,6 +284,14 @@ func test_controls() -> void:
 	check("keyboard W accelerates, A steers left", kb_thr > 0.99 and kb_steer > 0.9, "throttle %.2f, steer %.2f" % [kb_thr, kb_steer])
 	await _seconds(1.0)
 	await shot("m5_hud_after_keyboard")
+	var cap0 := Engine.max_fps
+	await _tap(0, _center(touch.buttons["fps"]))
+	var cap1 := Engine.max_fps
+	await _tap(0, _center(touch.buttons["fps"]))
+	check("FPS button switches the cap 30 <-> 60", cap1 == (60 if cap0 == 30 else 30) and Engine.max_fps == (60 if cap1 == 30 else 30),
+		"%d -> %d -> %d" % [cap0, cap1, Engine.max_fps])
+	Engine.max_fps = cap0
+	check("Android back is handled by the driving scene (does not quit the app)", not get_tree().quit_on_go_back, str(get_tree().quit_on_go_back))
 
 
 ## Audio clock is real time; this test waits on the wall clock.
@@ -317,6 +325,7 @@ func test_exit() -> void:
 	var touch: TouchControls = main.touch
 	var pos := _center(touch.buttons["exit"])
 	var tree := get_tree()
+	var fps_before: int = main._prev_max_fps
 	reparent(tree.root) # survive the scene change
 	_touch(0, pos, true)
 	await tree.process_frame
@@ -327,3 +336,5 @@ func test_exit() -> void:
 	var scene := tree.current_scene.scene_file_path if tree.current_scene else "none"
 	check("INSPECT button returns to the inspection scene", scene == "res://scenes/inspection.tscn", scene)
 	check("physics interpolation is off again in the inspection scene", not tree.physics_interpolation, str(tree.physics_interpolation))
+	check("inspection scene gets back its frame-rate and back-button settings", tree.quit_on_go_back and Engine.max_fps == fps_before,
+		"quit_on_go_back %s, max_fps %d (was %d before driving)" % [tree.quit_on_go_back, Engine.max_fps, fps_before])

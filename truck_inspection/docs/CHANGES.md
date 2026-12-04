@@ -185,3 +185,15 @@ repository root (`scripts/`, `shaders/`) is untouched.
     `EngineAudio` now stops its players when it leaves the tree.
 * Tests: `--drivetest` 56/56 (adds 12 audio checks + ASR / launch rpm), `--viewtest` 27/27 (adds
   the real-time beeper repeat), inspection `--inputtest` 6/6.
+
+## M7 – Android polish, performance, documentation
+* Frame rate capped at 30 FPS in the driving scene (stable target for the phone; physics stays
+  60 Hz with interpolation). A **30 FPS / 60 FPS** button toggles the cap; the inspection scene's
+  setting is restored when leaving.
+* Android **back** button returns to the inspection scene (`quit_on_go_back` off while driving,
+  restored afterwards).
+* Touch controls keep clear of the display cut-out / rounded corners (safe-area margins).
+* `--drivetest` measures the vehicle script cost: ≈ 0.13 ms per physics tick on the desktop CPU.
+* New `docs/DRIVING.md`; README, TESTING and HANDOFF (§8) updated; driving screenshots
+  `docs/screenshots/60…64_driving_*.jpg`.
+* Tests: `--drivetest` 57/57, `--viewtest` 30/30, inspection `--inputtest` 6/6.

@@ -3,7 +3,11 @@
 Inspection scene for the supplied **generic tractor unit** model. This is **not** an authentic
 Scania S 770 V8 model and is not presented as one: no Scania branding, name or licence is used.
 It keeps its original identity ("Tractor Unit" by vinish.dev, CC BY 4.0) until a properly
-licensed Scania model is obtained. No driving simulation yet.
+licensed Scania model is obtained.
+
+**Driving mode:** press **Drive** (bottom right) to drive the same generic truck on a test track
+– custom physics, automatic/manual gearbox, chase/cabin/wheel cameras, Android touch controls and
+engine sound from the supplied recordings. See [`docs/DRIVING.md`](docs/DRIVING.md).
 
 ![3/4 view](docs/screenshots/50_clean_3-4_front.jpg)
 
@@ -36,14 +40,18 @@ Left panel: camera views (3/4, front, sides, rear, top, **cabin (driver)**, **st
 * **Audio** – engine start → loop → stop, rev, plus every clip by category.
 * **Info** – model statistics, credits, licences.
 
-*Hide UI* (bottom right) for clean views.
+*Hide UI* (bottom right) for clean views. **Drive** (bottom right) opens the driving mode – its
+controls are listed in [`docs/DRIVING.md`](docs/DRIVING.md#controls).
 
 ## Folder layout
 
 ```
 truck_inspection/
   project.godot
-  scenes/inspection.tscn          the scene
+  scenes/inspection.tscn          inspection scene (main scene)
+  scenes/driving.tscn             driving mode
+  scripts/driving/                vehicle physics, drivetrain, cameras, HUD, touch controls, audio, tests
+  materials/driving/              ground and road shaders
   scripts/                        inspection_main, truck_inspector, material_library, orbit_camera, audio_bank
   materials/enhanced/             PBR resources using the supplied textures, glass, highlight shader
   materials/floor_grid.gdshader   neutral floor with 1 m grid
@@ -58,6 +66,7 @@ truck_inspection/
 ## Documentation
 
 * [`docs/HANDOFF.md`](docs/HANDOFF.md) – **start here**: state, decisions, tests, next steps
+* [`docs/DRIVING.md`](docs/DRIVING.md) – driving mode: controls, architecture, tuning, performance, limits
 * [`docs/ASSET_INVENTORY.md`](docs/ASSET_INVENTORY.md) – what is in each archive, real contents, problems found
 * [`docs/MATERIALS.md`](docs/MATERIALS.md) – which texture goes where and why, Android memory
 * [`docs/AUDIO.md`](docs/AUDIO.md) – audio classification and loop setup

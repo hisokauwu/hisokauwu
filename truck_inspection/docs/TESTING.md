@@ -40,6 +40,25 @@
 
 Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
 
+## Driving mode tests
+
+```
+godot --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --drivetest
+xvfb-run -a -s "-screen 0 1280x720x24" godot --path truck_inspection --rendering-method mobile \
+  --resolution 1280x720 --fixed-fps 30 res://scenes/driving.tscn -- --viewtest --shots=/abs/dir
+```
+
+`--fixed-fps` makes the runs deterministic. Exit code 0 = pass.
+
+| Test | Result | Covers |
+|---|---|---|
+| `--drivetest` | **PASS 57/57** | rest height, coast-down, 0–50 km/h ≈ 7.6 s, braking 50→0 ≈ 14.5 m, ABS, parking on 8 % (moves 0.014 m), hill start, steering/turning radius, 80 km/h lane change stays stable, speed bumps, auto shifting up/down, manual +/− with over-rev refusal, reverse + reverse limiter, 90 km/h limiter, engine off = no drive, engine start, launch rpm, ASR, audio logic (12 checks), vehicle script cost ≈ 0.13 ms/tick |
+| `--viewtest` | **PASS 30/30** | chase/cabin/wheel cameras render, camera drag, all touch controls on screen and not overlapping, multi-touch (steer + gas + camera drag together), FPS cap button 30↔60, Android back button flag, real-time engine audio and reverse beeper, INSPECT returns to the inspection scene with its settings restored |
+| inspection `--inputtest` | PASS 6/6 | unchanged after adding the Drive button |
+
+Screenshots: `docs/screenshots/60…64_driving_*.jpg`. Driving problems found and fixed are listed
+per milestone in [`CHANGES.md`](CHANGES.md).
+
 ## Problems found while testing (fixed)
 
 1. `Steering_Wheel` imported as `VehicleWheel3D "Steering"` → node-type suffixes disabled.
@@ -58,5 +77,7 @@ Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteri
   enable *Debug → Monitors*, target ≥ 30 FPS in the 3/4 and cabin views.
 * Android export/build (no SDK/templates in this container).
 * **Listening**: loop seams, levels and the subjective classification of the sounds.
+* Driving mode on the phone: 30 FPS stability, heat, touch feel, safe-area layout, and the engine
+  sounds by ear (the pitch reference rpm are assumptions).
 * Input was tested with synthetic events injected into the viewport (`--inputtest`), not with
   fingers on a real touchscreen; two-finger pan was not tested separately.

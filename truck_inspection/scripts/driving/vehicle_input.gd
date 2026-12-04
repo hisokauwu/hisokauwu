@@ -100,6 +100,11 @@ func do_action(a: String) -> void:
 			d.manual = not d.manual
 		"camera":
 			camera.cycle_mode()
+		"fps":
+			# frame-rate cap: 30 (default, steady and cool on the phone) or 60
+			Engine.max_fps = 60 if Engine.max_fps == 30 else 30
+			touch.set_fps_label(Engine.max_fps)
+			message.emit("Frame-rate cap: %d FPS" % Engine.max_fps)
 		"horn_on":
 			horn.emit(true)
 		"horn_off":

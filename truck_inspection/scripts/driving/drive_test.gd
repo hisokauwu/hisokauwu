@@ -30,6 +30,7 @@ func run(p_main: Node3D) -> void:
 	await test_manual()
 	await test_engine_off()
 	await test_audio()
+	await test_cost()
 	print("DRIVETEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	main.sound._exit_tree()
 	OS.delay_msec(300) # let the (real-time) audio thread release the stopped playbacks
@@ -484,3 +485,29 @@ func test_audio() -> void:
 	check("STOP plays the shutdown recording", _playing("engine_stop"), s.describe())
 	await _seconds(3.0)
 	check("engine loops are silent after shutdown", not _playing("engine_idle") and not _playing("engine_running"), s.describe())
+
+
+# ------------------------------------------------------------------ M7: CPU cost of the simulation
+
+func test_cost() -> void:
+	place(Vector3(0.0, 0.0, -900.0))
+	drive_off()
+	truck.throttle_input = 0.8
+	truck.steer_input = 0.2
+	await _seconds(2.0)
+	var total := 0
+	var n := 0
+	var worst := 0
+	for i in 600:
+		var t0 := Time.get_ticks_usec()
+		truck._physics_process(1.0 / Engine.physics_ticks_per_second)
+		var t := Time.get_ticks_usec() - t0
+		total += t
+		worst = maxi(worst, t)
+		n += 1
+		await get_tree().physics_frame
+	var avg := float(total) / n
+	print("DRIVETEST: info vehicle script cost on this CPU: avg %.0f µs, worst %d µs per physics tick (60 Hz -> %.2f ms per second of driving)" % [avg, worst, avg * 60.0 / 1000.0])
+	check("vehicle simulation is cheap (< 1 ms per tick here)", avg < 1000.0, "avg %.0f µs" % avg)
+	truck.throttle_input = 0.0
+	truck.steer_input = 0.0

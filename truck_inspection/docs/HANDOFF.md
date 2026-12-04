@@ -335,3 +335,30 @@ The only error in the logs is ALSA "cannot open", expected because the container
 
 **Never:** rename the model or audio to "Scania S 770"; edit the files in `assets/models`,
 `assets/audio` or `source_originals`; or add external assets without asking.
+
+---
+
+## 8. Driving phase (M0–M7, December 2026)
+
+Added on the development branch `ccr-201d76c6-mt7407` (not merged). Full detail in
+[`DRIVING.md`](DRIVING.md); log per milestone in [`CHANGES.md`](CHANGES.md).
+
+* **What exists:** `scenes/driving.tscn`, opened from the inspection scene's **Drive** button.
+  Custom `RigidBody3D` physics (not `VehicleBody3D`), automatic gearbox with manual +/−, no
+  clutch pedal, chase/cabin/wheel cameras, Android touch controls (steering wheel, pedals,
+  buttons; multi-touch), HUD, engine audio from the supplied recordings only, procedural test
+  track. 30 FPS cap by default.
+* **Existing files changed:** only `inspection_main.gd` (Drive button), `project.godot` (Jolt,
+  60 Hz physics) and these docs. `truck_inspector.gd`, `audio_bank.gd`, `orbit_camera.gd`,
+  the assets and `source_originals` are unchanged. The old project in the repository root was
+  not touched.
+* **Still a generic truck:** no Scania name, model or sound is used; the vehicle numbers are
+  generic. The CC BY credit is shown on screen in both scenes.
+* **Tests:** `--drivetest` 57/57, `--viewtest` 30/30, inspection `--inputtest` 6/6 (see TESTING.md).
+* **Next steps:**
+  1. Export to the Infinix GT30 Pro and check 30 FPS in chase and cabin views, touch feel,
+     safe-area layout and heat (fallbacks in DRIVING.md → Performance).
+  2. Listen to the engine sound; tune `EngineAudio.idle_ref_rpm` / `running_ref_rpm`.
+  3. Tune feel in `VehicleConfig` (inspector on the `Truck` node) after driving on the phone.
+  4. Optional, approved for later: gyroscope steering.
+  5. Merging into the default branch needs the owner's approval.
