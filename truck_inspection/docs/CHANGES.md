@@ -86,3 +86,18 @@ repository root (`scripts/`, `shaders/`) is untouched.
   track was drawn at the origin. It is now enabled in `_enter_tree()`.
 * Tests: `--drivetest` 6/6 (rest, ride height, level, no drift, 0.5 m drop settles without
   bottoming); Drive button opens the scene; inspection `--inputtest` still 6/6.
+
+## M2 – tyres, steering, wheel rotation
+* Tyre model in `truck_vehicle.gd`: longitudinal forces from a small sequential-impulse solve
+  (brake ↔ wheel ↔ ground; stable at standstill and when a wheel locks), lateral forces from a
+  simplified Pacejka curve capped by the force that cancels the sideways speed (no low-speed
+  jitter), friction circle, rolling resistance, aerodynamic drag. Twin rear tyres get ×1.15 grip.
+* Steering: rate-limited (40°/s at the road wheels), Ackermann geometry, and full input limited by
+  speed to the angle that gives 0.6 g – a full-lock swipe at 80 km/h no longer spins the truck.
+* Wheels roll at their own speed (visible wheelspin/locking), move with the suspension and steer;
+  the steering wheel turns at 18:1 (same convention as `TruckInspector`).
+* Fixed during testing: Godot's default damping (0.1/s) acted as a brake (1.2 m/s² coast-down);
+  the truck now uses no engine damping.
+* Tests: `--drivetest` 21/21 – coast straight 73 m with 0.000° drift, coast-down 0.145 m/s²,
+  wheel speed = ground speed, full lock 35° (Ackermann 41.7° / 30.0°), steering wheel 18:1, turn
+  radius within 3 % of geometry, 80 km/h full-input lane change (max roll 1.1°, recovers), speed bumps.

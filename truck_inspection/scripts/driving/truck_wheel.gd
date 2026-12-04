@@ -34,6 +34,8 @@ var force_long := 0.0
 var force_lat := 0.0
 var slip_ratio := 0.0
 var abs_factor := 1.0
+var drive_torque := 0.0 ## N·m from the drivetrain (set each tick)
+var brake_torque := 0.0 ## N·m available from service + parking brake (set each tick)
 var skid := 0.0 ## 0..1, how far the tyre is past its grip
 
 

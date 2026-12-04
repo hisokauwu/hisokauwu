@@ -26,6 +26,7 @@ extends Resource
 @export_group("Tyres")
 @export var wheel_radius := 0.52
 @export var grip := 0.9 ## friction coefficient, dry asphalt
+@export var rear_grip_factor := 1.15 ## twin rear tyres: larger contact patch
 @export var lateral_b := 14.0 ## simplified Pacejka: F = μN · sin(C · atan(B · α))
 @export var lateral_c := 1.35
 @export var front_wheel_inertia := 18.0
@@ -33,8 +34,9 @@ extends Resource
 
 @export_group("Steering")
 @export var max_steer_deg := 35.0
-@export var min_steer_deg_at_speed := 7.0 ## limit at high_speed_kmh
-@export var high_speed_kmh := 80.0
+## Full steering input is limited, as speed rises, to the angle that gives this lateral
+## acceleration (keeps a full-lock swipe on a touchscreen from spinning the truck at speed).
+@export var max_lateral_g := 0.6
 @export var steer_rate_deg := 40.0 ## road-wheel degrees per second
 @export var steering_ratio := 18.0 ## steering-wheel / road-wheel angle
 
