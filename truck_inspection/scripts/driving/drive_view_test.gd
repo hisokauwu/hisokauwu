@@ -530,7 +530,8 @@ func test_driving_multitouch() -> void:
 	var gas_pos := Vector2(gr.get_center().x, gr.position.y + gr.size.y * 0.1)
 	_touch(1, gas_pos, true)
 	await _seconds(1.0)
-	check("wheel turned clockwise steers right", truck.steer_input < -0.25 and truck.steer_input > -0.42, # quarter turn of a 270° lock "steer %.2f" % truck.steer_input)
+	# a quarter turn of the 270° touch wheel = 1/3 input
+	check("wheel turned clockwise steers right", truck.steer_input < -0.25 and truck.steer_input > -0.42, "steer %.2f" % truck.steer_input)
 	check("second finger on the accelerator: full throttle, parking brake released", truck.throttle_input > 0.9 and not truck.handbrake, "throttle %.2f" % truck.throttle_input)
 	await _seconds(2.0)
 	var g0 := d.gear if not d.shifting else d._shift_target
