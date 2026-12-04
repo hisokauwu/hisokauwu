@@ -29,6 +29,13 @@ var _results := []
 var _region: WorldRegion
 var _excl: Array[Vector3] = []
 var _has_water := false
+var _kind_size := {} ## kind -> Vector2(crown radius, top height) of the mesh at scale 1
+var _decks := {} ## Vector2i(32 m cell) -> Array of [a: Vector2, b: Vector2, underside a, underside b, half width]
+
+const DECK_CELL := 32.0
+const DECK_UNDERSIDE := 1.6 ## the bridge deck's underside below the road surface (RoadBuilder)
+const DECK_EDGE := 0.5 ## parapet beyond the paved edge
+const DECK_GAP := 1.0 ## free space kept between a crown and the deck's underside
 
 
 func build(region: WorldRegion, parent: Node3D) -> void:
@@ -58,6 +65,17 @@ func build(region: WorldRegion, parent: Node3D) -> void:
 	_region = region
 	_excl = region.structures.exclusion
 	_has_water = region.def.rivers().size() > 0 or region.def.lakes().size() > 0
+	# crown bound valid at any yaw (horizontal half-diagonal), and as large as the kind's far-LOD
+	# mesh too, which stands in for it beyond the near range
+	_kind_size.clear()
+	for k: String in kinds:
+		var far_k := "spruce" if k == "spruce" else ("conifer" if k in ["pine", "conifer_a", "conifer_b"] else "broad")
+		var sz := _crown_bound((kinds[k] as Mesh).get_aabb())
+		if k not in ["bush", "rock"]:
+			var fz := _crown_bound((far_kinds[far_k] as Mesh).get_aabb())
+			sz = Vector2(maxf(sz.x, fz.x), maxf(sz.y, fz.y))
+		_kind_size[k] = sz
+	_index_decks(region)
 	var cells := int(region.terrain.size / CELL)
 	_results = []
 	_results.resize(cells * cells)
@@ -100,6 +118,79 @@ func build(region: WorldRegion, parent: Node3D) -> void:
 			parent.add_child(mmi)
 	_grass(region, parent, grass_mesh, _excl)
 	_region = null
+
+
+## Every bridge deck (all roads, every bridge row pair), in a 32 m grid for fast lookups.
+func _index_decks(region: WorldRegion) -> void:
+	_decks.clear()
+	for r in region.roads:
+		var w := r.profile.paved_half_width() + DECK_EDGE
+		for rng in RoadBuilder.bridge_ranges(r):
+			var i := rng.x
+			while i < rng.y:
+				var j := mini(i + 2, rng.y)
+				var pa := r.row_pos[i]
+				var pb := r.row_pos[j]
+				# banked deck: its lowest edge
+				var la := pa.y - absf(r.row_bank[i]) * w - DECK_UNDERSIDE
+				var lb := pb.y - absf(r.row_bank[j]) * w - DECK_UNDERSIDE
+				var seg := [Vector2(pa.x, pa.z), Vector2(pb.x, pb.z), la, lb, w]
+				var lo := Vector2i(floori((minf(pa.x, pb.x) - w) / DECK_CELL), floori((minf(pa.z, pb.z) - w) / DECK_CELL))
+				var hi := Vector2i(floori((maxf(pa.x, pb.x) + w) / DECK_CELL), floori((maxf(pa.z, pb.z) + w) / DECK_CELL))
+				for cz in range(lo.y, hi.y + 1):
+					for cx in range(lo.x, hi.x + 1):
+						var key := Vector2i(cx, cz)
+						if key not in _decks:
+							_decks[key] = []
+						_decks[key].append(seg)
+				i = j
+
+
+## Vector2(horizontal radius at any yaw, top height) of a plant mesh at scale 1.
+static func _crown_bound(bb: AABB) -> Vector2:
+	var hx := maxf(-bb.position.x, bb.end.x)
+	var hz := maxf(-bb.position.z, bb.end.z)
+	return Vector2(Vector2(hx, hz).length(), bb.end.y)
+
+
+## Lowest deck underside over a disc of radius r around (x, z); INF where no deck is near.
+func deck_clearance(x: float, z: float, r: float) -> float:
+	var best := INF
+	if _decks.is_empty():
+		return best
+	var q := Vector2(x, z)
+	var c0 := Vector2i(floori((x - r) / DECK_CELL), floori((z - r) / DECK_CELL))
+	var c1 := Vector2i(floori((x + r) / DECK_CELL), floori((z + r) / DECK_CELL))
+	for cz in range(c0.y, c1.y + 1):
+		for cx in range(c0.x, c1.x + 1):
+			for seg: Array in _decks.get(Vector2i(cx, cz), []):
+				var a: Vector2 = seg[0]
+				var ab: Vector2 = seg[1] - a
+				var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+				if q.distance_to(a + ab * t) < float(seg[4]) + r:
+					best = minf(best, lerpf(seg[2], seg[3], t))
+	return best
+
+
+## A plant whose crown would reach a bridge deck is scaled down until it clears it (keeping the
+## landscape dense under viaducts); below min_scale of its size it is dropped (zero basis).
+func _fit_under_decks(kind: String, xf: Transform3D, min_scale: float) -> Transform3D:
+	if _decks.is_empty():
+		return xf
+	var size: Vector2 = _kind_size[kind]
+	var sx := xf.basis.x.length()
+	var sy := xf.basis.y.length()
+	var clear := deck_clearance(xf.origin.x, xf.origin.z, size.x * sx)
+	if clear == INF:
+		return xf
+	var room := clear - DECK_GAP - xf.origin.y
+	var top := size.y * sy
+	if top <= room:
+		return xf
+	var f := room / top
+	if f * sx < min_scale or f <= 0.0:
+		return Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), xf.origin)
+	return Transform3D(xf.basis.scaled(Vector3(f, f, f)), xf.origin)
 
 
 ## One 256 m cell (reads the terrain and the region, writes only its own result).
@@ -146,17 +237,22 @@ func _cell_task(idx: int, cells: int) -> void:
 			var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.88, 1.15), s)), Vector3(x, h - 0.3, z))
 			var patch := _species.get_noise_2d(x, z)
 			var conifer_p := clampf((h - 10.0) / 140.0, 0.25, 0.9) + dens * 0.15
+			var kind := ""
 			if rng.randf() < conifer_p:
 				var pick := rng.randf() + patch * 0.6
-				var kind := "spruce" if pick > 0.85 else ("pine" if pick < 0.2 else ("conifer_a" if rng.randf() < 0.5 else "conifer_b"))
-				near[kind].append(xf)
-				if kind == "spruce":
-					far["spruce"].append(xf.scaled_local(Vector3(0.92, 0.92, 0.92)))
-				else:
-					far["conifer"].append(xf.scaled_local(Vector3(0.92, 0.92, 0.92)))
+				kind = "spruce" if pick > 0.85 else ("pine" if pick < 0.2 else ("conifer_a" if rng.randf() < 0.5 else "conifer_b"))
 			else:
-				var kind := "birch" if rng.randf() - patch * 0.5 > 0.78 else ("broad_a" if rng.randf() < 0.5 else "broad_b")
-				near[kind].append(xf)
+				kind = "birch" if rng.randf() - patch * 0.5 > 0.78 else ("broad_a" if rng.randf() < 0.5 else "broad_b")
+			# under or beside a bridge deck: a smaller tree that clears it, or none
+			xf = _fit_under_decks(kind, xf, 0.35)
+			if xf.basis.x == Vector3.ZERO:
+				continue
+			near[kind].append(xf)
+			if kind == "spruce":
+				far["spruce"].append(xf.scaled_local(Vector3(0.92, 0.92, 0.92)))
+			elif kind in ["pine", "conifer_a", "conifer_b"]:
+				far["conifer"].append(xf.scaled_local(Vector3(0.92, 0.92, 0.92)))
+			else:
 				far["broad"].append(xf.scaled_local(Vector3(0.85, 0.85, 0.85)))
 			res["trees"] += 1
 	# bushes and rocks
@@ -175,8 +271,10 @@ func _cell_task(idx: int, cells: int) -> void:
 			var bush_p := terrain.forest_at(x, z) * 0.35 + (0.22 if e < 30.0 else 0.04)
 			if roll < bush_p and n.y > 0.75 and h < def.treeline + 40.0:
 				var s := rng.randf_range(0.6, 1.6)
-				near["bush"].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.2), s)), Vector3(x, h - 0.15, z)))
-				res["bushes"] += 1
+				var bxf := _fit_under_decks("bush", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.2), s)), Vector3(x, h - 0.15, z)), 0.4)
+				if bxf.basis.x != Vector3.ZERO:
+					near["bush"].append(bxf)
+					res["bushes"] += 1
 			else:
 				var rock_p := clampf((1.0 - n.y) * 2.0, 0.0, 0.5) + 0.02
 				if e > ROCK_ROAD_RANGE:
@@ -184,8 +282,10 @@ func _cell_task(idx: int, cells: int) -> void:
 				if rng.randf() < rock_p:
 					var s := rng.randf_range(0.4, 2.6) * (1.6 if n.y < 0.8 else 1.0)
 					var basis := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3))
-					near["rock"].append(Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.6, 1.1), s)), Vector3(x, h - 0.2 * s, z)))
-					res["rocks"] += 1
+					var rxf := _fit_under_decks("rock", Transform3D(basis.scaled(Vector3(s, s * rng.randf_range(0.6, 1.1), s)), Vector3(x, h - 0.2 * s, z)), 0.3)
+					if rxf.basis.x != Vector3.ZERO:
+						near["rock"].append(rxf)
+						res["rocks"] += 1
 	# rocky river banks
 	if _has_water:
 		sp = 7.0

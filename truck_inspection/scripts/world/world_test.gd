@@ -80,6 +80,7 @@ func checks_all() -> void:
 	await test_surface_sweep()
 	await test_lanes_clear()
 	await test_tunnel_portals()
+	test_vegetation_clear_of_roads()
 	await test_drops()
 	await test_uphill_start(wd.region.road("highway"))
 	await test_uphill_start(_steepest_secondary())
@@ -201,6 +202,105 @@ func test_minimap() -> void:
 		"%.2f km → %.2f km" % [before / 1000.0, mm.remaining_m / 1000.0])
 	place(r.spawn_xf)
 	await _ticks(5)
+
+
+# ------------------------------------------------------------------ vegetation vs. bridges and roads
+
+## Every tree, bush and rock instance (near and far LODs) against every bridge deck and every road
+## surface: no crown may reach into a deck (underside 1.6 m below the road, parapets 0.86 m above)
+## and no plant standing below a road may reach up through its surface.
+func test_vegetation_clear_of_roads() -> void:
+	var r := wd.region
+	var grid := {} # Vector2i(16 m) -> Array of [world AABB, kind]
+	var count := 0
+	for c in r._vegetation_node.get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi == null or str(mmi.name).begins_with("grass_"):
+			continue
+		var mm := mmi.multimesh
+		var bb := mm.mesh.get_aabb()
+		# the buffer, not get_instance_transform(): the headless rendering server keeps no instances
+		var buf := mm.buffer
+		for k in mm.instance_count:
+			var o := k * 12
+			var ixf := Transform3D(Basis(Vector3(buf[o], buf[o + 4], buf[o + 8]), Vector3(buf[o + 1], buf[o + 5], buf[o + 9]),
+				Vector3(buf[o + 2], buf[o + 6], buf[o + 10])), Vector3(buf[o + 3], buf[o + 7], buf[o + 11]))
+			var wa: AABB = mmi.global_transform * ixf * bb
+			var key := Vector2i(floori(wa.get_center().x / 16.0), floori(wa.get_center().z / 16.0))
+			if key not in grid:
+				grid[key] = []
+			grid[key].append([wa, str(mmi.name)])
+			count += 1
+	var deck_hits := 0
+	var road_hits := 0
+	var first := ""
+	var near_decks := 0
+	for rd in r.roads:
+		var w := rd.profile.paved_half_width()
+		var i := 0
+		while i < rd.rows() - 1:
+			var j := mini(i + 2, rd.rows() - 1)
+			var bridge := rd.row_flags[i] & RoadPath.BRIDGE and rd.row_flags[j] & RoadPath.BRIDGE
+			var tunnel := rd.row_flags[i] & RoadPath.TUNNEL and rd.row_flags[j] & RoadPath.TUNNEL
+			var pa := rd.row_pos[i]
+			var pb := rd.row_pos[j]
+			var a := Vector2(pa.x, pa.z)
+			var ab := Vector2(pb.x, pb.z) - a
+			var reach := w + 0.5
+			var c0 := Vector2i(floori((minf(pa.x, pb.x) - 30.0) / 16.0), floori((minf(pa.z, pb.z) - 30.0) / 16.0))
+			var c1 := Vector2i(floori((maxf(pa.x, pb.x) + 30.0) / 16.0), floori((maxf(pa.z, pb.z) + 30.0) / 16.0))
+			for cz in range(c0.y, c1.y + 1):
+				for cx in range(c0.x, c1.x + 1):
+					for it: Array in grid.get(Vector2i(cx, cz), []):
+						var wa: AABB = it[0]
+						var ctr := Vector2(wa.get_center().x, wa.get_center().z)
+						var rad := maxf(wa.size.x, wa.size.z) * 0.5
+						var t := clampf((ctr - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+						if ctr.distance_to(a + ab * t) > reach + rad:
+							continue
+						var surf := lerpf(pa.y, pb.y, t)
+						if bridge:
+							near_decks += 1
+							var under := surf - absf(rd.row_bank[i]) * (w + 0.5) - 1.6
+							if wa.end.y > under and wa.position.y < surf + 0.86:
+								deck_hits += 1
+								if first == "":
+									first = "%s under %s s %.0f: top %.2f, deck underside %.2f" % [it[1], rd.id, rd.row_s[i], wa.end.y, under]
+						elif not tunnel and wa.position.y < surf - 0.5 and wa.end.y > surf:
+							road_hits += 1
+							if first == "":
+								first = "%s through %s s %.0f: base %.2f top %.2f surface %.2f" % [it[1], rd.id, rd.row_s[i], wa.position.y, wa.end.y, surf]
+			i = j
+	# ...without clearing the landscape around them: every bridge keeps plants beside and below it
+	var sparse := ""
+	var bridges := 0
+	var total := 0
+	for rd in r.roads:
+		for rng in RoadBuilder.bridge_ranges(rd):
+			bridges += 1
+			var seen := {}
+			var below := 0
+			for q in range(rng.x, rng.y + 1, 2):
+				var pq := rd.row_pos[q]
+				var key0 := Vector2i(floori(pq.x / 16.0), floori(pq.z / 16.0))
+				for dz in range(-2, 3):
+					for dx in range(-2, 3):
+						for it: Array in grid.get(key0 + Vector2i(dx, dz), []):
+							var wa: AABB = it[0]
+							if Vector2(wa.get_center().x - pq.x, wa.get_center().z - pq.z).length() < 20.0 and wa not in seen:
+								seen[wa] = true
+								if wa.end.y < pq.y - 1.6:
+									below += 1
+			total += seen.size()
+			# measured on the Valle Grande: 23..97 plants within 20 m of each bridge (445 in all;
+			# 462 before decks were taken into account), 6..73 of them below the deck
+			if seen.size() < 20 or below < 5:
+				sparse += " %s s %.0f (%d within 20 m, %d below)" % [rd.id, rd.row_s[rng.x], seen.size(), below]
+	check("vegetation: the landscape stays dense beside and under all %d bridges (%d plants within 20 m)" % [bridges, total],
+		bridges >= 8 and total >= 400 and sparse == "", sparse)
+	check("vegetation: no tree, bush or rock reaches into a bridge deck or up through a road (%d plants)" % count,
+		deck_hits == 0 and road_hits == 0 and count > 1000,
+		"deck hits %d, road hits %d, plant/deck proximity checks %d %s" % [deck_hits, road_hits, near_decks, first])
 
 
 # ------------------------------------------------------------------ helpers
@@ -1130,6 +1230,9 @@ func take_shots(dir: String) -> void:
 		await _seconds(2.5)
 		await breakdown()
 		return
+	if "--bridgeshots" in OS.get_cmdline_user_args():
+		await bridge_shots(dir)
+		return
 	await minimap_shots(dir)
 	if "--minimaponly" in OS.get_cmdline_user_args():
 		return
@@ -1187,6 +1290,32 @@ func take_shots(dir: String) -> void:
 	await _ticks(10)
 	await shot(dir, "w31_overview.jpg")
 	wd.tod.env.fog_enabled = true
+	cam.queue_free()
+	main.camera.current = true
+
+
+## Side views of every bridge from the valley floor: the trees beside and below each deck.
+func bridge_shots(dir: String) -> void:
+	var r := wd.region
+	var cam := Camera3D.new()
+	cam.far = 1500.0
+	cam.fov = 60.0
+	main.add_child(cam)
+	var n := 0
+	for rd in r.roads:
+		for rng in RoadBuilder.bridge_ranges(rd):
+			n += 1
+			var mid := (rng.x + rng.y) / 2
+			var p := rd.row_pos[mid]
+			var side := Vector3(-rd.row_tan[mid].z, 0, rd.row_tan[mid].x).normalized()
+			var span := rd.row_s[rng.y] - rd.row_s[rng.x]
+			var eye := p + side * clampf(span * 0.45, 30.0, 70.0)
+			eye.y = maxf(r.terrain.height_at(eye.x, eye.z) + 2.0, p.y - 14.0)
+			place(rd.frame_at(rd.row_s[rng.x] - 120.0 if rd.row_s[rng.x] > 150.0 else rd.row_s[rng.y] + 120.0))
+			cam.global_transform = Transform3D(Basis(), eye).looking_at(p - Vector3(0, 3.0, 0), Vector3.UP)
+			cam.current = true
+			await _seconds(1.0)
+			await shot(dir, "b%02d_%s_%d.jpg" % [n, rd.id, roundi(rd.row_s[rng.x])])
 	cam.queue_free()
 	main.camera.current = true
 
