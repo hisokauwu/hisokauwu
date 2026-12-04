@@ -58,3 +58,14 @@ repository root (`scripts/`, `shaders/`) is untouched.
 * No authentic Scania S 770 model or audio was sourced (would require external, licensed assets –
   ask first).
 * Performance on a real Android phone not measured (no device here).
+
+---
+
+# Driving phase (started 2026-12-04, branch `ccr-201d76c6-mt7407`)
+
+## M0 – baseline
+* Re-ran the inspection tests on Godot 4.5.1 + llvmpipe: headless import clean, `--inputtest`
+  PASS 6/6, `--autotest` DONE (25 screenshots, 17/17 audio loop flags OK). Only error: ALSA (no
+  sound card in the container).
+* Added `docs/.gdignore`: the import step was creating `.import` files for the documentation
+  screenshots, which would also have shipped ~2 MB of screenshots inside the Android build.
