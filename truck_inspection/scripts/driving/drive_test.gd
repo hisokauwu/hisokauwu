@@ -285,6 +285,7 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 	var max_rear := 0.0
 	var max_beta := 0.0
 	var max_vis_err := 0.0
+	var min_load := INF
 	while t < duration:
 		await get_tree().physics_frame
 		t += dt
@@ -293,6 +294,8 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 		for w in truck.wheels:
 			if w.is_front:
 				max_vis_err = maxf(max_vis_err, absf(visual_steer(w) - w.steer))
+			if t > 0.5:
+				min_load = minf(min_load, w.load_n if w.contact else 0.0)
 			elif w.contact and absf(w.long_speed) > 2.0:
 				max_rear = maxf(max_rear, absf(rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))))
 	var v := truck.linear_velocity.length()
@@ -310,21 +313,22 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 		"side_slip": max_beta,
 		"vis_err_deg": rad_to_deg(max_vis_err),
 		"up_y": truck.global_transform.basis.y.y,
+		"min_load": min_load,
 	}
 	truck.steer_input = 0.0
 	return res
 
 
 func _fmt(r: Dictionary) -> String:
-	return "%.0f km/h: steer %.2f° (FL %.2f° FR %.2f°), yaw %.3f rad/s, lat %.2f g, R %.0f m, roll %.1f°, rear slip %.2f°, side slip %.2f°, visual err %.3f°" % [
-		r.v_kmh, r.steer_deg, r.fl_deg, r.fr_deg, r.yaw_rate, r.lat_g, r.radius, r.roll, r.rear_slip, r.side_slip, r.vis_err_deg]
+	return "%.0f km/h: steer %.2f° (FL %.2f° FR %.2f°), yaw %.3f rad/s, lat %.2f g, R %.0f m, roll %.1f°, rear slip %.2f°, side slip %.2f°, visual err %.3f°, min wheel load %.0f N" % [
+		r.v_kmh, r.steer_deg, r.fl_deg, r.fr_deg, r.yaw_rate, r.lat_g, r.radius, r.roll, r.rear_slip, r.side_slip, r.vis_err_deg, r.min_load]
 
 
 ## Steering at low, medium and high speed: the road wheels visibly turn, the truck answers with a
 ## useful lateral acceleration (a highway curve of ~350 m at 90 km/h needs ~0.18 g), stays stable,
 ## and the visual front wheels always show the angle the tyre physics uses.
 func test_steering_speeds() -> void:
-	var cases := [[20.0, 1.0], [20.0, 0.2], [50.0, 1.0], [50.0, 0.2], [90.0, 1.0], [90.0, 0.2]]
+	var cases := [[20.0, 1.0], [20.0, 0.2], [50.0, 1.0], [50.0, 0.2], [70.0, 1.0], [90.0, 1.0], [90.0, 0.2], [90.0, 0.05]]
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
@@ -335,17 +339,22 @@ func test_steering_speeds() -> void:
 		check("steer %.1f at %d km/h: stable (upright, rear grips, no spin)" % [c[1], int(c[0])],
 			# (body side slip is only a stability measure at speed: in a tight low-speed turn the
 			#  centre of mass, ahead of the rear axle, moves sideways by geometry)
-			r.up_y > 0.97 and r.roll < 8.0 and r.rear_slip < 4.0 and (r.side_slip < 4.0 or c[0] < 30.0) and r.yaw_rate > 0.0, _fmt(r))
+			r.up_y > 0.97 and r.roll < 8.0 and r.rear_slip < 4.0 and (r.side_slip < 4.0 or c[0] < 30.0) and r.yaw_rate > 0.0
+			and r.lat_g < 0.85 and r.min_load > 1000.0, _fmt(r))
 	var low: Dictionary = res["20_1.0"]
 	check("20 km/h full steer: full lock reached, tight turn", low.steer_deg > truck.config.max_steer_deg - 2.0 and low.radius < 15.0, _fmt(low))
 	var mid: Dictionary = res["50_1.0"]
-	check("50 km/h full steer: wheels visibly turned, strong turn", mid.steer_deg > 7.0 and mid.lat_g > 0.4 and mid.lat_g < 0.8, _fmt(mid))
+	check("50 km/h full steer: wheels clearly turned (≥ 9.5°), strong turn", mid.steer_deg > 9.5 and mid.lat_g > 0.5 and mid.lat_g < 0.85, _fmt(mid))
+	var m70: Dictionary = res["70_1.0"]
+	check("70 km/h full steer: wheels clearly turned (≥ 6°)", m70.steer_deg > 6.0 and m70.lat_g < 0.85, _fmt(m70))
 	var hi: Dictionary = res["90_1.0"]
-	check("90 km/h full steer: wheels turned, firm turn, within grip", hi.steer_deg > 2.5 and hi.lat_g > 0.5 and hi.lat_g < 0.75, _fmt(hi))
+	check("90 km/h full steer: wheels clearly turned (≥ 4.5°), firm turn, within grip", hi.steer_deg > 4.5 and hi.lat_g > 0.55 and hi.lat_g < 0.85, _fmt(hi))
 	var mid_part: Dictionary = res["50_0.2"]
 	check("50 km/h quarter turn of the touch wheel: clear turn (≥ 0.15 g)", mid_part.lat_g > 0.15, _fmt(mid_part))
 	var hi_part: Dictionary = res["90_0.2"]
-	check("90 km/h quarter turn of the touch wheel: follows a highway curve (≥ 0.15 g, R ≤ 450 m)", hi_part.lat_g > 0.15 and hi_part.radius < 450.0, _fmt(hi_part))
+	check("90 km/h quarter turn of the touch wheel: follows a highway curve, not twitchy (0.2–0.5 g)", hi_part.lat_g > 0.2 and hi_part.lat_g < 0.5 and hi_part.radius < 450.0, _fmt(hi_part))
+	var hi_tiny: Dictionary = res["90_0.05"]
+	check("90 km/h small correction (~22° of touch wheel): gentle (< 0.12 g)", hi_tiny.lat_g < 0.12 and hi_tiny.lat_g > 0.01, _fmt(hi_tiny))
 	var low_part: Dictionary = res["20_0.2"]
 	check("low speed: response stays linear (unchanged)", absf(low_part.steer_deg - 0.2 * truck.config.max_steer_deg) < 0.3, _fmt(low_part))
 	check("steering still reduces with speed (stability)", mid.steer_deg < low.steer_deg and hi.steer_deg < mid.steer_deg,

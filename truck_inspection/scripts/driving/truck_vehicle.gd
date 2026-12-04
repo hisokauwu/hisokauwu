@@ -214,9 +214,9 @@ func _suspension(w: TruckWheel, space: PhysicsDirectSpaceState3D, xf: Transform3
 
 
 ## Rate-limited steering with a speed-dependent maximum angle and Ackermann geometry.
-## At speed the maximum is the geometric angle for max_lateral_g plus the extra angle the tyres
-## need for it (front minus rear slip angle from the tyre curve: without it the truck reached only
-## ~0.5 g at full lock), and part inputs follow a progressive curve (high_speed_response).
+## At speed the maximum is the geometric angle for max_lateral_g plus the slip angle the front
+## tyres need for it (from the tyre curve), so the front wheels visibly turn and full lock uses the
+## front grip; part inputs follow a mild progressive curve (high_speed_response).
 func _update_steering(dt: float) -> void:
 	var c := config
 	var v := absf(linear_velocity.dot(global_transform.basis.z))
@@ -224,7 +224,7 @@ func _update_steering(dt: float) -> void:
 	var max_rad := static_max
 	if v > 1.0:
 		var a := c.max_lateral_g * _gravity.length()
-		max_rad = minf(static_max, atan(wheelbase * a / (v * v)) + _understeer_angle(c.max_lateral_g))
+		max_rad = minf(static_max, atan(wheelbase * a / (v * v)) + _front_slip_angle(c.max_lateral_g))
 	var u := clampf(steer_input, -1.0, 1.0)
 	# 0 while the speed limit is off (low speed: linear, unchanged), towards 1 on the highway
 	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
@@ -249,11 +249,10 @@ func _slip_for(ratio: float) -> float:
 	return tan(asin(clampf(ratio, 0.0, 0.999)) / c.lateral_c) / c.lateral_b
 
 
-## Steady-state understeer angle (front minus rear slip angle) at lateral acceleration lat_g:
-## each axle carries its share of the side force in proportion to its load.
-func _understeer_angle(lat_g: float) -> float:
-	var c := config
-	return maxf(_slip_for(lat_g / c.grip) - _slip_for(lat_g / (c.grip * c.rear_grip_factor)), 0.0)
+## Slip angle the front tyres need to carry their share of lateral acceleration lat_g
+## (each axle's side force is in proportion to its load).
+func _front_slip_angle(lat_g: float) -> float:
+	return _slip_for(lat_g / config.grip)
 
 
 func _update_steering_wheel() -> void:
