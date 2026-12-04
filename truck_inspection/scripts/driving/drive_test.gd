@@ -348,7 +348,7 @@ func test_steering_speeds() -> void:
 	var m70: Dictionary = res["70_1.00"]
 	check("70 km/h full steer: wheels turned (≥ 4°)", m70.steer_deg > 4.0 and m70.lat_g < 0.75, _fmt(m70))
 	var hi: Dictionary = res["90_1.00"]
-	check("90 km/h full steer: wheels turned (≥ 2.8°), firm turn, within grip", hi.steer_deg > 2.8 and hi.lat_g > 0.55 and hi.lat_g < 0.72, _fmt(hi))
+	check("90 km/h full steer: wheels turned (≥ 2.6°), firm turn, within grip", hi.steer_deg > 2.6 and hi.lat_g > 0.55 and hi.lat_g < 0.72, _fmt(hi))
 	var mid_part: Dictionary = res["50_0.20"]
 	check("50 km/h quarter turn of the touch wheel: clear turn (≥ 0.15 g)", mid_part.lat_g > 0.15, _fmt(mid_part))
 	var hi_part: Dictionary = res["90_0.20"]

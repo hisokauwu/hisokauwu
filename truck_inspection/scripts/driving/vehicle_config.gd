@@ -39,10 +39,10 @@ extends Resource
 @export var max_steer_deg := 35.0
 ## Full steering input is limited, as speed rises, to the angle that gives this lateral
 ## acceleration plus the extra tyre slip angle it needs (keeps a full-lock swipe on a touchscreen
-## from spinning the truck at speed). 0.6 before the device test; 0.7 with the full front slip
-## angle reached 0.8 g and let the rear slide 5–7° (lane change, braking in a turn);
-## 0.66 let it slip 4.8° at 50 km/h, so 0.63.
-@export var max_lateral_g := 0.63
+## from spinning the truck at speed). Tried after the device test: 0.63 / 0.66 g let the rear slip
+## 4.6–4.8° at 50 km/h full lock, 0.7 g with the full front slip angle reached 0.8 g and failed the
+## lane-change and braking-in-a-turn tests, for only 0.2–0.4° more road-wheel angle at 80 km/h.
+@export var max_lateral_g := 0.6
 ## Response curve at speed: while the speed limit above is active, steering input u gives
 ## 1 - (1 - |u|)^this of the limited angle instead of |u| (1 = linear). Full lock is unchanged;
 ## a part turn of the 450° touch wheel gives a usable angle on the highway (with the linear
