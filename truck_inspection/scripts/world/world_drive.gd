@@ -17,6 +17,7 @@ var region: WorldRegion
 var driving: Node3D
 var tod: TimeOfDay
 var hud: WorldHud
+var recovery: TruckRecovery
 var build_ms := 0.0
 var _loading: CanvasLayer
 var _label: Label
@@ -59,8 +60,12 @@ func _ready() -> void:
 	hud.name = "WorldHud"
 	add_child(hud)
 	hud.setup(tod)
+	recovery = TruckRecovery.new()
+	recovery.name = "TruckRecovery"
+	add_child(recovery)
+	recovery.setup(driving, region)
 	_loading.queue_free()
-	var testing := "--worldtest" in args
+	var testing := "--worldtest" in args or "--rollovertest" in args
 	for a in args:
 		if a.begins_with("--worldshots="):
 			testing = true

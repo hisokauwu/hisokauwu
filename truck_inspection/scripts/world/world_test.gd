@@ -36,6 +36,8 @@ func run(p: WorldDrive) -> void:
 			shots = a.substr(13)
 	if shots != "":
 		await take_shots(shots)
+	elif "--rollovertest" in OS.get_cmdline_user_args():
+		await test_rollovers()
 	else:
 		await checks_all()
 	print("WORLDTEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
@@ -69,6 +71,7 @@ func checks_all() -> void:
 	await test_downhill_braking()
 	await test_curves()
 	await test_route_drive()
+	await test_rollovers()
 
 
 # ------------------------------------------------------------------ helpers
@@ -777,3 +780,266 @@ func take_shots(dir: String) -> void:
 func _max_grade_text(r: RoadPath) -> String:
 	var i := _steepest(r)
 	return "%s max grade %.1f %% at s %.0f" % [r.id, absf(r.row_tan[i].y) * 100.0, r.row_s[i]]
+
+
+# ------------------------------------------------------------------ rollover
+
+## Mechanical energy (J): kinetic (linear + rotational) + potential of the centre of mass.
+var _last_e := 0.0
+
+
+func energy() -> float:
+	var v := truck.linear_velocity
+	var w := truck.angular_velocity
+	var wl := truck.global_transform.basis.inverse() * w # body frame: inertia is diagonal there
+	var i := truck.inertia
+	var rot := 0.5 * (i.x * wl.x * wl.x + i.y * wl.y * wl.y + i.z * wl.z * wl.z)
+	var com := truck.global_transform * truck.center_of_mass
+	return 0.5 * truck.mass * v.length_squared() + rot + truck.mass * 9.8 * com.y
+
+
+## Let the truck fall / tumble from `xf` with the given velocities and watch it for `secs`.
+func rollover_run(xf: Transform3D, lin: Vector3, ang: Vector3, secs := 10.0, brake := 1.0, brake_delay := 0.0) -> Dictionary:
+	truck.place(xf)
+	truck.linear_velocity = lin
+	truck.angular_velocity = ang
+	truck.handbrake = false
+	truck.drivetrain.set_selector("N", 0.0)
+	truck.brake_input = brake # a driver stamps on the brake (wheels still on the ground stop rolling)
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var e0 := energy()
+	var res := {"bounces": 0, "energy_gain": 0.0, "max_w_after": 0.0, "settle_t": -1.0, "final_up_y": 0.0,
+		"max_wheel_load_tipped": 0.0, "min_gap": INF, "moved": 0.0, "hit_barrier": false}
+	var p0 := truck.global_position
+	var contact_seen := false
+	var rising := false
+	var air := 0.0
+	var takeoff := 0.0
+	truck.contact_monitor = true
+	truck.max_contacts_reported = 8
+	var e_min := e0
+	var t := 0.0
+	var still := 0.0
+	var space := truck.get_world_3d().direct_space_state
+	while t < secs:
+		await get_tree().physics_frame
+		t += dt
+		var e := energy()
+		var any_wheel := false
+		for w in truck.wheels:
+			any_wheel = any_wheel or w.contact
+		# energy may only go down while the body alone touches the ground (with wheels down,
+		# the springs store and return energy that this sum does not count)
+		if any_wheel:
+			e_min = e
+		else:
+			e_min = minf(e_min, e)
+			res["energy_gain"] = maxf(res["energy_gain"], (e - e_min) / truck.mass)
+		var com_y := (truck.global_transform * truck.center_of_mass).y
+		var vy := truck.linear_velocity.y
+		if truck.get_contact_count() > 0 or any_wheel:
+			contact_seen = true
+			air = 0.0
+		elif contact_seen:
+			# airborne after having touched the ground: a bounce if the centre of mass rises
+			# more than 0.25 m above where it left the ground (a tripped truck may lift a little)
+			if air == 0.0:
+				takeoff = com_y
+			air += dt
+			if com_y > takeoff + 0.25 and not rising:
+				res["bounces"] += 1
+				rising = true
+		if rising and (vy < 0.0 or truck.get_contact_count() > 0):
+			rising = false
+		if not res["hit_barrier"]:
+			for b in truck.get_colliding_bodies():
+				if b is CollisionObject3D and (b as CollisionObject3D).collision_layer & 2:
+					res["hit_barrier"] = true
+		if brake_delay > 0.0 and t >= brake_delay:
+			truck.brake_input = 1.0
+		if OS.has_environment("RO_TRACE") and int(t / dt) % 6 == 0:
+			print("ROTRACE t %.1f up.y %.2f com.y %.2f v %.2f w %.2f wheels %d" % [t, truck.global_transform.basis.y.y, com_y, truck.linear_velocity.length(), truck.angular_velocity.length(), int(any_wheel)])
+		if contact_seen:
+			res["max_w_after"] = maxf(res["max_w_after"], truck.angular_velocity.length())
+		var up_y := truck.global_transform.basis.y.y
+		if up_y < 0.5:
+			for w in truck.wheels:
+				res["max_wheel_load_tipped"] = maxf(res["max_wheel_load_tipped"], w.load_n)
+		if truck.linear_velocity.length() < 0.15 and truck.angular_velocity.length() < 0.08:
+			still += dt
+			if still > 1.0 and res["settle_t"] < 0.0:
+				res["settle_t"] = t - 1.0
+		else:
+			still = 0.0
+			res["settle_t"] = -1.0
+	truck.brake_input = 0.0
+	truck.contact_monitor = false
+	var hit := _ray_down(space, truck.global_transform * truck.center_of_mass, 1.0, 20.0)
+	res["min_gap"] = (truck.global_transform * truck.center_of_mass).y - hit["position"].y if hit else -99.0
+	res["final_up_y"] = truck.global_transform.basis.y.y
+	res["moved"] = truck.global_position.distance_to(p0)
+	return res
+
+
+func _roll_text(r: Dictionary) -> String:
+	return "settled at %.1f s, bounces %d, energy gain %.2f J/kg, max spin after impact %.2f rad/s, final up.y %.2f, CoM above ground %.2f m, moved %.1f m, wheel load while tipped %.0f N" % [
+		r["settle_t"], r["bounces"], r["energy_gain"], r["max_w_after"], r["final_up_y"], r["min_gap"], r["moved"], r["max_wheel_load_tipped"]]
+
+
+func _rolled(base: Transform3D, roll: float, lift: float) -> Transform3D:
+	var b := base.basis * Basis(Vector3(0, 0, 1), roll)
+	return Transform3D(b, base.origin + Vector3(0, lift, 0))
+
+
+## Highway row index with a continuous guardrail on side +1 (found with rays on layer 2), or -1.
+func _guardrail_row(hw: RoadPath) -> int:
+	var space := truck.get_world_3d().direct_space_state
+	var phw := hw.profile.paved_half_width()
+	var run := 0
+	for i in range(20, hw.rows() - 20):
+		if absf(hw.row_curv[i]) > 1.0 / 800.0 or hw.row_flags[i] & RoadPath.BRIDGE:
+			run = 0
+			continue
+		var a := hw.row_point(i, phw - 0.5) + Vector3(0, 0.6, 0)
+		var b := hw.row_point(i, phw + 2.5) + Vector3(0, 0.6, 0)
+		var q := PhysicsRayQueryParameters3D.create(a, b, 2)
+		q.exclude = [truck.get_rid()]
+		if space.intersect_ray(q):
+			run += 1
+			if run == 30:
+				return i - 15
+		else:
+			run = 0
+	return -1
+
+
+## Highway row on a 1.2–2.4 m embankment (side +1) without a guardrail, or -1.
+func _embankment_row(hw: RoadPath) -> int:
+	var space := truck.get_world_3d().direct_space_state
+	var phw := hw.profile.paved_half_width()
+	var ter := wd.region.terrain
+	for i in range(20, hw.rows() - 20):
+		if absf(hw.row_curv[i]) > 1.0 / 800.0 or hw.row_flags[i] & (RoadPath.BRIDGE | RoadPath.FLAT):
+			continue
+		var out := hw.row_point(i, phw + 9.0)
+		var drop := hw.row_pos[i].y - ter.height_at(out.x, out.z)
+		if drop < 1.2 or drop > 2.4:
+			continue
+		var a := hw.row_point(i, phw - 0.5) + Vector3(0, 0.6, 0)
+		var b := hw.row_point(i, phw + 3.0) + Vector3(0, 0.6, 0)
+		var q := PhysicsRayQueryParameters3D.create(a, b, 2)
+		q.exclude = [truck.get_rid()]
+		if not space.intersect_ray(q):
+			return i
+	return -1
+
+
+## A hillside point (about 20° slope, away from roads): transform facing along the contour.
+func _hillside_xf() -> Transform3D:
+	var ter := wd.region.terrain
+	var half := ter.size * 0.5 - 300.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for k in 20000:
+		var x := rng.randf_range(-half, half)
+		var z := rng.randf_range(-half, half)
+		var n := ter.normal_at(x, z)
+		if n.y < 0.925 or n.y > 0.955 or ter.distance_to_road(x, z) < 40.0:
+			continue
+		var n2 := ter.normal_at(x + 6.0, z + 6.0)
+		if absf(n2.y - n.y) > 0.03:
+			continue
+		var downhill := Vector3(n.x, 0.0, n.z).normalized()
+		var along := downhill.cross(Vector3.UP).normalized() # heading along the contour
+		var left := Vector3.UP.cross(along).normalized()
+		return Transform3D(Basis(left, Vector3.UP, along), Vector3(x, ter.height_at(x, z), z))
+	return Transform3D()
+
+
+func test_rollovers() -> void:
+	var reg := wd.region
+	var lb: Dictionary = reg.lay_bys[0]
+	var hw := reg.road("highway")
+	var lw := hw.profile.lane_width * 0.5
+	var phw := hw.profile.paved_half_width()
+	var flat := Transform3D(reg.spawn_xf.basis, reg.lay_by_point(lb, 82.0, 70.0))
+	# [name, start transform, linear v, angular v, expect: "side" (stays overturned), "up" (back on its wheels), "any"]
+	var cases := [
+		["flat ground: dropped on its side", _rolled(flat, deg_to_rad(95.0), 1.6), Vector3.ZERO, Vector3.ZERO, "side"],
+		["flat ground: dropped on its roof", _rolled(flat, deg_to_rad(180.0), 4.2), Vector3.ZERO, Vector3.ZERO, "side"],
+		["flat ground: tips over while sliding sideways at 40 km/h", _rolled(flat, deg_to_rad(40.0), 0.3), flat.basis.x * -11.0, flat.basis.z * 2.5, "side"],
+		["flat ground: leaned 20° and let go, falls back onto its wheels", _rolled(flat, deg_to_rad(20.0), 0.2), Vector3.ZERO, Vector3.ZERO, "up"],
+	]
+	var hx := hw.frame_at(hw.row_s[_steepest(hw)] - 400.0, lw)
+	cases.append(["highway: rollover at 80 km/h", _rolled(hx, deg_to_rad(35.0), 0.4), hx.basis.z * 20.0 - hx.basis.x * 6.0, hx.basis.z * 3.0, "any"])
+	var hs := _hillside_xf()
+	if hs != Transform3D():
+		cases.append(["20° hillside: tips over across the slope", _rolled(hs, deg_to_rad(-45.0), 0.5), Vector3.ZERO, hs.basis.z * -1.5, "any"])
+	else:
+		check("rollover: a 20° hillside was found for the test", false)
+	var ei := _embankment_row(hw)
+	if ei >= 0:
+		var ex := hw.frame_at(hw.row_s[ei], phw - 1.0)
+		cases.append(["road shoulder: runs off the edge of a %.1f m embankment" % (hw.row_pos[ei].y - reg.terrain.height_at(hw.row_point(ei, phw + 9.0).x, hw.row_point(ei, phw + 9.0).z)),
+			_rolled(ex, deg_to_rad(-15.0), 0.1), ex.basis.z * 8.0 - ex.basis.x * 5.0, Vector3.ZERO, "any"])
+	else:
+		check("rollover: an embankment without guardrail was found for the test", false)
+	var results := {}
+	for c in cases:
+		var r: Dictionary = await rollover_run(c[1], c[2], c[3], 12.0)
+		results[c[0]] = r
+		var expect: String = c[4]
+		var pose_ok := true
+		if expect == "side":
+			pose_ok = r["final_up_y"] < 0.5
+		elif expect == "up":
+			pose_ok = r["final_up_y"] > 0.95
+		check("rollover, %s: settles without bouncing or endless spinning" % c[0],
+			pose_ok and r["settle_t"] > 0.0 and r["settle_t"] < 10.0 and r["bounces"] == 0 and r["energy_gain"] < 0.5
+			and r["max_w_after"] < 6.0 and r["min_gap"] > 0.3, _roll_text(r))
+	await test_recovery(flat)
+	# guardrail: hits it at 60 km/h at 20°, leaning out: must stay on the road side of the rail
+	var gi := _guardrail_row(hw)
+	if gi < 0:
+		check("rollover: a guardrail was found for the test", false)
+		return
+	var gx := hw.frame_at(hw.row_s[gi] - 35.0, lw)
+	var heading := Basis(Vector3.UP, deg_to_rad(-20.0)) * gx.basis
+	var start := Transform3D(heading, gx.origin)
+	var r: Dictionary = await rollover_run(_rolled(start, deg_to_rad(-10.0), 0.05), heading.z * 16.7, Vector3.ZERO, 14.0, 0.0, 3.0)
+	var lat := hw.nearest(truck.global_position).y
+	check("rollover, guardrail impact at 60 km/h, 20°: rail holds, truck settles",
+		r["hit_barrier"] and lat < phw + 1.6 and r["settle_t"] > 0.0 and r["bounces"] == 0 and r["max_w_after"] < 6.0 and r["min_gap"] > 0.3,
+		"hit the rail %s, lateral position %.2f m (rail at about %.1f m), %s" % [r["hit_barrier"], lat, phw + 0.9, _roll_text(r)])
+
+
+## Overturned truck: the recover button appears, asks first (game paused), Cancel leaves the truck
+## where it is, Recover puts it upright in the nearest lane.
+func test_recovery(flat: Transform3D) -> void:
+	var rec := wd.recovery
+	await rollover_run(_rolled(flat, deg_to_rad(95.0), 1.6), Vector3.ZERO, Vector3.ZERO, 3.0)
+	await _ticks(2)
+	check("recovery: button shown once the truck lies overturned and still", rec.button.visible and rec.is_overturned(),
+		"visible %s, overturned %s, up.y %.2f" % [rec.button.visible, rec.is_overturned(), truck.global_transform.basis.y.y])
+	var menu: UiMenu = main.get("menu")
+	rec.button.pressed.emit()
+	await get_tree().process_frame
+	check("recovery: asks for confirmation and pauses the game", menu.visible and get_tree().paused
+		and menu.item_button("recover_yes") != null and menu.item_button("resume") != null,
+		"menu %s, paused %s" % [menu.visible, get_tree().paused])
+	var before := truck.global_transform
+	menu.chosen.emit("resume")
+	await get_tree().process_frame
+	check("recovery: Cancel closes the dialog and leaves the truck as it was", not menu.visible and not get_tree().paused
+		and truck.global_transform.origin.distance_to(before.origin) < 0.05, "menu %s, paused %s" % [menu.visible, get_tree().paused])
+	rec.button.pressed.emit()
+	await get_tree().process_frame
+	menu.chosen.emit("recover_yes")
+	await _seconds(3.0)
+	var sl := wd.region.road("secondary").nearest(truck.global_position)
+	var hwl := wd.region.road("highway").nearest(truck.global_position)
+	var lat := absf(sl.y) if absf(sl.y) < absf(hwl.y) else absf(hwl.y)
+	check("recovery: truck upright on its wheels in a lane, at rest, button hidden",
+		not menu.visible and not get_tree().paused and truck.global_transform.basis.y.y > 0.98 and wheels_in_contact() == 4
+		and truck.linear_velocity.length() < 0.05 and lat < 3.0 and not rec.button.visible,
+		"up.y %.3f, wheels %d, v %.3f m/s, %.2f m from the road centre line" % [truck.global_transform.basis.y.y, wheels_in_contact(), truck.linear_velocity.length(), lat])

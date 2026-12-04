@@ -29,9 +29,12 @@ jobs:
           git diff --stat 6dda37d HEAD
           # The driving scene, its scripts and the assets must not be modified, renamed or deleted
           # (Godot may add missing .uid files).
+          # Allowed on purpose: truck_vehicle.gd (rollover fix requested by the owner: tipped-tyre
+          # contact, bump-stop/damper energy, anti-roll with a wheel in the air, tyre side plates).
           protected=$(git diff --name-only --diff-filter=MDRT 6dda37d HEAD -- \
             truck_inspection/scenes truck_inspection/scripts/driving truck_inspection/scripts/inspection_main.gd \
-            truck_inspection/assets truck_inspection/export_presets.cfg || true)
+            truck_inspection/assets truck_inspection/export_presets.cfg \
+            | grep -vx 'truck_inspection/scripts/driving/truck_vehicle.gd' || true)
           if [ -n "$protected" ]; then echo "Protected files changed:"; echo "$protected"; exit 1; fi
           # project.godot: only the startup scene may change
           changed=$(git diff -U0 6dda37d HEAD -- truck_inspection/project.godot | grep -E '^[+-][^+-]' || true)
@@ -101,7 +104,7 @@ jobs:
             | tee drivetest.log | grep --line-buffered -E "DRIVETEST|SCRIPT ERROR|Parse Error|ERROR"
           grep -q "DRIVETEST: PASS" drivetest.log
 
-      - name: World tests (collision sweep, drops, grades, curves, autopilot route; headless)
+      - name: World tests (collision sweep, drops, grades, curves, autopilot route, rollovers; headless)
         run: |
           set -o pipefail
           timeout 1500 "$GODOT" --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --worldtest 2>&1 \

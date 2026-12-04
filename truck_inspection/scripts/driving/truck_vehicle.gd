@@ -12,7 +12,12 @@ const WHEEL_NODES := {
 	"Wheel_2_Right": [false, false],
 }
 const GROUND_MASK := 1 ## wheels only see collision layer 1 (drivable ground)
-const MAX_VISUAL_STEER_GAIN := 2.5 ## hard cap of the display-only front-wheel steering exaggeration
+const MAX_VISUAL_STEER_GAIN := 2.5
+const TIPPED_NORMAL_MIN := 0.34 ## cos 70°: ground steeper than this to the wheel axis gives no tyre contact
+const TIPPED_NORMAL_FULL := 0.57 ## cos 55°: full tyre load from here on
+const MAX_DAMPER_SPEED := 4.0 ## m/s; real dampers on hard hits stay below this
+const MAX_LOAD_FACTOR := 10.0
+const BUMP_STOP_RETURN := 0.25 ## share of the bump-stop force while it extends again ## a tyre never carries more than 10 × its static load (hard landings) ## hard cap of the display-only front-wheel steering exaggeration
 
 @export var config: VehicleConfig
 
@@ -36,6 +41,7 @@ var steering_wheel: Node3D
 var _steering_wheel_base: Transform3D
 var _ray := PhysicsRayQueryParameters3D.new()
 var _gravity := Vector3.DOWN * 9.8
+var _raw_compression := {} ## TruckWheel -> unclamped compression of the last tick
 
 
 func _ready() -> void:
@@ -99,6 +105,7 @@ func _setup_wheels() -> void:
 		w.preload_n = corner_mass * g
 		w.spring_rate = corner_mass * pow(TAU * f, 2.0)
 		w.damper_rate = 2.0 * c.damping_ratio * sqrt(w.spring_rate * corner_mass)
+	_add_tyre_side_shapes()
 	steering_wheel = visual.find_child("Steering_Wheel", true, false) as Node3D
 	if steering_wheel:
 		_steering_wheel_base = steering_wheel.transform
@@ -115,7 +122,15 @@ func _physics_process(delta: float) -> void:
 	_update_drive_and_brakes(delta)
 	for w in wheels:
 		if w.contact:
-			apply_force(up * w.load_n, w.hit_point - xf.origin)
+			# Normal driving (ground within ~18° of the wheel axis): the spring pushes along the
+			# suspension axis, as before. A strongly tilted truck rests on the tyre sidewalls,
+			# which can only push straight off the ground: blend towards the ground normal so
+			# the suspension cannot shove a truck lying on its side back onto its wheels.
+			var facing := w.hit_normal.dot(up)
+			var dir := up
+			if facing < 0.95:
+				dir = up.lerp(w.hit_normal, 1.0 - smoothstep(0.8, 0.95, facing)).normalized()
+			apply_force(dir * w.load_n, w.hit_point - xf.origin)
 	_solve_tyres(xf, delta)
 	var vis_gain := visual_steer_gain(absf(speed_kmh()))
 	for w in wheels:
@@ -129,6 +144,24 @@ func _physics_process(delta: float) -> void:
 	_traction_control(delta)
 	_aero()
 	_update_steering_wheel()
+
+
+## Thin collision plates on the outer face of each wheel. The wheels themselves are rays, so
+## without these an overturned truck rested only on the cab box edge (which is at the height of
+## the centre of mass) and rocked back onto its wheels by itself. A real truck on its side lies
+## on the cab and the tyre sidewalls. The plates sit 0.2 m above the ground at ride height, so
+## they do not touch the road in normal driving.
+func _add_tyre_side_shapes() -> void:
+	for w in wheels:
+		var side := 1.0 if w.is_left else -1.0
+		var outer := absf(w.center.x) + (0.18 if w.is_front else 0.3)
+		var cs := CollisionShape3D.new()
+		cs.name = "TyreSide_" + w.name
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.12, 0.62, 0.9)
+		cs.shape = box
+		cs.position = Vector3(side * (outer - 0.06), w.center.y, w.center.z)
+		add_child(cs)
 
 
 ## ASR: cut engine torque while a driven wheel spins faster than the ground, restore it gently.
@@ -199,6 +232,19 @@ func _suspension(w: TruckWheel, space: PhysicsDirectSpaceState3D, xf: Transform3
 	var hit := space.intersect_ray(_ray)
 	var prev := w.compression
 	if hit.is_empty():
+		_raw_compression.erase(w)
+		w.contact = false
+		w.compression = -c.travel_down
+		w.compression_vel = 0.0
+		w.load_n = 0.0
+		return
+	# A tyre can only stand on ground that faces it. When the truck lies on its side or roof the
+	# suspension rays graze the ground; those hits used to fire the bump stop (MN of force) and
+	# made an overturned truck bounce and spin. Ignore hits steeper than ~70° to the wheel axis
+	# and fade the load in up to ~55° (normal driving: the road is always within a few degrees).
+	var facing: float = (hit["normal"] as Vector3).dot(up)
+	if facing < TIPPED_NORMAL_MIN:
+		_raw_compression.erase(w)
 		w.contact = false
 		w.compression = -c.travel_down
 		w.compression_vel = 0.0
@@ -209,12 +255,29 @@ func _suspension(w: TruckWheel, space: PhysicsDirectSpaceState3D, xf: Transform3
 	w.hit_point = hit["position"]
 	w.hit_normal = hit["normal"]
 	w.compression = c.travel_up - (dist - w.radius)
-	w.compression_vel = (w.compression - prev) / dt
+	# the damper speed comes from the unclamped compression of the last tick: the stored value
+	# is clamped at the bump stop, and differencing against it made every tick past the bump
+	# stop look like a fresh 0.5 m stroke (tens of m/s), so the damper pushed the truck back up
+	var raw_prev: float = _raw_compression.get(w, prev)
+	_raw_compression[w] = w.compression
+	if prev <= -c.travel_down + 0.0001:
+		# first tick of contact after the wheel hung at full droop: the damper sees the real
+		# closing speed of the hub towards the ground, not the whole travel in one tick
+		var hub_v := linear_velocity + angular_velocity.cross(top - xf * center_of_mass)
+		w.compression_vel = maxf(-hub_v.dot(up), 0.0)
+	else:
+		w.compression_vel = (w.compression - raw_prev) / dt
+	w.compression_vel = clampf(w.compression_vel, -MAX_DAMPER_SPEED, MAX_DAMPER_SPEED)
 	var f := w.preload_n + w.spring_rate * w.compression + w.damper_rate * w.compression_vel
 	if w.compression > c.travel_up:
-		f += c.bump_stop_rate * (w.compression - c.travel_up)
+		# rubber bump stop: stiff while it is being compressed, but it gives back only part of
+		# the energy on the way out (hysteresis), so a truck that falls back onto its wheels
+		# after tipping is not thrown up again
+		var bump := c.bump_stop_rate * (w.compression - c.travel_up)
+		f += bump if w.compression_vel >= 0.0 else bump * BUMP_STOP_RETURN
 	w.compression = minf(w.compression, c.travel_up)
-	w.load_n = maxf(f, 0.0)
+	var fade := smoothstep(TIPPED_NORMAL_MIN, TIPPED_NORMAL_FULL, facing)
+	w.load_n = minf(maxf(f, 0.0), w.preload_n * MAX_LOAD_FACTOR) * fade
 
 
 ## Rate-limited steering with a speed-dependent maximum angle and Ackermann geometry.
@@ -414,12 +477,14 @@ func _anti_roll(up: Vector3) -> void:
 					r = w
 		if l == null or r == null:
 			continue
+		# the bar only transfers load between two wheels on the ground: with one wheel in the air
+		# it has nothing to push against (it would otherwise hold a tipping truck up)
+		if not (l.contact and r.contact):
+			continue
 		var k := config.anti_roll_front if front else config.anti_roll_rear
 		var f := k * (l.compression - r.compression)
-		if l.contact:
-			l.load_n = maxf(l.load_n + f, 0.0)
-		if r.contact:
-			r.load_n = maxf(r.load_n - f, 0.0)
+		l.load_n = maxf(l.load_n + f, 0.0)
+		r.load_n = maxf(r.load_n - f, 0.0)
 
 
 ## Display only: how much the 3D front wheels exaggerate the physical steering angle at this speed.
@@ -448,6 +513,7 @@ func speed_kmh() -> float:
 
 ## Place the truck (wheels at ride height) on a ground point, optionally rolling forward.
 func place(at: Transform3D, speed := 0.0) -> void:
+	_raw_compression.clear()
 	global_transform = at
 	linear_velocity = at.basis.z * speed
 	angular_velocity = Vector3.ZERO
