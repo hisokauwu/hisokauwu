@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Loop arrows around a play triangle. 108dp adaptive-icon canvas; artwork sits in the safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="1.1" android:scaleY="1.1">
+        <path
+            android:pathData="M150,256a106,106 0,0 1,181 -75l29,29M360,150v60h-60"
+            android:strokeColor="#A855F7"
+            android:strokeWidth="26"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M362,256a106,106 0,0 1,-181 75l-29,-29M152,362v-60h60"
+            android:strokeColor="#A855F7"
+            android:strokeWidth="26"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M232,214v84l68,-42z"
+            android:fillColor="#A855F7" />
+    </group>
+</vector>
