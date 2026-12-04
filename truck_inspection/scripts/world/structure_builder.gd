@@ -165,6 +165,7 @@ func lamp_post(cluster: String, pos: Vector3, yaw: float, height := 9.0, arm := 
 	add_part(cluster, mats.lamp, PropMeshes.box(Vector3(0.3, 0.03, 0.6), Vector3(0, height - 0.2, arm + 0.2), Color.WHITE, false, true), xf)
 	if light:
 		night_light(xf * Vector3(0, height - 0.6, arm + 0.2), 22.0, Color(1.0, 0.85, 0.62), 1.6)
+	add_box_collider(cluster, Vector3(0.24, 3.0, 0.24), xf * Transform3D(Basis(), Vector3(0, 1.5, 0)))
 	stats["lamps"] += 1
 
 

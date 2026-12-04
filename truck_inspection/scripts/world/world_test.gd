@@ -61,7 +61,615 @@ func check(label: String, ok: bool, detail := "") -> void:
 
 
 func checks_all() -> void:
-	pass
+	await test_spawn_settles()
+	await test_surface_sweep()
+	await test_drops()
+	await test_uphill_start()
+	await test_downhill_braking()
+	await test_curves()
+	await test_route_drive()
+
+
+# ------------------------------------------------------------------ helpers
+
+func _ray_down(space: PhysicsDirectSpaceState3D, p: Vector3, up := 6.0, down := 12.0) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, up, 0), p - Vector3(0, down, 0), 1)
+	return space.intersect_ray(q)
+
+
+func tilt_deg() -> Vector2:
+	var b := truck.global_transform.basis
+	return Vector2(rad_to_deg(asin(clampf(b.z.y, -1.0, 1.0))), rad_to_deg(asin(clampf(b.x.y, -1.0, 1.0))))
+
+
+func wheels_in_contact() -> int:
+	var n := 0
+	for w in truck.wheels:
+		if w.contact:
+			n += 1
+	return n
+
+
+## Place on a frame with the engine running in D (or N with the parking brake), optionally rolling.
+func place_running(xf: Transform3D, speed := 0.0, sel := "D") -> void:
+	truck.place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.03, 0)), speed)
+	var d := truck.drivetrain
+	d.manual = false
+	d.start_engine(true)
+	d.set_selector(sel, speed)
+	truck.handbrake = speed == 0.0
+	main.camera.reset_physics_interpolation()
+
+
+func _horiz(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
+
+
+# ------------------------------------------------------------------ spawn
+
+func test_spawn_settles() -> void:
+	place(wd.region.spawn_xf)
+	await _seconds(4.0)
+	var t := tilt_deg()
+	var space := truck.get_world_3d().direct_space_state
+	var hit := _ray_down(space, truck.global_position)
+	var gap: float = truck.global_position.y - hit["position"].y if hit else INF
+	check("truck spawns in the rest area and settles", wheels_in_contact() == truck.wheels.size()
+		and truck.linear_velocity.length() < 0.03 and absf(t.x) < 1.0 and absf(t.y) < 1.0 and absf(gap) < 0.08,
+		"wheels %d/%d, v %.3f m/s, pitch %.2f°, roll %.2f°, body above ground %.3f m" % [wheels_in_contact(), truck.wheels.size(),
+		truck.linear_velocity.length(), t.x, t.y, gap])
+
+
+# ------------------------------------------------------------------ collision surface
+
+## Rays down on every road row (and between rows, and just either side of each row = every chunk
+## seam), across the paved width: the collision surface must be where the road mesh says, with
+## no holes and no terrain poking through.
+func test_surface_sweep() -> void:
+	await _ticks(1)
+	var space := truck.get_world_3d().direct_space_state
+	for r in wd.region.roads:
+		var phw := r.profile.paved_half_width()
+		var lats: Array[float] = [-phw + 0.15, -r.profile.lane_width * 0.5, 0.0, r.profile.lane_width * 0.5, phw - 0.15]
+		var rays := 0
+		var misses := 0
+		var worst := 0.0
+		var worst_at := ""
+		for i in r.rows() - 1:
+			for ds: float in [0.02, 0.5 * (r.row_s[i + 1] - r.row_s[i]), r.row_s[i + 1] - r.row_s[i] - 0.02]:
+				var s := r.row_s[i] + ds
+				for lat in lats:
+					var p := r.frame_at(s, lat).origin
+					var hit := _ray_down(space, p, 4.0, 6.0)
+					rays += 1
+					if not hit:
+						misses += 1
+						if worst_at == "":
+							worst_at = "miss at s %.1f lat %.1f" % [s, lat]
+						continue
+					var e := absf(hit["position"].y - p.y)
+					if e > worst:
+						worst = e
+						if misses == 0:
+							worst_at = "s %.1f lat %.1f on %s" % [s, lat, hit["collider"].name]
+					if e > 0.05:
+						print("WORLDTEST: debug surface error %.3f m at %s s %.1f lat %.1f on %s" % [e, r.id, s, lat, hit["collider"].name])
+		check("road '%s': collision under the whole paved surface, no gaps at seams" % r.id, misses == 0 and worst < 0.05,
+			"%d rays, %d misses, max height error %.3f m (%s)" % [rays, misses, worst, worst_at])
+	for lb in wd.region.lay_bys:
+		var rays := 0
+		var misses := 0
+		var worst := 0.0
+		var depth: float = lb["depth"]
+		var length: float = float(lb["s1"]) - float(lb["s0"])
+		var u := 0.5
+		while u < depth - 0.5:
+			var v := 0.5
+			while v < length - 0.5:
+				var p := wd.region.lay_by_point(lb, u, v)
+				var hit := _ray_down(space, p, 2.0, 6.0)
+				rays += 1
+				if not hit:
+					misses += 1
+				else:
+					worst = maxf(worst, absf(hit["position"].y - p.y))
+				v += 2.0
+			u += 2.0
+		check("lay-by: flat collision surface everywhere", misses == 0 and worst < 0.05,
+			"%d rays, %d misses, max height error %.3f m" % [rays, misses, worst])
+
+
+# ------------------------------------------------------------------ drops
+
+func test_drops() -> void:
+	var hw := wd.region.road("highway")
+	var lw := hw.profile.lane_width * 0.5
+	var spots := []
+	for s: float in [500.0, 1000.0, 3000.0]: # road chunk seams (100 m chunks)
+		spots.append(["chunk seam s %.0f" % s, hw.frame_at(s, lw)])
+	for b in RoadBuilder.bridge_ranges(hw):
+		var sm := 0.5 * (hw.row_s[b.x] + hw.row_s[b.y])
+		spots.append(["bridge s %.0f" % sm, hw.frame_at(sm, lw)])
+	for sp in spots:
+		var xf: Transform3D = sp[1]
+		place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.5, 0)))
+		var min_gap := INF
+		var space := truck.get_world_3d().direct_space_state
+		for i in int(3.0 * Engine.physics_ticks_per_second):
+			await get_tree().physics_frame
+			min_gap = minf(min_gap, truck.global_position.y - hw.surface_height(hw.nearest(truck.global_position).x, lw))
+		var hit := _ray_down(space, truck.global_position)
+		var gap: float = truck.global_position.y - hit["position"].y if hit else INF
+		check("drop 0.5 m on %s: lands and rests on the road" % sp[0],
+			wheels_in_contact() == truck.wheels.size() and truck.linear_velocity.length() < 0.05 and absf(gap) < 0.08 and min_gap > -0.25,
+			"wheels %d, v %.3f m/s, rest gap %.3f m, lowest %.3f m" % [wheels_in_contact(), truck.linear_velocity.length(), gap, min_gap])
+
+
+# ------------------------------------------------------------------ autopilot
+
+var _path := PackedVector3Array()
+var _path_v := PackedFloat32Array() ## target speed m/s at each point (already braked ahead of curves)
+var _path_tag: Array[String] = []
+var _idx := 0
+
+
+func path_clear() -> void:
+	_path = PackedVector3Array()
+	_path_v = PackedFloat32Array()
+	_path_tag = []
+	_idx = 0
+
+
+func path_add(p: Vector3, v: float, tag: String) -> void:
+	if not _path.is_empty() and _horiz(p - _path[-1]).length() < 0.3:
+		return
+	_path.append(p)
+	_path_v.append(v)
+	_path_tag.append(tag)
+
+
+func lane(r: RoadPath, s0: float, s1: float, lateral: float, v: float, tag: String) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var d := s1 - s0
+	var n := maxi(int(absf(d) / 2.0), 1)
+	for k in n + 1:
+		pts.append(r.frame_at(s0 + d * float(k) / n, lateral).origin)
+	return pts
+
+
+## settle: the first metres keep the tag "turn" (the truck is still settling onto the lane).
+func path_add_all(pts: PackedVector3Array, v: float, tag: String, from := 0, settle := 0.0) -> void:
+	var run := 0.0
+	for k in range(from, pts.size()):
+		if k > from:
+			run += _horiz(pts[k] - pts[k - 1]).length()
+		path_add(pts[k], v, "turn" if run < settle else tag)
+
+
+## Join the end of the current path to `pts` with a turn of radius ~d: both are trimmed d metres
+## back from where their lines cross, and a cubic Bézier (a quarter-circle for 90°) links them.
+func path_join(pts: PackedVector3Array, d: float, v: float, tag: String, lane_v: float, lane_tag: String) -> void:
+	var n := _path.size()
+	var da := _horiz(_path[n - 1] - _path[n - 4]).normalized()
+	var db := _horiz(pts[3] - pts[0]).normalized()
+	var a := Vector2(_path[n - 1].x, _path[n - 1].z)
+	var b := Vector2(pts[0].x, pts[0].z)
+	var da2 := Vector2(da.x, da.z)
+	var db2 := Vector2(db.x, db.z)
+	var den := da2.cross(db2)
+	var q2 := a
+	if absf(den) > 1e-4:
+		q2 = a + da2 * ((b - a).cross(db2) / den)
+	var q := Vector3(q2.x, 0.0, q2.y)
+	while _path.size() > 2 and _horiz(_path[-1] - q).dot(da) > -d:
+		_path.remove_at(_path.size() - 1)
+		_path_v.remove_at(_path_v.size() - 1)
+		_path_tag.pop_back()
+	var k := 0
+	while k < pts.size() - 1 and _horiz(pts[k] - q).dot(db) < d:
+		k += 1
+	# the truck starts turning in before the curve: the last metres of the approach count as the turn
+	var back := 0.0
+	var m := _path.size() - 1
+	while m > 0 and back < 25.0:
+		_path_tag[m] = "turn"
+		back += _horiz(_path[m] - _path[m - 1]).length()
+		m -= 1
+	var p0 := _path[-1]
+	var p3 := pts[k]
+	var h := 0.5523 * d
+	var p1 := p0 + da * h
+	var p2 := p3 - db * h
+	var steps := maxi(int(2.2 * d / 1.5), 4)
+	for i in range(1, steps):
+		var t := float(i) / steps
+		var u := 1.0 - t
+		var p := p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t
+		path_add(p, v, tag)
+	path_add_all(pts, lane_v, lane_tag, k, 40.0)
+
+
+## Speed profile: no faster than lateral 1.4 m/s² in curves, braking 1.2 m/s² before them.
+func path_finish(stop_at_end := true) -> void:
+	var n := _path.size()
+	for i in range(2, n - 2):
+		var a := _horiz(_path[i - 2])
+		var b := _horiz(_path[i])
+		var c := _horiz(_path[i + 2])
+		var ab := a.distance_to(b)
+		var bc := b.distance_to(c)
+		var ac := a.distance_to(c)
+		var area2 := absf((b - a).cross(c - a).y)
+		if area2 > 1e-6:
+			var radius := ab * bc * ac / (2.0 * area2)
+			_path_v[i] = minf(_path_v[i], sqrt(1.4 * radius))
+	if stop_at_end:
+		_path_v[n - 1] = 0.0
+	for i in range(n - 2, -1, -1):
+		var ds := _horiz(_path[i + 1] - _path[i]).length()
+		_path_v[i] = minf(_path_v[i], sqrt(_path_v[i + 1] * _path_v[i + 1] + 2.0 * 1.2 * ds))
+	_idx = 0
+
+
+func path_length() -> float:
+	var l := 0.0
+	for i in _path.size() - 1:
+		l += _horiz(_path[i + 1] - _path[i]).length()
+	return l
+
+
+## Signed distance of the truck from the path (+ = right of it) and the nearest index.
+func _rear_axle() -> Vector3:
+	var c := Vector3.ZERO
+	var k := 0
+	for w in truck.wheels:
+		if not w.is_front:
+			c += w.center
+			k += 1
+	return truck.global_transform * (c / maxf(k, 1))
+
+
+func _track_path() -> float:
+	var p := _horiz(_rear_axle())
+	var best := INF
+	var best_i := _idx
+	var lo := maxi(_idx - 5, 0)
+	var hi := mini(_idx + 40, _path.size() - 2)
+	for i in range(lo, hi + 1):
+		var a := _horiz(_path[i])
+		var ab := _horiz(_path[i + 1]) - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var dd := (a + ab * t).distance_squared_to(p)
+		if dd < best:
+			best = dd
+			best_i = i
+	_idx = best_i
+	var a2 := _horiz(_path[_idx])
+	var dir := (_horiz(_path[_idx + 1]) - a2).normalized()
+	var side := dir.cross(Vector3.UP) # right of the path
+	return (p - a2).dot(side)
+
+
+## Road-wheel angle (rad, + = left) -> steer_input, inverting TruckVehicle._update_steering.
+func _steer_input_for(delta: float) -> float:
+	var c := truck.config
+	var v := absf(truck.linear_velocity.dot(truck.global_transform.basis.z))
+	var static_max := deg_to_rad(c.max_steer_deg)
+	var max_rad := static_max
+	if v > 1.0:
+		max_rad = minf(static_max, atan(truck.wheelbase * c.max_lateral_g * 9.8 / (v * v)) + truck._understeer_angle(c.max_lateral_g))
+	var want := absf(delta) / max_rad
+	if want >= 1.0:
+		return signf(delta)
+	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
+	var lo := 0.0
+	var hi := 1.0
+	for it in 24:
+		var m := 0.5 * (lo + hi)
+		var f := lerpf(m, 1.0 - pow(1.0 - m, c.high_speed_response), blend)
+		if f < want:
+			lo = m
+		else:
+			hi = m
+	return signf(delta) * 0.5 * (lo + hi)
+
+
+## Pure pursuit on the path; returns the lateral deviation.
+func steer_on_path() -> float:
+	var dev := _track_path()
+	var v := absf(truck.speed_kmh() / 3.6)
+	var look := clampf(5.0 + 0.55 * v, 5.0, 22.0)
+	var i := _idx
+	var rear := _rear_axle()
+	var acc := _horiz(rear).distance_to(_horiz(_path[i + 1]))
+	i += 1
+	while i < _path.size() - 1 and acc < look:
+		acc += _horiz(_path[i + 1] - _path[i]).length()
+		i += 1
+	var target := _path[i]
+	var local := truck.global_transform.basis.inverse() * (target - rear)
+	var alpha := atan2(local.x, local.z)
+	var ld := maxf(Vector2(local.x, local.z).length(), 1.0)
+	var delta := atan(2.0 * truck.wheelbase * sin(alpha) / ld)
+	truck.steer_input = _steer_input_for(delta)
+	return dev
+
+
+var _int := 0.0
+
+
+## PI speed control with the throttle and the service brake.
+func hold_speed(target: float, dt: float) -> void:
+	var v := truck.speed_kmh() / 3.6
+	var err := target - v
+	if target < 0.05: # stop point: brake firmly (D creeps otherwise)
+		truck.throttle_input = 0.0
+		truck.brake_input = 0.6 if v < 1.0 else clampf(0.25 * v, 0.3, 1.0)
+		_int = 0.0
+		return
+	if err < -0.6:
+		truck.throttle_input = 0.0
+		truck.brake_input = clampf(-0.12 * (err + 0.6), 0.0, 1.0)
+		_int = minf(_int, 0.0)
+	else:
+		_int = clampf(_int + err * dt, -5.0, 40.0)
+		truck.throttle_input = clampf(0.35 * err + 0.04 * _int, 0.0, 1.0)
+		truck.brake_input = 0.0
+
+
+## Drive the prepared path; returns statistics per tag.
+func drive_path(max_time: float, fixed_speed := -1.0) -> Dictionary:
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t := 0.0
+	var res := {"time": 0.0, "done": false, "lost_contact_ticks": 0, "max_roll": 0.0, "max_dev": {}, "max_at": {}, "sum_dev2": {}, "n": {},
+		"body_contacts": 0, "min_gap": INF, "stuck": false, "max_kmh": 0.0}
+	var still := 0.0
+	_int = 0.0
+	var space := truck.get_world_3d().direct_space_state
+	while t < max_time:
+		await get_tree().physics_frame
+		t += dt
+		var dev := steer_on_path()
+		var tag: String = _path_tag[_idx]
+		var target: float = fixed_speed if fixed_speed >= 0.0 else _path_v[mini(_idx + 1, _path.size() - 1)]
+		hold_speed(target, dt)
+		if absf(dev) > res["max_dev"].get(tag, 0.0):
+			res["max_dev"][tag] = absf(dev)
+			res["max_at"][tag] = "(%.0f, %.0f)" % [truck.global_position.x, truck.global_position.z]
+		res["sum_dev2"][tag] = res["sum_dev2"].get(tag, 0.0) + dev * dev
+		if OS.has_environment("WT_TRACE") and tag != "hw" and int(t / dt) % 30 == 0:
+			print("TRACE t %.1f idx %d tag %s dev %.2f kmh %.1f vt %.1f steer %.2f" % [t, _idx, tag, dev, truck.speed_kmh(), target * 3.6, truck.steer_input])
+		res["n"][tag] = res["n"].get(tag, 0) + 1
+		if wheels_in_contact() < truck.wheels.size():
+			res["lost_contact_ticks"] += 1
+		res["max_roll"] = maxf(res["max_roll"], absf(tilt_deg().y))
+		res["max_kmh"] = maxf(res["max_kmh"], truck.speed_kmh())
+		if truck.contact_monitor:
+			res["body_contacts"] += truck.get_colliding_bodies().size()
+		if int(t / dt) % 10 == 0:
+			var hit := _ray_down(space, truck.global_position, 3.0, 40.0)
+			res["min_gap"] = minf(res["min_gap"], truck.global_position.y - hit["position"].y if hit else -99.0)
+		if absf(truck.speed_kmh()) < 1.0 and target > 2.0:
+			still += dt
+			if still > 15.0:
+				res["stuck"] = true
+				break
+		else:
+			still = 0.0
+		if _idx >= _path.size() - 3 and absf(truck.speed_kmh()) < 0.5:
+			res["done"] = true
+			break
+		if fixed_speed >= 0.0 and _idx >= _path.size() - 3:
+			res["done"] = true
+			break
+	res["time"] = t
+	if res["done"] and fixed_speed < 0.0:
+		truck.handbrake = true
+	truck.throttle_input = 0.0
+	truck.steer_input = 0.0
+	return res
+
+
+func _dev_text(res: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for tag: String in res["max_dev"]:
+		parts.append("%s max %.2f m at %s, rms %.2f m" % [tag, res["max_dev"][tag], res["max_at"][tag], sqrt(res["sum_dev2"][tag] / maxf(res["n"][tag], 1))])
+	return ", ".join(parts)
+
+
+func _drive_ok(res: Dictionary, lane_tol: float, turn_tol: float, lot_tol := 1.5) -> bool:
+	for tag: String in res["max_dev"]:
+		var tol := lane_tol
+		if tag == "turn":
+			tol = turn_tol
+		elif tag == "lot":
+			tol = lot_tol
+		if res["max_dev"][tag] > tol:
+			return false
+	return true
+
+
+func _enable_contacts() -> void:
+	truck.contact_monitor = true
+	truck.max_contacts_reported = 8
+
+
+# ------------------------------------------------------------------ grades
+
+func _steepest(r: RoadPath) -> int:
+	var best := 0
+	for i in r.rows():
+		if absf(r.row_tan[i].y) > absf(r.row_tan[best].y):
+			best = i
+	return best
+
+
+func test_uphill_start() -> void:
+	var hw := wd.region.road("highway")
+	var i := _steepest(hw)
+	var s := hw.row_s[i]
+	var dir := 1 if hw.row_tan[i].y > 0.0 else -1
+	var lw := hw.profile.lane_width * 0.5 * dir
+	var grade := absf(hw.row_tan[i].y) * 100.0
+	path_clear()
+	path_add_all(lane(hw, s, s + dir * 400.0, lw, 25.0, "hw"), 25.0, "hw")
+	path_finish(false)
+	place_running(hw.frame_at(s, lw, dir))
+	await _seconds(5.0)
+	var p0 := truck.global_position
+	await _seconds(3.0)
+	check("parking brake holds a loaded start in D on the steepest grade (%.1f %%)" % grade,
+		truck.global_position.distance_to(p0) < 0.05, "moved %.3f m in 3 s" % truck.global_position.distance_to(p0))
+	var fwd := truck.global_transform.basis.z
+	p0 = truck.global_position
+	truck.handbrake = false
+	var min_prog := 0.0
+	var t := 0.0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t20 := -1.0
+	while t < 25.0:
+		await get_tree().physics_frame
+		t += dt
+		steer_on_path()
+		truck.throttle_input = 1.0
+		min_prog = minf(min_prog, (truck.global_position - p0).dot(fwd))
+		if t20 < 0.0 and truck.speed_kmh() >= 20.0:
+			t20 = t
+	truck.throttle_input = 0.0
+	check("hill start on %.1f %%: no rollback, reaches 20 km/h" % grade, min_prog > -0.3 and t20 > 0.0 and t20 < 20.0,
+		"rollback %.2f m, 0-20 km/h %.1f s, %.0f km/h after 25 s (gear %s)" % [-min_prog, t20, truck.speed_kmh(), truck.drivetrain.gear_label()])
+
+
+func test_downhill_braking() -> void:
+	var hw := wd.region.road("highway")
+	var i := _steepest(hw)
+	var s := hw.row_s[i]
+	var dir := -1 if hw.row_tan[i].y > 0.0 else 1 # downhill
+	var lw := hw.profile.lane_width * 0.5 * dir
+	var grade := absf(hw.row_tan[i].y) * 100.0
+	var s0 := s - dir * 60.0
+	path_clear()
+	path_add_all(lane(hw, s0, s0 + dir * 400.0, lw, 25.0, "hw"), 25.0, "hw")
+	path_finish(false)
+	place_running(hw.frame_at(s0, lw, dir), 60.0 / 3.6)
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	for k in 20:
+		await get_tree().physics_frame
+		steer_on_path()
+	var v0 := truck.speed_kmh()
+	var p0 := truck.global_position
+	var max_dev := 0.0
+	var t := 0.0
+	truck.brake_input = 1.0
+	while truck.speed_kmh() > 0.1 and t < 15.0:
+		await get_tree().physics_frame
+		t += dt
+		max_dev = maxf(max_dev, absf(steer_on_path()))
+	var dist := truck.global_position.distance_to(p0)
+	check("full braking downhill from %.0f km/h on %.1f %%" % [v0, grade], dist > 15.0 and dist < 55.0 and max_dev < 0.5,
+		"stopped in %.1f m, %.1f s, max lane deviation %.2f m" % [dist, t, max_dev])
+	truck.handbrake = true
+	truck.drivetrain.set_selector("N", 0.0)
+	await _seconds(1.0)
+	truck.brake_input = 0.0
+	await _seconds(1.0)
+	p0 = truck.global_position
+	await _seconds(5.0)
+	check("parking brake holds downhill on %.1f %%" % grade, truck.global_position.distance_to(p0) < 0.05,
+		"moved %.3f m in 5 s" % truck.global_position.distance_to(p0))
+
+
+# ------------------------------------------------------------------ curves
+
+func test_curves() -> void:
+	var hw := wd.region.road("highway")
+	var k := 0
+	for j in hw.corner_radius.size():
+		if hw.corner_radius[j] < hw.corner_radius[k]:
+			k = j
+	var lw := hw.profile.lane_width * 0.5
+	var c0 := hw.corner_s[k] - hw.corner_len[k] * 0.5
+	var c1 := hw.corner_s[k] + hw.corner_len[k] * 0.5
+	for kmh: float in [40.0, 60.0, 80.0]:
+		path_clear()
+		path_add_all(lane(hw, c0 - 250.0, c1 + 80.0, lw, 30.0, "hw"), 30.0, "hw")
+		path_finish(false)
+		place_running(hw.frame_at(c0 - 250.0, lw), kmh / 3.6)
+		var res: Dictionary = await drive_path(120.0, kmh / 3.6)
+		var lat_g := (kmh / 3.6) * (kmh / 3.6) / hw.corner_radius[k] / 9.8
+		check("curve R %.0f m at %.0f km/h (%.2f g): stays in lane, all wheels down" % [hw.corner_radius[k], kmh, lat_g],
+			res["done"] and _drive_ok(res, 0.45, 0.45) and res["lost_contact_ticks"] == 0 and res["max_roll"] < 6.0,
+			"%s, roll max %.1f°, wheel-off ticks %d, top %.0f km/h" % [_dev_text(res), res["max_roll"], res["lost_contact_ticks"], res["max_kmh"]])
+
+
+# ------------------------------------------------------------------ full route
+
+## Rest area -> secondary road back to junction 1 -> a full lap of the highway -> junction 2 ->
+## the whole secondary road (hamlet) back to the rest area.
+func test_route_drive() -> void:
+	var reg := wd.region
+	var hw := reg.road("highway")
+	var sec := reg.road("secondary")
+	var lb: Dictionary = reg.lay_bys[0]
+	var lwh := hw.profile.lane_width * 0.5
+	var lws := sec.profile.lane_width * 0.5
+	var phw := sec.profile.paved_half_width()
+	var vh := 80.0 / 3.6
+	var vs := 55.0 / 3.6
+	var vl := 12.0 / 3.6
+	var s_j1: float = reg.def.get("s_j1")
+	var s_j2: float = reg.def.get("s_j2")
+	path_clear()
+	# out of the lot: ahead, a U-turn over the bays, back towards the entrance and onto the road
+	var u_lane := -phw - lws
+	var lot_pts := PackedVector3Array()
+	for k in 9:
+		lot_pts.append(reg.lay_by_point(lb, 62.0, 30.0 + k * 2.0))
+	for k in range(1, 25):
+		var a := PI * k / 24.0
+		lot_pts.append(reg.lay_by_point(lb, 78.0 - 16.0 * cos(a), 48.0 + 16.0 * sin(a)))
+	var v := 46.0
+	while v > 22.0:
+		lot_pts.append(reg.lay_by_point(lb, 94.0, v))
+		v -= 2.0
+	for k in range(0, 13):
+		var a := PI * 0.5 * k / 12.0
+		lot_pts.append(reg.lay_by_point(lb, 78.0 + 16.0 * cos(a), 22.0 - 16.0 * sin(a)))
+	var u := 76.0
+	var r2 := 14.0
+	var cu := u_lane + r2
+	while u > cu:
+		lot_pts.append(reg.lay_by_point(lb, u, 6.0))
+		u -= 2.0
+	for k in range(0, 13):
+		var a := PI * 0.5 * k / 12.0
+		lot_pts.append(reg.lay_by_point(lb, cu - r2 * sin(a), 6.0 - r2 + r2 * cos(a)))
+	path_add_all(lot_pts, vl, "lot")
+	var s_exit := sec.nearest(_path[-1]).x
+	path_add_all(lane(sec, s_exit - 2.0, 0.0, -lws, vs, "sec"), vs, "sec", 0, 30.0)
+	path_join(lane(hw, s_j1, s_j1 + 300.0, lwh, vh, "hw"), 20.0, 5.0, "turn", vh, "hw")
+	var s_end := s_j2
+	while s_end < s_j1 + hw.length:
+		s_end += hw.length
+	path_add_all(lane(hw, s_j1 + 300.0, s_end, lwh, vh, "hw"), vh, "hw")
+	path_join(lane(sec, sec.length, 260.0, -lws, vs, "sec"), 20.0, 5.0, "turn", vs, "sec")
+	path_finish(true)
+	print("WORLDTEST: info route %.0f m, %d points" % [path_length(), _path.size()])
+	place_running(reg.spawn_xf)
+	await _seconds(1.0)
+	truck.handbrake = false
+	_enable_contacts()
+	var t0 := Time.get_ticks_msec()
+	var res: Dictionary = await drive_path(1800.0)
+	truck.contact_monitor = false
+	print("WORLDTEST: info route driven in %.0f s game time (%.1f s real), top %.0f km/h" % [res["time"], (Time.get_ticks_msec() - t0) / 1000.0, res["max_kmh"]])
+	check("autopilot completes the route (lot, secondary, junctions, highway lap, hamlet)", res["done"] and not res["stuck"],
+		"done %s, stuck %s, stopped at point %d/%d after %.0f s" % [res["done"], res["stuck"], _idx, _path.size(), res["time"]])
+	check("route: stays in its lane on the roads (<= 0.45 m), on line in junction turns (<= 1.2 m) and the lot (<= 1.5 m)", _drive_ok(res, 0.45, 1.2, 1.5), _dev_text(res))
+	check("route: all wheels on the ground, no chassis contact, never below the surface",
+		res["lost_contact_ticks"] == 0 and res["body_contacts"] == 0 and res["min_gap"] > -0.3,
+		"wheel-off ticks %d, chassis contact ticks %d, lowest body-to-ground %.2f m" % [res["lost_contact_ticks"], res["body_contacts"], res["min_gap"]])
+	check("route: no excessive roll", res["max_roll"] < 6.0, "max roll %.1f°" % res["max_roll"])
 
 
 # ------------------------------------------------------------------ screenshots

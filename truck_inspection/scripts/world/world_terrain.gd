@@ -27,6 +27,7 @@ var dirt := PackedFloat32Array()
 var forest := PackedFloat32Array()
 var wet := PackedFloat32Array()
 var _target := PackedFloat32Array()
+var _ceiling := PackedFloat32Array() ## under bridge decks the terrain stays below this
 
 
 func setup(p_size: float, p_spacing: float) -> void:
@@ -40,6 +41,8 @@ func setup(p_size: float, p_spacing: float) -> void:
 	road_dist.resize(count)
 	road_dist.fill(1e9)
 	_target.resize(count)
+	_ceiling.resize(count)
+	_ceiling.fill(1e9)
 	dirt.resize(count)
 	forest.resize(count)
 	wet.resize(count)
@@ -106,10 +109,44 @@ func conform_road(road: RoadPath) -> void:
 	var i := 0
 	while i < count - 1:
 		var j := mini(i + stride, count - 1)
-		# skip bridges: the valley stays natural under the deck (abutments come from the blend)
-		if not (road.row_flags[i] & RoadPath.BRIDGE or road.row_flags[j] & RoadPath.BRIDGE):
+		# bridges: the valley stays natural under the deck, but never closer than
+		# DECK_CLEARANCE below the deck surface
+		if road.row_flags[i] & RoadPath.BRIDGE and road.row_flags[j] & RoadPath.BRIDGE:
+			_ceiling_segment(road, i, j, w)
+		else: # includes the strides that reach onto a bridge end: abutment fill
 			_conform_segment(road, i, j, w, flat, reach, p.verge_drop)
 		i = j
+
+
+const DECK_CLEARANCE := 2.2 ## terrain under a bridge stays this far below the road surface
+const DECK_REACH := 14.0 ## beyond the deck edge the ceiling rises 1:1 for this far
+
+
+func _ceiling_segment(road: RoadPath, ia: int, ib: int, w: float) -> void:
+	var a3 := road.row_pos[ia]
+	var b3 := road.row_pos[ib]
+	var a := Vector2(a3.x, a3.z)
+	var b := Vector2(b3.x, b3.z)
+	var ab := b - a
+	var len2 := maxf(ab.length_squared(), 1e-6)
+	var reach := w + DECK_REACH
+	var lo := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(reach, reach)
+	var hi := Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(reach, reach)
+	var i0 := clampi(int(floor((lo.x - origin.x) / spacing)), 0, n - 1)
+	var i1 := clampi(int(ceil((hi.x - origin.x) / spacing)), 0, n - 1)
+	var j0 := clampi(int(floor((lo.y - origin.y) / spacing)), 0, n - 1)
+	var j1 := clampi(int(ceil((hi.y - origin.y) / spacing)), 0, n - 1)
+	for j in range(j0, j1 + 1):
+		var z := origin.y + j * spacing
+		for i in range(i0, i1 + 1):
+			var q := Vector2(origin.x + i * spacing, z)
+			var t := clampf((q - a).dot(ab) / len2, 0.0, 1.0)
+			var d := q.distance_to(a + ab * t)
+			if d > reach:
+				continue
+			var low := minf(a3.y, b3.y) - absf(road.row_bank[ia]) * w
+			var k := j * n + i
+			_ceiling[k] = minf(_ceiling[k], low - DECK_CLEARANCE + maxf(d - w, 0.0))
 
 
 func _conform_segment(road: RoadPath, ia: int, ib: int, w: float, flat: float, reach: float, drop: float) -> void:
@@ -200,6 +237,9 @@ func finish_conform() -> void:
 			var w := clampf(absf(nat - tgt) * SLOPE, 3.0, MAX_BLEND)
 			heights[k] = lerpf(tgt, nat, smoothstep(0.0, w, e))
 		dirt[k] = 1.0 - smoothstep(-2.0, 7.0, e)
+	for k in heights.size():
+		if _ceiling[k] < heights[k]:
+			heights[k] = _ceiling[k]
 
 
 # ------------------------------------------------------------------ meshes and collision
