@@ -281,6 +281,7 @@ repository root (`scripts/`, `shaders/`) is untouched.
 * The GitHub Actions workflow runs the full drive test suite before exporting the APK.
 * Second device feedback (wheels still barely visible at speed): tried `max_lateral_g` 0.7 plus the
   full front slip angle (≈ 16° at 40 km/h, 6.6° at 75 km/h): it reached 0.8 g and the rear slid
-  5–7°, failing the lane-change, braking-in-a-turn and 60 km/h stability tests. Kept: 0.66 with
+  5–7°, failing the lane-change, braking-in-a-turn and 60 km/h stability tests; 0.66 let the rear
+  slip 4.8° at 50 km/h. Kept: 0.63 with
   the understeer allowance and `high_speed_response` 2.5 – the largest angle that passes them.
   Tests add 70 km/h, a small correction at 90 km/h, a lateral-g ceiling and no wheel lift.
