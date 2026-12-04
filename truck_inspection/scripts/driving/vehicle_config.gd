@@ -29,6 +29,9 @@ extends Resource
 @export var rear_grip_factor := 1.15 ## twin rear tyres: larger contact patch
 @export var lateral_b := 14.0 ## simplified Pacejka: F = μN · sin(C · atan(B · α))
 @export var lateral_c := 1.35
+## Share of the grip a tyre keeps for cornering while it drives or brakes hard (combined slip).
+## 0 = the old behaviour: a tyre at its drive/brake limit had no side grip left and slid away.
+@export_range(0.0, 1.0) var lateral_reserve := 0.6
 @export var front_wheel_inertia := 18.0
 @export var rear_wheel_inertia := 32.0 ## dual wheels
 

@@ -171,13 +171,16 @@ func _update_drive_and_brakes(dt: float) -> void:
 		# ABS: release a wheel that starts to lock, reapply when it rolls again
 		if c.abs_enabled and brake_pressure > 0.05 and absf(w.long_speed) > 1.5 and w.contact:
 			var slip := (w.omega * w.radius - w.long_speed) / absf(w.long_speed)
-			if slip < -0.15:
-				w.abs_factor = maxf(0.3, w.abs_factor - dt * 12.0)
+			if slip < -0.12:
+				w.abs_factor = maxf(0.0, w.abs_factor - dt * 16.0)
 			else:
 				w.abs_factor = minf(1.0, w.abs_factor + dt * 6.0)
 		else:
 			w.abs_factor = 1.0
 		var b := brake_pressure * w.abs_factor * (c.brake_torque_front if w.is_front else c.brake_torque_rear)
+		if c.abs_enabled and absf(w.long_speed) > 1.5 and w.contact:
+			# pressure modulation: about the torque the tyre can transmit at its current load
+			b = minf(b, c.grip * (1.0 if w.is_front else c.rear_grip_factor) * w.load_n * w.radius * 1.05)
 		if parked and not w.is_front:
 			b += c.parking_brake_torque
 		w.brake_torque = b
@@ -291,7 +294,13 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		w.omega += w.drive_torque / inertia * dt
 		var brake_cap := (w.brake_torque + c.rolling_resistance * w.load_n * w.radius) * dt
 		active.append(w)
-		data.append([fwd, lat, rel, mx, my, inertia, f_max * dt, maxf(curve, 0.05) * f_max * dt, 0.0, 0.0, 0.0, brake_cap, 0.0])
+		var lat_cap := maxf(curve, 0.05) * f_max * dt
+		# Combined grip: a tyre that drives or brakes at its limit still holds a side force (real
+		# tyres reach their longitudinal peak at ~10 % slip with most of the cornering force left).
+		# Keep the side force of the last tick (up to lateral_reserve of the grip) out of reach of
+		# the drive / brake force, so the rear axle cannot let go completely under power or braking.
+		var reserve := minf(minf(absf(w.force_lat) * dt, lat_cap), c.lateral_reserve * f_max * dt)
+		data.append([fwd, lat, rel, mx, my, inertia, f_max * dt, lat_cap, 0.0, 0.0, 0.0, brake_cap, 0.0, reserve])
 	for it in 6:
 		for i in active.size():
 			var w := active[i]
@@ -303,6 +312,10 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 			var my: float = d[4]
 			var inertia: float = d[5]
 			var limit: float = d[6]
+			# longitudinal share of the friction circle: leave the lateral reserve (or the side
+			# force already found in this solve, if larger) to the cornering force
+			var keep := minf(maxf(float(d[13]), absf(float(d[9]))), float(d[7]))
+			var long_lim := sqrt(maxf(limit * limit - keep * keep, 0.0))
 			var r := w.radius
 			# slipping clutch: pulls the wheel towards the engine speed, at most its torque
 			if w.clutch_cap > 0.0:
@@ -316,7 +329,7 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 			var p_x: float = d[8]
 			var p_b: float = d[10]
 			var cap: float = d[11]
-			var new_px := clampf(p_x - vx * mx, -limit, limit)
+			var new_px := clampf(p_x - vx * mx, -long_lim, long_lim)
 			var dp := new_px - p_x
 			var new_pb := p_b + dp * r - inertia * w.omega
 			if absf(new_pb) <= cap:
@@ -324,7 +337,7 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 			else:
 				new_pb = signf(new_pb) * cap
 				var om := w.omega + (new_pb - p_b) / inertia
-				new_px = clampf(p_x + (om * r - vx) / (r * r / inertia + 1.0 / mx), -limit, limit)
+				new_px = clampf(p_x + (om * r - vx) / (r * r / inertia + 1.0 / mx), -long_lim, long_lim)
 				dp = new_px - p_x
 				w.omega = om - dp * r / inertia
 			d[8] = new_px

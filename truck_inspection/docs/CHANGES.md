@@ -227,3 +227,29 @@ repository root (`scripts/`, `shaders/`) is untouched.
   costs ≈ 40 draw calls (≈ 290 in the first version of this interface).
 * Tests: `--viewtest` 71/71 (rewritten for the new interface), `--drivetest` 57/57, inspection
   `--inputtest` 6/6. Screenshots `docs/screenshots/70…76_ui_*.jpg`.
+
+## Fixes: dashboard size, tyre grip, camera direction
+* Instrument cluster default size 510 × 122 → 383 × 98 (width −25 %, height −20 %), same bottom
+  edge, still centred. The drawing keeps its proportions (scaled by the smaller factor, centred).
+  A layout already saved with the layout editor keeps its own size: RESET ALL restores the new one.
+* Excessive sliding fixed. Cause: in the tyre solver a tyre at its drive or brake limit got
+  **no** side force at all, so the light rear axle of the unladen tractor swung out when braking or
+  accelerating in a turn (braking at 50 km/h in a turn spun the truck: 79° rear slip angle).
+  * Combined grip: each tyre keeps its side force of the last tick, up to `lateral_reserve`
+    (0.6) of its grip, out of reach of the drive/brake force (new setting in `VehicleConfig`).
+  * ABS: releases fully when needed (it stopped at 30 % brake pressure, too much for a lightly
+    loaded rear wheel) and caps each wheel's brake torque at what its tyre can transmit.
+  * Measured: brake in a 50 km/h turn 79° → 3.5° rear slip angle; full throttle at full lock
+    11° → 4.4°; 40 km/h full lock 2.2°; braking distance 50→0 unchanged (14.6 m).
+* Vertical camera drag was inverted in the chase view (finger up swung the camera overhead and the
+  view tilted down). Now finger up = look up in chase, cabin and wheel views.
+* New checks: `--drivetest` grip (5) and wheels (3: all four wheels roll with the road, only the
+  rear axle is driven, front wheels and their models steer while the rear stay straight);
+  `--viewtest` drag-up-looks-up in all three views.
+* Tests: `--drivetest` 65/65, `--viewtest` 72/72 (interface, multitouch with five fingers,
+  layout editor, all screen shapes), inspection `--inputtest` pass. Screenshot
+  `docs/screenshots/77_ui_smaller_dashboard.jpg`.
+* Performance (container, software renderer – not a phone): vehicle script ≈ 0.14 ms per physics
+  tick (was 0.12), interface ≈ 40 draw calls, whole frame 47–71 draw calls. Not measured on an
+  Android device (none available here).
+* Debug APK re-exported as version 0.8.0 (code 2), arm64-v8a, signature v2+v3 verified.

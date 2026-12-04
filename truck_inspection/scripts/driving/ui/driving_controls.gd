@@ -132,7 +132,8 @@ func _build() -> void:
 	_add("gas", "Accelerator pedal", gas, BR, Vector2(-152, -213), Vector2(85, 128))
 	# instruments
 	dashboard = UiDashboard.new()
-	_add("dashboard", "Instrument cluster", dashboard, BC, Vector2(-255, -190), Vector2(510, 122))
+	# 25 % narrower and 20 % lower than the first version (510 × 122), same bottom edge
+	_add("dashboard", "Instrument cluster", dashboard, BC, Vector2(-191, -166), Vector2(383, 98))
 
 
 func _add(id: String, nice: String, e: UiElement, anchor: Vector2, offset: Vector2, sz: Vector2) -> UiElement:

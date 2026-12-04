@@ -43,7 +43,7 @@ shapes (no image files). Lamp colours (green, amber, red) are used only for warn
 | ENGINE START/STOP | right | start / stop; LED green = running, amber = cranking | E |
 | Brake / accelerator | bottom right | press anywhere; higher on the pedal = harder | S / W |
 | Instrument cluster | bottom centre | rev counter (×100 rpm), speedometer, speed, gear (A9 auto / M9 manual / N / R / P), turn lamps, fuel gauge (display only); ◀ ▶ page the strip: lamps / camera + FPS / trip | – |
-| Look around / zoom | empty screen | drag; pinch in chase view | mouse |
+| Look around / zoom | empty screen | drag (finger up = look up, right = look right, in every view); pinch in chase view | mouse |
 
 Every control handles its own fingers, so any combination can be held at once (tested with five:
 wheel, accelerator, brake, + and a camera drag).
@@ -84,7 +84,9 @@ Physics: custom, not `VehicleBody3D`. Jolt, 60 Hz. Each tick: suspension springs
 the static axle load, so the truck rests at the model's ride height) → drive and brake torques →
 a whole-body sequential-impulse tyre solve (6 iterations; exact brake-hold so the truck parks on
 the 8 % hill; slipping clutch solved as a torque-limited link; lateral force capped by a simple
-Pacejka curve inside a friction circle). Steering is Ackermann and rate-limited; the maximum
+Pacejka curve inside a friction circle; combined grip keeps up to 60 % of a tyre's grip for its
+side force while it drives or brakes – `lateral_reserve` – so a braked or driven rear axle no
+longer lets go). ABS also caps each wheel's brake torque at what its tyre can pass on. Steering is Ackermann and rate-limited; the maximum
 angle shrinks with speed to keep below ~0.6 g lateral.
 
 Measured in the tests (generic values, flat road, unladen tractor): 0–50 km/h ≈ 7.6 s; braking

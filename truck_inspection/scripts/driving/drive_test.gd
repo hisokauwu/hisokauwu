@@ -20,6 +20,8 @@ func run(p_main: Node3D) -> void:
 	await test_steer_standstill()
 	await test_turn_radius()
 	await test_lane_change()
+	await test_grip()
+	await test_wheels()
 	await test_bumps()
 	await test_hill_park()
 	await test_creep_and_idle()
@@ -205,6 +207,101 @@ func test_lane_change() -> void:
 		"max roll %.2f°, final up.y %.3f" % [max_roll, up_y])
 	check("settles after the lane change", absf(truck.angular_velocity.y) < 0.03,
 		"yaw rate %.3f rad/s, speed %.1f km/h" % [truck.angular_velocity.y, truck.speed_kmh()])
+
+
+## Body side-slip angle (deg): angle between the truck's heading and its direction of travel.
+func side_slip_deg() -> float:
+	var b := truck.global_transform.basis
+	var v := truck.linear_velocity
+	var vx := v.dot(b.z)
+	if absf(vx) < 0.5:
+		return 0.0
+	return rad_to_deg(atan2(v.dot(b.x), absf(vx)))
+
+
+## Run a scenario from a rolling start; returns [max |side slip| deg, max rear-tyre slip angle deg,
+## final yaw rate, final speed km/h]. inputs: Array of [t, steer, throttle, brake].
+func grip_run(speed_kmh: float, inputs: Array, duration: float, drive := false) -> Array:
+	place(Vector3(-150.0, 0.0, -150.0))
+	if drive:
+		drive_off()
+	truck.place(truck.global_transform, speed_kmh / 3.6)
+	var t := 0.0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var max_beta := 0.0
+	var max_rear := 0.0
+	while t < duration:
+		for s in inputs:
+			if t >= s[0]:
+				truck.steer_input = s[1]
+				truck.throttle_input = s[2]
+				truck.brake_input = s[3]
+		await get_tree().physics_frame
+		t += dt
+		max_beta = maxf(max_beta, absf(side_slip_deg()))
+		for w in truck.wheels:
+			if not w.is_front and w.contact and absf(w.long_speed) > 2.0:
+				max_rear = maxf(max_rear, absf(rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))))
+	var res := [max_beta, max_rear, truck.angular_velocity.y, truck.speed_kmh()]
+	truck.steer_input = 0.0
+	truck.throttle_input = 0.0
+	truck.brake_input = 0.0
+	return res
+
+
+## Tyre grip and stability: the truck follows the steering without the rear sliding out, also
+## while braking or accelerating in a turn (combined grip + ABS + ASR).
+func test_grip() -> void:
+	var r: Array = await grip_run(40.0, [[0.0, 1.0, 0.0, 0.0]], 5.0)
+	check("40 km/h full steer: rear tyres grip", r[1] < 4.0, "rear slip angle %.2f°, side slip %.2f°, %.1f km/h" % [r[1], r[0], r[3]])
+	r = await grip_run(80.0, [[0.0, 0.0, 0.0, 0.0], [0.5, 1.0, 0.0, 0.0], [1.5, -1.0, 0.0, 0.0], [2.5, 0.0, 0.0, 0.0]], 6.0)
+	check("80 km/h lane change: no sliding", r[0] < 3.0 and r[1] < 3.0 and absf(r[2]) < 0.03, "side slip %.2f°, rear slip angle %.2f°, yaw rate %.3f" % [r[0], r[1], r[2]])
+	r = await grip_run(20.0, [[0.0, 1.0, 1.0, 0.0]], 5.0, true)
+	check("full throttle at full lock: rear does not break away", r[1] < 7.0, "rear slip angle %.2f° (was 11° before the grip fix)" % r[1])
+	r = await grip_run(50.0, [[0.0, 0.6, 0.0, 0.0], [1.5, 0.6, 0.0, 1.0]], 5.0)
+	check("full braking in a 50 km/h turn: no spin", r[1] < 6.0 and absf(r[3]) < 1.0, "rear slip angle %.2f° (was 79°: the truck spun), stopped at %.1f km/h" % [r[1], r[3]])
+	r = await grip_run(60.0, [[0.0, 1.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]], 5.0)
+	check("60 km/h turn, then straight: settles without drift", r[1] < 3.0 and absf(r[2]) < 0.02, "rear slip angle %.2f°, final yaw rate %.3f" % [r[1], r[2]])
+
+
+## Front axle steers, rear axle drives, all four wheels turn with the road.
+func test_wheels() -> void:
+	place(Vector3(-150.0, 0.0, -150.0))
+	drive_off()
+	truck.throttle_input = 0.6
+	truck.steer_input = 0.4
+	var spin0 := {}
+	for w in truck.wheels:
+		spin0[w.name] = w.spin
+	await _seconds(3.0)
+	var front_drive := 0.0
+	var rear_drive := 0.0
+	var rolling := true
+	var detail := ""
+	for w in truck.wheels:
+		if w.is_front:
+			front_drive += absf(w.drive_torque)
+		else:
+			rear_drive += w.drive_torque
+		var ground := w.long_speed
+		rolling = rolling and absf(w.omega * w.radius - ground) < maxf(0.08 * absf(ground), 0.15) and absf(w.spin - spin0[w.name]) > 0.0
+		detail += "%s %.2f/%.2f m/s  " % [w.name, w.omega * w.radius, ground]
+	check("all four wheels roll with the road", rolling and truck.speed_kmh() > 5.0, detail)
+	check("rear-wheel drive: only the rear axle gets engine torque", front_drive == 0.0 and rear_drive > 0.0,
+		"front %.0f N·m, rear %.0f N·m" % [front_drive, rear_drive])
+	var steer_ok := true
+	for w in truck.wheels:
+		# visual = Basis(UP, steer) * roll(X) * base: the roll axle shows the steer angle
+		var axle := (w.node.transform.basis * w.base.basis.inverse()) * Vector3.RIGHT
+		var yaw := atan2(-axle.z, axle.x)
+		if w.is_front:
+			steer_ok = steer_ok and w.steer > 0.02 and absf(yaw - w.steer) < 0.01
+		else:
+			steer_ok = steer_ok and w.steer == 0.0 and absf(yaw) < 0.01
+	check("front wheels steer (model turns too), rear wheels stay straight", steer_ok,
+		"FL %.1f°, FR %.1f°, rear 0°" % [rad_to_deg(truck.wheels[0].steer), rad_to_deg(truck.wheels[1].steer)])
+	truck.throttle_input = 0.0
+	truck.steer_input = 0.0
 
 
 func test_bumps() -> void:

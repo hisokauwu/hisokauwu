@@ -123,7 +123,7 @@ func _look(rel: Vector2) -> void:
 			look_pitch = clampf(look_pitch, -0.7, 0.6)
 		Mode.CHASE:
 			look_yaw = wrapf(look_yaw, -PI, PI)
-			look_pitch = clampf(look_pitch, -0.35, 0.9)
+			look_pitch = clampf(look_pitch, -0.9, 0.35)
 		Mode.WHEEL:
 			look_yaw = clampf(look_yaw, -1.0, 1.0)
 			look_pitch = clampf(look_pitch, -0.5, 0.5)
@@ -166,7 +166,9 @@ func _update_chase(xf: Transform3D, delta: float) -> void:
 	# lag behind the truck's heading a little (feels like a camera on a boom)
 	_chase_yaw += wrapf(heading - _chase_yaw, -PI, PI) * (1.0 - exp(-3.5 * delta))
 	var yaw := _chase_yaw + look_yaw
-	var pitch := atan2(chase_height, _distance) + look_pitch
+	# look_pitch + = look up (same as the cabin and wheel views): the camera drops lower behind
+	# the truck, so dragging up raises the view instead of swinging the camera overhead.
+	var pitch := atan2(chase_height, _distance) - look_pitch
 	var pivot := xf.origin + Vector3.UP * 2.0 + Vector3(sin(_chase_yaw), 0.0, cos(_chase_yaw)) * 1.0
 	var eye := pivot + Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)) * _distance
 	eye.y = maxf(eye.y, xf.origin.y + 0.4) # never below the road near the truck

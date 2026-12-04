@@ -155,6 +155,26 @@ func test_cameras() -> void:
 	await _frames(3)
 	await shot("m4_wheel_steered")
 	truck.steer_input = 0.0
+	# vertical look direction: dragging a finger UP looks UP in every view (it was inverted in
+	# the chase view: the camera swung overhead and the view tilted down)
+	var vert := ""
+	var vert_ok := true
+	for m in [DrivingCamera.Mode.CHASE, DrivingCamera.Mode.CABIN, DrivingCamera.Mode.WHEEL]:
+		cam.set_mode(m)
+		await _frames(3)
+		var dir0 := -cam.global_transform.basis.z
+		var q := Vector2(640, 420)
+		_touch(0, q, true)
+		for i in 8:
+			_drag(0, q - Vector2(0.0, 15.0 * (i + 1)), Vector2(0.0, -15.0))
+			await get_tree().process_frame
+		var dir1 := -cam.global_transform.basis.z
+		_touch(0, q - Vector2(0.0, 120.0), false)
+		vert_ok = vert_ok and dir1.y > dir0.y + 0.05
+		vert += "%s %.2f -> %.2f  " % [cam.mode_name(), dir0.y, dir1.y]
+		cam.look_pitch = 0.0
+		cam.look_yaw = 0.0
+	check("drag up looks up (chase, cabin, wheel)", vert_ok, vert + "(view direction height)")
 	cam.set_mode(DrivingCamera.Mode.CHASE)
 	cam.cycle_mode()
 	check("camera button cycles Chase -> Cabin -> Wheel -> Chase", cam.mode == DrivingCamera.Mode.CABIN, cam.mode_name())
