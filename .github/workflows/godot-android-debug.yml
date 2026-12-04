@@ -23,16 +23,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check game code is identical to commit 1139d7b
+      - name: Check changes since commit 1139d7b are limited to the allowed files
         run: |
           git diff --stat 1139d7b HEAD
-          # Only the startup scene setting and test docs may differ from 1139d7b.
-          git diff --quiet 1139d7b HEAD -- truck_inspection ':!truck_inspection/project.godot' ':!truck_inspection/docs'
+          # Allowed: startup scene setting, steering limit (vehicle + its tuning), tests, docs.
+          allowed='^(truck_inspection/project\.godot|truck_inspection/docs/.*|truck_inspection/scripts/driving/(truck_vehicle|vehicle_config|drive_test)\.gd|\.github/workflows/godot-android-debug\.yml)$'
+          other=$(git diff --name-only 1139d7b HEAD | grep -Ev "$allowed" || true)
+          if [ -n "$other" ]; then echo "Unexpected changes:"; echo "$other"; exit 1; fi
           changed=$(git diff -U0 1139d7b HEAD -- truck_inspection/project.godot | grep -E '^[+-][^+-]' || true)
-          echo "$changed"
           test -z "$(grep -v 'run/main_scene=' <<<"$changed")"
           grep -qx 'run/main_scene="res://scenes/driving.tscn"' truck_inspection/project.godot
-          echo "Code, scenes and assets identical to 1139d7b; startup scene = driving.tscn"
+          echo "Only allowed files changed; startup scene = driving.tscn"
 
       - uses: actions/setup-java@v4
         with:
@@ -88,6 +89,13 @@ jobs:
 
       - name: Import project
         run: timeout 900 "$GODOT" --headless --path truck_inspection --import || true
+
+      - name: Vehicle physics tests (drive test suite, headless)
+        run: |
+          set -o pipefail
+          timeout 1500 "$GODOT" --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --drivetest 2>&1 \
+            | tee drivetest.log | grep --line-buffered -E "DRIVETEST|SCRIPT ERROR|Parse Error|ERROR"
+          grep -q "DRIVETEST: PASS" drivetest.log
 
       - name: Export ARM64 debug APK (preset "Android")
         run: |

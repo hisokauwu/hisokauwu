@@ -21,6 +21,8 @@ func run(p_main: Node3D) -> void:
 	await test_turn_radius()
 	await test_lane_change()
 	await test_grip()
+	await test_steering_speeds()
+	await test_steering_input_path()
 	await test_wheels()
 	await test_bumps()
 	await test_hill_park()
@@ -262,6 +264,122 @@ func test_grip() -> void:
 	check("full braking in a 50 km/h turn: no spin", r[1] < 6.0 and absf(r[3]) < 1.0, "rear slip angle %.2f° (was 79°: the truck spun), stopped at %.1f km/h" % [r[1], r[3]])
 	r = await grip_run(60.0, [[0.0, 1.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]], 5.0)
 	check("60 km/h turn, then straight: settles without drift", r[1] < 3.0 and absf(r[2]) < 0.02, "rear slip angle %.2f°, final yaw rate %.3f" % [r[1], r[2]])
+
+
+## Front road-wheel yaw shown by the visual model (rad), read back from the wheel node.
+func visual_steer(w: TruckWheel) -> float:
+	var axle := (w.node.transform.basis * w.base.basis.inverse()) * Vector3.RIGHT
+	return atan2(-axle.z, axle.x)
+
+
+## Steady cornering from a rolling start (coasting). Returns a Dictionary with the centre
+## steering angle, the steady yaw rate, lateral acceleration (g), path radius, roll, slip angles
+## and the largest visual-vs-physics steering mismatch of the front wheels during the run.
+func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
+	place(Vector3(-400.0, 0.0, -400.0))
+	truck.place(truck.global_transform, speed_kmh / 3.6)
+	truck.steer_input = steer
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t := 0.0
+	var max_roll := 0.0
+	var max_rear := 0.0
+	var max_beta := 0.0
+	var max_vis_err := 0.0
+	while t < duration:
+		await get_tree().physics_frame
+		t += dt
+		max_roll = maxf(max_roll, absf(tilt_deg().y))
+		max_beta = maxf(max_beta, absf(side_slip_deg()))
+		for w in truck.wheels:
+			if w.is_front:
+				max_vis_err = maxf(max_vis_err, absf(visual_steer(w) - w.steer))
+			elif w.contact and absf(w.long_speed) > 2.0:
+				max_rear = maxf(max_rear, absf(rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))))
+	var v := truck.linear_velocity.length()
+	var r := truck.angular_velocity.y
+	var res := {
+		"v_kmh": v * 3.6,
+		"steer_deg": rad_to_deg(truck.steer_angle),
+		"fl_deg": rad_to_deg(truck.wheels[0].steer),
+		"fr_deg": rad_to_deg(truck.wheels[1].steer),
+		"yaw_rate": r,
+		"lat_g": v * absf(r) / 9.8,
+		"radius": v / maxf(absf(r), 0.0001),
+		"roll": max_roll,
+		"rear_slip": max_rear,
+		"side_slip": max_beta,
+		"vis_err_deg": rad_to_deg(max_vis_err),
+		"up_y": truck.global_transform.basis.y.y,
+	}
+	truck.steer_input = 0.0
+	return res
+
+
+func _fmt(r: Dictionary) -> String:
+	return "%.0f km/h: steer %.2f° (FL %.2f° FR %.2f°), yaw %.3f rad/s, lat %.2f g, R %.0f m, roll %.1f°, rear slip %.2f°, side slip %.2f°, visual err %.3f°" % [
+		r.v_kmh, r.steer_deg, r.fl_deg, r.fr_deg, r.yaw_rate, r.lat_g, r.radius, r.roll, r.rear_slip, r.side_slip, r.vis_err_deg]
+
+
+## Steering at low, medium and high speed: the road wheels visibly turn, the truck answers with a
+## useful lateral acceleration (a highway curve of ~350 m at 90 km/h needs ~0.18 g), stays stable,
+## and the visual front wheels always show the angle the tyre physics uses.
+func test_steering_speeds() -> void:
+	var cases := [[20.0, 1.0], [20.0, 0.3], [50.0, 1.0], [50.0, 0.3], [90.0, 1.0], [90.0, 0.3]]
+	var res := {}
+	for c in cases:
+		var r: Dictionary = await steer_run(c[0], c[1])
+		res["%d_%.1f" % [int(c[0]), c[1]]] = r
+		print("DRIVETEST: info steer %.1f -> %s" % [c[1], _fmt(r)])
+		check("steer %.1f at %d km/h: visual front wheels = physics steer angle" % [c[1], int(c[0])],
+			r.vis_err_deg < 0.05 and r.fl_deg > 0.0 and r.fr_deg > 0.0, _fmt(r))
+		check("steer %.1f at %d km/h: stable (upright, rear grips, no spin)" % [c[1], int(c[0])],
+			r.up_y > 0.97 and r.roll < 8.0 and r.rear_slip < 4.0 and r.side_slip < 4.0 and r.yaw_rate > 0.0, _fmt(r))
+	var low: Dictionary = res["20_1.0"]
+	check("20 km/h full steer: full lock reached, tight turn", low.steer_deg > truck.config.max_steer_deg - 2.0 and low.radius < 15.0, _fmt(low))
+	var mid: Dictionary = res["50_1.0"]
+	check("50 km/h full steer: wheels visibly turned, strong turn", mid.steer_deg > 7.0 and mid.lat_g > 0.4 and mid.lat_g < 0.8, _fmt(mid))
+	var hi: Dictionary = res["90_1.0"]
+	check("90 km/h full steer: wheels visibly turned, firm turn, within grip", hi.steer_deg > 3.5 and hi.lat_g > 0.4 and hi.lat_g < 0.8, _fmt(hi))
+	var hi_part: Dictionary = res["90_0.3"]
+	check("90 km/h 30 % steer: follows a highway curve (≥ 0.15 g, R ≤ 450 m)", hi_part.lat_g > 0.15 and hi_part.radius < 450.0, _fmt(hi_part))
+	check("steering still reduces with speed (stability)", mid.steer_deg < low.steer_deg and hi.steer_deg < mid.steer_deg,
+		"full-lock angle 20/50/90 km/h: %.1f° / %.1f° / %.1f°" % [low.steer_deg, mid.steer_deg, hi.steer_deg])
+
+
+## Steering command path at every speed: touch wheel (held) and ◀ ▶ / keyboard through
+## VehicleInput to TruckVehicle.steer_input and on to the road wheels.
+func test_steering_input_path() -> void:
+	var ctl: DrivingControls = main.controls
+	var wheel := ctl.wheel
+	var ok := true
+	var detail := ""
+	main.input.set_physics_process(true)
+	for kmh in [10.0, 50.0, 90.0]:
+		place(Vector3(-400.0, 0.0, -400.0))
+		truck.place(truck.global_transform, kmh / 3.6)
+		# touch wheel held a quarter turn to the left (+90° anticlockwise = -90° on screen)
+		wheel.visible = true
+		wheel._touch = 77
+		wheel.rotation_deg = -90.0
+		wheel._update_value()
+		await _seconds(1.0)
+		var expect := 90.0 / wheel.max_turn_deg
+		var touch_ok := absf(truck.steer_input - expect) < 0.001 and truck.steer_angle > 0.0 and truck.wheels[0].steer > 0.0
+		detail += "%d km/h touch: input %.3f (exp %.3f) angle %.2f°; " % [int(kmh), truck.steer_input, expect, rad_to_deg(truck.steer_angle)]
+		wheel._touch = -1
+		wheel.rotation_deg = 0.0
+		wheel._update_value()
+		# keyboard / arrow path, full right
+		Input.action_press("drive_right", 1.0)
+		await _seconds(1.0)
+		var kb_ok := truck.steer_input < -0.99 and truck.steer_angle < 0.0 and truck.wheels[1].steer < 0.0
+		detail += "arrows: input %.2f angle %.2f°; " % [truck.steer_input, rad_to_deg(truck.steer_angle)]
+		Input.action_release("drive_right")
+		await _seconds(1.0)
+		ok = ok and touch_ok and kb_ok
+	main.input.set_physics_process(false)
+	truck.steer_input = 0.0
+	check("steering input reaches the physics at 10 / 50 / 90 km/h (touch wheel and arrows)", ok, detail)
 
 
 ## Front axle steers, rear axle drives, all four wheels turn with the road.
