@@ -1,0 +1,105 @@
+name: Godot Android debug APK (truck_inspection)
+
+# Builds the Godot 4 project in truck_inspection/ as an ARM64 debug APK,
+# using the existing "Android" preset in truck_inspection/export_presets.cfg.
+# Does not change any project file.
+on:
+  push:
+    branches:
+      - claude/preserve-tire-wheel-physics-jnqsil
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.5.1
+  GODOT_RELEASE: 4.5.1-stable
+  GODOT_TEMPLATES_DIR: 4.5.1.stable
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check game files are identical to commit 1139d7b
+        run: |
+          git diff --stat 1139d7b HEAD
+          git diff --quiet 1139d7b HEAD -- truck_inspection
+          echo "truck_inspection/ is identical to 1139d7b"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Android SDK packages
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+
+      - name: Download Godot and export templates
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          mkdir -p "$HOME/godot"
+          cd "$HOME/godot"
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip
+          mv "Godot_v${GODOT_RELEASE}_linux.x86_64" godot
+          chmod +x godot
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q templates.tpz
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_TEMPLATES_DIR}"
+          mkdir -p "$dest"
+          mv templates/* "$dest/"
+          ls "$dest" | grep -i android
+          echo "GODOT=$HOME/godot/godot" >> "$GITHUB_ENV"
+
+      - name: Debug keystore and editor settings
+        run: |
+          ks="$HOME/debug.keystore"
+          keytool -genkeypair -v -keystore "$ks" -storepass android -keypass android \
+            -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
+            -keyalg RSA -keysize 2048 -validity 10000
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_SDK"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$ks"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          sed -i 's/^          //' "$HOME/.config/godot/editor_settings-4.5.tres"
+          cat "$HOME/.config/godot/editor_settings-4.5.tres"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$ks" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Import project
+        run: timeout 900 "$GODOT" --headless --path truck_inspection --import || true
+
+      - name: Export ARM64 debug APK (preset "Android")
+        run: |
+          mkdir -p build/android
+          "$GODOT" --headless --path truck_inspection --export-debug "Android" "$PWD/build/android/truck_drive_debug.apk"
+          test -s build/android/truck_drive_debug.apk
+          ls -lh build/android/
+
+      - name: Verify APK
+        run: |
+          BT="$ANDROID_SDK/build-tools/35.0.0"
+          "$BT/apksigner" verify --verbose build/android/truck_drive_debug.apk | head -5
+          unzip -l build/android/truck_drive_debug.apk | grep -E "lib/" || true
+          "$BT/aapt" dump badging build/android/truck_drive_debug.apk | head -3
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: truck_drive_debug-arm64-${{ github.sha }}
+          path: build/android/truck_drive_debug.apk
+          if-no-files-found: error
