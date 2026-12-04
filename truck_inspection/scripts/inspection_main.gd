@@ -41,6 +41,8 @@ func _ready() -> void:
 	audio.engine_state_changed.connect(func(s: String) -> void: _engine_label.text = "Engine: " + s)
 	if "--autotest" in OS.get_cmdline_user_args():
 		_autotest.call_deferred()
+	elif "--inputtest" in OS.get_cmdline_user_args():
+		_inputtest.call_deferred()
 
 
 # ---------------------------------------------------------------- views
@@ -526,3 +528,102 @@ func _shot(dir: String, shot_name: String) -> void:
 	if dir != "":
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(dir.path_join(shot_name + ".png"))
+
+
+# ---------------------------------------------------------------- input test
+## Sends real input events through the viewport (GUI first, then the camera's _unhandled_input).
+##   godot --path . -- --inputtest
+func _inputtest() -> void:
+	await _frames(10)
+	var fails := 0
+	var centre := Vector2(640, 400) # 3D area, between the two panels
+	# 1. mouse drag orbits
+	var y0 := rig._goal_yaw
+	_send_mouse_button(centre, MOUSE_BUTTON_LEFT, true)
+	var mm := InputEventMouseMotion.new()
+	mm.position = centre + Vector2(100, 0)
+	mm.relative = Vector2(100, 0)
+	mm.button_mask = MOUSE_BUTTON_MASK_LEFT
+	Input.parse_input_event(mm)
+	_send_mouse_button(centre + Vector2(100, 0), MOUSE_BUTTON_LEFT, false)
+	await _frames(3)
+	fails += _check("mouse drag orbits", is_equal_approx(rig._goal_yaw, y0 - 100 * rig.drag_sensitivity), "yaw %.3f -> %.3f" % [y0, rig._goal_yaw])
+	# 2. mouse wheel zooms
+	var d0 := rig._goal_distance
+	_send_mouse_button(centre, MOUSE_BUTTON_WHEEL_UP, true)
+	_send_mouse_button(centre, MOUSE_BUTTON_WHEEL_UP, false)
+	await _frames(3)
+	fails += _check("mouse wheel zooms in", is_equal_approx(rig._goal_distance, d0 * 0.9), "dist %.2f -> %.2f" % [d0, rig._goal_distance])
+	# 3. one-finger drag orbits once (emulated mouse events must not double it)
+	var p0 := rig._goal_pitch
+	y0 = rig._goal_yaw
+	_send_touch(0, centre, true)
+	_send_drag(0, centre + Vector2(40, 30), Vector2(40, 30))
+	_send_touch(0, centre + Vector2(40, 30), false)
+	await _frames(3)
+	var ok3 := is_equal_approx(rig._goal_yaw, y0 - 40 * rig.drag_sensitivity) and is_equal_approx(rig._goal_pitch, clampf(p0 + 30 * rig.drag_sensitivity, rig.min_pitch, rig.max_pitch))
+	fails += _check("touch drag orbits (no double input)", ok3, "yaw %.3f -> %.3f, pitch %.3f -> %.3f" % [y0, rig._goal_yaw, p0, rig._goal_pitch])
+	# 4. pinch zooms
+	d0 = rig._goal_distance
+	var a := centre - Vector2(100, 0)
+	var b := centre + Vector2(100, 0)
+	_send_touch(0, a, true)
+	_send_touch(1, b, true)
+	_send_drag(1, b + Vector2(100, 0), Vector2(100, 0)) # fingers 200 px -> 300 px apart
+	_send_touch(1, b + Vector2(100, 0), false)
+	_send_touch(0, a, false)
+	await _frames(3)
+	var expect := clampf(d0 * 200.0 / 300.0, rig.min_distance, rig.max_distance)
+	fails += _check("pinch zooms in", absf(rig._goal_distance - expect) < 0.01, "dist %.2f -> %.2f (expected %.2f)" % [d0, rig._goal_distance, expect])
+	# 5. clicking a UI button changes the view and does not orbit the camera
+	var front_btn: Button = null
+	for n in _ui_root.find_children("*", "Button", true, false):
+		if (n as Button).text == "Front":
+			front_btn = n
+	var c := front_btn.get_global_rect().get_center()
+	_send_mouse_button(c, MOUSE_BUTTON_LEFT, true)
+	_send_mouse_button(c, MOUSE_BUTTON_LEFT, false)
+	await _frames(3)
+	fails += _check("click 'Front' button sets the view", absf(wrapf(rig._goal_yaw, -PI, PI)) < 0.001 and absf(rig._goal_pitch - 0.08) < 0.001, "yaw %.3f pitch %.3f" % [rig._goal_yaw, rig._goal_pitch])
+	# 6. wheel-spin slider rolls all four wheels
+	var w1 := truck.find_child("Wheel_1_Left", true, false) as Node3D
+	var w2 := truck.find_child("Wheel_2_Right", true, false) as Node3D
+	var b1 := w1.transform.basis
+	var b2 := w2.transform.basis
+	_spin_slider.value = 20.0
+	await get_tree().create_timer(0.5).timeout
+	var rolled := not w1.transform.basis.is_equal_approx(b1) and not w2.transform.basis.is_equal_approx(b2)
+	fails += _check("spin slider rolls the wheels", rolled and truck.spin_speed_kmh == 20.0, "speed %.0f km/h" % truck.spin_speed_kmh)
+	_spin_slider.value = 0.0
+	print("INPUTTEST: %s (%d failed)" % ["PASS" if fails == 0 else "FAIL", fails])
+	get_tree().quit(1 if fails else 0)
+
+
+func _check(label: String, ok: bool, detail: String) -> int:
+	print("INPUTTEST: %s  %s  [%s]" % ["OK  " if ok else "FAIL", label, detail])
+	return 0 if ok else 1
+
+
+func _send_mouse_button(pos: Vector2, button: MouseButton, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.position = pos
+	e.global_position = pos
+	e.button_index = button
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func _send_touch(index: int, pos: Vector2, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = pos
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func _send_drag(index: int, pos: Vector2, rel: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = index
+	e.position = pos
+	e.relative = rel
+	Input.parse_input_event(e)
