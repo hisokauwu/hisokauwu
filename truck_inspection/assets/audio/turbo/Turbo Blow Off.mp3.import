@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dfbh4irn8sc5e"
+path="res://.godot/imported/Turbo Blow Off.mp3-9701ce122e2d0f02d2f238b55d1365f5.mp3str"
+
+[deps]
+
+source_file="res://assets/audio/turbo/Turbo Blow Off.mp3"
+dest_files=["res://.godot/imported/Turbo Blow Off.mp3-9701ce122e2d0f02d2f238b55d1365f5.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

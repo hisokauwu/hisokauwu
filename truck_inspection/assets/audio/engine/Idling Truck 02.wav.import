@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://5i7wgr4sfa5r"
+path="res://.godot/imported/Idling Truck 02.wav-a44291ef484a6bd9ede35b740e70c7c0.sample"
+
+[deps]
+
+source_file="res://assets/audio/engine/Idling Truck 02.wav"
+dest_files=["res://.godot/imported/Idling Truck 02.wav-a44291ef484a6bd9ede35b740e70c7c0.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=2
+edit/loop_begin=2221
+edit/loop_end=238746
+compress/mode=2

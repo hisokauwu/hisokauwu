@@ -2,6 +2,9 @@
 
 Simulador de camiones en 3D para Android, escrito en **Kotlin nativo + OpenGL ES 2.0**, sin motores externos.
 
+> **Escena de inspección del camión (Godot 4):** ver [`truck_inspection/`](truck_inspection/README.md).
+> Usa un modelo de tractora **genérica** (vinish.dev, CC BY 4.0), no un Scania S 770 auténtico.
+
 ## Qué incluye
 
 - **Mundo 3D procedural**: terreno low-poly con colinas, una carretera de ~3,5 km en circuito con pendientes reales, bosques, montañas en el borde y 6 depósitos (Puerto, Aserradero, Granja, Fábrica, Mina, Ciudad).

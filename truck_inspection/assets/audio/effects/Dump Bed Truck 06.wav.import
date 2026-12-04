@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://r5x0nq7i4x32"
+path="res://.godot/imported/Dump Bed Truck 06.wav-5fb00298eb136c8a6b4d0c0b5f7fffdb.sample"
+
+[deps]
+
+source_file="res://assets/audio/effects/Dump Bed Truck 06.wav"
+dest_files=["res://.godot/imported/Dump Bed Truck 06.wav-5fb00298eb136c8a6b4d0c0b5f7fffdb.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=1
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

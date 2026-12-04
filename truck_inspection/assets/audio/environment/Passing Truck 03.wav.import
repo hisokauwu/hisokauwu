@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://2uhdng4dy44n"
+path="res://.godot/imported/Passing Truck 03.wav-d5961b26850d51b3b46447867d586d2d.sample"
+
+[deps]
+
+source_file="res://assets/audio/environment/Passing Truck 03.wav"
+dest_files=["res://.godot/imported/Passing Truck 03.wav-d5961b26850d51b3b46447867d586d2d.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=1
+edit/loop_begin=0
+edit/loop_end=-1
+compress/mode=2

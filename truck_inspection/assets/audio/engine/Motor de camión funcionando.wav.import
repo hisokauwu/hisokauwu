@@ -1,0 +1,24 @@
+[remap]
+
+importer="wav"
+type="AudioStreamWAV"
+uid="uid://cxqqvjpgu3rl7"
+path="res://.godot/imported/Motor de camión funcionando.wav-c4f39009f86f8f5fd1813312732a9cd4.sample"
+
+[deps]
+
+source_file="res://assets/audio/engine/Motor de camión funcionando.wav"
+dest_files=["res://.godot/imported/Motor de camión funcionando.wav-c4f39009f86f8f5fd1813312732a9cd4.sample"]
+
+[params]
+
+force/8_bit=false
+force/mono=false
+force/max_rate=false
+force/max_rate_hz=44100
+edit/trim=false
+edit/normalize=false
+edit/loop_mode=2
+edit/loop_begin=13264
+edit/loop_end=338282
+compress/mode=2

@@ -1,0 +1,14 @@
+[gd_resource type="ORMMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/metal055a_aluminium/metal055a_albedo.png" id="1_alb"]
+[ext_resource type="Texture2D" path="res://assets/textures/metal055a_aluminium/metal055a_orm.png" id="2_orm"]
+
+[resource]
+resource_name = "Alu (supplied Metal055A, triplanar)"
+albedo_color = Color(0.92, 0.93, 0.95, 1)
+albedo_texture = ExtResource("1_alb")
+orm_texture = ExtResource("2_orm")
+metallic = 1.0
+uv1_scale = Vector3(1.5, 1.5, 1.5)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
