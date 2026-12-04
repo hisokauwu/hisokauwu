@@ -36,6 +36,7 @@ func run(p_main: Node3D) -> void:
 	main.screenshot_dir = shots if shots != "" else "user://viewtest_shots"
 	await test_layout()
 	await test_every_control()
+	await test_controls_settings()
 	await test_driving_multitouch()
 	await test_hill_hold()
 	await test_layout_editor()
@@ -406,13 +407,17 @@ func test_every_control() -> void:
 	check("steering-mode button hides the wheel; ◀ steers left", hidden and ctl.steer_mode == "buttons" and arrow_steer > 0.9 and absf(truck.steer_input) < 0.01,
 		"steer %.2f then %.2f" % [arrow_steer, truck.steer_input])
 	await _tap_el("steer_mode")
-	_touch(0, _center(_el("steer_right")), true)
+	await _frames(2)
+	# mode A shows only the wheel (the ◀ ▶ buttons belong to mode B); the keyboard still turns the
+	# drawn wheel the same way the buttons did
+	var arrows_hidden := not _el("steer_left").visible and not _el("steer_right").visible
+	_key(KEY_D, true)
 	await _seconds(0.5)
 	var right_steer := truck.steer_input
 	var wheel_turned := ctl.wheel.rotation_deg
-	_touch(0, _center(_el("steer_right")), false)
+	_key(KEY_D, false)
 	await _seconds(1.0)
-	check("wheel back; ▶ steers right and turns the drawn wheel", ctl.wheel.visible and right_steer < -0.5 and wheel_turned > 100.0,
+	check("wheel back (◀ ▶ hidden in wheel mode); right key steers right and turns the drawn wheel", ctl.wheel.visible and arrows_hidden and right_steer < -0.5 and wheel_turned > 100.0,
 		"steer %.2f, wheel %.0f°" % [right_steer, wheel_turned])
 	# side tab
 	await _tap_el("side_tab")
@@ -458,6 +463,122 @@ func test_every_control() -> void:
 	check("reset asks for confirmation; Cancel keeps the truck; Reset puts it back at the start",
 		asked and kept and truck.global_position.distance_to(main._spawn.origin) < 0.3 and truck.handbrake and not get_tree().paused,
 		"at %s" % truck.global_position)
+
+
+# ------------------------------------------------------------------ controls settings, modes, pedals
+
+func _slider_pos(sl: UiSlider, v: float) -> Vector2:
+	return sl.get_global_rect().position + Vector2(sl.knob_x(v), sl.track_rect().get_center().y)
+
+
+func test_controls_settings() -> void:
+	await _park_reset()
+	var vp := get_viewport().get_visible_rect().size
+	# menu -> CONTROLS…: mode buttons and the sensitivity slider
+	await _tap_el("menu")
+	await _tap_menu("controls")
+	var sl: UiSlider = main.menu.item_slider("steer_sens")
+	var has_items: bool = main.menu.item_button("steer_wheel") != null and main.menu.item_button("steer_buttons") != null and sl != null
+	check("menu CONTROLS…: steering mode A / B buttons and a sensitivity slider", has_items and get_tree().paused, "")
+	if not has_items:
+		await _tap_menu("back")
+		await _tap_menu("resume")
+		return
+	var s0 := ctl.steer_sensitivity
+	await shot("ui_controls_menu")
+	# drag the knob from 100 % to the right end, then down to the left end, then to 100 %
+	_touch(0, _slider_pos(sl, 1.0), true)
+	await _frames(2)
+	for i in 6:
+		_drag(0, _slider_pos(sl, 1.0 + 0.1 * (i + 1)), Vector2(10, 0))
+		await _frames(1)
+	var hi := ctl.steer_sensitivity
+	var lit_hi := sl.caption()
+	for i in 12:
+		_drag(0, _slider_pos(sl, 1.6 - 0.1 * (i + 1)), Vector2(-10, 0))
+		await _frames(1)
+	var lo := ctl.steer_sensitivity
+	_touch(0, _slider_pos(sl, 0.5), false)
+	await _frames(2)
+	await _tap(0, _slider_pos(sl, 1.25))
+	var mid := ctl.steer_sensitivity
+	var cfg := ConfigFile.new()
+	cfg.load(ctl.layout.file_path)
+	var saved := float(cfg.get_value("prefs", "steer_sensitivity", -1.0))
+	check("sensitivity slider: 50–150 %, snaps to 5 %, saved", s0 == 1.0 and is_equal_approx(hi, 1.5) and is_equal_approx(lo, 0.5) and is_equal_approx(mid, 1.25)
+		and is_equal_approx(saved, 1.25) and lit_hi.ends_with("150 %"),
+		"%.2f -> %.2f -> %.2f -> %.2f, saved %.2f, caption '%s'" % [s0, hi, lo, mid, saved, lit_hi])
+	await shot("ui_controls_menu_slider")
+	await _tap(0, _slider_pos(sl, 1.0))
+	# mode B from the menu: only the ◀ ▶ arrows, no wheel
+	await _tap_menu("steer_buttons")
+	var lit_b: bool = main.menu.item_button("steer_buttons").lit and not main.menu.item_button("steer_wheel").lit
+	await _tap_menu("back")
+	await _tap_menu("resume")
+	await _frames(3)
+	var b_ok := ctl.steer_mode == "buttons" and not ctl.wheel.visible and _el("steer_left").visible and _el("steer_right").visible
+	var probs := _layout_problems(_rects(), vp)
+	await shot("ui_mode_b_arrows")
+	check("mode B (menu): only ◀ ▶ shown, lit in the menu; controls clear of each other", lit_b and b_ok and probs.is_empty(), ", ".join(probs))
+	# arrows are progressive: a short press is a small correction, a long one turns fully, release
+	# returns to centre; held together with both pedals (three fingers)
+	_touch(0, _center(_el("steer_right")), true)
+	await _seconds(0.15)
+	var tap_steer := truck.steer_input
+	await _seconds(1.0)
+	var long_steer := truck.steer_input
+	var gr := ctl.gas.get_global_rect()
+	var br := ctl.brake.get_global_rect()
+	_touch(1, Vector2(gr.get_center().x, gr.position.y + gr.size.y * 0.5), true)
+	_touch(2, Vector2(br.get_center().x, br.position.y + br.size.y * 0.5), true)
+	await _frames(3)
+	var three: bool = _el("steer_right").is_held() and ctl.gas.is_held() and ctl.brake.is_held() and ctl.gas.value > 0.3 and ctl.brake.value > 0.3
+	_touch(1, Vector2(gr.get_center().x, gr.position.y + gr.size.y * 0.5), false)
+	_touch(2, Vector2(br.get_center().x, br.position.y + br.size.y * 0.5), false)
+	_touch(0, _center(_el("steer_right")), false)
+	await _seconds(0.6)
+	check("◀ ▶ progressive (short press small, long press full right, back to centre); held with both pedals",
+		tap_steer < -0.02 and tap_steer > -0.3 and long_steer < -0.99 and absf(truck.steer_input) < 0.01 and three,
+		"0.15 s %.2f, 1.15 s %.2f, released %.3f, three fingers %s" % [tap_steer, long_steer, truck.steer_input, three])
+	# back to mode A from the menu
+	await _tap_el("menu")
+	await _tap_menu("controls")
+	await _tap_menu("steer_wheel")
+	await _tap_menu("back")
+	await _tap_menu("resume")
+	await _frames(3)
+	var a_ok := ctl.steer_mode == "wheel" and ctl.wheel.visible and not _el("steer_left").visible and not _el("steer_right").visible
+	probs = _layout_problems(_rects(), vp)
+	await shot("ui_mode_a_wheel")
+	check("mode A (menu): only the wheel shown; controls clear of each other", a_ok and probs.is_empty(), ", ".join(probs))
+	# sliding accelerator: low at the bottom, full at the top, less when sliding down, 0 on release
+	_touch(1, Vector2(gr.get_center().x, gr.end.y - gr.size.y * 0.1), true)
+	await _frames(2)
+	var v_low := ctl.gas.value
+	var vals := []
+	for i in 8:
+		var y := gr.end.y - gr.size.y * (0.1 + 0.1 * (i + 1))
+		_drag(1, Vector2(gr.get_center().x, y), Vector2(0, -gr.size.y * 0.1))
+		await _frames(1)
+		vals.append(ctl.gas.value)
+	var v_top := ctl.gas.value
+	_drag(1, Vector2(gr.get_center().x, gr.position.y + gr.size.y * 0.5), Vector2(0, gr.size.y * 0.4))
+	await _frames(12)
+	var v_mid := ctl.gas.value
+	var alpha_held := ctl.gas.modulate.a
+	var fill := ctl.gas.shown
+	await shot("ui_pedal_pressed")
+	_touch(1, Vector2(gr.get_center().x, gr.position.y + gr.size.y * 0.5), false)
+	await _frames(2)
+	var rising := true
+	for i in range(1, vals.size()):
+		rising = rising and float(vals[i]) >= float(vals[i - 1])
+	check("accelerator slides: bottom low, rises with the finger, top full, sliding down eases off, release 0",
+		v_low < 0.1 and rising and v_top > 0.99 and absf(v_mid - 0.5) < 0.08 and ctl.gas.value == 0.0 and truck.throttle_input < 0.01,
+		"bottom %.2f, top %.2f, middle %.2f, released %.2f" % [v_low, v_top, v_mid, ctl.gas.value])
+	check("pressed pedal is partly transparent with a fill that follows the value", alpha_held < 0.8 and absf(fill - v_mid) < 0.05 and ctl.gas.modulate.a == 1.0,
+		"alpha %.2f held / %.2f released, fill %.2f" % [alpha_held, ctl.gas.modulate.a, fill])
+	await _park_reset()
 
 
 ## Counts dashboard lamp toggles (x), frames with the opposite lamp lit (y), truck lamp toggles (z).

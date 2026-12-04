@@ -1,7 +1,8 @@
 ## On-screen driving interface (Android first, mouse works too): neutral black / grey / silver /
 ## white controls around a clear centre.
 ##   top left: pause, camera, screenshot; left panel (collapsible): horn, headlights, turn signals,
-##   hazard; bottom left: steering wheel, ◀ ▶ steering buttons, steering-mode switch;
+##   hazard; bottom left: steering (mode A: the wheel, or mode B: the ◀ ▶ buttons – only the chosen
+##   one is shown), steering-mode switch;
 ##   top right: reset truck, wipers (pending), seatbelt, menu; right: cruise control, hill-hold,
 ##   parking brake, engine start/stop; lower right, within reach of the right thumb: gear selector
 ##   (auto/manual, P R N D) with + / − beside it, the accelerator (upper position, right edge) and
@@ -17,6 +18,11 @@ signal action(name: String)
 const LEFT_PANEL := ["horn", "lights", "ind_left", "ind_right", "hazard"]
 const KEEP_ASPECT := ["wheel", "dashboard", "engine", "steer_mode", "selector"]
 const REFRESH := 0.1
+const SENS_MIN := 0.5
+const SENS_MAX := 1.5
+const SENS_STEP := 0.05
+const STEER_SCALE := 1.2 ## steering wheel and ◀ ▶ buttons: 20 % larger than the first layout
+const PEDAL_SCALE := 1.2 ## accelerator and brake: 20 % larger than the first layout
 
 var layout := UiLayout.new()
 var elements := {} ## id -> UiElement
@@ -27,7 +33,8 @@ var selector: UiGearSelector
 var dashboard: UiDashboard
 var editor: UiLayoutEditor
 var editing := false
-var steer_mode := "wheel" ## "wheel" or "buttons" (◀ ▶ only)
+var steer_mode := "wheel" ## "wheel" (mode A) or "buttons" (mode B: ◀ ▶ only)
+var steer_sensitivity := 1.0 ## 0.5..1.5 (settings): steering responsiveness, not the steering angle
 var left_panel_open := true
 
 ## state sources (set by driving_main)
@@ -48,7 +55,13 @@ func _ready() -> void:
 	_build()
 	var prefs := layout.load_for(_vp())
 	steer_mode = prefs.get("steer_mode", "wheel")
+	if steer_mode != "buttons":
+		steer_mode = "wheel"
 	left_panel_open = prefs.get("left_panel_open", true)
+	steer_sensitivity = clampf(snappedf(float(prefs.get("steer_sensitivity", 1.0)), SENS_STEP), SENS_MIN, SENS_MAX)
+	for t in ["--drivetest", "--viewtest", "--worldtest"]:
+		if t in OS.get_cmdline_user_args():
+			steer_sensitivity = 1.0 # the tests start from the default; they set other values themselves
 	_safe_margins()
 	resized.connect(apply_layout)
 	apply_layout()
@@ -115,24 +128,29 @@ func _build() -> void:
 	var eng := _button("engine", "Engine start/stop", "", TR, Vector2(-131, 288), Vector2(74, 74))
 	eng.shape = UiButton.Shape.CIRCLE
 	eng.text = "ENGINE\nSTART\nSTOP"
-	# steering
+	# steering: 20 % larger than the first layout (172 wheel, 30 × 44 buttons), same centres; the
+	# ◀ ▶ buttons sit just outside the wheel so the two modes never overlap (either can be shown)
 	wheel = UiSteeringWheel.new()
-	_add("wheel", "Steering wheel", wheel, BL, Vector2(94, -248), Vector2(172, 172))
-	_button("steer_left", "Steer left", "tri_left", BL, Vector2(60, -182), Vector2(30, 44), "")
-	_button("steer_right", "Steer right", "tri_right", BL, Vector2(270, -182), Vector2(30, 44), "")
-	var sm := _button("steer_mode", "Steering mode", "steer_mode", BL, Vector2(268, -245), Vector2(53, 50), "")
+	_add_scaled("wheel", "Steering wheel", wheel, BL, Vector2(180, -162), Vector2(172, 172) * STEER_SCALE)
+	var arrow := Vector2(30, 44) * STEER_SCALE
+	var wr := 86.0 * STEER_SCALE
+	_button_c("steer_left", "Steer left", "tri_left", BL, Vector2(180 - wr - 4 - arrow.x * 0.5, -160), arrow)
+	_button_c("steer_right", "Steer right", "tri_right", BL, Vector2(180 + wr + 4 + arrow.x * 0.5, -160), arrow)
+	# mode switch: above the wheel's right shoulder, clear of the larger wheel and the screen centre
+	var sm := _button("steer_mode", "Steering mode", "steer_mode", BL, Vector2(228, -322), Vector2(53, 50), "")
 	sm.shape = UiButton.Shape.CIRCLE
 	sm.pressed.connect(_toggle_steer_mode)
-	# pedals
+	# pedals: progressive (0 at the bottom, full at the top), 20 % larger than the first layout
+	# (brake 83 × 83, accelerator 85 × 128) around the same centres
 	brake = UiPedal.new()
-	brake.min_value = 0.35
 	brake.ridges = 5
-	_add("brake", "Brake pedal", brake, BR, Vector2(-241, -168), Vector2(83, 83))
+	brake.fill_color = Color(0.95, 0.3, 0.25)
+	_add_scaled("brake", "Brake pedal", brake, BR, Vector2(-199.5, -126.5), Vector2(83, 83) * PEDAL_SCALE)
 	gas = UiPedal.new()
-	gas.min_value = 0.3
 	gas.ridges = 7
+	gas.fill_color = Color(0.35, 0.85, 0.45)
 	# upper position: right edge, above the brake's level, below the engine button
-	_add("gas", "Accelerator pedal", gas, BR, Vector2(-130, -298), Vector2(85, 128))
+	_add_scaled("gas", "Accelerator pedal", gas, BR, Vector2(-87.5, -234), Vector2(85, 128) * PEDAL_SCALE)
 	# instruments
 	dashboard = UiDashboard.new()
 	# 25 % narrower and 20 % lower than the first version (510 × 122), same bottom edge
@@ -147,6 +165,16 @@ func _add(id: String, nice: String, e: UiElement, anchor: Vector2, offset: Vecto
 	elements[id] = e
 	add_child(e)
 	return e
+
+
+## As _add, placed by its centre (offset of the centre from the anchor).
+func _add_scaled(id: String, nice: String, e: UiElement, anchor: Vector2, centre: Vector2, sz: Vector2) -> UiElement:
+	return _add(id, nice, e, anchor, centre - sz * 0.5, sz)
+
+
+## A button placed by its centre, no action of its own (held state is read instead).
+func _button_c(id: String, nice: String, icon: String, anchor: Vector2, centre: Vector2, sz: Vector2) -> UiButton:
+	return _button(id, nice, icon, anchor, centre - sz * 0.5, sz, "")
 
 
 ## act: action emitted on press ("" = none, default = the id).
@@ -195,6 +223,8 @@ func _apply_visibility() -> void:
 	for id in LEFT_PANEL:
 		(elements[id] as UiElement).visible = left_panel_open or editing
 	wheel.visible = steer_mode == "wheel" or editing
+	for id in ["steer_left", "steer_right"]:
+		(elements[id] as UiElement).visible = steer_mode == "buttons" or editing
 	(elements["side_tab"] as UiButton).set_icon("chevron_left" if left_panel_open else "chevron_right")
 	(elements["steer_mode"] as UiButton).set_lit(steer_mode == "buttons")
 
@@ -206,24 +236,39 @@ func _toggle_left_panel() -> void:
 
 
 func _toggle_steer_mode() -> void:
-	steer_mode = "buttons" if steer_mode == "wheel" else "wheel"
-	wheel.cancel_input()
-	_apply_visibility()
-	_save_prefs()
+	set_steer_mode("buttons" if steer_mode == "wheel" else "wheel")
 	action.emit("steer_mode")
 
 
+## Mode A "wheel" or mode B "buttons" (◀ ▶). Only the chosen one is shown; saved.
+func set_steer_mode(mode: String) -> void:
+	steer_mode = "buttons" if mode == "buttons" else "wheel"
+	wheel.cancel_input()
+	(elements["steer_left"] as UiElement).cancel_input()
+	(elements["steer_right"] as UiElement).cancel_input()
+	_apply_visibility()
+	_save_prefs()
+
+
+## Steering sensitivity 0.5..1.5 (50–150 %), saved. VehicleInput applies it smoothly.
+func set_steer_sensitivity(v: float) -> void:
+	steer_sensitivity = clampf(snappedf(v, SENS_STEP), SENS_MIN, SENS_MAX)
+	_save_prefs()
+
+
 func prefs() -> Dictionary:
-	return {"steer_mode": steer_mode, "left_panel_open": left_panel_open}
+	return {"steer_mode": steer_mode, "left_panel_open": left_panel_open, "steer_sensitivity": steer_sensitivity}
 
 
 func _save_prefs() -> void:
 	layout.save(_vp(), prefs())
 
 
-## ◀ ▶ buttons held: -1..1, + = left.
+## ◀ ▶ buttons held: -1..1, + = left (mode B only; hidden buttons cannot be held).
 func arrow_steer() -> float:
 	var v := 0.0
+	if steer_mode != "buttons":
+		return v
 	if (elements["steer_left"] as UiElement).is_held():
 		v += 1.0
 	if (elements["steer_right"] as UiElement).is_held():

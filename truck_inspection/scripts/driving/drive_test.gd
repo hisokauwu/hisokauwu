@@ -38,6 +38,8 @@ func run(p_main: Node3D) -> void:
 	await test_engine_off()
 	await test_audio()
 	await test_control_layout()
+	await test_steering_sensitivity()
+	await test_steering_modes_and_pedals()
 	await test_language()
 	await test_cost()
 	print("DRIVETEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
@@ -1091,12 +1093,23 @@ func test_control_layout() -> void:
 		sel.end.y < brake.position.y and sel.end.y > brake.position.y - 40.0 and absf(sel.get_center().x - brake.get_center().x) < 30.0
 		and up.end.x < sel.position.x and dn.end.x < sel.position.x and up.end.y < dn.position.y
 		and up.position.y > vp0.y * 0.45 and sel.position.y > vp0.y * 0.4, "selector %s, + %s, − %s" % [sel, up, dn])
-	var unchanged := {"wheel": [Vector2(0, 1), Vector2(94, -248), Vector2(172, 172)],
-		"brake": [Vector2(1, 1), Vector2(-241, -168), Vector2(83, 83)]}
+	# steering wheel, ◀ ▶ buttons, brake and accelerator: 20 % larger than the first layout (wheel
+	# 172, buttons 30 × 44, brake 83 × 83, accelerator 85 × 128), each around the same centre
+	var first := {"wheel": [Vector2(0, 1), Vector2(94, -248), Vector2(172, 172)],
+		"brake": [Vector2(1, 1), Vector2(-241, -168), Vector2(83, 83)],
+		"gas": [Vector2(1, 1), Vector2(-130, -298), Vector2(85, 128)],
+		"steer_left": [Vector2(0, 1), Vector2(60, -182), Vector2(30, 44)],
+		"steer_right": [Vector2(0, 1), Vector2(270, -182), Vector2(30, 44)]}
 	var same := true
-	for id in unchanged:
-		same = same and lay.defaults[id] == unchanged[id]
-	check("steering wheel and brake pedal keep their positions", same, str([lay.defaults["wheel"], lay.defaults["brake"]]))
+	var bigger := ""
+	for id in first:
+		var f: Array = first[id]
+		var now: Array = lay.defaults[id]
+		var size_ok := (now[2] as Vector2).is_equal_approx(f[2] * 1.2)
+		var centre_ok := ((now[1] as Vector2) + (now[2] as Vector2) * 0.5).distance_to(f[1] + f[2] * 0.5) < (0.5 if id in ["wheel", "brake", "gas"] else 50.0)
+		same = same and now[0] == f[0] and size_ok and centre_ok
+		bigger += "%s %s; " % [id, now[2]]
+	check("steering wheel, ◀ ▶, brake and accelerator 20 % larger, wheel and pedals around the same centres", same, bigger)
 	check("moved controls stay editable in the layout editor (in the layout, movable and resizable)",
 		ctl.element_ids().has("gas") and ctl.element_ids().has("selector") and ctl.element_ids().has("shift_up")
 		and ctl.element_ids().has("shift_down") and not ctl.keeps_aspect("gas"), "")
@@ -1126,6 +1139,226 @@ func test_control_layout() -> void:
 	truck.throttle_input = 0.0
 	truck.brake_input = 0.0
 	await _ticks(2)
+
+
+## Steering sensitivity (settings, 50–150 %): wheel turn per input, never the road-wheel angle;
+## applied smoothly; extra sensitivity held back at highway speed.
+func test_steering_sensitivity() -> void:
+	var ctl: DrivingControls = main.controls
+	var wheel := ctl.wheel
+	var vin: VehicleInput = main.input
+	var file0 := ctl.layout.file_path
+	ctl.layout.file_path = "user://drivetest_controls_layout.cfg"
+	ctl.apply_layout()
+	var c := wheel.size * 0.5
+	var r := maxf(wheel.size.x * 0.4, 60.0)
+	var turn := func(deg: float) -> float:
+		wheel._touch = 77
+		wheel.rotation_deg = 0.0
+		wheel._update_value()
+		wheel._down(c + Vector2(r, 0.0))
+		var steps := int(ceil(absf(deg) / 5.0))
+		for i in range(1, steps + 1):
+			var a := deg_to_rad(deg * i / steps)
+			wheel._move(c + Vector2(cos(a), sin(a)) * r)
+		return wheel.value
+	# 1. the same finger turn gives sensitivity × the input; full lock at 270° / sensitivity; the
+	#    drawn wheel always shows the rotation of the input
+	var map_ok := true
+	var detail := ""
+	for sv in [0.5, 1.0, 1.5]:
+		wheel.set_sensitivity(sv)
+		var v90: float = turn.call(90.0)
+		var v_lock: float = turn.call(270.0 / sv + 30.0)
+		var sync := absf(wheel.value + wheel.rotation_deg / wheel.lock_deg()) < 1e-4
+		map_ok = map_ok and absf(v90 + 90.0 * sv / 270.0) < 0.01 and absf(v_lock + 1.0) < 1e-3 and sync and is_equal_approx(wheel.lock_deg(), 270.0 / sv)
+		detail += "%d %%: 90° -> %.3f, lock at %.0f°; " % [roundi(sv * 100), v90, wheel.lock_deg()]
+	wheel._touch = -1
+	wheel.rotation_deg = 0.0
+	wheel.set_sensitivity(1.0)
+	wheel._update_value()
+	check("sensitivity: input per wheel turn × 0.5 / 1 / 1.5, full lock at 540° / 270° / 180°, drawn wheel in step", map_ok, detail)
+	main.input.set_physics_process(true)
+	var hold := func(rot: float) -> void:
+		wheel._touch = 77
+		wheel.rotation_deg = clampf(rot, -wheel.lock_deg(), wheel.lock_deg())
+		wheel._update_value()
+	var set_sens := func(sv: float) -> void:
+		ctl.steer_sensitivity = sv
+		vin.sensitivity = VehicleInput.steer_sensitivity_at(sv, absf(truck.speed_kmh()))
+		wheel.set_sensitivity(vin.sensitivity)
+	# 2. the physical maximum steering angle does not change (full lock at a standstill)
+	var angles := []
+	for sv in [0.5, 1.0, 1.5]:
+		place(Vector3(-400.0, 0.0, -400.0))
+		set_sens.call(sv)
+		hold.call(-wheel.lock_deg())
+		await _seconds(1.5)
+		angles.append(rad_to_deg(truck.steer_angle))
+	check("sensitivity never changes the maximum road-wheel angle (full lock at 50 / 100 / 150 %)",
+		absf(angles[0] - angles[1]) < 0.05 and absf(angles[2] - angles[1]) < 0.05 and absf(angles[1] - truck.config.max_steer_deg) < 0.1,
+		"%.2f° / %.2f° / %.2f° (max %.1f°)" % [angles[0], angles[1], angles[2], truck.config.max_steer_deg])
+	# 3. low, medium and highway speed: the same 60° finger turn at 100 % and 150 %
+	var rows := {}
+	for kmh in [20.0, 60.0, 100.0]:
+		for sv in [1.0, 1.5]:
+			place(Vector3(-400.0, 0.0, -400.0))
+			truck.place(truck.global_transform, kmh / 3.6)
+			truck.handbrake = false
+			set_sens.call(sv)
+			hold.call(-60.0)
+			var max_roll := 0.0
+			var max_yaw := 0.0
+			for i in 120:
+				await get_tree().physics_frame
+				max_roll = maxf(max_roll, absf(tilt_deg().y))
+				max_yaw = maxf(max_yaw, absf(truck.angular_velocity.y))
+			rows["%d_%d" % [kmh, roundi(sv * 100)]] = [truck.steer_input, max_roll, max_yaw, truck.speed_kmh()]
+			wheel._touch = -1
+			wheel.rotation_deg = 0.0
+			wheel._update_value()
+	var ratio := func(kmh: int) -> float:
+		return float(rows["%d_150" % kmh][0]) / maxf(float(rows["%d_100" % kmh][0]), 1e-4)
+	var low: float = ratio.call(20)
+	var med: float = ratio.call(60)
+	var hwy: float = ratio.call(100)
+	var hw150: Array = rows["100_150"]
+	var hw100: Array = rows["100_100"]
+	var calm: bool = float(hw150[1]) < 6.0 and float(hw150[2]) < float(hw100[2]) * 1.3 + 0.01
+	check("150 %: same turn steers 1.5× at 20 and 60 km/h; at highway speed the extra is held back (≤ 1.25×), truck calm",
+		absf(low - 1.5) < 0.03 and absf(med - 1.5) < 0.06 and hwy > 1.0 and hwy <= 1.25 and calm,
+		"input ratio 20 km/h %.2f, 60 km/h %.2f, 100 km/h %.2f; at 100 km/h roll %.1f°, yaw rate %.3f vs %.3f rad/s at 100 %%" % [low, med, hwy, hw150[1], hw150[2], hw100[2]])
+	# 4. applied smoothly: changing the setting while driving eases the input in, no jump
+	place(Vector3(-400.0, 0.0, -400.0))
+	truck.place(truck.global_transform, 20.0 / 3.6)
+	truck.handbrake = false
+	set_sens.call(1.0)
+	hold.call(-60.0)
+	await _seconds(0.5)
+	ctl.steer_sensitivity = 1.5
+	var prev := truck.steer_input
+	var max_step := 0.0
+	var at_01 := 0.0
+	for i in 60:
+		await get_tree().physics_frame
+		max_step = maxf(max_step, absf(truck.steer_input - prev))
+		prev = truck.steer_input
+		if i == 5:
+			at_01 = vin.sensitivity
+	check("new sensitivity is eased in while driving (no jump in the steering input)",
+		max_step < 0.01 and at_01 < 1.15 and absf(vin.sensitivity - 1.5) < 0.01 and absf(truck.steer_input - 0.333) < 0.01,
+		"largest step per tick %.4f, sensitivity after 0.1 s %.2f, after 1 s %.2f, input %.3f" % [max_step, at_01, vin.sensitivity, truck.steer_input])
+	wheel._touch = -1
+	wheel.rotation_deg = 0.0
+	wheel._update_value()
+	# 5. keyboard / ◀ ▶ ramp: progressive (a tap is small), faster at 150 %, back to centre
+	var ramp := {}
+	for sv in [1.0, 1.5]:
+		place(Vector3(-400.0, 0.0, -400.0))
+		set_sens.call(sv)
+		await _seconds(0.5)
+		Input.action_press("drive_left", 1.0)
+		await _seconds(0.15)
+		var tap := truck.steer_input
+		await _seconds(0.35)
+		var half := truck.steer_input
+		await _seconds(0.5)
+		var full := truck.steer_input
+		Input.action_release("drive_left")
+		await _seconds(0.4)
+		ramp[sv] = [tap, half, full, truck.steer_input]
+	var r1: Array = ramp[1.0]
+	var r15: Array = ramp[1.5]
+	check("arrows / keys progressive: small after a tap, full after 1 s, faster at 150 %, back to centre",
+		r1[0] > 0.02 and r1[0] < 0.2 and r1[2] > 0.99 and absf(r1[3]) < 0.01 and r15[1] > r1[1] + 0.1 and absf(r15[3]) < 0.01,
+		"100 %%: %.2f / %.2f / %.2f -> %.2f; 150 %%: %.2f / %.2f / %.2f -> %.2f" % [r1[0], r1[1], r1[2], r1[3], r15[0], r15[1], r15[2], r15[3]])
+	# 6. saved with the control preferences
+	ctl.set_steer_sensitivity(1.35)
+	var lay := UiLayout.new()
+	lay.file_path = ctl.layout.file_path
+	lay.defaults = ctl.layout.defaults
+	var prefs := lay.load_for(Vector2(1280, 720))
+	check("sensitivity saved and loaded back (5 % steps)", is_equal_approx(float(prefs.get("steer_sensitivity", 0.0)), 1.35), str(prefs))
+	set_sens.call(1.0)
+	ctl.set_steer_sensitivity(1.0)
+	main.input.set_physics_process(false)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ctl.layout.file_path))
+	ctl.layout.file_path = file0
+	place(Vector3(0.0, 0.0, 0.0))
+	await _ticks(2)
+
+
+## Steering modes A (wheel) / B (◀ ▶), progressive pedals, no stuck input.
+func test_steering_modes_and_pedals() -> void:
+	var ctl: DrivingControls = main.controls
+	var file0 := ctl.layout.file_path
+	ctl.layout.file_path = "user://drivetest_controls_layout.cfg"
+	var left: UiElement = ctl.elements["steer_left"]
+	var right: UiElement = ctl.elements["steer_right"]
+	ctl.set_steer_mode("buttons")
+	var b_vis := not ctl.wheel.visible and left.visible and right.visible
+	_touch_el(left, 5, true)
+	var b_steer := ctl.arrow_steer()
+	ctl.set_steer_mode("wheel") # switching hides the arrows and lets go of them
+	var released := not left.is_held()
+	var a_vis := ctl.wheel.visible and not left.visible and not right.visible
+	_touch_el(left, 5, true) # a hidden arrow cannot steer in mode A
+	var a_steer := ctl.arrow_steer()
+	_touch_el(left, 5, false)
+	var lay := UiLayout.new()
+	lay.file_path = ctl.layout.file_path
+	lay.defaults = ctl.layout.defaults
+	ctl.set_steer_mode("buttons")
+	var saved_b: String = lay.load_for(Vector2(1280, 720)).get("steer_mode", "")
+	ctl.set_steer_mode("wheel")
+	var saved_a: String = lay.load_for(Vector2(1280, 720)).get("steer_mode", "")
+	check("steering mode A shows only the wheel, B only ◀ ▶ (arrows steer only in B, let go when hidden), saved",
+		b_vis and b_steer == 1.0 and released and a_vis and a_steer == 0.0 and saved_b == "buttons" and saved_a == "wheel",
+		"B visible %s steer %.1f; released %s; A visible %s steer %.1f; saved %s / %s" % [b_vis, b_steer, released, a_vis, a_steer, saved_b, saved_a])
+	# pedals: value from the finger's height, 0 at the bottom, 1 at the top, release 0
+	var gas := ctl.gas
+	var h := gas.size.y
+	var vals := []
+	for f in [0.98, 0.9, 0.75, 0.5, 0.25, 0.1, 0.02]:
+		vals.append(gas._value_at(Vector2(gas.size.x * 0.5, h * f)))
+	var mono := true
+	for i in range(1, vals.size()):
+		mono = mono and float(vals[i]) >= float(vals[i - 1])
+	var e := InputEventScreenTouch.new()
+	e.index = 3
+	e.position = Vector2(gas.size.x * 0.5, h * 0.9)
+	e.pressed = true
+	gas._gui_input(e)
+	var low := gas.value
+	var d := InputEventScreenDrag.new()
+	d.index = 3
+	d.position = Vector2(gas.size.x * 0.5, h * 0.05)
+	gas._gui_input(d)
+	var top := gas.value
+	d.position = Vector2(gas.size.x * 0.5, h * 0.6)
+	gas._gui_input(d)
+	var eased := gas.value
+	var see_through := gas.modulate.a < 0.8
+	e.pressed = false
+	gas._gui_input(e)
+	check("accelerator progressive: 0 at the bottom, rises with the finger, full at the top, slide down eases off, release 0",
+		float(vals[0]) == 0.0 and mono and float(vals[vals.size() - 1]) == 1.0 and low < 0.1 and top == 1.0 and eased > 0.3 and eased < 0.5
+		and gas.value == 0.0 and see_through and gas.modulate.a == 1.0,
+		"heights 2..98 %%: %s; touch low %.2f, top %.2f, down %.2f" % [str(vals), low, top, eased])
+	var brake := ctl.brake
+	var bv := [brake._value_at(Vector2(10, brake.size.y * 0.98)), brake._value_at(Vector2(10, brake.size.y * 0.5)), brake._value_at(Vector2(10, brake.size.y * 0.05))]
+	check("brake progressive the same way (bottom 0, middle about half, top full)", bv[0] == 0.0 and absf(bv[1] - 0.55) < 0.05 and bv[2] == 1.0, str(bv))
+	# no stuck input: the app going to the background releases every held pedal
+	_touch_el(gas, 1, true)
+	_touch_el(brake, 2, true)
+	var both := gas.is_held() and brake.is_held() and gas.value > 0.0 and brake.value > 0.0
+	gas.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	brake.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check("app sent to the background releases held pedals (no stuck throttle or brake)",
+		both and not gas.is_held() and not brake.is_held() and gas.value == 0.0 and brake.value == 0.0, "")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ctl.layout.file_path))
+	ctl.layout.file_path = file0
+	ctl.cancel_all_input()
 
 
 func _touch_el(el: UiElement, index: int, pressed: bool) -> void:

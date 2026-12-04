@@ -54,6 +54,21 @@ var assists: DriverAssists
 var seatbelt := false
 
 var _kb_steer := 0.0
+var _kb_hold := 0.0 ## s the keys / ◀ ▶ have been held in one direction (progressive ramp)
+var sensitivity := 1.0 ## steering sensitivity in use (eases towards the setting, see steer_sensitivity_at)
+
+## Keyboard / ◀ ▶ ramp: input per second at 100 %, starting at KB_START of it and reaching the full
+## rate after KB_BUILD s of holding, so a tap is a small correction and a long press turns fully.
+const KB_RATE := 2.0
+const KB_RETURN := 3.0
+const KB_START := 0.4
+const KB_BUILD := 0.5
+## Above 100 % the extra sensitivity fades out between these speeds (km/h), so the truck stays
+## calm on the highway; below 100 % always applies.
+const SENS_FADE_FROM := 60.0
+const SENS_FADE_TO := 100.0
+const SENS_HIGHWAY_KEEP := 0.3 ## share of the extra sensitivity kept at highway speed
+const SENS_EASE := 1.0 ## sensitivity units per second (applied smoothly)
 
 
 func setup(p_truck: TruckVehicle, p_camera: DrivingCamera, p_controls: DrivingControls, p_lights: TruckLights, p_assists: DriverAssists) -> void:
@@ -157,6 +172,15 @@ func do_action(a: String) -> void:
 	_flush_assist_message()
 
 
+## Sensitivity used at `kmh`: the setting, except that above 100 % the extra fades to
+## SENS_HIGHWAY_KEEP of itself between SENS_FADE_FROM and SENS_FADE_TO km/h.
+static func steer_sensitivity_at(setting: float, kmh: float) -> float:
+	if setting <= 1.0:
+		return setting
+	var f := clampf((kmh - SENS_FADE_FROM) / (SENS_FADE_TO - SENS_FADE_FROM), 0.0, 1.0)
+	return 1.0 + (setting - 1.0) * lerpf(1.0, SENS_HIGHWAY_KEEP, f)
+
+
 func _flush_assist_message() -> void:
 	if assists.message != "":
 		message.emit(assists.message)
@@ -166,14 +190,23 @@ func _flush_assist_message() -> void:
 func _physics_process(delta: float) -> void:
 	if truck == null:
 		return
-	# keyboard and ◀ ▶ buttons ramp like a real wheel; the touch wheel is absolute
+	# steering sensitivity (settings), eased in and held back at highway speed
+	var target_sens := steer_sensitivity_at(controls.steer_sensitivity, absf(truck.speed_kmh()))
+	sensitivity = move_toward(sensitivity, target_sens, SENS_EASE * delta)
+	var wheel := controls.wheel
+	wheel.set_sensitivity(sensitivity)
+	# keyboard and ◀ ▶ buttons ramp progressively like a real wheel; the touch wheel is absolute
 	var kb := Input.get_action_strength("drive_left") - Input.get_action_strength("drive_right")
 	kb = clampf(kb + controls.arrow_steer(), -1.0, 1.0)
 	if absf(kb) > 0.01:
-		_kb_steer = move_toward(_kb_steer, kb, 2.0 * delta)
+		if signf(kb) != signf(_kb_steer) and absf(_kb_steer) > 0.05:
+			_kb_hold = 0.0 # reversing direction: start the ramp again
+		_kb_hold += delta
+		var build := clampf(KB_START + (1.0 - KB_START) * _kb_hold / KB_BUILD, KB_START, 1.0)
+		_kb_steer = move_toward(_kb_steer, kb, KB_RATE * sensitivity * build * delta)
 	else:
-		_kb_steer = move_toward(_kb_steer, 0.0, 3.0 * delta)
-	var wheel := controls.wheel
+		_kb_hold = 0.0
+		_kb_steer = move_toward(_kb_steer, 0.0, KB_RETURN * delta)
 	var steer := 0.0
 	if wheel.visible and wheel.is_held():
 		steer = wheel.value

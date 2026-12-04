@@ -116,6 +116,7 @@ func _build_ui() -> void:
 	menu.name = "Menu"
 	ui_layer.add_child(menu)
 	menu.chosen.connect(_on_menu)
+	menu.slider_changed.connect(_on_menu_slider)
 	input = VehicleInput.new()
 	input.name = "VehicleInput"
 	add_child(input)
@@ -161,6 +162,7 @@ func open_menu(title := "PAUSED") -> void:
 	menu.open(title, [
 		["resume", "RESUME"],
 		["layout", "EDIT CONTROL LAYOUT"],
+		["controls", "CONTROLS…"],
 		["fps", I18n.t("FRAME CAP: %d FPS") % Engine.max_fps],
 		["language", I18n.t("LANGUAGE: %s") % I18n.SHORT_NAMES[I18n.current()]],
 		["reset", "RESET TRUCK…"],
@@ -178,6 +180,30 @@ func open_language_menu() -> void:
 	menu.open("LANGUAGE", items)
 	for code in I18n.LANGUAGES:
 		menu.item_button("lang_" + code).set_lit(code == I18n.current())
+
+
+## Controls settings: steering mode A (wheel) or B (◀ ▶ arrows) and the steering sensitivity
+## (50–150 %, a slider). Both are saved with the control layout's preferences.
+func open_controls_menu() -> void:
+	set_paused(true)
+	menu.open("CONTROLS", [
+		["steer_wheel", "STEERING: WHEEL"],
+		["steer_buttons", "STEERING: ◀ ▶ ARROWS"],
+		["steer_sens", "STEERING SENSITIVITY: %d %%", {"slider": true, "min": DrivingControls.SENS_MIN,
+			"max": DrivingControls.SENS_MAX, "step": DrivingControls.SENS_STEP, "value": controls.steer_sensitivity}],
+		["back", "BACK"],
+	])
+	_light_steer_mode()
+
+
+func _light_steer_mode() -> void:
+	menu.item_button("steer_wheel").set_lit(controls.steer_mode == "wheel")
+	menu.item_button("steer_buttons").set_lit(controls.steer_mode == "buttons")
+
+
+func _on_menu_slider(item: String, v: float) -> void:
+	if item == "steer_sens":
+		controls.set_steer_sensitivity(v)
 
 
 func open_reset_confirm() -> void:
@@ -220,6 +246,11 @@ func _on_menu(item: String) -> void:
 				b.set_text(I18n.t("FRAME CAP: %d FPS") % Engine.max_fps)
 		"language":
 			open_language_menu()
+		"controls":
+			open_controls_menu()
+		"steer_wheel", "steer_buttons":
+			controls.set_steer_mode("buttons" if item == "steer_buttons" else "wheel")
+			_light_steer_mode()
 		"back":
 			open_menu(_menu_title)
 		"reset":

@@ -4,11 +4,12 @@ class_name UiMenu
 extends Control
 
 signal chosen(item: String)
+signal slider_changed(item: String, value: float)
 
 var _panel_rect := Rect2()
 var _title := ""
 var _body := ""
-var _buttons: Array[UiButton] = []
+var _buttons: Array[UiElement] = [] ## buttons and sliders, top to bottom
 
 
 func _ready() -> void:
@@ -19,7 +20,8 @@ func _ready() -> void:
 	resized.connect(_layout)
 
 
-## items: Array of [id, label]
+## items: Array of [id, label] (a button) or [id, label, {"slider": true, "min", "max", "step",
+## "value"}] (a slider; its label may hold "%d" for the value in percent).
 func open(title: String, items: Array, body := "") -> void:
 	_title = title
 	_body = body
@@ -27,6 +29,19 @@ func open(title: String, items: Array, body := "") -> void:
 		b.queue_free()
 	_buttons.clear()
 	for it in items:
+		if it.size() > 2 and it[2] is Dictionary and it[2].get("slider", false):
+			var o: Dictionary = it[2]
+			var sl := UiSlider.new()
+			sl.id = it[0]
+			sl.label = it[1]
+			sl.min_value = o.get("min", 0.0)
+			sl.max_value = o.get("max", 1.0)
+			sl.step = o.get("step", 0.05)
+			sl.value = o.get("value", sl.min_value)
+			sl.value_changed.connect(func(v: float) -> void: slider_changed.emit(sl.id, v))
+			add_child(sl)
+			_buttons.append(sl)
+			continue
 		var b := UiButton.new()
 		b.id = it[0]
 		b.text = it[1]
@@ -46,7 +61,14 @@ func _notification(what: int) -> void:
 func item_button(item: String) -> UiButton:
 	for b in _buttons:
 		if b.id == item and not b.is_queued_for_deletion():
-			return b
+			return b as UiButton
+	return null
+
+
+func item_slider(item: String) -> UiSlider:
+	for b in _buttons:
+		if b.id == item and not b.is_queued_for_deletion():
+			return b as UiSlider
 	return null
 
 
@@ -56,15 +78,22 @@ func _layout() -> void:
 	var bh := 48.0 * u
 	var gap := 10.0 * u
 	var top := (64.0 + (34.0 if _body != "" else 0.0)) * u
-	var h := top + _buttons.size() * (bh + gap) + 14.0 * u
+	var h := top + 14.0 * u
+	for b in _buttons:
+		h += _row_h(b, bh) + gap
 	_panel_rect = Rect2((size - Vector2(bw + 48.0 * u, h)) * 0.5, Vector2(bw + 48.0 * u, h))
 	var y := _panel_rect.position.y + top
 	for b in _buttons:
 		b.position = Vector2(_panel_rect.position.x + 24.0 * u, y)
-		b.size = Vector2(bw, bh)
-		b.text_size = int(18 * u)
-		y += bh + gap
+		b.size = Vector2(bw, _row_h(b, bh))
+		b.set("text_size", int(18 * u))
+		y += _row_h(b, bh) + gap
 	queue_redraw()
+
+
+## Sliders are taller: caption above, track below.
+static func _row_h(b: UiElement, bh: float) -> float:
+	return bh * 1.5 if b is UiSlider else bh
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

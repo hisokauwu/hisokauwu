@@ -82,6 +82,10 @@ func _gui_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED:
 		queue_redraw() # language changed (I18n): texts are drawn by hand
+	# no stuck input: a control that is hidden (steering mode switched) or an app sent to the
+	# background (Android notification, home button – its touch release never arrives) lets go
+	if (what == NOTIFICATION_VISIBILITY_CHANGED and not visible) or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel_input()
 	if what == NOTIFICATION_MOUSE_EXIT and release_on_exit and _mouse:
 		_mouse = false
 		_up(Vector2(-1.0, -1.0))
