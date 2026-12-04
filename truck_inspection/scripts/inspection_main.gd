@@ -176,6 +176,14 @@ func _build_ui() -> void:
 		hide.text = "Show UI" if on else "Hide UI")
 	_ui_root.add_child(hide)
 
+	# Driving phase: open the driving scene (scenes/driving.tscn).
+	var drive := _button("Drive")
+	drive.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	drive.position = Vector2(-240, -56)
+	drive.custom_minimum_size = Vector2(110, 40)
+	drive.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/driving.tscn"))
+	_ui_root.add_child(drive)
+
 
 func _materials_tab() -> Control:
 	var v := VBoxContainer.new()

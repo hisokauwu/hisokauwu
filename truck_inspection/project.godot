@@ -32,3 +32,9 @@ lights_and_shadows/positional_shadow/atlas_size=0
 lights_and_shadows/positional_shadow/atlas_size.mobile=0
 reflections/sky_reflections/roughness_layers=6
 environment/defaults/default_clear_color=Color(0.42, 0.44, 0.47, 1)
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=4

@@ -69,3 +69,20 @@ repository root (`scripts/`, `shaders/`) is untouched.
   sound card in the container).
 * Added `docs/.gdignore`: the import step was creating `.import` files for the documentation
   screenshots, which would also have shipped ~2 MB of screenshots inside the Android build.
+
+## M1 – driving scene, ground, body and suspension
+* New `scenes/driving.tscn` + `scripts/driving/`: `driving_main.gd` (scene controller),
+  `truck_vehicle.gd` (RigidBody3D, custom ray-cast suspension, anti-roll bars), `truck_wheel.gd`,
+  `vehicle_config.gd` (all tuning, generic values), `test_track.gd` (ground, test road, 8 % hill,
+  speed bumps, cone slalom, skid-pad ring – all built from primitives, no external assets),
+  `drive_test.gd` (`--drivetest`).
+* New shaders `materials/driving/ground.gdshader`, `road.gdshader` (no textures).
+* The GLB is reused unchanged inside the truck body, with `TruckInspector` for the materials.
+  Wheel positions come from the GLB's wheel nodes (front z 0.95, rear z −2.65, track 2.19 m).
+* `project.godot`: Jolt Physics, 60 Hz physics, max 4 physics steps per frame. Physics
+  interpolation is switched on only while the driving scene is open.
+* `inspection_main.gd`: one addition – a **Drive** button (bottom right) that opens the driving scene.
+* Fixed during testing: physics interpolation was enabled after the track was built, so the
+  track was drawn at the origin. It is now enabled in `_enter_tree()`.
+* Tests: `--drivetest` 6/6 (rest, ride height, level, no drift, 0.5 m drop settles without
+  bottoming); Drive button opens the scene; inspection `--inputtest` still 6/6.

@@ -1,0 +1,73 @@
+## Tuning values for the driving simulation of the generic tractor unit.
+## All numbers are generic heavy-truck values chosen for plausible behaviour; they are NOT the
+## specification of any real truck (in particular not of a Scania S 770).
+## Units: SI (kg, m, s, N, N·m). Truck frame: +Z forward, +X left, +Y up.
+class_name VehicleConfig
+extends Resource
+
+@export_group("Body")
+@export var mass := 8200.0 ## unladen 4x2 tractor unit
+@export var center_of_mass := Vector3(0.0, 1.1, -0.49) ## gives ~60 % of the weight on the front axle
+@export var inertia := Vector3(29000.0, 30000.0, 9000.0) ## pitch (X), yaw (Y), roll (Z)
+@export var drag_area := 5.4 ## Cd · A (m²)
+@export var rolling_resistance := 0.007
+
+@export_group("Suspension")
+@export var travel_up := 0.12 ## bump travel from the model's ride height
+@export var travel_down := 0.16 ## rebound travel
+@export var front_frequency := 1.6 ## natural frequency, Hz
+@export var rear_frequency := 1.5
+@export var damping_ratio := 0.38
+@export var anti_roll_front := 90000.0 ## N/m of left/right compression difference
+@export var anti_roll_rear := 70000.0
+@export var bump_stop_rate := 900000.0 ## N/m beyond travel_up
+@export var force_height := 0.35 ## tyre forces act this far above the contact (roll-centre approx.)
+
+@export_group("Tyres")
+@export var wheel_radius := 0.52
+@export var grip := 0.9 ## friction coefficient, dry asphalt
+@export var lateral_b := 14.0 ## simplified Pacejka: F = μN · sin(C · atan(B · α))
+@export var lateral_c := 1.35
+@export var front_wheel_inertia := 18.0
+@export var rear_wheel_inertia := 32.0 ## dual wheels
+
+@export_group("Steering")
+@export var max_steer_deg := 35.0
+@export var min_steer_deg_at_speed := 7.0 ## limit at high_speed_kmh
+@export var high_speed_kmh := 80.0
+@export var steer_rate_deg := 40.0 ## road-wheel degrees per second
+@export var steering_ratio := 18.0 ## steering-wheel / road-wheel angle
+
+@export_group("Engine")
+## rpm -> full-load torque (N·m). Generic heavy diesel curve.
+@export var torque_rpm := PackedFloat32Array([500.0, 800.0, 1000.0, 1400.0, 1700.0, 2000.0, 2200.0])
+@export var torque_nm := PackedFloat32Array([1200.0, 2100.0, 2500.0, 2500.0, 2250.0, 1800.0, 0.0])
+@export var idle_rpm := 600.0
+@export var max_rpm := 2100.0 ## governor cut-off
+@export var stall_rpm := 350.0
+@export var engine_inertia := 3.5 ## engine + flywheel, kg·m²
+@export var engine_friction := 90.0 ## N·m at idle (engine braking grows with rpm)
+@export var engine_friction_per_rpm := 0.09
+
+@export_group("Transmission")
+@export var gear_ratios := PackedFloat32Array([14.93, 11.64, 9.02, 7.04, 5.4, 4.21, 3.54, 2.76, 2.14, 1.67, 1.28, 1.0])
+@export var reverse_ratio := 13.0
+@export var final_drive := 2.85
+@export var driveline_efficiency := 0.92
+@export var clutch_max_torque := 3500.0 ## at the gearbox input
+@export var shift_time := 0.45
+@export var auto_up_rpm_light := 1250.0 ## upshift point at light throttle
+@export var auto_up_rpm_full := 1850.0 ## upshift point at full throttle
+@export var auto_down_rpm := 950.0
+@export var auto_start_gear := 2
+
+@export_group("Brakes")
+@export var brake_torque_front := 11000.0 ## per wheel, N·m
+@export var brake_torque_rear := 13000.0
+@export var brake_lag := 0.18 ## air-brake pressure time constant, s
+@export var parking_brake_torque := 16000.0 ## rear wheels
+@export var abs_enabled := true
+
+@export_group("Limits")
+@export var speed_limit_kmh := 90.0
+@export var reverse_limit_kmh := 12.0
