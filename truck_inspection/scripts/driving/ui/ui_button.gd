@@ -82,7 +82,7 @@ var _key := ""
 
 func _draw() -> void:
 	var state := 2 if is_down else (1 if (on or lit) else 0)
-	var key := "%s|%d|%s|%s|%s|%s|%d|%d" % [size, state, icon, text, led, pending, shape, text_size]
+	var key := "%s|%d|%s|%s|%s|%s|%d|%d|%s" % [size, state, icon, text, led, pending, shape, text_size, I18n.current()]
 	if key != _key:
 		_key = key
 		_build(state)

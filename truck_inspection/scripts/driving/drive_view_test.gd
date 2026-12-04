@@ -18,6 +18,7 @@ func run(p_main: Node3D) -> void:
 	main = p_main
 	truck = main.truck
 	cam = main.camera
+	I18n.set_language("en", false) # the message checks below are written in English (not saved)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			shots = a.substr(8)

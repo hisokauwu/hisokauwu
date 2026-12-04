@@ -45,6 +45,12 @@ func open(p_controls: Node, p_layout: UiLayout) -> void:
 	_place_toolbar()
 
 
+## Language changed (I18n): texts are drawn by hand, so draw again.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		queue_redraw()
+
+
 func _place_toolbar() -> void:
 	var u := UiLayout.unit(size)
 	var w := 96.0 * u

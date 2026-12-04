@@ -37,6 +37,12 @@ func open(title: String, items: Array, body := "") -> void:
 	_layout()
 
 
+## Language changed (I18n): texts are drawn by hand, so draw again.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		queue_redraw()
+
+
 func item_button(item: String) -> UiButton:
 	for b in _buttons:
 		if b.id == item and not b.is_queued_for_deletion():

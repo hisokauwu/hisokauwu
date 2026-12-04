@@ -37,6 +37,8 @@ func run(p_main: Node3D) -> void:
 	await test_manual()
 	await test_engine_off()
 	await test_audio()
+	await test_control_layout()
+	await test_language()
 	await test_cost()
 	print("DRIVETEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	main.sound._exit_tree()
@@ -1018,6 +1020,175 @@ func test_audio() -> void:
 	check("STOP plays the shutdown recording", _playing("engine_stop"), s.describe())
 	await _seconds(3.0)
 	check("engine loops are silent after shutdown", not _playing("engine_idle") and not _playing("engine_running"), s.describe())
+
+
+# ------------------------------------------------------------------ control layout and language
+
+## Same rules as the view test: on screen (inside the safe area), centre clear, no overlaps, ≥ 28 px.
+func _layout_problems(rects: Dictionary, vp: Vector2, safe := Rect2()) -> PackedStringArray:
+	var out := PackedStringArray()
+	var area := Rect2(Vector2.ZERO, vp) if safe.size == Vector2.ZERO else safe
+	var centre := Rect2(vp.x * 0.28, vp.y * 0.17, vp.x * 0.44, vp.y * 0.5)
+	var ids: Array = rects.keys()
+	var u := UiLayout.unit(vp)
+	for i in ids.size():
+		var r: Rect2 = rects[ids[i]]
+		if not area.grow(0.5).encloses(r):
+			out.append("%s off screen" % ids[i])
+		if r.intersects(centre):
+			out.append("%s in the centre" % ids[i])
+		if minf(r.size.x, r.size.y) < 28.0 * u:
+			out.append("%s too small" % ids[i])
+		for j in range(i + 1, ids.size()):
+			if r.intersects(rects[ids[j]]):
+				out.append("%s/%s overlap" % [ids[i], ids[j]])
+	return out
+
+
+func test_control_layout() -> void:
+	var ctl: DrivingControls = main.controls
+	var lay := UiLayout.new() # the default layout (a saved user layout is not used here)
+	lay.defaults = ctl.layout.defaults
+	lay.reset()
+	var shapes := {"16:9 1280x720": Vector2(1280, 720), "16:10": Vector2(1280, 800), "4:3": Vector2(1280, 960),
+		"19.5:9": Vector2(1560, 720), "GT30 Pro 2436x1080": Vector2(1624, 720), "21:9": Vector2(1680, 720),
+		"tablet 960x720": Vector2(960, 720)}
+	var all_ok := true
+	var detail := ""
+	for k in shapes:
+		var vp: Vector2 = shapes[k]
+		var rects := {}
+		for id in ctl.element_ids():
+			rects[id] = lay.rect_for(id, vp)
+		var probs := _layout_problems(rects, vp)
+		if not probs.is_empty():
+			all_ok = false
+			detail += "%s: %s  " % [k, ", ".join(probs)]
+	check("control layout on 7 screen shapes: on screen, no overlaps, centre clear", all_ok, detail)
+	lay.safe_left = 60.0
+	lay.safe_right = 60.0
+	var gt := Vector2(1624, 720)
+	var rects2 := {}
+	for id in ctl.element_ids():
+		rects2[id] = lay.rect_for(id, gt)
+	var probs2 := _layout_problems(rects2, gt, Rect2(60.0, 0.0, gt.x - 120.0, gt.y))
+	check("control layout with a 60-unit camera cut-out each side (GT30 Pro shape)", probs2.is_empty(), ", ".join(probs2))
+	lay.safe_left = 0.0
+	lay.safe_right = 0.0
+	# the new arrangement: accelerator up on the right edge, gear selector and + / − within thumb
+	# reach between the accelerator and the brake, steering wheel and brake where they were
+	var vp0 := Vector2(1280, 720)
+	var gas := lay.rect_for("gas", vp0)
+	var brake := lay.rect_for("brake", vp0)
+	var sel := lay.rect_for("selector", vp0)
+	var up := lay.rect_for("shift_up", vp0)
+	var dn := lay.rect_for("shift_down", vp0)
+	var eng := lay.rect_for("engine", vp0)
+	check("accelerator in the upper position: above the brake, right edge, below the engine button",
+		gas.position.y < brake.position.y - 100.0 and gas.end.y <= brake.end.y and gas.position.x > brake.end.x
+		and gas.position.y > eng.end.y, "gas %s, brake %s" % [gas, brake])
+	check("gear selector just above the brake, + / − beside it, all in the lower right",
+		sel.end.y < brake.position.y and sel.end.y > brake.position.y - 40.0 and absf(sel.get_center().x - brake.get_center().x) < 30.0
+		and up.end.x < sel.position.x and dn.end.x < sel.position.x and up.end.y < dn.position.y
+		and up.position.y > vp0.y * 0.45 and sel.position.y > vp0.y * 0.4, "selector %s, + %s, − %s" % [sel, up, dn])
+	var unchanged := {"wheel": [Vector2(0, 1), Vector2(94, -248), Vector2(172, 172)],
+		"brake": [Vector2(1, 1), Vector2(-241, -168), Vector2(83, 83)]}
+	var same := true
+	for id in unchanged:
+		same = same and lay.defaults[id] == unchanged[id]
+	check("steering wheel and brake pedal keep their positions", same, str([lay.defaults["wheel"], lay.defaults["brake"]]))
+	check("moved controls stay editable in the layout editor (in the layout, movable and resizable)",
+		ctl.element_ids().has("gas") and ctl.element_ids().has("selector") and ctl.element_ids().has("shift_up")
+		and ctl.element_ids().has("shift_down") and not ctl.keeps_aspect("gas"), "")
+	# multitouch: accelerator, brake, gear selector and steering wheel each follow their own finger
+	# (touch index), so all four are held at once and each lets go only of its own finger
+	ctl.apply_layout()
+	await _ticks(2)
+	var fingers := {1: ctl.gas, 2: ctl.brake, 3: ctl.selector, 4: ctl.wheel}
+	for i in fingers:
+		_touch_el(fingers[i], i, true)
+	var held := []
+	for i in fingers:
+		held.append((fingers[i] as UiElement).is_held())
+	_touch_el(ctl.gas, 2, false) # another finger lifting does not release the accelerator
+	var gas_kept := ctl.gas.is_held()
+	for i in fingers:
+		_touch_el(fingers[i], i, false)
+	var released := true
+	for i in fingers:
+		released = released and not (fingers[i] as UiElement).is_held()
+	check("multitouch: accelerator, brake, gear selector and wheel held at once, each released by its own finger",
+		not held.has(false) and gas_kept and released, "held %s, accelerator kept %s" % [held, gas_kept])
+	ctl.cancel_all_input()
+	var d := truck.drivetrain
+	d.manual = false
+	d.set_selector("N", 0.0)
+	truck.throttle_input = 0.0
+	truck.brake_input = 0.0
+	await _ticks(2)
+
+
+func _touch_el(el: UiElement, index: int, pressed: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = el.size * 0.5 if el.size.x > 0.0 else Vector2(10, 10)
+	e.pressed = pressed
+	el._gui_input(e)
+
+
+func test_language() -> void:
+	var saved := FileAccess.file_exists(I18n.FILE)
+	check("default language is Latin American Spanish", I18n.DEFAULT == "es_419" and (saved or I18n.current() == "es_419"),
+		"current %s, saved file %s" % [I18n.current(), saved])
+	I18n.set_language("es_419", false)
+	# every control name, label, menu and message in the table is translated
+	var ctl: DrivingControls = main.controls
+	var missing := PackedStringArray()
+	var keys := ["RESUME", "EDIT CONTROL LAYOUT", "FRAME CAP: %d FPS", "LANGUAGE: %s", "RESET TRUCK…", "BACK TO INSPECTION",
+		"PAUSED", "MENU", "LANGUAGE", "BACK", "RESET TRUCK?", "RESET TRUCK", "CANCEL", "SAVE", "RESET\nCONTROL", "RESET\nALL",
+		"ENGINE\nSTART\nSTOP", "HOLD", "ENG", "%s view   %d FPS (cap %d)", "TRIP %.1f km   %d:%02d:%02d",
+		"Press ENGINE START/STOP, select D, then press the accelerator", "Stop the truck before selecting %s",
+		"Reverse selected – slowing to a stop, then reversing", "Cruise control set: %d km/h", "Hill-hold on", "Chase", "Cabin", "Wheel",
+		"EDIT LAYOUT – drag a control to move it · drag its corner square or pinch to resize"]
+	for id in ctl.element_ids():
+		keys.append(ctl.element_name(id))
+	for k in keys:
+		if I18n.t(k) == k:
+			missing.append(k)
+	check("Spanish: all control names, menus, HUD labels and messages translated", missing.is_empty(), ", ".join(missing))
+	check("Spanish: formatted texts keep their placeholders", (I18n.t("Cruise control set: %d km/h") % 60) == "Control crucero fijado: 60 km/h"
+		and (I18n.t("TRIP %.1f km   %d:%02d:%02d") % [1.25, 0, 5, 9]).begins_with("VIAJE 1.2"), "")
+	# the language item in the pause menu
+	main.open_menu("PAUSED")
+	var item := main.menu.item_button("language")
+	check("pause menu has a language item, showing the current language", item != null and I18n.t("LANGUAGE: %s") % "X" == "IDIOMA: X"
+		and item.text.begins_with("IDIOMA: ESPA"), item.text if item else "no item")
+	main._on_menu("language")
+	var b_en: UiButton = main.menu.item_button("lang_en")
+	var b_es: UiButton = main.menu.item_button("lang_es_419")
+	check("language menu lists Spanish (current, lit) and English", b_en != null and b_es != null and b_es.lit and not b_en.lit, "")
+	var prev_cfg := ConfigFile.new()
+	var had_cfg := prev_cfg.load(I18n.FILE) == OK
+	main._on_menu("lang_en")
+	var cfg := ConfigFile.new()
+	var stored := str(cfg.get_value("general", "language", "")) if cfg.load(I18n.FILE) == OK else "(no file)"
+	check("choosing English applies it everywhere and saves the preference",
+		I18n.current() == "en" and TranslationServer.get_locale().begins_with("en") and I18n.t("RESUME") == "RESUME"
+		and stored == "en" and main.message_label.text == "Language: English" and main.menu.item_button("resume") != null,
+		"locale %s, stored %s, message '%s'" % [TranslationServer.get_locale(), stored, main.message_label.text])
+	check("saved preference is read back", I18n.load_saved() == "en", I18n.load_saved())
+	main._on_menu("language")
+	main._on_menu("lang_es_419")
+	check("back to Spanish: saved, menu and messages in Spanish", I18n.current() == "es_419" and I18n.load_saved() == "es_419"
+		and I18n.t("RESUME") == "CONTINUAR" and main.message_label.text == "Idioma: Español (Latinoamérica)", main.message_label.text)
+	main.input.do_action("seatbelt")
+	var msg: String = main.message_label.text
+	main.input.do_action("seatbelt")
+	check("driving messages appear in the selected language", msg == "Cinturón abrochado" or msg == "Cinturón desabrochado", msg)
+	main.close_menu()
+	if not had_cfg:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(I18n.FILE)) # leave no file behind
+	await _ticks(2)
 
 
 # ------------------------------------------------------------------ M7: CPU cost of the simulation

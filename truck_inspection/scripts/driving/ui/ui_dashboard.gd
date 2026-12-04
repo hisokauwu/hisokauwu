@@ -183,7 +183,7 @@ func _draw_live() -> void:
 			var widths := []
 			var total := 0.0
 			for nme in lamps:
-				var w := 16.0 if nme in ICON_LAMPS else f.get_string_size(nme, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+				var w := 16.0 if nme in ICON_LAMPS else f.get_string_size(I18n.t(nme), HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 				widths.append(w)
 				total += w
 			var gap := clampf((206.0 - total) / maxf(lamps.size() - 1, 1), 2.0, 10.0)

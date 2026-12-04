@@ -80,6 +80,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		queue_redraw() # language changed (I18n): texts are drawn by hand
 	if what == NOTIFICATION_MOUSE_EXIT and release_on_exit and _mouse:
 		_mouse = false
 		_up(Vector2(-1.0, -1.0))

@@ -299,3 +299,26 @@ repository root (`scripts/`, `shaders/`) is untouched.
     gain 1 up to 50 km/h, smooth, 2.0 from 70 km/h, ≤ 2.5 even if configured higher; cabin wheel
     follows the physical angle; touch wheel full at 270°, smooth spring-back; quarter turn of the
     270° wheel at 90 km/h < 0.5 g. `drive_view_test.gd`: quarter-turn range updated for 270°.
+
+## Language, control layout, reverse while rolling
+
+* Language: `scripts/driving/i18n.gd` registers a Latin American Spanish table (default) with
+  Godot's TranslationServer; English stays available. Pause menu → IDIOMA / LANGUAGE, saved in
+  `user://settings.cfg`. Menus, buttons, the layout editor, HUD/dashboard labels, control names and
+  messages of the driving scene, and the inspection viewer's labels follow the choice (custom-drawn
+  texts translate in `UiGeom`; formatted texts translate their format string).
+* Control layout (`ui/driving_controls.gd`, defaults only – a layout saved with the editor is kept):
+  accelerator moved up to the right edge (above the brake's level, below ENGINE START/STOP); gear
+  selector moved from the upper right to just above the brake, + / − beside it. Steering wheel,
+  brake and other controls unchanged; all still movable/resizable in the layout editor.
+* Reverse while rolling (`truck_drivetrain.gd`, `truck_vehicle.gd`, `vehicle_config.gd`): R is no
+  longer refused while moving forward (nor D while rolling back). The gearbox goes to neutral at
+  once (no gear against the wheels), the pedal is ignored meanwhile, and a service-brake demand
+  (0.3, up to 0.45 with the accelerator held; ramped at 1/s, eased near the stop) goes through the
+  normal air-brake lag and ABS. Below 2 km/h the new gear engages, then the demand fades and the
+  truck drives the new way. N or D during the transition cancels it. P is still refused while
+  rolling. Engine, clutch, tyres, suspension, ABS/ASR unchanged.
+* Tests (`drive_test.gd`): R at 30 km/h (accelerator held) and at 80 km/h, D while rolling back,
+  cancelling; deceleration, jerk, no reverse torque while rolling forward, no wheel lock, heading,
+  release of the brakes. Layout on 7 screen shapes and with a camera cut-out, new positions,
+  multitouch of the moved controls. Language: default, translations complete, menu switch, saved.

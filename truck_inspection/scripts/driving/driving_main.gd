@@ -31,6 +31,7 @@ var screenshot_dir := "" ## "" = Pictures/TruckDrive if writable, else user://sc
 var last_screenshot := ""
 var _spawn := Transform3D()
 var _message_time := 0.0
+var _menu_title := "PAUSED"
 var _prev_max_fps := 0
 var _prev_quit_on_back := true
 
@@ -55,6 +56,7 @@ func _ready() -> void:
 	reset_physics_interpolation()
 	($Sun as DirectionalLight3D).rotation_degrees = Vector3(-50.0, 35.0, 0.0)
 	_spawn = truck.global_transform
+	I18n.setup() # saved language, Latin American Spanish by default
 	_build_ui()
 	flash("Press ENGINE START/STOP, select D, then press the accelerator")
 	var args := OS.get_cmdline_user_args()
@@ -140,7 +142,7 @@ func _process(delta: float) -> void:
 
 
 func flash(text: String) -> void:
-	message_label.text = text
+	message_label.text = I18n.t(text)
 	_message_time = 2.5
 
 
@@ -155,13 +157,27 @@ func set_paused(on: bool) -> void:
 
 func open_menu(title := "PAUSED") -> void:
 	set_paused(true)
+	_menu_title = title
 	menu.open(title, [
 		["resume", "RESUME"],
 		["layout", "EDIT CONTROL LAYOUT"],
-		["fps", "FRAME CAP: %d FPS" % Engine.max_fps],
+		["fps", I18n.t("FRAME CAP: %d FPS") % Engine.max_fps],
+		["language", I18n.t("LANGUAGE: %s") % I18n.SHORT_NAMES[I18n.current()]],
 		["reset", "RESET TRUCK…"],
 		["inspect", "BACK TO INSPECTION"],
 	])
+
+
+## Language choice: one button per language (the current one lit), saved when chosen.
+func open_language_menu() -> void:
+	set_paused(true)
+	var items := []
+	for code in I18n.LANGUAGES:
+		items.append(["lang_" + code, I18n.MENU_NAMES[code]])
+	items.append(["back", "BACK"])
+	menu.open("LANGUAGE", items)
+	for code in I18n.LANGUAGES:
+		menu.item_button("lang_" + code).set_lit(code == I18n.current())
 
 
 func open_reset_confirm() -> void:
@@ -201,13 +217,21 @@ func _on_menu(item: String) -> void:
 			input.do_action("fps")
 			var b := menu.item_button("fps")
 			if b:
-				b.set_text("FRAME CAP: %d FPS" % Engine.max_fps)
+				b.set_text(I18n.t("FRAME CAP: %d FPS") % Engine.max_fps)
+		"language":
+			open_language_menu()
+		"back":
+			open_menu(_menu_title)
 		"reset":
 			open_reset_confirm()
 		"reset_yes":
 			reset_truck()
 			close_menu()
 			flash("Truck reset")
+		_ when item.begins_with("lang_"):
+			I18n.set_language(item.substr(5))
+			open_menu(_menu_title)
+			flash(I18n.t("Language: %s") % I18n.language_name())
 		"inspect":
 			get_tree().paused = false
 			get_tree().change_scene_to_file.call_deferred(INSPECTION_SCENE)
@@ -253,4 +277,4 @@ func take_screenshot() -> void:
 		path = "user://screenshots".path_join(path.get_file())
 		err = img.save_png(path)
 	last_screenshot = path if err == OK else ""
-	flash("Screenshot saved: %s" % ProjectSettings.globalize_path(path) if err == OK else "Screenshot failed (error %d)" % err)
+	flash(I18n.t("Screenshot saved: %s") % ProjectSettings.globalize_path(path) if err == OK else I18n.t("Screenshot failed (error %d)") % err)

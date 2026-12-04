@@ -203,13 +203,15 @@ func gradient_quad(p: PackedVector2Array, top: Color, bottom: Color) -> void:
 	_quad(a, b, c, d)
 
 
+## Texts are English keys, drawn in the selected language (I18n); formatted texts arrive
+## already translated and pass through unchanged.
 func text(t: String, pos: Vector2, size: int, col: Color) -> void:
-	texts.append([pos, t, size, col])
+	texts.append([pos, I18n.t(t), size, col])
 
 
 func text_centered(t: String, center: Vector2, size: int, col: Color) -> void:
 	var f := UiTheme.font()
-	var lines := t.split("\n")
+	var lines := I18n.t(t).split("\n")
 	var lh := f.get_height(size) * 0.92
 	var y := center.y - lh * (lines.size() - 1) * 0.5
 	for l in lines:

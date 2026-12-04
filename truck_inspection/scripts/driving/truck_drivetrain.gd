@@ -178,7 +178,7 @@ func _update_direction_change(dt: float, speed_ms: float) -> void:
 				_begin_shift(0)
 			var base := lerpf(c.direction_change_brake, c.direction_change_brake_max, clampf(throttle, 0.0, 1.0))
 			# gentler close to the stop, so the truck does not pitch when it comes to rest
-			demand = base * clampf(against / 3.0, 0.4, 1.0)
+			demand = base * clampf(against / 4.0, 0.25, 1.0)
 		elif gear == target and not shifting:
 			direction_change = 0 # engaged: release the brakes, the truck moves the new way
 		else:

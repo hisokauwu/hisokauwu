@@ -2,9 +2,10 @@
 ## white controls around a clear centre.
 ##   top left: pause, camera, screenshot; left panel (collapsible): horn, headlights, turn signals,
 ##   hazard; bottom left: steering wheel, ◀ ▶ steering buttons, steering-mode switch;
-##   top right: reset truck, wipers (pending), seatbelt, menu; right: gear selector (auto/manual,
-##   P R N D), + / −, cruise control, hill-hold, parking brake, engine start/stop;
-##   bottom right: brake and accelerator; bottom centre: instrument cluster.
+##   top right: reset truck, wipers (pending), seatbelt, menu; right: cruise control, hill-hold,
+##   parking brake, engine start/stop; lower right, within reach of the right thumb: gear selector
+##   (auto/manual, P R N D) with + / − beside it, the accelerator (upper position, right edge) and
+##   the brake below the selector; bottom centre: instrument cluster.
 ## Each control is its own multi-touch element (UiElement), so any combination can be held at once.
 ## Positions/sizes come from UiLayout (responsive, editable with the layout editor, saved).
 ## Vehicle-related actions are emitted as `action(name)` and handled by VehicleInput / driving_main.
@@ -103,10 +104,11 @@ func _build() -> void:
 	_button("menu", "Menu", "menu", TR, Vector2(-85, 30), Vector2(57, 50))
 	# right: gearbox and functions
 	selector = UiGearSelector.new()
-	_add("selector", "Gear selector", selector, TR, Vector2(-246, 151), Vector2(68, 194))
+	# lower right, just above the brake and left of the accelerator: P R N D within thumb reach
+	_add("selector", "Gear selector", selector, BR, Vector2(-240, -385), Vector2(68, 194))
 	selector.cell_pressed.connect(func(c: String) -> void: action.emit("mode" if c == "mode" else "sel_" + c))
-	_button("shift_up", "Shift up (+)", "plus", TR, Vector2(-306, 180), Vector2(50, 46), "up")
-	_button("shift_down", "Shift down (−)", "minus", TR, Vector2(-306, 236), Vector2(50, 46), "down")
+	_button("shift_up", "Shift up (+)", "plus", BR, Vector2(-302, -360), Vector2(50, 46), "up")
+	_button("shift_down", "Shift down (−)", "minus", BR, Vector2(-302, -302), Vector2(50, 46), "down")
 	_button("cruise", "Cruise control", "cruise", TR, Vector2(-158, 151), Vector2(58, 48))
 	_button("hill", "Hill-hold", "hill", TR, Vector2(-88, 151), Vector2(58, 48))
 	_button("park", "Parking brake", "park", TR, Vector2(-130, 222), Vector2(72, 48))
@@ -129,7 +131,8 @@ func _build() -> void:
 	gas = UiPedal.new()
 	gas.min_value = 0.3
 	gas.ridges = 7
-	_add("gas", "Accelerator pedal", gas, BR, Vector2(-152, -213), Vector2(85, 128))
+	# upper position: right edge, above the brake's level, below the engine button
+	_add("gas", "Accelerator pedal", gas, BR, Vector2(-130, -298), Vector2(85, 128))
 	# instruments
 	dashboard = UiDashboard.new()
 	# 25 % narrower and 20 % lower than the first version (510 × 122), same bottom edge
@@ -292,9 +295,9 @@ func _process(delta: float) -> void:
 		"ENG": UiTheme.LAMP_AMBER if not running else off,
 		"LIM": UiTheme.LAMP_AMBER if d.limiter_active else off,
 	}
-	dashboard.info_text = "%s view   %d FPS (cap %d)" % [camera.mode_name(), Engine.get_frames_per_second(), Engine.max_fps]
+	dashboard.info_text = I18n.t("%s view   %d FPS (cap %d)") % [I18n.t(camera.mode_name()), Engine.get_frames_per_second(), Engine.max_fps]
 	var t := int(trip_s)
-	dashboard.trip_text = "TRIP %.1f km   %d:%02d:%02d" % [trip_m / 1000.0, t / 3600, (t / 60) % 60, t % 60]
+	dashboard.trip_text = I18n.t("TRIP %.1f km   %d:%02d:%02d") % [trip_m / 1000.0, t / 3600, (t / 60) % 60, t % 60]
 	# buttons
 	selector.set_state(d.selector, d.manual)
 	(elements["lights"] as UiButton).set_lit(lights.headlights)

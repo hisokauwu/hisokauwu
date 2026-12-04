@@ -110,7 +110,7 @@ func do_action(a: String) -> void:
 		"sel_P", "sel_R", "sel_N", "sel_D":
 			var s := a.substr(4)
 			if not d.set_selector(s, speed):
-				message.emit("Stop the truck before selecting %s" % s)
+				message.emit(I18n.t("Stop the truck before selecting %s") % s)
 			elif d.direction_change < 0:
 				message.emit("Reverse selected – slowing to a stop, then reversing")
 			elif d.direction_change > 0:
@@ -126,11 +126,11 @@ func do_action(a: String) -> void:
 			message.emit("Manual gear shifting (+ / −)" if d.manual else "Automatic gearbox")
 		"camera":
 			camera.cycle_mode()
-			message.emit("%s view" % camera.mode_name())
+			message.emit(I18n.t("%s view") % I18n.t(camera.mode_name()))
 		"fps":
 			# frame-rate cap: 30 (default, steady and cool on the phone) or 60
 			Engine.max_fps = 60 if Engine.max_fps == 30 else 30
-			message.emit("Frame-rate cap: %d FPS" % Engine.max_fps)
+			message.emit(I18n.t("Frame-rate cap: %d FPS") % Engine.max_fps)
 		"horn_on":
 			horn.emit(true)
 		"horn_off":

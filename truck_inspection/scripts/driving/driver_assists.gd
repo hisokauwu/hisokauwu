@@ -30,19 +30,19 @@ func toggle_cruise(truck: TruckVehicle) -> void:
 	var d := truck.drivetrain
 	var v := truck.speed_kmh()
 	if not d.is_running() or d.selector != "D" or v < CRUISE_MIN_KMH:
-		message = "Cruise control: drive in D above %d km/h" % roundi(CRUISE_MIN_KMH)
+		message = I18n.t("Cruise control: drive in D above %d km/h") % roundi(CRUISE_MIN_KMH)
 		return
 	cruise_on = true
 	cruise_kmh = roundf(v)
 	_i = 0.25 # roughly the throttle that holds a steady speed on the flat
-	message = "Cruise control set: %d km/h" % roundi(cruise_kmh)
+	message = I18n.t("Cruise control set: %d km/h") % roundi(cruise_kmh)
 
 
 func toggle_hill_hold() -> void:
 	hill_hold_enabled = not hill_hold_enabled
 	hill_hold_active = false
 	_armed = false
-	message = "Hill-hold %s" % ("on" if hill_hold_enabled else "off")
+	message = "Hill-hold on" if hill_hold_enabled else "Hill-hold off"
 
 
 func reset() -> void:

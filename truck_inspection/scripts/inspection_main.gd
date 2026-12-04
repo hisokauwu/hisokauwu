@@ -34,11 +34,12 @@ func _ready() -> void:
 	turntable_mat.albedo_color = Color(0.29, 0.3, 0.32)
 	turntable_mat.roughness = 0.7
 	($Turntable as MeshInstance3D).material_override = turntable_mat
+	I18n.setup() # language chosen in the driving menu (Latin American Spanish by default)
 	_define_views()
 	_build_ui()
 	set_view("3/4 front", true)
 	truck.materials_changed.connect(_refresh_material_info)
-	audio.engine_state_changed.connect(func(s: String) -> void: _engine_label.text = "Engine: " + s)
+	audio.engine_state_changed.connect(func(s: String) -> void: _engine_label.text = I18n.t("Engine: %s") % I18n.t(s))
 	if "--autotest" in OS.get_cmdline_user_args():
 		_autotest.call_deferred()
 	elif "--inputtest" in OS.get_cmdline_user_args():
@@ -200,7 +201,7 @@ func _materials_tab() -> Control:
 		row.add_child(b)
 		_mode_buttons.append(b)
 	v.add_child(row)
-	v.add_child(_header("Inspect material (%d)" % truck.catalog.size()))
+	v.add_child(_header(I18n.t("Inspect material (%d)") % truck.catalog.size()))
 	_mat_option = OptionButton.new()
 	_mat_option.custom_minimum_size.y = 44
 	_mat_option.add_item("- none -")
@@ -251,7 +252,7 @@ func _wheels_tab() -> Control:
 	v.add_child(c)
 	v.add_child(_header("Wheel rotation preview"))
 	var spin_label := Label.new()
-	spin_label.text = "Rolling speed: 0 km/h"
+	spin_label.text = I18n.t("Rolling speed: %d km/h") % 0
 	v.add_child(spin_label)
 	_spin_slider = HSlider.new()
 	_spin_slider.min_value = -10
@@ -260,7 +261,7 @@ func _wheels_tab() -> Control:
 	_spin_slider.custom_minimum_size.y = 40
 	_spin_slider.value_changed.connect(func(kmh: float) -> void:
 		truck.set_spin_speed(kmh)
-		spin_label.text = "Rolling speed: %d km/h" % kmh)
+		spin_label.text = I18n.t("Rolling speed: %d km/h") % kmh)
 	v.add_child(_spin_slider)
 	var go := HBoxContainer.new()
 	for item in [["Front wheel", "Front wheel"], ["Rear wheels", "Rear wheels"], ["Steering wheel", "Steering wheel"]]:
@@ -272,7 +273,7 @@ func _wheels_tab() -> Control:
 	var note := Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	note.custom_minimum_size.x = 360
-	note.text = "Visual preview only (no vehicle physics). Steering ratio %.0f:1. Wheel nodes from the GLB: Wheel_1_Left/Right (front, single), Wheel_2_Left/Right (rear, dual). Radius %.2f m." % [TruckInspector.STEERING_RATIO, TruckInspector.WHEEL_RADIUS]
+	note.text = I18n.t("Visual preview only (no vehicle physics). Steering ratio %.0f:1. Wheel nodes from the GLB: Wheel_1_Left/Right (front, single), Wheel_2_Left/Right (rear, dual). Radius %.2f m.") % [TruckInspector.STEERING_RATIO, TruckInspector.WHEEL_RADIUS]
 	v.add_child(note)
 	_on_steer(0.0)
 	return v
@@ -294,7 +295,7 @@ func _audio_tab() -> Control:
 	v.add_child(warn)
 	v.add_child(_header("Engine"))
 	_engine_label = Label.new()
-	_engine_label.text = "Engine: off"
+	_engine_label.text = I18n.t("Engine: %s") % I18n.t("off")
 	v.add_child(_engine_label)
 	var er := HBoxContainer.new()
 	for item in [["Start", audio.engine_start], ["Stop", audio.engine_stop], ["Rev", audio.engine_rev]]:
@@ -307,12 +308,12 @@ func _audio_tab() -> Control:
 	loop_opt.custom_minimum_size.y = 40
 	for key in audio.keys_in("engine"):
 		if audio.is_loop(key):
-			loop_opt.add_item("Loop: " + audio.label(key))
+			loop_opt.add_item(I18n.t("Loop: %s") % audio.label(key))
 			loop_opt.set_item_metadata(loop_opt.item_count - 1, key)
 	loop_opt.item_selected.connect(func(i: int) -> void: audio.set_engine_loop(loop_opt.get_item_metadata(i)))
 	v.add_child(loop_opt)
 	for cat in ["engine", "turbo", "brakes", "horn", "environment", "effects"]:
-		v.add_child(_header(cat.capitalize() + (" (individual clips)" if cat == "engine" else "")))
+		v.add_child(_header(I18n.t(cat.capitalize() + (" (individual clips)" if cat == "engine" else ""))))
 		for key in audio.keys_in(cat):
 			var b := _button(("[loop] " if audio.is_loop(key) else "") + audio.label(key))
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -335,19 +336,19 @@ func _info_tab() -> Control:
 	t.custom_minimum_size = Vector2(370, 420)
 	t.add_theme_font_size_override("normal_font_size", 14)
 	t.text = "\n".join(PackedStringArray([
-		"[b]Model[/b]: tractor-unit.glb (original, unmodified)",
-		"Generic tractor unit. Not a Scania S 770: no Scania branding or licence.",
+		I18n.t("[b]Model[/b]: tractor-unit.glb (original, unmodified)"),
+		I18n.t("Generic tractor unit. Not a Scania S 770: no Scania branding or licence."),
 		"Nodes: Body, Steering_Wheel, Wheel_1_Left/Right, Wheel_2_Left/Right",
 		"Triangles: %d   Surfaces: %d   Materials: %d" % [truck.total_triangles(), truck.surface_count(), truck.catalog.size()],
 		"Scale: metres (glTF). Size approx. 3.1 x 3.7 x 6.0 m. Faces +Z.",
 		"",
-		"[b]Credits / licences[/b]",
+		I18n.t("[b]Credits / licences[/b]"),
 		CREDIT,
 		"Textures: Metal055A, Metal059A, Fabric049 (ambientCG naming; licence file not supplied), rubber tread block pattern (source unknown).",
 		"Audio: see docs/ASSET_INVENTORY.md - most clips have no licence information.",
 		"",
-		"[b]Controls[/b]",
-		"Drag: orbit.  Pinch / wheel: zoom.  Two-finger / right-drag: pan.",
+		I18n.t("[b]Controls[/b]"),
+		I18n.t("Drag: orbit.  Pinch / wheel: zoom.  Two-finger / right-drag: pan."),
 	]))
 	v.add_child(t)
 	return v
@@ -405,20 +406,20 @@ func _refresh_material_info() -> void:
 		var parts := PackedStringArray()
 		for c in counts:
 			parts.append("%s %d" % [c, counts[c]])
-		_info_text.text = "Mode: [b]%s[/b]\nPick a material to highlight its surfaces (orange pulse) and read its properties.\nCategories: %s" % [
-			"Original GLB materials" if truck.material_mode == TruckInspector.MaterialMode.ORIGINAL else "Enhanced PBR set", ", ".join(parts)]
+		_info_text.text = I18n.t("Mode: [b]%s[/b]\nPick a material to highlight its surfaces (orange pulse) and read its properties.\nCategories: %s") % [
+			I18n.t("Original GLB materials" if truck.material_mode == TruckInspector.MaterialMode.ORIGINAL else "Enhanced PBR set"), ", ".join(parts)]
 	else:
 		_info_text.text = truck.describe(truck.highlighted)
 
 
 func _on_steer(deg: float) -> void:
 	truck.set_steer(deg)
-	_steer_value.text = "Road wheels: %+.1f deg   Steering wheel: %+.0f deg" % [deg, deg * TruckInspector.STEERING_RATIO]
+	_steer_value.text = I18n.t("Road wheels: %+.1f deg   Steering wheel: %+.0f deg") % [deg, deg * TruckInspector.STEERING_RATIO]
 
 
 func _process(_delta: float) -> void:
 	if _stats_label:
-		_stats_label.text = "FPS %d   draw calls %d   primitives %d   video mem %.0f MB" % [
+		_stats_label.text = I18n.t("FPS %d   draw calls %d   primitives %d   video mem %.0f MB") % [
 			Engine.get_frames_per_second(),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),

@@ -34,19 +34,25 @@ shapes (no image files). Lamp colours (green, amber, red) are used only for warn
 | Reset truck | top right | asks first, then puts the truck back at the start | – |
 | Wipers | top right | **pending**: greyed out; the model's wipers are part of the cab mesh and cannot move | – |
 | Seatbelt | top right | fastens / unfastens; red dashboard lamp while unfastened with the engine running | B |
-| Menu ☰ | top right | menu (paused): resume, edit control layout, frame cap 30/60, reset truck, back to inspection | – |
-| Gear selector | right | top cell: automatic ⇄ manual; P / R / N / D | T, P / R / N / F |
-| + / − | left of the selector | manual shift up / down (switches to manual) | X / Z |
+| Menu ☰ | top right | menu (paused): resume, edit control layout, frame cap 30/60, language (Español (Latinoamérica) – default – / English, saved), reset truck, back to inspection | – |
+| Gear selector | lower right, above the brake | top cell: automatic ⇄ manual; P / R / N / D. R can be selected while rolling forward (and D while rolling back): the gearbox goes to neutral, the brakes are applied gradually (with ABS) until the truck nearly stops, then the gear engages and the truck moves the new way. P only at standstill | T, P / R / N / F |
+| + / − | left of the selector (lower right) | manual shift up / down (switches to manual) | X / Z |
 | Cruise control | right | holds the current speed (D, ≥ 15 km/h); brake, parking brake or leaving D cancels | O |
 | Hill-hold | right | on by default: after stopping with the brake, holds the truck up to 2 s or until the accelerator | J |
 | Parking brake (P) | right | toggle; also released by pressing the accelerator in D / R | Space |
 | ENGINE START/STOP | right | start / stop; LED green = running, amber = cranking | E |
-| Brake / accelerator | bottom right | press anywhere; higher on the pedal = harder | S / W |
+| Brake / accelerator | brake bottom right; accelerator higher up on the right edge | press anywhere; higher on the pedal = harder | S / W |
 | Instrument cluster | bottom centre | rev counter (×100 rpm), speedometer, speed, gear (A9 auto / M9 manual / N / R / P), turn lamps, fuel gauge (display only); ◀ ▶ page the strip: lamps / camera + FPS / trip | – |
 | Look around / zoom | empty screen | drag (finger up = look up, right = look right, in every view); pinch in chase view | mouse |
 
 Every control handles its own fingers, so any combination can be held at once (tested with five:
 wheel, accelerator, brake, + and a camera drag).
+
+### Language
+
+Latin American Spanish by default; Menu → **IDIOMA / LANGUAGE** switches to English and back. The
+choice is saved in `user://settings.cfg` and also applies to the inspection viewer. Texts live in
+`scripts/driving/i18n.gd` (English keys → Spanish).
 
 ### Layout editor
 
