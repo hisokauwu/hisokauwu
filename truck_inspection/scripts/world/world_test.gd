@@ -1089,6 +1089,27 @@ func breakdown() -> void:
 	sun.shadow_enabled = false
 	parts.append("sun shadows %d" % [base - await _prims()])
 	sun.shadow_enabled = true
+	# vegetation by group: node names start with the kind (far_*, grass_*, conifer_a_* ...)
+	var groups := {}
+	for c in r._vegetation_node.get_children():
+		var nm := str(c.name)
+		var g := "far" if nm.begins_with("far_") else ("grass" if nm.begins_with("grass_") else nm.substr(0, nm.rfind("_", nm.rfind("_") - 1)))
+		if g not in groups:
+			groups[g] = []
+		groups[g].append(c)
+	for g: String in groups:
+		for c: Node3D in groups[g]:
+			c.visible = false
+		parts.append("veg.%s %d" % [g, base - await _prims()])
+		for c: Node3D in groups[g]:
+			c.visible = true
+	# tree shadows only
+	for c in r._vegetation_node.get_children():
+		(c as GeometryInstance3D).set_meta("cs", (c as GeometryInstance3D).cast_shadow)
+		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parts.append("tree shadows %d" % [base - await _prims()])
+	for c in r._vegetation_node.get_children():
+		(c as GeometryInstance3D).cast_shadow = (c as GeometryInstance3D).get_meta("cs")
 	print("WORLDTEST: primitives breakdown ", ", ".join(parts))
 
 
@@ -1102,6 +1123,13 @@ func _prims() -> int:
 ## view, night and sunset, and top-down overviews.
 func take_shots(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
+	if "--breakdownonly" in OS.get_cmdline_user_args():
+		# development: the render cost breakdown at the region's first shot spot only
+		var sp: Array = wd.region.def.call("shot_spots", wd.region)[0]
+		place(wd.region.road(str(sp[1])).frame_at(float(sp[2]), float(sp[3]), int(sp[4])))
+		await _seconds(2.5)
+		await breakdown()
+		return
 	await minimap_shots(dir)
 	if "--minimaponly" in OS.get_cmdline_user_args():
 		return
@@ -1134,9 +1162,9 @@ func take_shots(dir: String) -> void:
 	place(r.spawn_xf)
 	await _seconds(2.0)
 	await shot(dir, "w21_night_truck_stop.jpg")
-	wd.tod.hour = 18.2
+	wd.tod.hour = 17.5 # low sun, before dusk
 	wd.tod.apply()
-	place(hw.frame_at(hw.length * 0.55, lw))
+	place(hw.frame_at(hw.length * 0.36, lw)) # open country, west of the tunnels
 	await _seconds(2.0)
 	await shot(dir, "w22_sunset.jpg")
 	wd.tod.hour = 10.0

@@ -1,0 +1,33 @@
+WORLDTEST: info build ms 4679, steps { "materials/_step_materials": 15.702, "terrain/_step_natural": 17.594, "roads/_step_layout": 139.439, "roads/_step_profiles": 296.809, "terrain/_step_conform": 302.134, "terrain/_step_terrain_mesh": 785.141, "roads/_step_roads": 255.269, "buildings/_step_structures": 161.406, "vegetation/_step_vegetation": 2352.042, "water/_step_water": 1.446 }
+WORLDTEST: shot m01_minimap_crop_zoom0.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot m01_minimap_zoom1.jpg  draws 401  objects 682  primitives 644470
+WORLDTEST: shot m01_minimap_crop_zoom1.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot m01_minimap_crop_zoom2.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot m01_minimap_crop_north_up.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot m02_minimap_crop_zoom0.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot m02_minimap_zoom1.jpg  draws 295  objects 445  primitives 533327
+WORLDTEST: shot m02_minimap_crop_zoom1.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot m02_minimap_crop_zoom2.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot m02_minimap_crop_north_up.png (minimap [P: (819.0, 8.0), S: (145.0, 145.0)])
+WORLDTEST: shot w01_spawn_truck_stop.jpg  draws 399  objects 549  primitives 644204
+WORLDTEST: shot g02_truck_stop_entry.jpg  draws 426  objects 576  primitives 726133
+WORLDTEST: primitives breakdown all 726133, terrain 80896, roads 78754, structures 78224, vegetation 275813, sun shadows 0, veg.rock 160, veg.conifer_b 5244, veg.spruce 6150, veg.pine 1872, veg.bush 3780, veg.conifer_a 4104, veg.broad_b 36168, veg.broad_a 29172, veg.birch 7644, veg.far 171236, veg.grass 10283, tree shadows 29360
+WORLDTEST: shot g03_village.jpg  draws 294  objects 444  primitives 504289
+WORLDTEST: shot g04_church_square.jpg  draws 394  objects 544  primitives 545246
+WORLDTEST: shot g05_viaduct_approach.jpg  draws 408  objects 558  primitives 746045
+WORLDTEST: shot g06_on_viaduct.jpg  draws 391  objects 541  primitives 676834
+WORLDTEST: shot g07_tunnel_portal_0.jpg  draws 274  objects 424  primitives 498104
+WORLDTEST: shot g07_tunnel_portal_1.jpg  draws 380  objects 530  primitives 672587
+WORLDTEST: shot g08_inside_tunnel.jpg  draws 298  objects 448  primitives 560797
+WORLDTEST: shot g09_roundabout.jpg  draws 309  objects 459  primitives 626093
+WORLDTEST: shot g10_industrial.jpg  draws 244  objects 394  primitives 460965
+WORLDTEST: shot g11_hairpins.jpg  draws 323  objects 473  primitives 599841
+WORLDTEST: shot g12_viewpoint.jpg  draws 313  objects 463  primitives 501597
+WORLDTEST: shot g13_river_bridge.jpg  draws 381  objects 531  primitives 709390
+WORLDTEST: shot g14_waterfall_bridge.jpg  draws 377  objects 527  primitives 648554
+WORLDTEST: shot g15_north_forest.jpg  draws 239  objects 389  primitives 554116
+WORLDTEST: shot w20_cabin_view.jpg  draws 427  objects 577  primitives 679396
+WORLDTEST: shot w21_night_truck_stop.jpg  draws 374  objects 524  primitives 507610
+WORLDTEST: shot w22_sunset.jpg  draws 354  objects 504  primitives 474861
+WORLDTEST: shot w30_top_down.jpg  draws 210  objects 360  primitives 192098
+WORLDTEST: shot w31_overview.jpg  draws 173  objects 323  primitives 119736

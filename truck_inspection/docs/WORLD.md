@@ -122,8 +122,8 @@ guardrail rules are all fields of the profile.
 ## Vegetation (`VegetationBuilder`)
 | Layer | Cells | Visible | Triangles per instance |
 |---|---|---|---|
-| Detailed trees (2 conifers, 2 broadleaf), bushes, rocks | 256 m | up to 480 m | conifer 76, broadleaf 132, bush 20, rock 80 |
-| Simple trees | 512 m | 380–2000 m | 8–20 |
+| Detailed trees (7 species), bushes, rocks | 256 m | up to 400 m | conifer 76, broadleaf 132, bush 20, rock 80 |
+| Simple trees | 512 m | 320–1500 m | 8–20 |
 | Grass clumps (near roads only) | 128 m | up to 150 m | 7 |
 
 Placement is deterministic and avoids roads, flat areas, buildings, water, steep slopes and the
@@ -156,6 +156,17 @@ least 8.5 m over the tube, but only between the portals, so the approach cutting
 level. At each portal the terrain has a hole (NaN vertices: no mesh, no collision) as wide as the
 portal blocks that hide its edges. Inside: an arched concrete tube, lights every 12 m, wall
 collision on layer 2. The tests check the paved surface and both lanes of every portal.
+
+### Rollover and recovery
+`truck_vehicle.gd` (the one driving file allowed to change, at the owner's request): a tyre only
+carries load from ground it faces (hits steeper than ~70° to the wheel axis are ignored, so the
+suspension cannot shove a truck lying on its side back up or fire the bump stop), the damper uses
+the real, unclamped compression speed, the rubber bump stop gives back only part of its energy,
+the anti-roll bar only acts with both wheels of an axle on the ground, and thin plates on the
+outer face of each wheel let an overturned truck lie on the cab and the tyre sidewalls instead of
+rocking back onto its wheels by itself. `TruckRecovery` shows a button once the truck
+lies overturned and still; it asks for confirmation (game paused) and puts the truck upright on
+the nearest lane.
 
 ### Baked terrain
 The natural height, forest, wetness and field layers are baked by `tools/bake_region.gd`
@@ -248,7 +259,7 @@ those test routes; `WT_TRACE=1` prints the autopilot every 0.5 s.
 | Curves | Tightest highway curve at 40, 60 and 80 km/h: stays in lane, all wheels down, roll |
 | Routes | 6 autopilot routes from the region (`test_routes`): truck stop → full highway lap (through all 5 tunnels and 7 bridges), the village, the roundabout and the industrial park, the river road, up and down the mirador hairpins. Lane keeping (0.45 m on roads; 1.2 m in junction turns, roundabouts and hairpins; 1.5 m in lots), wheel contact, chassis contact, never below the surface, roll |
 | Minimap | Placement on 7 screen shapes (incl. 2436×1080) clear of every control and the clock; truck at the centre and heading up/north up on 18 road positions; route from the truck to the destination; a route to every destination; the distance shrinks as the truck advances |
-| Rollovers and recovery | See [`CHANGES.md`](CHANGES.md): side, roof, sliding, 80 km/h, hillside, embankment, guardrail; the recovery button and its confirmation |
+| Rollovers and recovery | Dropped on its side and on its roof, tipping while sliding at 40 km/h, rollover at 80 km/h on the highway, across a 20° hillside, off a 1.3 m embankment, into a guardrail at 60 km/h: the truck settles without bouncing, energy gain or endless spinning, and tipped tyres carry no load. Then the recovery button: shown only when overturned and still, asks for confirmation (game paused), Cancel leaves everything, Accept puts the truck upright in a lane at rest |
 
 ### Screenshots (`--worldshots=<dir>`, needs a display)
 ```
@@ -259,7 +270,8 @@ Minimap views (`m01…m02`, cropped at every zoom and north-up), then driving-ca
 region's `shot_spots` (truck stop, village, church, viaduct, tunnel portal and inside, roundabout,
 industrial park, hairpins, viewpoint, bridges, waterfall, forest), the cabin view, night, sunset,
 a straight-down map of the whole region and an oblique overview. `-- --minimaponly` stops after
-the minimap views. It also prints draws, objects and
+the minimap views; `-- --breakdownonly` prints only the render cost per world layer and per
+vegetation group. The current set is in `docs/screenshots/world_grande/` (with `render_stats.log`). It also prints draws, objects and
 primitives per view, and a primitive breakdown per world layer.
 
 ### The existing driving test suite

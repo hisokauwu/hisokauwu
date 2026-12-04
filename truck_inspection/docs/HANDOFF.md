@@ -367,3 +367,21 @@ Added on the development branch `ccr-201d76c6-mt7407` (not merged). Full detail 
   4. Optional, approved for later: gyroscope steering; animated wipers need a model with separate
      wiper parts (owner's permission needed for new assets).
   5. Merging into the default branch needs the owner's approval.
+
+## 9. World phase (December 2026, branch `ccr-1eff2db8-f8t7ff`)
+
+Full detail in [`WORLD.md`](WORLD.md); Spanish session reports in [`informes/`](informes/).
+
+* **Start-up scene:** `scenes/world_drive.tscn` builds a region, then loads the unchanged
+  `driving.tscn` into it. Default region **Valle Grande** (5.6 km; tunnels, bridges, viaduct,
+  roundabout, village, industrial park, truck stop, mirador hairpins, river, lake, waterfall,
+  ~66,000 trees). The first region, Valle Alto, still loads with `-- --region=valle_alto`.
+* **Driving files changed:** only `truck_vehicle.gd` (rollover fix requested by the owner). The
+  CI guard fails if any other file of the driving game changes.
+* **Minimap:** circular GPS map at the top right with routing (`world_minimap.gd`,
+  `route_planner.gd`).
+* **Terrain cache:** `tools/bake_region.gd` writes `data/regions/*_natural.res` (not in git; CI
+  bakes it before the tests and the export). Re-bake after changing a region's landscape.
+* **Tests:** `--worldtest` 82/82, `--drivetest` 140/140, locally and in CI.
+* **Not measured yet:** frame rate, heat and memory on the Infinix GT30 Pro. Use the clock HUD
+  (tap it twice) to read FPS, draw calls and triangles on the phone.

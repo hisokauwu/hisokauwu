@@ -14,9 +14,9 @@ extends RefCounted
 
 const CELL := 256.0
 const CHUNK := 512.0
-const NEAR_END := 480.0
-const FAR_BEGIN := 380.0
-const FAR_END := 2000.0
+const NEAR_END := 400.0 ## detailed trees (most of the triangles); the simple ones take over from FAR_BEGIN
+const FAR_BEGIN := 320.0
+const FAR_END := 1500.0 ## the simple trees are most of the vegetation triangles: fog hides the rest
 const GRASS_CELL := 128.0
 const GRASS_END := 150.0
 const ROCK_ROAD_RANGE := 600.0 ## rocks on steep ground mostly where they can be seen from a road
