@@ -341,7 +341,7 @@ func _profile(r: RoadPath) -> void:
 		if j["main"] == r:
 			var s: float = j["s"]
 			var h0 := _interp(auto, s)
-			for d in [-55.0, 0.0, 55.0]:
+			for d: float in [-55.0, 0.0, 55.0]:
 				fixed.append(Vector2(s + d, h0))
 			clear.append(Vector2(s - 130.0, s + 130.0))
 	var keys: Array[Vector2] = []
@@ -467,7 +467,7 @@ func _auto_signs() -> void:
 			var half := r.corner_len[k] * 0.5
 			var turn_right := r.corner_turn[k] > 0.0
 			var adv := int(clampf(floor(sqrt(0.26 * 9.81 * rad) * 3.6 / 10.0) * 10.0, 30.0, p.speed_limit - 10.0))
-			for dir in [1, -1]:
+			for dir: int in [1, -1]:
 				var s := mid - half - lead if dir > 0 else mid + half + lead
 				_sign_at(r, s, dir, func(rs: Dictionary) -> void:
 					structures.curve_warning(rs["pos"], rs["face"], turn_right == (dir > 0), adv))

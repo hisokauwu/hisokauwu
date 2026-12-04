@@ -484,7 +484,7 @@ func nearest(p: Vector3) -> Vector2:
 	var best_s := row_s[bi]
 	var best_lat := 0.0
 	best = INF
-	for j in [bi - 1, bi]:
+	for j: int in [bi - 1, bi]:
 		if j < 0 or j >= count - 1:
 			continue
 		var a := Vector2(row_pos[j].x, row_pos[j].z)

@@ -132,7 +132,7 @@ static func gable_roof(w: float, d: float, h: float, overhang := 0.4, centre := 
 	var ridge_a := c + Vector3(0, h, -hd)
 	var ridge_b := c + Vector3(0, h, hd)
 	var slope_len := Vector2(hw, h + drop).length()
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var ea := c + Vector3(side * hw, -drop, -hd)
 		var eb := c + Vector3(side * hw, -drop, hd)
 		var n := Vector3(side * (h + drop), hw, 0).normalized()
@@ -158,7 +158,7 @@ static func gable_ends(w: float, d: float, h: float, centre := Vector3.ZERO, col
 	md.use_colors = true
 	var c := centre
 	var flat := Color(col.r, 0.0, col.b, col.a)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var z := side * d * 0.5
 		var n := Vector3(0, 0, side)
 		var i := md.add_vertex(c + Vector3(-w * 0.5, 0, z), n, Vector2(0, 0), flat)

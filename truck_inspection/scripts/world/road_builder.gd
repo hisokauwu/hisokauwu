@@ -63,7 +63,7 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 		for col in 2:
 			paved.add_quad(a + col + 1, a + col, b + col, b + col + 1)
 	# verges: [outer, 1 m, edge] on the left, [edge, 1 m, outer] on the right
-	for side in [-1, 1]:
+	for side: int in [-1, 1]:
 		var no_flag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
 		var base := verge.verts.size()
 		for i in range(r0, r1 + 1):
@@ -143,7 +143,7 @@ func build_bridges(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> voi
 		Vector2(0.5, -1.6), Vector2(-w, -1.6)]
 	for rng in bridge_ranges(road):
 		var md := MeshData.new()
-		for side in [-1, 1]:
+		for side: int in [-1, 1]:
 			_extrude(md, road, rng.x, rng.y, profile, side, w)
 		# piers every ~32 m (not too close to the ends)
 		var first_s := road.row_s[rng.x]
@@ -157,7 +157,7 @@ func build_bridges(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> voi
 			var cap := PropMeshes.box(Vector3(2 * w + 0.6, 1.0, 1.6), Vector3(0, -0.5, 0))
 			var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), Vector3(fr.origin.x, deck_bottom, fr.origin.z))
 			md.append(cap, xf)
-			for lx in [-w * 0.55, w * 0.55]:
+			for lx: float in [-w * 0.55, w * 0.55]:
 				var top := fr.origin + fr.basis.x * lx
 				var ground := terrain.height_at(top.x, top.z, true) - 2.0
 				var hgt := deck_bottom - 1.0 - ground
@@ -174,7 +174,7 @@ func build_bridges(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> voi
 		body.name = "%s_bridge_barrier_%d" % [road.id, stats["bridges"]]
 		body.collision_layer = LAYER_BARRIER
 		body.collision_mask = 0
-		for side in [-1, 1]:
+		for side: int in [-1, 1]:
 			_barrier_boxes(body, road, rng.x, rng.y, side * (w + 0.25), 0.5, 0.9)
 		parent.add_child(body)
 		stats["bridges"] += 1
@@ -301,7 +301,7 @@ func build_furniture(road: RoadPath, parent: Node3D) -> void:
 		var posts := MeshData.new()
 		var paint := MeshData.new()
 		paint.use_colors = true
-		for side in [-1, 1]:
+		for side: int in [-1, 1]:
 			var need: PackedByteArray = rails[side]
 			var lateral: float = side * (w + 0.75)
 			# beams: continuous runs inside this chunk
@@ -324,7 +324,7 @@ func build_furniture(road: RoadPath, parent: Node3D) -> void:
 					posts.append(post, xf)
 		# delineators every N m where there is no guardrail
 		if p.delineator_spacing > 0.0:
-			for side in [-1, 1]:
+			for side: int in [-1, 1]:
 				var need: PackedByteArray = rails[side]
 				var vflag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
 				var s := ceilf(road.row_s[start] / p.delineator_spacing) * p.delineator_spacing
@@ -388,7 +388,7 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 	md.use_colors = true
 	var skirt := MeshData.new()
 	skirt.use_colors = true
-	for sgn in [-1.0, 1.0]:
+	for sgn: float in [-1.0, 1.0]:
 		# branch edge point on the main road's edge, and the direction along the main edge away from the mouth
 		var corner := bf.origin + _horizontal(bf.basis.x) * (wb * sgn)
 		var along := t_main * signf((corner - bf.origin).dot(t_main))

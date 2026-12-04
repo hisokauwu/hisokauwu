@@ -162,16 +162,16 @@ func decorate(r: WorldRegion) -> void:
 	st.flat_building("rest_area", r.lay_by_point(lot, 32.0, 116.0), StructureBuilder.yaw_of(-across), Vector3(14, 24, 4.2), Color(0.86, 0.84, 0.8))
 	st.flat_building("rest_area", r.lay_by_point(lot, 32.0, 133.5), StructureBuilder.yaw_of(-across), Vector3(6, 10, 3.2), Color(0.72, 0.74, 0.76), Vector2(0.9, 0.6), Vector2(2.5, 4.0), 1.9)
 	st.fuel_canopy("rest_area", r.lay_by_point(lot, 24.0, 45.0), lot_yaw, Vector2(16, 30), 5.6, Color(0.1, 0.35, 0.65))
-	for u in [19.0, 29.0]:
+	for u: float in [19.0, 29.0]:
 		st.pump_island("rest_area", r.lay_by_point(lot, u, 45.0), lot_yaw, 9.0)
-	for v in [10.0, 40.0, 70.0, 100.0, 130.0]:
+	for v: float in [10.0, 40.0, 70.0, 100.0, 130.0]:
 		st.lamp_post("rest_area", r.lay_by_point(lot, 60.0, v), lot_yaw + PI * 0.5, 9.0, 1.6, v == 70.0 or v == 130.0)
 		st.lamp_post("rest_area", r.lay_by_point(lot, 3.0, v), lot_yaw - PI * 0.5, 9.0, 1.6, v == 100.0)
-	for v in [100.0, 108.0, 124.0]:
+	for v: float in [100.0, 108.0, 124.0]:
 		st.picnic_table("rest_area", r.lay_by_point(lot, 12.0, v), lot_yaw)
 	st.bench("rest_area", r.lay_by_point(lot, 23.5, 110.0), StructureBuilder.yaw_of(-across))
 	st.bench("rest_area", r.lay_by_point(lot, 23.5, 120.0), StructureBuilder.yaw_of(-across))
-	for v in [96.0, 129.0]:
+	for v: float in [96.0, 129.0]:
 		st.trash_bin("rest_area", r.lay_by_point(lot, 23.0, v))
 	st.text_board(r.lay_by_point(lot, 4.0, 4.0), -across, Vector2(2.6, 1.0), blue, white,
 		"%s\nVALLE ALTO" % r.style.word("rest_area"), 2, 2.4, 40)
@@ -204,7 +204,7 @@ func decorate(r: WorldRegion) -> void:
 		var xf := StructureBuilder.yaw_xf(bp, yaw)
 		st.add_part("hamlet", r.mats.metal, PropMeshes.box(Vector3(3.2, 0.1, 1.6), Vector3(0, 2.4, 0)), xf)
 		st.add_part("hamlet", r.mats.glass, PropMeshes.box(Vector3(3.2, 2.2, 0.05), Vector3(0, 1.2, -0.75)), xf)
-		for x in [-1.55, 1.55]:
+		for x: float in [-1.55, 1.55]:
 			st.add_part("hamlet", r.mats.metal, PropMeshes.box(Vector3(0.08, 2.4, 1.5), Vector3(x, 1.2, 0)), xf)
 		st.bench("hamlet", bp, yaw)
 	# --- signs on the secondary road
@@ -241,7 +241,7 @@ func decorate(r: WorldRegion) -> void:
 		s += 45.0
 	st.set_range("poles", 900.0)
 	# --- highway signs
-	for dir in [1, -1]:
+	for dir: int in [1, -1]:
 		var j1_side := "  >" if dir > 0 else "<  "
 		var txt1 := ("LOS ÁLAMOS" + j1_side) if dir > 0 else (j1_side + "LOS ÁLAMOS")
 		_board(r, hw, s_j1 - dir * 320.0, dir, "%s\n%s 1 km" % [txt1, r.style.word("rest_area")], Vector2(3.6, 1.3), 2, 44)
@@ -267,8 +267,8 @@ func decorate(r: WorldRegion) -> void:
 	_board(r, hw, top_s + 40.0, -1, "PASO DEL CÓNDOR", Vector2(3.0, 0.7), 1, 44)
 	# junction lamps (opposite side of the highway)
 	st.set_range("junctions", 1500.0)
-	for sj in [s_j1, s_j2]:
-		for d in [-25.0, 25.0]:
+	for sj: float in [s_j1, s_j2]:
+		for d: float in [-25.0, 25.0]:
 			var lp := r.roadside(hw, sj + d, -1, 1.6)
 			st.lamp_post("junctions", lp["pos"], StructureBuilder.yaw_of(-Vector3(lp["along"]).cross(Vector3.UP)), 10.0, 2.4)
 
