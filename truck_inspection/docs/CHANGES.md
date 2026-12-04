@@ -203,3 +203,27 @@ repository root (`scripts/`, `shaders/`) is untouched.
   setting, docs/tools/source_originals excluded, no keystore data stored). Exported a debug APK
   (≈ 41 MB) with Godot 4.5.1; signature (v2+v3) and manifest verified with apksigner/aapt.
   Not installed on a device from here (no device/emulator in the build container).
+
+## Driving interface (reference-based controls)
+* New on-screen interface built from individual vector-drawn controls in a neutral black / dark
+  grey / silver / white style, laid out after the owner's reference image (`scripts/driving/ui/`):
+  pause, camera, screenshot; collapsible left panel (horn, headlights, turn signals, hazard);
+  steering wheel with ◀ ▶ buttons and a steering-mode switch; reset truck (with confirmation),
+  wipers (marked pending), seatbelt, menu; gear selector with auto/manual cell, + / −, cruise
+  control, hill-hold, parking brake, engine start/stop; brake and accelerator pedals; instrument
+  cluster (rev counter, speedometer, speed, gear, turn lamps, warning-lamp / info / trip pages,
+  fuel gauge – display only). Replaces `touch_controls/touch_button/touch_pedal/
+  touch_steering_wheel.gd` and `driving_hud.gd`.
+* Layout editor (menu → EDIT CONTROL LAYOUT): move and resize every control (drag, corner handle,
+  pinch, − / +), reset one / all, save per screen shape in `user://controls_layout.cfg`.
+  Anchored, shorter-side-scaled layout with safe-area margins.
+* Pause / menu pause the whole scene (vehicle physics, audio, input). Android back / Esc opens and
+  closes the menu; "Back to inspection" moved into the menu.
+* New `truck_lights.gd`: headlights (two shadowless spot lights, glowing lamp lenses, tail lamps),
+  turn signals and hazard blinking on the truck and the dashboard, self-cancelling signals.
+* New `driver_assists.gd`: cruise control and hill-hold, on the input side only – physics,
+  drivetrain, cameras and audio code unchanged.
+* Performance: every control's shapes are one cached triangle batch (`ui_geom.gd`): the interface
+  costs ≈ 40 draw calls (≈ 290 in the first version of this interface).
+* Tests: `--viewtest` 71/71 (rewritten for the new interface), `--drivetest` 57/57, inspection
+  `--inputtest` 6/6. Screenshots `docs/screenshots/70…76_ui_*.jpg`.

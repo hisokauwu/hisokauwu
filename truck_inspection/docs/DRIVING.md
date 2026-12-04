@@ -5,47 +5,79 @@ CC BY 4.0) and the supplied generic engine recordings. It is **not** an authenti
 the model, the engine sounds and all vehicle numbers below (mass, torque curve, gear ratios) are
 generic values for a 4x2 tractor unit, not manufacturer data.
 
-![Chase view](screenshots/63_driving_chase_moving.jpg)
-![Cabin view](screenshots/61_driving_cabin.jpg)
+![Driving interface](screenshots/71_ui_driving.jpg)
 
 ## Getting there
 
-Run the project (main scene = inspection) → **Drive** (bottom right). **INSPECT** (top right),
-**Esc** or the Android **back** button return to the inspection scene.
+Run the project (main scene = inspection) → **Drive** (bottom right). Leave with ☰ or pause →
+**BACK TO INSPECTION**. The Android **back** button (or Esc) opens the pause menu, and closes it
+again.
 
-## Controls
+## Interface and controls
 
-| Action | Touch | Keyboard |
-|---|---|---|
-| Steer | on-screen steering wheel (bottom left, ±450° = full lock; releases back to centre) | A / D |
-| Accelerate / brake | GAS / BRAKE pedals (bottom right; pressure = how far up the pedal you touch) | W / S |
-| Parking brake | PARK (toggle) | Space |
-| Engine start / stop | ENGINE | E |
-| Selector | P / R / N / D | P / R / N / F |
-| Manual shift | + / − (switches to manual) | X / Z |
-| Auto / manual | AUTO / MANUAL | T |
-| Horn | HORN (hold) | H |
-| Camera | CAMERA: chase → cabin → wheel | C |
-| Look around / zoom | drag on empty screen; pinch in chase view | mouse drag / wheel |
-| Frame-rate cap | 30 FPS / 60 FPS button (top left) | – |
+Neutral black / dark grey / silver / white controls around a clear centre, drawn as vector
+shapes (no image files). Lamp colours (green, amber, red) are used only for warning lamps.
 
-All controls are multi-touch: steering, both pedals and a camera drag work at the same time.
-Pressing GAS in D or R with the parking brake on releases it (drive-away assist).
+| Control | Where | What it does | Keyboard |
+|---|---|---|---|
+| Pause | top left | pauses the game (physics, sound, input) and opens the menu | Esc |
+| Camera | top left | chase → cabin → wheel view | C |
+| Screenshot | top left | saves a PNG without the interface (Pictures/TruckDrive, else the app's own storage) | F12 |
+| Panel tab ‹ › | left edge | hides / shows the left panel | – |
+| Horn | left panel | sounds while held | H |
+| Headlights | left panel | two spot lights **without shadows** light the road; lamp lenses glow; tail lamps | L |
+| ← → turn signals | left panel | blink on the truck and on the dashboard; cancel themselves after the turn | [ / ] |
+| Hazard | left panel | all four indicators blink together | K |
+| Steering wheel | bottom left | turn it like a real wheel (±450° = full lock); springs back | A / D |
+| ◀ ▶ | beside the wheel | hold to steer gradually | ← / → |
+| Steering mode | beside the wheel | wheel ⇄ ◀ ▶ buttons only (wheel hidden) | – |
+| Reset truck | top right | asks first, then puts the truck back at the start | – |
+| Wipers | top right | **pending**: greyed out; the model's wipers are part of the cab mesh and cannot move | – |
+| Seatbelt | top right | fastens / unfastens; red dashboard lamp while unfastened with the engine running | B |
+| Menu ☰ | top right | menu (paused): resume, edit control layout, frame cap 30/60, reset truck, back to inspection | – |
+| Gear selector | right | top cell: automatic ⇄ manual; P / R / N / D | T, P / R / N / F |
+| + / − | left of the selector | manual shift up / down (switches to manual) | X / Z |
+| Cruise control | right | holds the current speed (D, ≥ 15 km/h); brake, parking brake or leaving D cancels | O |
+| Hill-hold | right | on by default: after stopping with the brake, holds the truck up to 2 s or until the accelerator | J |
+| Parking brake (P) | right | toggle; also released by pressing the accelerator in D / R | Space |
+| ENGINE START/STOP | right | start / stop; LED green = running, amber = cranking | E |
+| Brake / accelerator | bottom right | press anywhere; higher on the pedal = harder | S / W |
+| Instrument cluster | bottom centre | rev counter (×100 rpm), speedometer, speed, gear (A9 auto / M9 manual / N / R / P), turn lamps, fuel gauge (display only); ◀ ▶ page the strip: lamps / camera + FPS / trip | – |
+| Look around / zoom | empty screen | drag; pinch in chase view | mouse |
+
+Every control handles its own fingers, so any combination can be held at once (tested with five:
+wheel, accelerator, brake, + and a camera drag).
+
+### Layout editor
+
+Menu → **EDIT CONTROL LAYOUT** (the game stays paused). Every control – each button, the wheel,
+both pedals, the selector, the instrument cluster – can be moved and resized:
+drag it to move; drag the white corner square, pinch with two fingers, or use − / + to resize.
+**RESET CONTROL**, **RESET ALL**, **CANCEL**, **SAVE**. The layout is saved in
+`user://controls_layout.cfg`, one per screen shape; the steering mode and the panel state are
+remembered too. Positions are anchored to the nearest screen corner/edge and scaled by the shorter
+screen side, so a layout adapts to other screens; controls always stay on screen and clear of
+the camera cut-out (safe area).
 
 ## How it works
 
 | File | Role |
 |---|---|
-| `scripts/driving/driving_main.gd` | builds UI, sound, input; frame cap (30 FPS default), back button, physics interpolation on only in this scene |
+| `scripts/driving/driving_main.gd` | builds UI, sound, input; pause, menu, reset, screenshot; frame cap (30 FPS default), back button, physics interpolation on only in this scene |
 | `vehicle_config.gd` | `VehicleConfig` resource: every tuning number, editable in the inspector on `Truck` |
 | `truck_vehicle.gd` | `RigidBody3D`: ray-cast suspension, anti-roll bars, tyre solver, steering, brakes, ABS, ASR, aero |
 | `truck_wheel.gd` | per-wheel state and visual transform (steer, spin, compression) |
 | `truck_drivetrain.gd` | engine (torque curve, idle governor, starter, stall), automatic clutch, 12+R gearbox, auto/manual shifting, limiters |
-| `vehicle_input.gd` | touch actions + keyboard → vehicle and drivetrain |
+| `vehicle_input.gd` | touch actions + keyboard → vehicle, drivetrain, lights, assists |
+| `driver_assists.gd` | cruise control and hill-hold – they only shape the accelerator/brake commands, physics unchanged |
+| `truck_lights.gd` | headlights (shadowless spot lights), tail lamps, turn signals and hazard (blink, self-cancel) |
 | `driving_camera.gd` | chase / cabin / wheel cameras |
-| `driving_hud.gd` | speed, gear, rpm bar, lamps (PARK, ENGINE OFF, STARTING, ABS, ASR, LIMIT) – redrawn at 10 Hz |
 | `engine_audio.gd` | rpm/load-driven cross-fade of the two steady engine loops; start, stop, turbo, air brake, horn, reverse beeper |
-| `ui/touch_*.gd` | steering wheel, pedals, buttons, layout (safe-area margins on phones) |
+| `ui/driving_controls.gd` | builds the interface, default layout, state display (10 Hz), layout editor entry |
+| `ui/ui_element.gd` + `ui_button`, `ui_gear_selector`, `ui_steering_wheel`, `ui_pedal`, `ui_dashboard` | multi-touch controls |
+| `ui/ui_layout.gd`, `ui_layout_editor.gd` | responsive anchored layout, save/load, editor overlay |
+| `ui/ui_menu.gd` | pause menu and confirmation dialog |
+| `ui/ui_geom.gd`, `ui_theme.gd`, `ui_icons.gd` | batched vector drawing, palette, icons |
 | `test_track.gd` | flat ground, 1 km road, 8 % hill, speed bumps, cone slalom, skid-pad ring (procedural, no assets) |
 
 Physics: custom, not `VehicleBody3D`. Jolt, 60 Hz. Each tick: suspension springs (preloaded to
@@ -60,12 +92,16 @@ from 50 km/h ≈ 14.5 m; limiter holds ≈ 89 km/h; parked on 8 % moves < 2 cm.
 
 ## Performance (target: stable 30 FPS on the Infinix GT30 Pro)
 
-* Frame rate capped at 30 FPS by default (the button toggles 60); physics stays at 60 Hz with
+* Frame rate capped at 30 FPS by default (the menu switches to 60); physics stays at 60 Hz with
   interpolation, so motion is smooth at 30 FPS.
-* Vehicle script ≈ 0.13 ms per physics tick (desktop CPU, 2.3 GHz Xeon; `--drivetest` measures it).
-* ≈ 60–76 draw calls with the UI; ≈ 185k primitives in chase view (mostly the truck + shadow).
-* One shadowed sun (orthogonal, 35 m), no SSAO/SSR/glow/volumetrics; ground and road are shaders,
-  the cones a single MultiMesh. The HUD redraws at 10 Hz.
+* Vehicle script ≈ 0.1 ms per physics tick (desktop CPU, 2.3 GHz Xeon; `--drivetest` measures it).
+* Interface ≈ 40 draw calls for all 27 controls: each control's shapes are one cached triangle
+  batch plus its text (a first version drew each shape separately: ≈ 290 draw calls). Controls
+  redraw only when their state changes; the instrument cluster's needles and lamps at 15 Hz, its
+  dial face only on resize; the steering wheel turns by transform without rebuilding.
+* Whole frame ≈ 60–70 draw calls in the chase view (≈ 190k primitives, mostly the truck + shadow).
+* One shadowed sun (orthogonal, 35 m), no SSAO/SSR/glow/volumetrics. Headlights: 2 spot lights,
+  shadows off, only when switched on.
 * If the phone falls short: lower the shadow distance or turn shadows off on `Sun`, lower MSAA,
   then reduce physics to 50 Hz in Project Settings.
 
@@ -74,7 +110,8 @@ from 50 km/h ≈ 14.5 m; limiter holds ≈ 89 km/h; parked on 8 % moves < 2 cm.
 ```
 # physics, drivetrain, audio logic, CPU cost (57 checks)
 godot --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --drivetest
-# cameras, touch controls, real-time audio, exit (30 checks; needs a display, e.g. xvfb-run)
+# cameras, every control, multitouch, pause, hill-hold, cruise, layout editor, screen sizes,
+# real-time audio, exit (71 checks; needs a display, e.g. xvfb-run)
 godot --path truck_inspection --rendering-method mobile --fixed-fps 30 res://scenes/driving.tscn -- --viewtest --shots=/abs/dir
 ```
 
@@ -86,4 +123,8 @@ Exit code 0 = pass. Details and results in [`TESTING.md`](TESTING.md).
 * Sounds not checked by ear; the recordings' real engine speeds are unknown, so the reference rpm
   for pitch (idle 600, running 1,100) are assumptions (`EngineAudio.idle_ref_rpm`, `running_ref_rpm`).
 * No trailer, no damage, no traffic, no clutch pedal (by design), no gyroscope steering yet.
+* Wipers are pending (no separate wiper parts in the model). The fuel gauge is display only.
+  No indicator ticking sound (no such recording was supplied).
+* Screenshots: on Android they go to Pictures/TruckDrive when the system allows it, otherwise to
+  the app's private storage (path shown on screen) – not checked on the phone.
 * Collision shapes are two boxes (cab, frame) – a simplified collision, no damage model.

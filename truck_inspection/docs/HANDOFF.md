@@ -354,11 +354,16 @@ Added on the development branch `ccr-201d76c6-mt7407` (not merged). Full detail 
   not touched.
 * **Still a generic truck:** no Scania name, model or sound is used; the vehicle numbers are
   generic. The CC BY credit is shown on screen in both scenes.
-* **Tests:** `--drivetest` 57/57, `--viewtest` 30/30, inspection `--inputtest` 6/6 (see TESTING.md).
+* **Interface (after M7):** reference-based control interface with a layout editor, headlights,
+  turn signals, hazard, cruise control, hill-hold, pause menu, screenshot (DRIVING.md → Interface).
+  Wipers are pending; the fuel gauge is display only.
+* **Android:** `export_presets.cfg` has a debug-ready Android preset (arm64-v8a).
+* **Tests:** `--drivetest` 57/57, `--viewtest` 71/71, inspection `--inputtest` 6/6 (see TESTING.md).
 * **Next steps:**
   1. Export to the Infinix GT30 Pro and check 30 FPS in chase and cabin views, touch feel,
      safe-area layout and heat (fallbacks in DRIVING.md → Performance).
   2. Listen to the engine sound; tune `EngineAudio.idle_ref_rpm` / `running_ref_rpm`.
   3. Tune feel in `VehicleConfig` (inspector on the `Truck` node) after driving on the phone.
-  4. Optional, approved for later: gyroscope steering.
+  4. Optional, approved for later: gyroscope steering; animated wipers need a model with separate
+     wiper parts (owner's permission needed for new assets).
   5. Merging into the default branch needs the owner's approval.

@@ -53,10 +53,10 @@ xvfb-run -a -s "-screen 0 1280x720x24" godot --path truck_inspection --rendering
 | Test | Result | Covers |
 |---|---|---|
 | `--drivetest` | **PASS 57/57** | rest height, coast-down, 0–50 km/h ≈ 7.6 s, braking 50→0 ≈ 14.5 m, ABS, parking on 8 % (moves 0.014 m), hill start, steering/turning radius, 80 km/h lane change stays stable, speed bumps, auto shifting up/down, manual +/− with over-rev refusal, reverse + reverse limiter, 90 km/h limiter, engine off = no drive, engine start, launch rpm, ASR, audio logic (12 checks), vehicle script cost ≈ 0.13 ms/tick |
-| `--viewtest` | **PASS 30/30** | chase/cabin/wheel cameras render, camera drag, all touch controls on screen and not overlapping, multi-touch (steer + gas + camera drag together), FPS cap button 30↔60, Android back button flag, real-time engine audio and reverse beeper, INSPECT returns to the inspection scene with its settings restored |
+| `--viewtest` | **PASS 71/71** | cameras; interface layout (27 controls on screen, no overlaps, clear centre, ≥ 28 px, credit visible); every control by touch (engine + LED, P/R/N/D, auto/manual, + / −, parking brake, headlights with shadowless spots, turn signals blinking on truck and dashboard, hazard in sync, seatbelt lamp, wipers marked pending, horn, camera, screenshot PNG, steering mode + ◀ ▶, panel tab, dashboard pages, hill-hold, menu + frame cap, reset with confirmation); five simultaneous fingers; turn-signal self-cancel; cruise control holds ±2 km/h; pause freezes the truck (0 m in 30 frames); hill-hold on 8 %; layout editor (move, corner resize, pinch, every control moved and resized, save, reload, cancel, reset all); layouts for 16:9, 16:10, 4:3, 19.5:9, GT30 Pro 2436×1080, 21:9 and with a camera cut-out; real window resizes; real-time audio; exit |
 | inspection `--inputtest` | PASS 6/6 | unchanged after adding the Drive button |
 
-Screenshots: `docs/screenshots/60…64_driving_*.jpg`. Driving problems found and fixed are listed
+Screenshots: `docs/screenshots/60…64_driving_*.jpg` (first interface), `70…76_ui_*.jpg` (current interface). Driving problems found and fixed are listed
 per milestone in [`CHANGES.md`](CHANGES.md).
 
 ## Problems found while testing (fixed)
@@ -77,7 +77,7 @@ per milestone in [`CHANGES.md`](CHANGES.md).
   enable *Debug → Monitors*, target ≥ 30 FPS in the 3/4 and cabin views.
 * Android export/build (no SDK/templates in this container).
 * **Listening**: loop seams, levels and the subjective classification of the sounds.
-* Driving mode on the phone: 30 FPS stability, heat, touch feel, safe-area layout, and the engine
-  sounds by ear (the pitch reference rpm are assumptions).
+* Driving mode on the phone: 30 FPS stability, heat, touch feel and control sizes, safe-area
+  layout, screenshot folder, and the engine sounds by ear (the pitch reference rpm are assumptions).
 * Input was tested with synthetic events injected into the viewport (`--inputtest`), not with
   fingers on a real touchscreen; two-finger pan was not tested separately.

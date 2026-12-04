@@ -10,9 +10,11 @@ var cam: DrivingCamera
 var shots := ""
 var fails := 0
 var checks := 0
+var ctl: DrivingControls
 
 
 func run(p_main: Node3D) -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	main = p_main
 	truck = main.truck
 	cam = main.camera
@@ -25,7 +27,18 @@ func run(p_main: Node3D) -> void:
 	main.input.set_physics_process(false) # M4 part drives the truck's inputs directly
 	await test_cameras()
 	main.input.set_physics_process(true)
-	await test_controls()
+	ctl = main.controls
+	ctl.layout.file_path = "user://viewtest_controls_layout.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ctl.layout.file_path))
+	ctl.layout.reset()
+	ctl.apply_layout()
+	main.screenshot_dir = shots if shots != "" else "user://viewtest_shots"
+	await test_layout()
+	await test_every_control()
+	await test_driving_multitouch()
+	await test_hill_hold()
+	await test_layout_editor()
+	await test_screen_sizes()
 	await test_audio_realtime()
 	await test_exit()
 	print("VIEWTEST: renderer=%s adapter=%s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
@@ -155,10 +168,14 @@ func _truck_yaw() -> float:
 	return atan2(z.x, z.z)
 
 
-# ------------------------------------------------------------------ M5: touch controls, keyboard, HUD
+# ------------------------------------------------------------------ helpers for the interface
 
 func _center(c: Control) -> Vector2:
 	return c.get_global_rect().get_center()
+
+
+func _el(id: String) -> UiElement:
+	return ctl.elements[id]
 
 
 func _tap(index: int, pos: Vector2) -> void:
@@ -166,6 +183,18 @@ func _tap(index: int, pos: Vector2) -> void:
 	await _frames(2)
 	_touch(index, pos, false)
 	await _frames(2)
+
+
+func _tap_el(id: String, index := 0) -> void:
+	await _tap(index, _center(_el(id)))
+
+
+func _tap_menu(item: String) -> bool:
+	var b: UiButton = main.menu.item_button(item)
+	if b == null:
+		return false
+	await _tap(0, _center(b))
+	return true
 
 
 func _key(code: Key, pressed: bool) -> void:
@@ -176,9 +205,9 @@ func _key(code: Key, pressed: bool) -> void:
 	Input.parse_input_event(e)
 
 
-func test_controls() -> void:
-	var touch: TouchControls = main.touch
+func _park_reset() -> void:
 	var d := truck.drivetrain
+	get_tree().paused = false
 	truck.place(Transform3D(Basis(), Vector3(0.0, 0.0, -30.0)))
 	d.stop_engine()
 	d.manual = false
@@ -187,111 +216,571 @@ func test_controls() -> void:
 	d.shifting = false
 	d.rpm = 0.0
 	truck.handbrake = true
+	main.assists.reset()
+	main.lights.all_off()
+	main.lights.set_headlights(false)
+
+
+## Checks a set of rectangles: inside the screen, no overlaps, centre area clear, big enough.
+func _layout_problems(rects: Dictionary, vp: Vector2, safe := Rect2()) -> PackedStringArray:
+	var out := PackedStringArray()
+	var area := Rect2(Vector2.ZERO, vp) if safe.size == Vector2.ZERO else safe
+	var centre := Rect2(vp.x * 0.28, vp.y * 0.17, vp.x * 0.44, vp.y * 0.5)
+	var ids: Array = rects.keys()
+	var u := UiLayout.unit(vp)
+	for i in ids.size():
+		var r: Rect2 = rects[ids[i]]
+		if not area.grow(0.5).encloses(r):
+			out.append("%s off screen" % ids[i])
+		if r.intersects(centre):
+			out.append("%s in the centre" % ids[i])
+		if minf(r.size.x, r.size.y) < 28.0 * u:
+			out.append("%s too small" % ids[i])
+		for j in range(i + 1, ids.size()):
+			if r.intersects(rects[ids[j]]):
+				out.append("%s/%s overlap" % [ids[i], ids[j]])
+	return out
+
+
+func _rects() -> Dictionary:
+	var d := {}
+	for id in ctl.element_ids():
+		if _el(id).visible:
+			d[id] = _el(id).get_global_rect()
+	return d
+
+
+# ------------------------------------------------------------------ layout of the interface
+
+func test_layout() -> void:
+	await _park_reset()
 	cam.set_mode(DrivingCamera.Mode.CHASE)
 	await _frames(5)
-	await shot("m5_controls_parked")
-	var screen := get_viewport().get_visible_rect()
-	var off := PackedStringArray()
-	for c in touch.get_children():
-		if not screen.encloses((c as Control).get_global_rect()):
-			off.append(c.name)
-	if not screen.encloses(main.hud.get_global_rect()):
-		off.append("Hud")
-	check("all controls and the HUD are fully on screen", off.is_empty(), "off screen: %s" % ", ".join(off) if off.size() else "%d controls" % touch.get_child_count())
-	var overlaps := PackedStringArray()
-	var kids := touch.get_children()
-	for i in kids.size():
-		for j in range(i + 1, kids.size()):
-			if (kids[i] as Control).get_global_rect().intersects((kids[j] as Control).get_global_rect()):
-				overlaps.append("%s/%s" % [kids[i].name, kids[j].name])
-	check("controls do not overlap", overlaps.is_empty(), ", ".join(overlaps) if overlaps.size() else "ok")
-	# buttons by touch
-	await _tap(0, _center(touch.buttons["engine"]))
+	await shot("ui_chase_parked")
+	var vp := get_viewport().get_visible_rect().size
+	var probs := _layout_problems(_rects(), vp)
+	check("all %d controls on screen, no overlaps, centre clear, ≥ 28 px" % ctl.element_ids().size(), probs.is_empty(), ", ".join(probs) if probs.size() else "%.0fx%.0f" % [vp.x, vp.y])
+	var credit: Control = main.get_node("UI/Credit")
+	check("CC BY credit visible and not covered", credit.visible and get_viewport().get_visible_rect().encloses(credit.get_global_rect()) and not credit.get_global_rect().intersects(_el("dashboard").get_global_rect()),
+		str(credit.get_global_rect()))
+	var ui_on := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	ctl.visible = false
+	await _frames(3)
+	var ui_off := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	ctl.visible = true
+	await _frames(3)
+	print("VIEWTEST: interface draw calls ≈ %d (scene %d without it)" % [ui_on - ui_off, ui_off])
+
+
+# ------------------------------------------------------------------ every control
+
+func test_every_control() -> void:
+	var d := truck.drivetrain
+	await _park_reset()
+	await _frames(3)
+	# engine
+	await _tap_el("engine")
 	await _seconds(2.0)
-	check("ENGINE button starts the engine", d.is_running(), "state %d, rpm %.0f" % [d.engine_state, d.rpm])
-	await _tap(0, _center(touch.buttons["sel_D"]))
+	await _frames(4)
+	check("ENGINE START/STOP starts the engine (green LED)", d.is_running() and (_el("engine") as UiButton).led == UiTheme.LAMP_GREEN, "state %d" % d.engine_state)
+	# selector cells
+	var sel := ctl.selector
+	await _tap(0, sel.get_global_rect().position + sel.cell_center("D"))
+	await _seconds(0.6)
+	check("selector D selects drive", d.selector == "D" and d.gear >= 1, "selector %s gear %d" % [d.selector, d.gear])
+	await _tap(0, sel.get_global_rect().position + sel.cell_center("N"))
+	check("selector N selects neutral", d.selector == "N", d.selector)
+	await _tap(0, sel.get_global_rect().position + sel.cell_center("R"))
+	check("selector R selects reverse at standstill", d.selector == "R", d.selector)
+	await _tap(0, sel.get_global_rect().position + sel.cell_center("P"))
+	check("selector P selects park", d.selector == "P", d.selector)
+	await _tap(0, sel.get_global_rect().position + sel.cell_center("D"))
+	await _tap(0, sel.get_global_rect().position + sel.cell_center("mode"))
+	var man := d.manual
+	await _tap(0, sel.get_global_rect().position + sel.cell_center("mode"))
+	check("selector top cell toggles manual / automatic", man and not d.manual, "manual %s -> %s" % [man, d.manual])
+	# + / −
+	await _seconds(0.5)
+	var g0 := d.gear
+	await _tap_el("shift_up")
+	await _seconds(0.8)
+	var g1 := d.gear
+	await _tap_el("shift_down")
+	await _seconds(0.8)
+	check("+ shifts up, − shifts down (manual)", g1 == g0 + 1 and d.gear == g0 and d.manual, "gear %d -> %d -> %d" % [g0, g1, d.gear])
+	d.manual = false
+	# parking brake
+	var hb := truck.handbrake
+	await _tap_el("park")
+	check("parking brake button toggles the parking brake", truck.handbrake != hb, "%s -> %s" % [hb, truck.handbrake])
+	if not truck.handbrake:
+		await _tap_el("park")
+	# headlights
+	await _tap_el("lights")
+	await _frames(4)
+	var sp: SpotLight3D = main.lights.spots[0]
+	check("headlights: spot lights on, no shadows, button and dashboard lamp lit",
+		main.lights.headlights and sp.visible and main.lights.spots[1].visible and not sp.shadow_enabled and not main.lights.spots[1].shadow_enabled and (_el("lights") as UiButton).lit and ctl.dashboard.lamps["headlight"].a > 0.0,
+		"energy %.1f range %.0f m angle %.0f°" % [sp.light_energy, sp.spot_range, sp.spot_angle])
+	await _night_shots()
+	await _tap_el("lights")
+	check("headlights switch off", not main.lights.headlights and not sp.visible, "")
+	# turn signals and hazard: blink on the truck and on the dashboard
+	await _tap_el("ind_left")
+	var seen := await _sample_blink(1.6)
+	check("left turn signal blinks (dashboard + truck), right stays dark", seen.x >= 2 and seen.y == 0 and seen.z >= 2, "dash toggles %d, right lit %d, truck lamp toggles %d" % [seen.x, seen.y, seen.z])
+	await _tap_el("ind_right")
+	var seen_r := await _sample_blink(1.6, true)
+	check("right turn signal cancels the left one and blinks", not main.lights.left and seen_r.x >= 2 and seen_r.y == 0, "toggles %d, left lit %d" % [seen_r.x, seen_r.y])
+	await _tap_el("ind_right")
+	check("tapping again turns the signal off", not main.lights.right and not ctl.dashboard.turn_right, "")
+	await _tap_el("hazard")
+	var both := 0
+	var mismatch := 0
+	for i in 45:
+		await get_tree().process_frame
+		if ctl.dashboard.turn_left and ctl.dashboard.turn_right:
+			both += 1
+		if ctl.dashboard.turn_left != ctl.dashboard.turn_right:
+			mismatch += 1
+	await shot("ui_hazard_dashboard")
+	await _tap_el("hazard")
+	check("hazard: both dashboard arrows blink together", both > 5 and mismatch == 0 and not main.lights.hazard, "both lit %d frames, mismatched %d" % [both, mismatch])
+	# seatbelt
+	await _frames(4)
+	var belt_lamp_before: Color = ctl.dashboard.lamps["seatbelt"]
+	await _tap_el("seatbelt")
+	await _frames(4)
+	check("seatbelt fastens; warning lamp goes out", main.input.seatbelt and belt_lamp_before.a > 0.0 and ctl.dashboard.lamps["seatbelt"].a == 0.0, "")
+	# wipers: pending, nothing pretends to work
+	await _tap_el("wipers")
+	check("wipers button is marked pending and says so", (_el("wipers") as UiButton).pending and main.message_label.text.contains("pending") and not main.sound.describe().contains("Wiper"), main.message_label.text)
+	# horn (hold)
+	_touch(0, _center(_el("horn")), true)
+	await _frames(4)
+	var horn_on: bool = main.sound.players["horn"].playing
+	_touch(0, _center(_el("horn")), false)
+	await _frames(2)
+	check("horn button sounds the horn while held", horn_on, main.sound.describe())
+	# camera
+	var m0 := cam.mode
+	await _tap_el("camera")
+	check("camera button changes the view", cam.mode != m0, cam.mode_name())
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	# screenshot
+	main.last_screenshot = ""
+	await _tap_el("photo")
+	await _frames(6)
+	check("screenshot button saves a PNG (UI hidden in the shot, shown again)", main.last_screenshot != "" and FileAccess.file_exists(main.last_screenshot) and ctl.visible,
+		main.last_screenshot)
+	# steering mode + ◀ ▶
+	await _tap_el("steer_mode")
+	await _frames(2)
+	var hidden := not ctl.wheel.visible
+	_touch(0, _center(_el("steer_left")), true)
 	await _seconds(1.0)
-	check("D button selects drive", d.selector == "D" and d.gear >= 1, "selector %s, gear %d" % [d.selector, d.gear])
-	# multi-touch: steer (finger 0) + accelerate (finger 1) + shift up (finger 2), all at once
-	var wc := _center(touch.wheel)
-	var rad := touch.wheel.size.x * 0.36
+	var arrow_steer := truck.steer_input
+	_touch(0, _center(_el("steer_left")), false)
+	await _seconds(1.0)
+	check("steering-mode button hides the wheel; ◀ steers left", hidden and ctl.steer_mode == "buttons" and arrow_steer > 0.9 and absf(truck.steer_input) < 0.01,
+		"steer %.2f then %.2f" % [arrow_steer, truck.steer_input])
+	await _tap_el("steer_mode")
+	_touch(0, _center(_el("steer_right")), true)
+	await _seconds(0.5)
+	var right_steer := truck.steer_input
+	var wheel_turned := ctl.wheel.rotation_deg
+	_touch(0, _center(_el("steer_right")), false)
+	await _seconds(1.0)
+	check("wheel back; ▶ steers right and turns the drawn wheel", ctl.wheel.visible and right_steer < -0.5 and wheel_turned > 100.0,
+		"steer %.2f, wheel %.0f°" % [right_steer, wheel_turned])
+	# side tab
+	await _tap_el("side_tab")
+	var closed := not _el("horn").visible and not _el("hazard").visible
+	await _tap_el("side_tab")
+	check("side tab hides and shows the left panel", closed and _el("horn").visible and _el("hazard").visible, "")
+	# dashboard pages
+	var dash := ctl.dashboard
+	var p0 := dash.page
+	await _tap(0, dash.get_global_rect().position + dash.page_arrow_center(true))
+	var p1 := dash.page
+	await shot("ui_dashboard_page_info")
+	await _tap(0, dash.get_global_rect().position + dash.page_arrow_center(false))
+	check("dashboard ◀ ▶ change the info page", p1 == (p0 + 1) % 3 and dash.page == p0, "%d -> %d -> %d" % [p0, p1, dash.page])
+	# hill-hold toggle
+	var hh: bool = main.assists.hill_hold_enabled
+	await _tap_el("hill")
+	var hh1: bool = main.assists.hill_hold_enabled
+	await _tap_el("hill")
+	check("hill-hold button toggles hill-hold", hh1 != hh and main.assists.hill_hold_enabled == hh, "%s -> %s" % [hh, hh1])
+	# menu button
+	await _tap_el("menu")
+	var opened: bool = main.menu.visible and get_tree().paused
+	var cap0 := Engine.max_fps
+	await _tap_menu("fps")
+	var cap1 := Engine.max_fps
+	await _tap_menu("fps")
+	await _tap_menu("resume")
+	check("menu button opens the menu (paused); frame cap 30 <-> 60; resume", opened and cap1 != cap0 and Engine.max_fps == cap0 and not main.menu.visible and not get_tree().paused,
+		"cap %d -> %d -> %d" % [cap0, cap1, Engine.max_fps])
+	# reset truck, with confirmation
+	truck.place(Transform3D(Basis(Vector3.UP, 1.0), Vector3(20.0, 0.0, 50.0)))
+	await _frames(3)
+	await _tap_el("truck")
+	var asked: bool = main.menu.visible and get_tree().paused and main.menu.item_button("reset_yes") != null
+	await shot("ui_reset_confirm")
+	await _tap_menu("resume")
+	await _frames(3)
+	var kept := truck.global_position.distance_to(Vector3(20.0, 0.0, 50.0)) < 0.3
+	await _tap_el("truck")
+	await _tap_menu("reset_yes")
+	await _frames(5)
+	check("reset asks for confirmation; Cancel keeps the truck; Reset puts it back at the start",
+		asked and kept and truck.global_position.distance_to(main._spawn.origin) < 0.3 and truck.handbrake and not get_tree().paused,
+		"at %s" % truck.global_position)
+
+
+## Counts dashboard lamp toggles (x), frames with the opposite lamp lit (y), truck lamp toggles (z).
+func _sample_blink(seconds: float, right := false) -> Vector3i:
+	var toggles := 0
+	var other := 0
+	var face_toggles := 0
+	var last: bool = ctl.dashboard.turn_right if right else ctl.dashboard.turn_left
+	var faces: Array = main.lights._right_faces if right else main.lights._left_faces
+	var last_face: bool = (faces[0] as MeshInstance3D).visible
+	for i in int(seconds * 30.0):
+		await get_tree().process_frame
+		var now: bool = ctl.dashboard.turn_right if right else ctl.dashboard.turn_left
+		if now != last:
+			toggles += 1
+			last = now
+		if (ctl.dashboard.turn_left if right else ctl.dashboard.turn_right):
+			other += 1
+		var f: bool = (faces[0] as MeshInstance3D).visible
+		if f != last_face:
+			face_toggles += 1
+			last_face = f
+	return Vector3i(toggles, other, face_toggles)
+
+
+## Dark sky for a moment (test only) so the headlight beams can be seen in a screenshot.
+func _night_shots() -> void:
+	var sun: DirectionalLight3D = main.get_node("Sun")
+	var env: Environment = (main.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var e0 := sun.light_energy
+	var a0 := env.ambient_light_energy
+	var b0 := env.background_energy_multiplier
+	sun.light_energy = 0.0
+	env.ambient_light_energy = 0.05
+	env.background_energy_multiplier = 0.05
+	main.lights.toggle_left()
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	await _frames(4)
+	await shot("ui_headlights_night_chase")
+	cam.set_mode(DrivingCamera.Mode.CABIN)
+	await _frames(4)
+	await shot("ui_headlights_night_cabin")
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	main.lights.toggle_left()
+	sun.light_energy = e0
+	env.ambient_light_energy = a0
+	env.background_energy_multiplier = b0
+
+
+# ------------------------------------------------------------------ driving with several fingers
+
+func test_driving_multitouch() -> void:
+	var d := truck.drivetrain
+	await _park_reset()
+	d.start_engine(true)
+	d.set_selector("D", 0.0)
+	await _seconds(0.5)
+	# steer (finger 0) + accelerate (finger 1) + shift up (finger 2) at once
+	var wheel := ctl.wheel
+	var wc := _center(wheel)
+	var rad := wheel.size.x * 0.36
 	_touch(0, wc + Vector2(0.0, -rad), true)
 	var prev := wc + Vector2(0.0, -rad)
 	for i in range(1, 11):
-		var a := -PI / 2.0 + (PI / 2.0) * i / 10.0 # top -> right: clockwise on screen
+		var a := -PI / 2.0 + (PI / 2.0) * i / 10.0
 		var pos := wc + Vector2(cos(a), sin(a)) * rad
 		_drag(0, pos, pos - prev)
 		prev = pos
 		await get_tree().process_frame
-	var thr_rect := touch.throttle.get_global_rect()
-	_touch(1, Vector2(thr_rect.get_center().x, thr_rect.position.y + thr_rect.size.y * 0.1), true)
+	var gr := ctl.gas.get_global_rect()
+	var gas_pos := Vector2(gr.get_center().x, gr.position.y + gr.size.y * 0.1)
+	_touch(1, gas_pos, true)
 	await _seconds(1.0)
-	check("on-screen wheel turned clockwise steers right", truck.steer_input < -0.15 and truck.steer_input > -0.3,
-		"steer_input %.2f (wheel %.0f°)" % [truck.steer_input, touch.wheel.rotation_deg])
-	check("second finger on GAS accelerates while steering", truck.throttle_input > 0.9, "throttle %.2f" % truck.throttle_input)
-	check("GAS in D releases the parking brake (drive-away assist)", not truck.handbrake, "handbrake %s" % truck.handbrake)
+	check("wheel turned clockwise steers right", truck.steer_input < -0.15 and truck.steer_input > -0.3, "steer %.2f" % truck.steer_input)
+	check("second finger on the accelerator: full throttle, parking brake released", truck.throttle_input > 0.9 and not truck.handbrake, "throttle %.2f" % truck.throttle_input)
 	await _seconds(2.0)
 	var g0 := d.gear if not d.shifting else d._shift_target
-	await _tap(2, _center(touch.buttons["up"]))
+	await _tap_el("shift_up", 2)
 	await _seconds(0.2)
 	check("third finger on + shifts up while steering and accelerating", d.manual and (d._shift_target == g0 + 1 or d.gear == g0 + 1),
-		"gear %d -> target %d, manual %s, steer %.2f, throttle %.2f" % [g0, d._shift_target, d.manual, truck.steer_input, truck.throttle_input])
-	await shot("m5_multitouch_driving")
-	check("truck is moving and turning right", truck.speed_kmh() > 5.0 and truck.angular_velocity.y < -0.01,
-		"%.1f km/h, yaw rate %.3f" % [truck.speed_kmh(), truck.angular_velocity.y])
-	_touch(0, prev, false)
-	_touch(1, Vector2(thr_rect.get_center().x, thr_rect.position.y + thr_rect.size.y * 0.1), false)
-	await _seconds(1.0)
-	check("released wheel returns to centre, GAS released", absf(truck.steer_input) < 0.01 and truck.throttle_input == 0.0,
-		"steer %.3f, throttle %.2f" % [truck.steer_input, truck.throttle_input])
-	await _tap(0, _center(touch.buttons["mode"]))
-	check("AUTO/MAN button toggles back to automatic", not d.manual, "manual %s" % d.manual)
-	# brake pedal
-	var br := touch.brake.get_global_rect()
+		"gear %d -> %d, steer %.2f, throttle %.2f" % [g0, d._shift_target, truck.steer_input, truck.throttle_input])
+	await shot("ui_multitouch_driving")
+	check("truck moves and turns right", truck.speed_kmh() > 5.0 and truck.angular_velocity.y < -0.01, "%.1f km/h" % truck.speed_kmh())
+	# fourth finger on the brake while the others stay down, fifth on empty screen moves the camera
+	var br := ctl.brake.get_global_rect()
 	_touch(3, br.get_center(), true)
-	await _seconds(0.5)
-	var b_val := truck.brake_input
-	await _seconds(3.0)
-	_touch(3, br.get_center(), false)
-	check("BRAKE pedal brakes", b_val > 0.5 and truck.speed_kmh() < 3.0, "brake %.2f, %.1f km/h" % [b_val, truck.speed_kmh()])
-	# a touch on empty screen moves the camera but not the truck controls
-	var p := Vector2(640, 330)
+	var p := Vector2(get_viewport().get_visible_rect().size.x * 0.5, 330.0)
 	_touch(4, p, true)
 	for i in 5:
 		_drag(4, p + Vector2(30.0 * (i + 1), 0.0), Vector2(30.0, 0.0))
 		await get_tree().process_frame
-	var looked := absf(cam.look_yaw) > 0.3
+	await _seconds(0.3)
+	check("five fingers: wheel, accelerator, brake and camera drag all active", truck.brake_input > 0.3 and truck.throttle_input > 0.9 and truck.steer_input < -0.1 and absf(cam.look_yaw) > 0.2,
+		"brake %.2f throttle %.2f steer %.2f look %.2f" % [truck.brake_input, truck.throttle_input, truck.steer_input, cam.look_yaw])
 	_touch(4, p + Vector2(150.0, 0.0), false)
-	check("empty-screen drag turns the camera only", looked and truck.steer_input == 0.0 and truck.throttle_input == 0.0,
-		"look_yaw %.2f, steer %.2f" % [cam.look_yaw, truck.steer_input])
-	# camera button
-	var m0 := cam.mode
-	await _tap(0, _center(touch.buttons["camera"]))
-	check("CAMERA button changes the view", cam.mode != m0, cam.mode_name())
-	await shot("m5_controls_cabin")
-	cam.set_mode(DrivingCamera.Mode.CHASE)
-	# PARK toggle and keyboard
-	await _tap(0, _center(touch.buttons["park"]))
-	check("PARK button applies the parking brake", truck.handbrake, "handbrake %s" % truck.handbrake)
-	_key(KEY_W, true)
+	_touch(3, br.get_center(), false)
+	_touch(0, prev, false)
 	await _seconds(1.0)
-	var kb_thr := truck.throttle_input
-	_key(KEY_W, false)
-	_key(KEY_A, true)
+	check("wheel returns to centre after release", absf(truck.steer_input) < 0.01, "steer %.3f" % truck.steer_input)
+	d.manual = false
+	# turn signal cancels itself after the turn
+	main.lights.toggle_left()
+	truck.steer_input = 0.0
+	main.input.set_physics_process(false)
+	truck.steer_input = 0.7
+	truck.throttle_input = 0.3
+	await _seconds(1.5)
+	truck.steer_input = 0.0
 	await _seconds(1.0)
-	var kb_steer := truck.steer_input
-	_key(KEY_A, false)
-	check("keyboard W accelerates, A steers left", kb_thr > 0.99 and kb_steer > 0.9, "throttle %.2f, steer %.2f" % [kb_thr, kb_steer])
+	main.input.set_physics_process(true)
+	check("left signal cancels itself after turning left and back", not main.lights.left, "")
+	# cruise control
+	while truck.speed_kmh() < 38.0:
+		await get_tree().process_frame
+	await _tap_el("cruise", 2)
+	var set_kmh: float = main.assists.cruise_kmh
+	_touch(1, gas_pos, false)
+	var lo := 999.0
+	var hi := 0.0
+	for i in int(8.0 * 30):
+		await get_tree().process_frame
+		if i > 90:
+			lo = minf(lo, truck.speed_kmh())
+			hi = maxf(hi, truck.speed_kmh())
+	check("cruise control holds the set speed without the accelerator (±2 km/h after 3 s)", main.assists.cruise_on and lo > set_kmh - 2.0 and hi < set_kmh + 2.0,
+		"set %.0f, held %.1f..%.1f km/h" % [set_kmh, lo, hi])
+	await shot("ui_cruise_dashboard")
+	# pause stops the physics
+	var v0 := truck.speed_kmh()
+	await _tap_el("pause")
+	var pos0 := truck.global_position
+	await _frames(30)
+	var paused_move := truck.global_position.distance_to(pos0)
+	var still := paused_move < 0.001
+	await shot("ui_pause_menu")
+	await _tap_menu("resume")
+	await _seconds(0.5)
+	check("pause freezes the truck; resume continues at speed", still and absf(truck.speed_kmh() - v0) < 3.0 and not get_tree().paused,
+		"moved %.4f m in 30 paused frames; %.1f -> %.1f km/h" % [paused_move, v0, truck.speed_kmh()])
+	# braking cancels cruise
+	_touch(3, br.get_center(), true)
+	await _seconds(0.3)
+	var cruise_after: bool = main.assists.cruise_on
+	await _seconds(4.0)
+	_touch(3, br.get_center(), false)
+	check("brake pedal switches cruise control off", not cruise_after, "")
+
+
+# ------------------------------------------------------------------ hill-hold
+
+func test_hill_hold() -> void:
+	var d := truck.drivetrain
+	await _park_reset()
+	var grade := TestTrack.HILL_GRADE
+	var z := 30.0
+	truck.place(Transform3D(Basis(Vector3.RIGHT, -atan(grade)), Vector3(TestTrack.HILL_X, (z - TestTrack.HILL_START_Z) * grade, z)))
+	d.start_engine(true)
+	d.set_selector("D", 0.0)
+	main.assists.hill_hold_enabled = true
+	var br := ctl.brake.get_global_rect()
+	_touch(0, br.get_center(), true)
+	truck.handbrake = false
+	await _seconds(1.5)
+	var z0 := truck.global_position.z
+	_touch(0, br.get_center(), false)
+	await _seconds(0.5)
+	var holding: bool = main.assists.hill_hold_active
 	await _seconds(1.0)
-	await shot("m5_hud_after_keyboard")
-	var cap0 := Engine.max_fps
-	await _tap(0, _center(touch.buttons["fps"]))
-	var cap1 := Engine.max_fps
-	await _tap(0, _center(touch.buttons["fps"]))
-	check("FPS button switches the cap 30 <-> 60", cap1 == (60 if cap0 == 30 else 30) and Engine.max_fps == (60 if cap1 == 30 else 30),
-		"%d -> %d -> %d" % [cap0, cap1, Engine.max_fps])
-	Engine.max_fps = cap0
-	check("Android back is handled by the driving scene (does not quit the app)", not get_tree().quit_on_go_back, str(get_tree().quit_on_go_back))
+	var moved := truck.global_position.z - z0
+	check("hill-hold keeps the truck still after the brake is released (8 %)", holding and absf(moved) < 0.1, "moved %.3f m, active %s" % [moved, holding])
+	var gr := ctl.gas.get_global_rect()
+	_touch(1, gr.get_center(), true)
+	var min_z := truck.global_position.z
+	for i in 150:
+		await get_tree().physics_frame
+		min_z = minf(min_z, truck.global_position.z)
+	_touch(1, gr.get_center(), false)
+	check("accelerator releases hill-hold; climbs without rolling back", truck.global_position.z > z0 + 2.0 and z0 - min_z < 0.3,
+		"climbed %.1f m, roll-back %.2f m" % [truck.global_position.z - z0, z0 - min_z])
+
+
+# ------------------------------------------------------------------ layout editor
+
+func test_layout_editor() -> void:
+	await _park_reset()
+	await _frames(3)
+	await _tap_el("menu")
+	await _tap_menu("layout")
+	await _frames(2)
+	check("menu opens the layout editor (game stays paused)", ctl.editing and get_tree().paused and ctl.editor != null, "")
+	var ed: UiLayoutEditor = ctl.editor
+	# move the horn
+	var r0 := _el("horn").get_global_rect()
+	var p := r0.get_center()
+	_touch(0, p, true)
+	await _frames(1)
+	for i in 6:
+		_drag(0, p + Vector2(20.0, 10.0) * (i + 1), Vector2(20.0, 10.0))
+		await _frames(1)
+	_touch(0, p + Vector2(120.0, 60.0), false)
+	await _frames(2)
+	var r1 := _el("horn").get_global_rect()
+	check("drag moves a control", ed.selected == "horn" and r1.position.distance_to(r0.position + Vector2(120.0, 60.0)) < 2.0, "%s -> %s" % [r0.position, r1.position])
+	# resize with the corner handle
+	var h := ed._handle_rect("horn").get_center()
+	_touch(0, h, true)
+	await _frames(1)
+	_drag(0, h + Vector2(30.0, 20.0), Vector2(30.0, 20.0))
+	await _frames(1)
+	_touch(0, h + Vector2(30.0, 20.0), false)
+	await _frames(2)
+	var r2 := _el("horn").get_global_rect()
+	check("corner handle resizes a control", r2.size.distance_to(r1.size + Vector2(30.0, 20.0)) < 2.0, "%s -> %s" % [r1.size, r2.size])
+	# pinch the accelerator
+	var g0 := _el("gas").get_global_rect()
+	var c := g0.get_center()
+	_touch(0, c, true)
+	await _frames(1)
+	_touch(1, c + Vector2(0.0, -60.0), true)
+	await _frames(1)
+	_drag(1, c + Vector2(0.0, -90.0), Vector2(0.0, -30.0))
+	await _frames(2)
+	_touch(1, c + Vector2(0.0, -90.0), false)
+	_touch(0, c, false)
+	await _frames(2)
+	var g1 := _el("gas").get_global_rect()
+	check("pinch resizes a control (two fingers)", ed.selected == "gas" and absf(g1.size.y / g0.size.y - 1.5) < 0.05, "height %.0f -> %.0f" % [g0.size.y, g1.size.y])
+	await shot("ui_layout_editor")
+	# every control can be moved and resized individually
+	var failed := PackedStringArray()
+	var before := ctl.layout.snapshot()
+	for id in ctl.element_ids():
+		var a := _el(id).get_global_rect()
+		var q := a.get_center()
+		_touch(0, q, true)
+		await _frames(1)
+		_drag(0, q + Vector2(6.0, 5.0), Vector2(6.0, 5.0))
+		await _frames(1)
+		_touch(0, q + Vector2(6.0, 5.0), false)
+		await _frames(1)
+		var b := _el(id).get_global_rect()
+		await _tap(0, _center(ed.toolbar["bigger"]))
+		var b2 := _el(id).get_global_rect()
+		if ed.selected != id or b.position.distance_to(a.position + Vector2(6.0, 5.0)) > 1.5 or b2.size.x < b.size.x * 1.05:
+			failed.append("%s (sel %s, moved %s, size %s->%s)" % [id, ed.selected, b.position - a.position, b.size, b2.size])
+		ctl.layout.restore(before) # next control starts from the same layout
+		ctl.apply_layout()
+	check("every one of the %d controls can be moved and resized" % ctl.element_ids().size(), failed.is_empty(), ", ".join(failed))
+	# undo the bulk test, keep horn + gas changes, then save
+	var vp := get_viewport().get_visible_rect().size
+	ctl.layout.reset()
+	ctl.layout.set_rect("horn", r2, vp)
+	ctl.layout.set_rect("gas", g1, vp)
+	ctl.apply_layout()
+	await _tap(0, _center(ed.toolbar["save"]))
+	await _frames(3)
+	var saved_ok := FileAccess.file_exists(ctl.layout.file_path)
+	check("Save closes the editor, resumes the game and writes the layout file", saved_ok and not ctl.editing and not get_tree().paused, ProjectSettings.globalize_path(ctl.layout.file_path))
+	# reload in a fresh layout object
+	var l2 := UiLayout.new()
+	l2.file_path = ctl.layout.file_path
+	for id in ctl.layout.defaults:
+		var e: Array = ctl.layout.defaults[id]
+		l2.add(id, e[0], e[1], e[2])
+	l2.load_for(vp)
+	check("saved layout loads back (moved horn, pinched accelerator)", l2.rect_for("horn", vp).position.distance_to(r2.position) < 1.0 and l2.rect_for("gas", vp).size.distance_to(g1.size) < 1.0,
+		"%s / %s" % [l2.rect_for("horn", vp), l2.rect_for("gas", vp)])
+	var off := PackedStringArray()
+	for id in ctl.element_ids():
+		if not Rect2(Vector2.ZERO, vp).grow(0.5).encloses(_el(id).get_global_rect()):
+			off.append(id)
+	check("after the edits every control is still fully on screen", off.is_empty(), ", ".join(off))
+	# cancel discards
+	await _tap_el("menu")
+	await _tap_menu("layout")
+	ed = ctl.editor
+	var hp := _el("horn").get_global_rect()
+	_touch(0, hp.get_center(), true)
+	await _frames(1)
+	_drag(0, hp.get_center() + Vector2(80.0, 0.0), Vector2(80.0, 0.0))
+	await _frames(1)
+	_touch(0, hp.get_center() + Vector2(80.0, 0.0), false)
+	await _frames(1)
+	await _tap(0, _center(ed.toolbar["cancel"]))
+	await _frames(2)
+	check("Cancel discards changes", _el("horn").get_global_rect().position.distance_to(hp.position) < 1.0 and not ctl.editing and not get_tree().paused, "")
+	# reset all + save -> defaults again
+	await _tap_el("menu")
+	await _tap_menu("layout")
+	ed = ctl.editor
+	await _tap(0, _center(ed.toolbar["reset_all"]))
+	await _tap(0, _center(ed.toolbar["save"]))
+	await _frames(2)
+	var at_default := true
+	for id in ctl.layout.defaults:
+		if not ctl.layout.rect_for(id, vp).is_equal_approx(_el(id).get_global_rect()):
+			at_default = false
+	var cfg := ConfigFile.new()
+	cfg.load(ctl.layout.file_path)
+	check("Reset all + Save restores the default layout", at_default and cfg.get_section_keys(UiLayout.shape_key(vp)).size() == 1, str(cfg.get_section_keys(UiLayout.shape_key(vp))))
+
+
+# ------------------------------------------------------------------ screen sizes and aspect ratios
+
+func test_screen_sizes() -> void:
+	var shapes := {"16:9 1280x720": Vector2(1280, 720), "16:10": Vector2(1280, 800), "4:3": Vector2(1280, 960),
+		"19.5:9": Vector2(1560, 720), "GT30 Pro 2436x1080": Vector2(1624, 720), "21:9": Vector2(1680, 720)}
+	for k in shapes:
+		var vp: Vector2 = shapes[k]
+		var rects := {}
+		for id in ctl.element_ids():
+			rects[id] = ctl.layout.rect_for(id, vp)
+		var probs := _layout_problems(rects, vp)
+		check("layout %s: on screen, no overlaps, centre clear" % k, probs.is_empty(), ", ".join(probs))
+	# camera cut-out: safe-area margins (GT30 Pro shape with a generous 60-unit cut-out each side,
+	# and the current 16:9 window with 30 units)
+	ctl.layout.safe_left = 60.0
+	ctl.layout.safe_right = 60.0
+	var gt := Vector2(1624, 720)
+	var rects2 := {}
+	for id in ctl.element_ids():
+		rects2[id] = ctl.layout.rect_for(id, gt)
+	var probs2 := _layout_problems(rects2, gt, Rect2(60.0, 0.0, gt.x - 120.0, gt.y))
+	ctl.layout.safe_left = 30.0
+	ctl.layout.safe_right = 30.0
+	ctl.apply_layout()
+	var vp0 := get_viewport().get_visible_rect().size
+	probs2.append_array(_layout_problems(_rects(), vp0, Rect2(30.0, 0.0, vp0.x - 60.0, vp0.y)))
+	check("safe area (camera cut-out) keeps every control clear of the screen edges", probs2.is_empty(), ", ".join(probs2))
+	ctl.layout.safe_left = 0.0
+	ctl.layout.safe_right = 0.0
+	ctl.apply_layout()
+	# real window resizes (the stretch mode keeps the shorter side at 720 units)
+	var win := get_window()
+	var size0 := win.size
+	for k in [["phone_20x9", Vector2i(1218, 540)], ["tablet_4x3", Vector2i(960, 720)]]:
+		win.size = k[1]
+		await _frames(8)
+		var vp := get_viewport().get_visible_rect().size
+		var probs := _layout_problems(_rects(), vp)
+		check("window %s (%dx%d units): controls on screen, no overlaps, centre clear" % [k[0], vp.x, vp.y], probs.is_empty(), ", ".join(probs))
+		await shot("ui_screen_" + k[0])
+	win.size = size0
+	await _frames(8)
 
 
 ## Audio clock is real time; this test waits on the wall clock.
@@ -321,11 +810,12 @@ func test_audio_realtime() -> void:
 	sound._exit_tree()
 
 
+
 func test_exit() -> void:
-	var touch: TouchControls = main.touch
-	var pos := _center(touch.buttons["exit"])
 	var tree := get_tree()
 	var fps_before: int = main._prev_max_fps
+	await _tap_el("menu")
+	var pos: Vector2 = _center(main.menu.item_button("inspect"))
 	reparent(tree.root) # survive the scene change
 	_touch(0, pos, true)
 	await tree.process_frame
@@ -334,7 +824,7 @@ func test_exit() -> void:
 	for i in 30:
 		await tree.process_frame
 	var scene := tree.current_scene.scene_file_path if tree.current_scene else "none"
-	check("INSPECT button returns to the inspection scene", scene == "res://scenes/inspection.tscn", scene)
+	check("menu BACK TO INSPECTION returns to the inspection scene (unpaused)", scene == "res://scenes/inspection.tscn" and not tree.paused, scene)
 	check("physics interpolation is off again in the inspection scene", not tree.physics_interpolation, str(tree.physics_interpolation))
 	check("inspection scene gets back its frame-rate and back-button settings", tree.quit_on_go_back and Engine.max_fps == fps_before,
 		"quit_on_go_back %s, max_fps %d (was %d before driving)" % [tree.quit_on_go_back, Engine.max_fps, fps_before])

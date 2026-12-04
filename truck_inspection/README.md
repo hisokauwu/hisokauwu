@@ -6,8 +6,8 @@ It keeps its original identity ("Tractor Unit" by vinish.dev, CC BY 4.0) until a
 licensed Scania model is obtained.
 
 **Driving mode:** press **Drive** (bottom right) to drive the same generic truck on a test track
-– custom physics, automatic/manual gearbox, chase/cabin/wheel cameras, Android touch controls and
-engine sound from the supplied recordings. See [`docs/DRIVING.md`](docs/DRIVING.md).
+– custom physics, automatic/manual gearbox, chase/cabin/wheel cameras, an Android touch interface
+with a layout editor, lights and turn signals, and engine sound from the supplied recordings. See [`docs/DRIVING.md`](docs/DRIVING.md).
 
 ![3/4 view](docs/screenshots/50_clean_3-4_front.jpg)
 

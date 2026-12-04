@@ -1,13 +1,14 @@
 ## Turns the on-screen controls and the keyboard into vehicle inputs and actions.
 ## Keyboard (desktop testing): W/↑ accelerate, S/↓ brake, A/D or ←/→ steer, Space parking brake,
 ## E engine, P/R/N/D selector (also F for D), X/PgUp shift up, Z/PgDn shift down, T auto/manual,
-## H horn, C camera, Esc back to inspection.
+## H horn, C camera, L headlights, [ / ] turn signals, K hazard, B seatbelt, O cruise control,
+## J hill-hold, F12 screenshot, Esc pause menu.
 class_name VehicleInput
 extends Node
 
 signal horn(on: bool)
 signal message(text: String)
-signal exit_requested
+signal ui_action(name: String) ## pause, menu, photo, truck_reset, layout_* – handled by driving_main
 
 const KEYS := {
 	"drive_throttle": [KEY_W, KEY_UP],
@@ -25,22 +26,44 @@ const KEYS := {
 	"drive_mode": [KEY_T],
 	"drive_horn": [KEY_H],
 	"drive_camera": [KEY_C],
-	"drive_exit": [KEY_ESCAPE],
+	"drive_lights": [KEY_L],
+	"drive_ind_left": [KEY_BRACKETLEFT],
+	"drive_ind_right": [KEY_BRACKETRIGHT],
+	"drive_hazard": [KEY_K],
+	"drive_seatbelt": [KEY_B],
+	"drive_cruise": [KEY_O],
+	"drive_hill": [KEY_J],
+	"drive_photo": [KEY_F12],
+	"drive_pause": [KEY_ESCAPE],
 }
+const KEY_ACTIONS := {
+	"drive_park": "park", "drive_engine": "engine", "drive_sel_p": "sel_P", "drive_sel_r": "sel_R",
+	"drive_sel_n": "sel_N", "drive_sel_d": "sel_D", "drive_up": "up", "drive_down": "down",
+	"drive_mode": "mode", "drive_camera": "camera", "drive_lights": "lights",
+	"drive_ind_left": "ind_left", "drive_ind_right": "ind_right", "drive_hazard": "hazard",
+	"drive_seatbelt": "seatbelt", "drive_cruise": "cruise", "drive_hill": "hill",
+	"drive_photo": "photo", "drive_pause": "pause",
+}
+const UI_ACTIONS := ["pause", "menu", "photo", "truck_reset", "layout_saved", "layout_cancelled"]
 
 var truck: TruckVehicle
 var camera: DrivingCamera
-var touch: TouchControls
+var controls: DrivingControls
+var lights: TruckLights
+var assists: DriverAssists
+var seatbelt := false
 
 var _kb_steer := 0.0
 
 
-func setup(p_truck: TruckVehicle, p_camera: DrivingCamera, p_touch: TouchControls) -> void:
+func setup(p_truck: TruckVehicle, p_camera: DrivingCamera, p_controls: DrivingControls, p_lights: TruckLights, p_assists: DriverAssists) -> void:
 	process_physics_priority = -10 # before the truck reads its inputs
 	truck = p_truck
 	camera = p_camera
-	touch = p_touch
-	touch.action.connect(do_action)
+	controls = p_controls
+	lights = p_lights
+	assists = p_assists
+	controls.action.connect(do_action)
 	_register_keys()
 
 
@@ -59,14 +82,9 @@ func _register_keys() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or event.is_echo():
 		return
-	var map := {
-		"drive_park": "park", "drive_engine": "engine", "drive_sel_p": "sel_P", "drive_sel_r": "sel_R",
-		"drive_sel_n": "sel_N", "drive_sel_d": "sel_D", "drive_up": "up", "drive_down": "down",
-		"drive_mode": "mode", "drive_camera": "camera", "drive_exit": "exit",
-	}
-	for a in map:
+	for a in KEY_ACTIONS:
 		if event.is_action_pressed(a):
-			do_action(map[a])
+			do_action(KEY_ACTIONS[a])
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action_pressed("drive_horn"):
@@ -76,6 +94,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func do_action(a: String) -> void:
+	if a in UI_ACTIONS:
+		ui_action.emit(a)
+		return
 	var d := truck.drivetrain
 	var speed := truck.linear_velocity.dot(truck.global_transform.basis.z)
 	match a:
@@ -98,43 +119,77 @@ func do_action(a: String) -> void:
 				message.emit("Downshift refused (engine speed)" if d.selector == "D" else "Select D to shift")
 		"mode":
 			d.manual = not d.manual
+			message.emit("Manual gear shifting (+ / −)" if d.manual else "Automatic gearbox")
 		"camera":
 			camera.cycle_mode()
+			message.emit("%s view" % camera.mode_name())
 		"fps":
 			# frame-rate cap: 30 (default, steady and cool on the phone) or 60
 			Engine.max_fps = 60 if Engine.max_fps == 30 else 30
-			touch.set_fps_label(Engine.max_fps)
 			message.emit("Frame-rate cap: %d FPS" % Engine.max_fps)
 		"horn_on":
 			horn.emit(true)
 		"horn_off":
 			horn.emit(false)
-		"exit":
-			exit_requested.emit()
+		"lights":
+			lights.set_headlights(not lights.headlights)
+		"ind_left":
+			lights.toggle_left()
+		"ind_right":
+			lights.toggle_right()
+		"hazard":
+			lights.toggle_hazard()
+		"seatbelt":
+			seatbelt = not seatbelt
+			message.emit("Seatbelt fastened" if seatbelt else "Seatbelt unfastened")
+		"wipers":
+			message.emit("Wipers: pending – the model has no separate wiper parts to animate")
+		"cruise":
+			assists.toggle_cruise(truck)
+		"hill":
+			assists.toggle_hill_hold()
+		"steer_mode":
+			message.emit("Steering: wheel" if controls.steer_mode == "wheel" else "Steering: ◀ ▶ buttons")
+	_flush_assist_message()
+
+
+func _flush_assist_message() -> void:
+	if assists.message != "":
+		message.emit(assists.message)
+		assists.message = ""
 
 
 func _physics_process(delta: float) -> void:
 	if truck == null:
 		return
-	# keyboard steering ramps like a real wheel; touch wheel is absolute
+	# keyboard and ◀ ▶ buttons ramp like a real wheel; the touch wheel is absolute
 	var kb := Input.get_action_strength("drive_left") - Input.get_action_strength("drive_right")
+	kb = clampf(kb + controls.arrow_steer(), -1.0, 1.0)
 	if absf(kb) > 0.01:
 		_kb_steer = move_toward(_kb_steer, kb, 2.0 * delta)
 	else:
 		_kb_steer = move_toward(_kb_steer, 0.0, 3.0 * delta)
-	var steer := touch.wheel.value if touch.wheel.is_held() or absf(touch.wheel.value) > 0.001 else 0.0
-	if absf(_kb_steer) > absf(steer):
+	var wheel := controls.wheel
+	var steer := 0.0
+	if wheel.visible and wheel.is_held():
+		steer = wheel.value
+	elif absf(_kb_steer) > 0.001:
 		steer = _kb_steer
+		wheel.show_value(_kb_steer)
+	else:
+		wheel.show_value(0.0)
+		steer = wheel.value if wheel.visible else 0.0 # wheel springing back
 	truck.steer_input = steer
-	var thr := maxf(touch.throttle.value, Input.get_action_strength("drive_throttle"))
-	var brk := maxf(touch.brake.value, Input.get_action_strength("drive_brake"))
-	truck.throttle_input = thr
-	truck.brake_input = brk
+	var thr := maxf(controls.gas.value, Input.get_action_strength("drive_throttle"))
+	var brk := maxf(controls.brake.value, Input.get_action_strength("drive_brake"))
+	var tb := assists.apply(truck, delta, thr, brk)
+	truck.throttle_input = tb.x
+	truck.brake_input = tb.y
 	# drive-away assist: pressing the accelerator in D or R releases the parking brake
 	var d := truck.drivetrain
 	if truck.handbrake and thr > 0.15 and d.is_running() and (d.selector == "D" or d.selector == "R") and d.gear != 0 and not d.shifting:
 		truck.handbrake = false
 		message.emit("Parking brake released")
 	if thr > 0.1 and not d.is_running() and d.engine_state == TruckDrivetrain.EngineState.OFF:
-		message.emit("Engine is off – press ENGINE")
-	touch.show_state(d.selector, truck.handbrake, d.manual, d.engine_state != TruckDrivetrain.EngineState.OFF)
+		message.emit("Engine is off – press ENGINE START/STOP")
+	_flush_assist_message()

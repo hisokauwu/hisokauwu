@@ -1,9 +1,10 @@
 ## Driving scene controller. Generic tractor unit (vinish.dev, CC BY 4.0) – not an authentic
 ## Scania S 770; generic truck sounds – not authentic Scania audio.
 ##
-## Frame rate: capped at 30 FPS while driving (steady pacing, less heat on the phone); the
-## "30 FPS" button switches to 60. Physics runs at 60 Hz with interpolation either way.
-## Android back button returns to the inspection scene.
+## Frame rate: capped at 30 FPS while driving (steady pacing, less heat on the phone); the menu
+## switches to 60. Physics runs at 60 Hz with interpolation either way.
+## Pause / menu: the whole scene is paused (vehicle physics, audio, input) while the menu, a
+## confirmation or the layout editor is open. Android back button / Esc opens and closes the menu.
 ##
 ## Automated physics test (headless, fast):
 ##   godot --headless --path . --fixed-fps 60 res://scenes/driving.tscn -- --drivetest
@@ -19,10 +20,17 @@ const DEFAULT_FPS_CAP := 30
 @onready var camera: DrivingCamera = $Camera3D
 @onready var ui_layer: CanvasLayer = $UI
 
-var touch: TouchControls
-var hud: DrivingHud
+var controls: DrivingControls
+var message_label: Label
+var menu: UiMenu
 var input: VehicleInput
 var sound: EngineAudio
+var lights: TruckLights
+var assists := DriverAssists.new()
+var screenshot_dir := "" ## "" = Pictures/TruckDrive if writable, else user://screenshots
+var last_screenshot := ""
+var _spawn := Transform3D()
+var _message_time := 0.0
 var _prev_max_fps := 0
 var _prev_quit_on_back := true
 
@@ -40,14 +48,15 @@ func _enter_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().change_scene_to_file.call_deferred(INSPECTION_SCENE)
+		_back.call_deferred()
 
 
 func _ready() -> void:
 	reset_physics_interpolation()
 	($Sun as DirectionalLight3D).rotation_degrees = Vector3(-50.0, 35.0, 0.0)
+	_spawn = truck.global_transform
 	_build_ui()
-	hud.flash("Press ENGINE, select D, then GAS")
+	flash("Press ENGINE START/STOP, select D, then press the accelerator")
 	var args := OS.get_cmdline_user_args()
 	if "--drivetest" in args:
 		var tester := DriveTest.new()
@@ -60,40 +69,188 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	get_tree().paused = false
 	get_tree().physics_interpolation = false
 	get_tree().quit_on_go_back = _prev_quit_on_back
 	Engine.max_fps = _prev_max_fps
 
 
 func _build_ui() -> void:
-	touch = TouchControls.new()
-	touch.name = "TouchControls"
-	ui_layer.add_child(touch)
-	hud = DrivingHud.new()
-	hud.name = "Hud"
-	hud.truck = truck
-	hud.camera = camera
-	ui_layer.add_child(hud)
+	ui_layer.process_mode = Node.PROCESS_MODE_ALWAYS # menus and the layout editor work while paused
+	lights = TruckLights.new()
+	lights.name = "Lights"
+	truck.add_child(lights)
+	lights.setup(truck)
+	controls = DrivingControls.new()
+	controls.name = "Controls"
+	ui_layer.add_child(controls)
+	message_label = Label.new()
+	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	message_label.offset_left = -360.0
+	message_label.offset_right = 360.0
+	message_label.offset_top = 92.0
+	message_label.offset_bottom = 122.0
+	message_label.add_theme_font_size_override("font_size", 18)
+	message_label.add_theme_color_override("font_color", UiTheme.WHITE)
+	message_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	message_label.add_theme_constant_override("outline_size", 6)
+	message_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(message_label)
 	var credit := Label.new()
+	credit.name = "Credit"
 	credit.text = CREDIT
 	credit.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	credit.offset_left = -280.0
 	credit.offset_right = 280.0
-	credit.offset_top = -30.0
-	credit.offset_bottom = -8.0
+	credit.offset_top = -24.0
+	credit.offset_bottom = -6.0
 	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	credit.add_theme_font_size_override("font_size", 13)
-	credit.modulate = Color(1, 1, 1, 0.8)
+	credit.add_theme_font_size_override("font_size", 12)
+	credit.modulate = Color(1, 1, 1, 0.75)
 	credit.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(credit)
+	menu = UiMenu.new()
+	menu.name = "Menu"
+	ui_layer.add_child(menu)
+	menu.chosen.connect(_on_menu)
 	input = VehicleInput.new()
 	input.name = "VehicleInput"
 	add_child(input)
-	input.setup(truck, camera, touch)
-	input.message.connect(hud.flash)
-	input.exit_requested.connect(func() -> void: get_tree().change_scene_to_file(INSPECTION_SCENE))
+	input.setup(truck, camera, controls, lights, assists)
+	input.message.connect(flash)
+	input.ui_action.connect(_on_ui_action)
+	controls.truck = truck
+	controls.lights = lights
+	controls.assists = assists
+	controls.camera = camera
+	controls.vinput = input
 	sound = EngineAudio.new()
 	sound.name = "EngineAudio"
 	add_child(sound)
 	sound.setup(truck, camera)
 	input.horn.connect(sound.horn)
+
+
+func _process(delta: float) -> void:
+	if _message_time > 0.0:
+		_message_time -= delta
+		if _message_time <= 0.0:
+			message_label.text = ""
+
+
+func flash(text: String) -> void:
+	message_label.text = text
+	_message_time = 2.5
+
+
+# ------------------------------------------------------------------ pause, menu, reset, screenshot
+
+func set_paused(on: bool) -> void:
+	if on:
+		controls.cancel_all_input()
+		sound.horn(false)
+	get_tree().paused = on
+
+
+func open_menu(title := "PAUSED") -> void:
+	set_paused(true)
+	menu.open(title, [
+		["resume", "RESUME"],
+		["layout", "EDIT CONTROL LAYOUT"],
+		["fps", "FRAME CAP: %d FPS" % Engine.max_fps],
+		["reset", "RESET TRUCK…"],
+		["inspect", "BACK TO INSPECTION"],
+	])
+
+
+func open_reset_confirm() -> void:
+	set_paused(true)
+	menu.open("RESET TRUCK?", [["reset_yes", "RESET TRUCK"], ["resume", "CANCEL"]],
+		"The truck goes back to the start, upright, parking brake on.")
+
+
+func close_menu() -> void:
+	menu.hide()
+	set_paused(false)
+
+
+func _on_ui_action(a: String) -> void:
+	match a:
+		"pause":
+			open_menu("PAUSED")
+		"menu":
+			open_menu("MENU")
+		"truck_reset":
+			open_reset_confirm()
+		"photo":
+			take_screenshot()
+		"layout_saved", "layout_cancelled":
+			set_paused(false)
+			flash("Control layout saved" if a == "layout_saved" else "Layout changes discarded")
+
+
+func _on_menu(item: String) -> void:
+	match item:
+		"resume":
+			close_menu()
+		"layout":
+			menu.hide()
+			controls.start_editing() # stays paused until Save / Cancel
+		"fps":
+			input.do_action("fps")
+			var b := menu.item_button("fps")
+			if b:
+				b.set_text("FRAME CAP: %d FPS" % Engine.max_fps)
+		"reset":
+			open_reset_confirm()
+		"reset_yes":
+			reset_truck()
+			close_menu()
+			flash("Truck reset")
+		"inspect":
+			get_tree().paused = false
+			get_tree().change_scene_to_file.call_deferred(INSPECTION_SCENE)
+
+
+## Android back / Esc: layout editor -> cancel; menu -> resume; driving -> pause menu.
+func _back() -> void:
+	if controls.editing:
+		controls.editor._on_tool("cancel")
+	elif menu.visible:
+		close_menu()
+	else:
+		open_menu("PAUSED")
+
+
+func reset_truck() -> void:
+	truck.place(_spawn)
+	truck.handbrake = true
+	truck.drivetrain.set_selector("N", 0.0)
+	assists.reset()
+	lights.all_off()
+	truck.reset_physics_interpolation()
+	camera.reset_physics_interpolation()
+
+
+func take_screenshot() -> void:
+	controls.visible = false
+	message_label.visible = false
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	controls.visible = true
+	message_label.visible = true
+	var dir := screenshot_dir
+	if dir == "":
+		dir = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("TruckDrive")
+		if DirAccess.make_dir_recursive_absolute(dir) != OK:
+			dir = "user://screenshots"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join("truck_%s.png" % Time.get_datetime_string_from_system().replace(":", "-"))
+	var err := img.save_png(path)
+	if err != OK and not dir.begins_with("user://"):
+		DirAccess.make_dir_recursive_absolute("user://screenshots")
+		path = "user://screenshots".path_join(path.get_file())
+		err = img.save_png(path)
+	last_screenshot = path if err == OK else ""
+	flash("Screenshot saved: %s" % ProjectSettings.globalize_path(path) if err == OK else "Screenshot failed (error %d)" % err)
