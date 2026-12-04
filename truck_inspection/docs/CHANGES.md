@@ -279,8 +279,8 @@ repository root (`scripts/`, `shaders/`) is untouched.
   front-wheel angle in every tick, stability, and the input path from the touch wheel and ◀ ▶ /
   keyboard through `VehicleInput` to the road wheels at 10 / 50 / 90 km/h.
 * The GitHub Actions workflow runs the full drive test suite before exporting the APK.
-* Second device feedback (wheels still barely visible at speed): `max_lateral_g` 0.6 → 0.7, and the
-  speed limit adds the front tyres' slip angle for it (instead of front minus rear), so full lock is
-  clearly visible (≈ 10° at 50 km/h, ≈ 5° at 90 km/h) and uses the front grip (stable understeer);
-  `high_speed_response` 2.5 → 1.5 so part inputs are not twitchy with the larger angles. Tests add
-  70 km/h, a small correction at 90 km/h, lateral-g ceiling and no wheel lift.
+* Second device feedback (wheels still barely visible at speed): tried `max_lateral_g` 0.7 plus the
+  full front slip angle (≈ 16° at 40 km/h, 6.6° at 75 km/h): it reached 0.8 g and the rear slid
+  5–7°, failing the lane-change, braking-in-a-turn and 60 km/h stability tests. Kept: 0.66 with
+  the understeer allowance and `high_speed_response` 2.5 – the largest angle that passes them.
+  Tests add 70 km/h, a small correction at 90 km/h, a lateral-g ceiling and no wheel lift.
