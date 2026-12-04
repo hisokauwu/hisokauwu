@@ -101,7 +101,7 @@ jobs:
           APK=build/android/truck_drive_debug.apk
           BT="$ANDROID_SDK/build-tools/35.0.0"
           "$BT/apksigner" verify --verbose "$APK" | head -5
-          badging=$("$BT/aapt" dump badging "$APK")
+          badging=$("$BT/aapt2" dump badging "$APK")
           echo "$badging" | grep -E "^package:|application-label:|native-code"
           grep -q "package: name='com.truckinspection.drive'" <<<"$badging"
           grep -q "application-label:'Truck Drive (generic)'" <<<"$badging"
