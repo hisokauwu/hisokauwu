@@ -15,6 +15,7 @@ const INSPECTION_SCENE := "res://scenes/inspection.tscn"
 var touch: TouchControls
 var hud: DrivingHud
 var input: VehicleInput
+var sound: EngineAudio
 
 
 func _enter_tree() -> void:
@@ -70,3 +71,8 @@ func _build_ui() -> void:
 	input.setup(truck, camera, touch)
 	input.message.connect(hud.flash)
 	input.exit_requested.connect(func() -> void: get_tree().change_scene_to_file(INSPECTION_SCENE))
+	sound = EngineAudio.new()
+	sound.name = "EngineAudio"
+	add_child(sound)
+	sound.setup(truck, camera)
+	input.horn.connect(sound.horn)

@@ -11,7 +11,7 @@ signal engine_state_changed(state: String)
 enum EngineState { OFF, CRANKING, RUNNING }
 
 const RPM_TO_RAD := TAU / 60.0
-const CRANK_TIME := 1.1
+const CRANK_TIME := 0.45 ## matches the supplied start recording (fires at ~0.4 s)
 
 var c: VehicleConfig
 
@@ -30,12 +30,15 @@ var clutch_engage := 0.0
 var engine_torque := 0.0 ## last net engine torque (N·m), for sound / HUD
 var load := 0.0 ## 0..1 engine load, for sound / HUD
 var limiter_active := false
+var traction_factor := 1.0 ## ASR (anti-slip regulation): 1 = full torque, set by the vehicle
 
 var _shift_timer := 0.0
 var _shift_target := 0
 var _since_shift := 10.0
 var _crank_timer := 0.0
 var _n_driven := 2
+var _free_engine := false
+var _dt := 1.0 / 60.0
 
 
 func _init(config: VehicleConfig) -> void:
@@ -170,7 +173,8 @@ func _begin_shift(target: int) -> void:
 
 # ------------------------------------------------------------------ per tick
 
-## Returns [drive torque per driven wheel (N·m), extra inertia per driven wheel (kg·m²)].
+## Returns [drive torque per driven wheel (N·m), extra inertia per driven wheel (kg·m²),
+##          clutch torque limit per driven wheel (N·m, slipping clutch), wheel speed the clutch pulls towards (rad/s)].
 ## wheel_omega: mean angular speed of the driven wheels (rad/s, + = forward).
 func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> Array:
 	_since_shift += dt
@@ -202,6 +206,7 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 		var k := clampf((lim - kmh) / 3.0, 0.0, 1.0)
 		limiter_active = k < 1.0 and thr > k
 		thr = minf(thr, k)
+	thr *= traction_factor
 	if shifting:
 		thr = 0.0
 	# idle governor
@@ -222,42 +227,61 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 		if in_rpm < c.idle_rpm * 0.8 or (braking and throttle < 0.05 and in_rpm < c.idle_rpm * 1.3):
 			clutch_locked = false
 	else:
-		if in_rpm >= rpm - 25.0 and in_rpm > c.idle_rpm * 0.9 and not (braking and throttle < 0.05):
+		if absf(in_rpm - rpm) < 40.0 and in_rpm > c.idle_rpm * 0.9 and not (braking and throttle < 0.05):
 			clutch_locked = true
 			rpm = in_rpm
 
 	var eff := c.driveline_efficiency
 	if clutch_locked:
 		clutch_engage = 1.0
-		return [t_engine * ratio * eff / _n_driven, c.engine_inertia * ratio * ratio / _n_driven]
+		return [t_engine * ratio * eff / _n_driven, c.engine_inertia * ratio * ratio / _n_driven, 0.0, 0.0]
 
-	# slipping or open clutch: engine spins on its own
-	var t_clutch := 0.0
+	# slipping or open clutch: the clutch is a torque-limited link solved with the wheels
+	# (TruckVehicle._solve_tyres pulls the driven wheels towards the engine speed with at most
+	# this torque); the engine speed is integrated in post_step() with the torque that was used.
+	_free_engine = true
+	var cap_wheel := 0.0
+	var omega_sync := 0.0
 	if gear != 0 and not shifting and engine_state == EngineState.RUNNING:
 		var want := 0.0
 		if throttle > 0.02:
-			want = clampf((rpm - c.idle_rpm) / 400.0, 0.0, 1.0)
+			# launch control: engage more as the engine rises past the launch speed for this
+			# throttle, so the clutch passes about the engine's torque and the rpm stays there
+			var launch := c.idle_rpm + (c.launch_rpm - c.idle_rpm) * clampf(throttle, 0.0, 1.0)
+			want = clampf((rpm - (launch - 150.0)) / 300.0, 0.0, 1.0)
 		elif not braking:
 			want = 0.12 # creep, like an automated truck gearbox
-		clutch_engage = move_toward(clutch_engage, want, dt * 3.0)
-		t_clutch = clutch_engage * c.clutch_max_torque * signf(rpm - in_rpm) * clampf(absf(rpm - in_rpm) / 50.0, 0.0, 1.0)
-	var target_rpm := rpm
+		clutch_engage = move_toward(clutch_engage, want, dt * 4.0)
+		cap_wheel = clutch_engage * c.clutch_max_torque * absf(ratio) * eff / _n_driven
+		omega_sync = rpm * RPM_TO_RAD / ratio
 	if shifting and engine_state == EngineState.RUNNING and _shift_target != 0:
 		# rev-match towards the new gear
-		target_rpm = clampf(absf(wheel_omega * ratio_for(_shift_target)) / RPM_TO_RAD, c.idle_rpm, c.max_rpm)
+		var target_rpm := clampf(absf(wheel_omega * ratio_for(_shift_target)) / RPM_TO_RAD, c.idle_rpm, c.max_rpm)
 		rpm = move_toward(rpm, target_rpm, 2500.0 * dt)
-	elif engine_state != EngineState.CRANKING:
-		rpm += (t_engine - t_clutch) / c.engine_inertia * dt / RPM_TO_RAD
-		rpm = maxf(rpm, 0.0)
-	if engine_state == EngineState.RUNNING and rpm < c.stall_rpm:
-		stop_engine()
-	return [t_clutch * ratio * eff / _n_driven, 0.0]
+		_free_engine = false
+	elif engine_state == EngineState.CRANKING:
+		_free_engine = false
+	_dt = dt
+	return [0.0, 0.0, cap_wheel, omega_sync]
 
 
-## After the wheels were solved: with the clutch locked the engine turns with the wheels.
-func post_step(wheel_omega: float) -> void:
+## After the wheels were solved. Clutch locked: the engine turns with the wheels. Otherwise the
+## engine speed follows its own torque minus what the clutch passed to the wheels
+## (clutch_wheel_torque: sum over the driven wheels, N·m at the wheels).
+func post_step(wheel_omega: float, clutch_wheel_torque := 0.0) -> void:
 	if clutch_locked:
 		rpm = maxf(wheel_omega * total_ratio() / RPM_TO_RAD, 0.0)
+		return
+	if not _free_engine:
+		return
+	var ratio := total_ratio()
+	var t_clutch := 0.0
+	if ratio != 0.0:
+		t_clutch = clutch_wheel_torque / (ratio * c.driveline_efficiency)
+	rpm += (engine_torque - t_clutch) / c.engine_inertia * _dt / RPM_TO_RAD
+	rpm = maxf(rpm, 0.0)
+	if engine_state == EngineState.RUNNING and rpm < c.stall_rpm:
+		stop_engine()
 
 
 func _engine_torque(r: float, thr: float) -> float:

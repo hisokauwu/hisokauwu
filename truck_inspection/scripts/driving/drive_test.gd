@@ -29,7 +29,11 @@ func run(p_main: Node3D) -> void:
 	await test_hill_start()
 	await test_manual()
 	await test_engine_off()
+	await test_audio()
 	print("DRIVETEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
+	main.sound._exit_tree()
+	OS.delay_msec(300) # let the (real-time) audio thread release the stopped playbacks
+	await _ticks(2)
 	get_tree().quit(0 if fails == 0 else 1)
 
 
@@ -263,6 +267,8 @@ func test_acceleration_and_limiter() -> void:
 	var t50 := -1.0
 	var gears: Array[int] = []
 	var max_rpm := 0.0
+	var max_spin := 0.0
+	var spin_time := 0.0
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	var t_end := 50.0
 	var v_max := 0.0
@@ -272,6 +278,13 @@ func test_acceleration_and_limiter() -> void:
 		if not d.shifting and d.clutch_locked and (gears.is_empty() or gears[-1] != d.gear):
 			gears.append(d.gear)
 		max_rpm = maxf(max_rpm, d.rpm)
+		var spin_now := 0.0
+		for w in truck.wheels:
+			if w.driven:
+				spin_now = maxf(spin_now, absf(w.omega * w.radius) - absf(w.long_speed))
+		max_spin = maxf(max_spin, spin_now)
+		if spin_now > 1.0:
+			spin_time += dt
 		if t50 < 0.0 and truck.speed_kmh() >= 50.0:
 			t50 = t
 		if t > 35.0:
@@ -284,6 +297,8 @@ func test_acceleration_and_limiter() -> void:
 	check("0-50 km/h time is plausible for an unladen tractor", t50 > 6.0 and t50 < 25.0, "%.1f s" % t50)
 	check("automatic upshifts in order, no hunting", mono and gears.size() >= 6, "%s" % [gears])
 	check("engine stays below the governor", max_rpm <= truck.config.max_rpm + 60.0, "max %.0f rpm" % max_rpm)
+	check("ASR keeps wheelspin short", max_spin < 3.0 and spin_time < 0.5,
+		"max wheel slip %.2f m/s, %.2f s above 1 m/s in 50 s at full throttle" % [max_spin, spin_time])
 	check("speed limiter holds 90 km/h", v_max > 85.0 and v_max < 91.5, "max %.1f km/h after 35 s" % v_max)
 	truck.throttle_input = 0.0
 
@@ -374,15 +389,18 @@ func test_manual() -> void:
 	await _seconds(1.0)
 	check("- shifts down", down_ok and d.gear == g1, "gear %d, rpm %.0f" % [d.gear, d.rpm])
 	truck.throttle_input = 0.0
-	# over-rev protection: try to drop to 1st at speed
-	var refused := true
-	while d.gear > 1:
-		if not d.shift_down(truck._driven_omega()):
-			break
-		await _seconds(0.6)
-	refused = d.gear > 1
-	check("downshift that would over-rev is refused", refused and d.rpm <= truck.config.max_rpm + 60.0,
-		"stopped at gear %d, %.1f km/h, rpm %.0f" % [d.gear, truck.speed_kmh(), d.rpm])
+	# over-rev protection: ask for one downshift after another at once; it must stop at the
+	# lowest gear the engine can take at this speed
+	while d.shifting:
+		await get_tree().physics_frame
+	var omega := truck._driven_omega()
+	while d.shift_down(omega):
+		pass
+	var target: int = d._shift_target
+	var rpm_target := absf(omega * d.ratio_for(target)) / TruckDrivetrain.RPM_TO_RAD
+	var rpm_lower := absf(omega * d.ratio_for(target - 1)) / TruckDrivetrain.RPM_TO_RAD if target > 1 else 0.0
+	check("downshift that would over-rev is refused", rpm_target <= truck.config.max_rpm * 1.02 and (target == 1 or rpm_lower > truck.config.max_rpm * 1.02),
+		"%.1f km/h: stops at gear %d (%.0f rpm), gear %d would be %.0f rpm" % [truck.speed_kmh(), target, rpm_target, target - 1, rpm_lower])
 	d.manual = false
 
 
@@ -395,9 +413,74 @@ func test_engine_off() -> void:
 	await _seconds(3.0)
 	check("no drive with the engine off", absf(truck.speed_kmh()) < 0.5, "%.2f km/h" % truck.speed_kmh())
 	d.start_engine()
-	await _seconds(0.5)
+	await _seconds(0.2)
 	var cranking := d.engine_state == TruckDrivetrain.EngineState.CRANKING
 	truck.throttle_input = 0.0
 	await _seconds(1.5)
 	check("engine start: cranking, then idle", cranking and d.is_running() and d.rpm > 450.0,
 		"rpm %.0f, state %d" % [d.rpm, d.engine_state])
+
+
+# ------------------------------------------------------------------ M6: engine audio
+
+func _playing(key: String) -> bool:
+	return (main.sound.players[key] as AudioStreamPlayer).playing
+
+
+func _player(key: String) -> AudioStreamPlayer:
+	return main.sound.players[key]
+
+
+func test_audio() -> void:
+	var s: EngineAudio = main.sound
+	place(Vector3(0.0, 0.0, -900.0))
+	await _seconds(3.5)
+	check("silent with the engine off", not _playing("engine_idle") and not _playing("engine_running"), s.describe())
+	var d := truck.drivetrain
+	d.start_engine()
+	await _seconds(0.3)
+	check("START plays the start recording", _playing("engine_start"), s.describe())
+	await _seconds(3.5)
+	var idle := _player("engine_idle")
+	check("then the idle loop, pitched by rpm", idle.playing and idle.volume_db > -12.0 and absf(idle.pitch_scale - d.rpm / s.idle_ref_rpm) < 0.02,
+		"%s, rpm %.0f" % [s.describe(), d.rpm])
+	d.set_selector("D", 0.0)
+	truck.handbrake = false
+	await _seconds(0.2)
+	check("releasing the parking brake plays the air brake", _playing("air_brake"), s.describe())
+	truck.throttle_input = 1.0
+	var max_pitch := 0.0
+	var max_run_db := -80.0
+	var max_rpm := 0.0
+	for i in int(6.0 * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		max_rpm = maxf(max_rpm, d.rpm)
+		max_pitch = maxf(max_pitch, _player("engine_running").pitch_scale)
+		max_run_db = maxf(max_run_db, _player("engine_running").volume_db)
+	var run := _player("engine_running")
+	check("under load the running loop takes over and rises in pitch", run.volume_db > _player("engine_idle").volume_db and max_pitch > 1.4 and max_run_db > -6.0,
+		"max pitch x%.2f, max %.1f dB, now %s, rpm %.0f" % [max_pitch, max_run_db, s.describe(), d.rpm])
+	check("launch from standstill at full throttle stays below the governor (ASR)", max_rpm <= truck.config.max_rpm + 60.0, "max %.0f rpm" % max_rpm)
+	truck.throttle_input = 0.0
+	await _seconds(0.3)
+	check("lifting off after high load plays the turbo blow-off", _playing("turbo_blowoff"), s.describe())
+	s.horn(true)
+	await _seconds(0.2)
+	check("HORN plays the horn", _playing("horn"), s.describe())
+	s.horn(false)
+	truck.brake_input = 1.0
+	await _seconds(6.0)
+	truck.brake_input = 0.0
+	d.set_selector("R", truck.speed_kmh() / 3.6)
+	await _seconds(0.5)
+	check("reverse beeper sounds in R", _playing("reverse_alarm"), "selector %s, %s" % [d.selector, s.describe()])
+	# (that the beeper restarts after each 4 s clip is checked in --viewtest: in this fast headless
+	#  run the audio clock is real time, much slower than the simulated time)
+	d.set_selector("N", 0.0)
+	await _seconds(0.2)
+	check("beeper stops when leaving R", not _playing("reverse_alarm"), s.describe())
+	d.stop_engine()
+	await _seconds(0.2)
+	check("STOP plays the shutdown recording", _playing("engine_stop"), s.describe())
+	await _seconds(3.0)
+	check("engine loops are silent after shutdown", not _playing("engine_idle") and not _playing("engine_running"), s.describe())

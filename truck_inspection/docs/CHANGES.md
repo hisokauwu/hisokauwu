@@ -157,3 +157,31 @@ repository root (`scripts/`, `shaders/`) is untouched.
   three fingers at once – wheel + GAS + "+", wheel springs back, AUTO/MAN, BRAKE, empty-screen
   drag moves only the camera, CAMERA, PARK, keyboard, INSPECT returns to the inspection scene with
   physics interpolation off); `--drivetest` 43/43.
+
+## M6 – engine audio (existing sounds only)
+* New `scripts/driving/engine_audio.gd`. Uses only the supplied recordings, through AudioBank's
+  file list and gain trims (`audio_bank.gd` unchanged); none is an authentic Scania S 770 V8 sound.
+  * START plays `Engine Start Truck 08.wav`; the steady loops fade in as it ends.
+  * `Idling Truck 02.wav` and `Motor de camión funcionando.wav` are cross-faded by rpm
+    (750–1150 rpm) and pitched by rpm; the running loop gets ±4 dB with load; −4 dB in the cabin.
+  * STOP plays `Engine Shutdown Truck 07.wav` and fades the loops out.
+  * Turbo blow-off when the load drops after > 1 s of high load above 1,300 rpm (lift-off or
+    upshift); air brake when the parking brake is applied/released; horn; reverse beeper
+    (`download.wav`) repeating while in R.
+  * The recordings' own engine speeds are unknown: the reference rpm (idle 600, running 1,100)
+    are assumptions, exported for tuning on the phone.
+* Starter time shortened to 0.45 s: waveform analysis of the start recording shows cranking for
+  ~0.4 s, then the engine fires.
+* Problems found and fixed while testing M6:
+  * A full-throttle launch reached 2,400 rpm (governor 2,100): the unladen tractor's light rear
+    wheels spun up through a fully engaged slipping clutch (3,500 N·m), and the clutch then
+    "locked" at the spinning-wheel speed. Fixes: **ASR** (anti-slip regulation: engine torque cut
+    while a driven wheel spins; HUD lamp "ASR"); a **launch controller** for the automatic clutch
+    (engages as the engine passes a launch speed, 1,200 rpm at full throttle); the clutch only
+    locks when engine and gearbox speeds match; and the slipping clutch is now a torque-limited
+    link solved together with the tyres (an explicit clutch torque on a light wheel overshot and
+    oscillated – the 8 % hill start rolled back 12 m in one intermediate version).
+  * The tests quit while sounds were still playing ("resources still in use at exit");
+    `EngineAudio` now stops its players when it leaves the tree.
+* Tests: `--drivetest` 56/56 (adds 12 audio checks + ASR / launch rpm), `--viewtest` 27/27 (adds
+  the real-time beeper repeat), inspection `--inputtest` 6/6.

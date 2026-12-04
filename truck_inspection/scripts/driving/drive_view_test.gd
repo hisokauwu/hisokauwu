@@ -26,6 +26,7 @@ func run(p_main: Node3D) -> void:
 	await test_cameras()
 	main.input.set_physics_process(true)
 	await test_controls()
+	await test_audio_realtime()
 	await test_exit()
 	print("VIEWTEST: renderer=%s adapter=%s" % [RenderingServer.get_current_rendering_method(), RenderingServer.get_video_adapter_name()])
 	print("VIEWTEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
@@ -283,6 +284,33 @@ func test_controls() -> void:
 	check("keyboard W accelerates, A steers left", kb_thr > 0.99 and kb_steer > 0.9, "throttle %.2f, steer %.2f" % [kb_thr, kb_steer])
 	await _seconds(1.0)
 	await shot("m5_hud_after_keyboard")
+
+
+## Audio clock is real time; this test waits on the wall clock.
+func test_audio_realtime() -> void:
+	var d := truck.drivetrain
+	var sound: EngineAudio = main.sound
+	truck.place(Transform3D(Basis(), Vector3(0.0, 0.0, -30.0)))
+	truck.handbrake = true
+	if not d.is_running():
+		d.start_engine(true)
+	d.set_selector("R", 0.0)
+	var beeper: AudioStreamPlayer = sound.players["reverse_alarm"]
+	var t0 := Time.get_ticks_msec()
+	var restarted := false
+	var last_pos := 0.0
+	while Time.get_ticks_msec() - t0 < 6000:
+		await get_tree().process_frame
+		var pos := beeper.get_playback_position()
+		if pos + 0.5 < last_pos: # back to the start of the clip (via a stopped frame or directly)
+			restarted = true
+		if beeper.playing or pos > 0.0:
+			last_pos = pos if beeper.playing else last_pos
+	check("reverse beeper repeats while in R (real time)", restarted and beeper.playing, "playing %s, position %.2f s" % [beeper.playing, beeper.get_playback_position()])
+	d.set_selector("N", 0.0)
+	await _frames(3)
+	check("engine sound plays in the scene", (sound.players["engine_idle"] as AudioStreamPlayer).playing, sound.describe())
+	sound._exit_tree()
 
 
 func test_exit() -> void:

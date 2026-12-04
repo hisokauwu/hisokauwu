@@ -24,6 +24,7 @@ var handbrake := true ## parking brake (rear axle)
 # --- state
 var steer_angle := 0.0 ## centre road-wheel angle (rad), + = left
 var brake_pressure := 0.0 ## 0..1, follows brake_input with the air-brake lag
+var asr_active := false ## anti-slip regulation is cutting engine torque
 var drivetrain: TruckDrivetrain
 var wheelbase := 3.6
 var track := 2.19
@@ -118,9 +119,28 @@ func _physics_process(delta: float) -> void:
 	for w in wheels:
 		w.spin = wrapf(w.spin + w.omega * delta, -PI, PI)
 		w.update_visual()
-	drivetrain.post_step(_driven_omega())
+	var clutch_sum := 0.0
+	for w in wheels:
+		clutch_sum += w.clutch_torque
+	drivetrain.post_step(_driven_omega(), clutch_sum)
+	_traction_control(delta)
 	_aero()
 	_update_steering_wheel()
+
+
+## ASR: cut engine torque while a driven wheel spins faster than the ground, restore it gently.
+func _traction_control(dt: float) -> void:
+	var spin := false
+	for w in wheels:
+		if w.driven and w.contact:
+			var slip_v := absf(w.omega * w.radius) - absf(w.long_speed)
+			if slip_v > maxf(0.6, 0.12 * absf(w.long_speed)):
+				spin = true
+	asr_active = spin and drivetrain.throttle > 0.05
+	if spin:
+		drivetrain.traction_factor = maxf(0.15, drivetrain.traction_factor - dt * 5.0)
+	else:
+		drivetrain.traction_factor = minf(1.0, drivetrain.traction_factor + dt * 1.5)
 
 
 func _driven_omega() -> float:
@@ -145,6 +165,9 @@ func _update_drive_and_brakes(dt: float) -> void:
 	for w in wheels:
 		w.drive_torque = out[0] if w.driven else 0.0
 		w.extra_inertia = out[1] if w.driven else 0.0
+		w.clutch_cap = out[2] if w.driven else 0.0
+		w.clutch_omega = out[3] if w.driven else 0.0
+		w.clutch_torque = 0.0
 		# ABS: release a wheel that starts to lock, reapply when it rolls again
 		if c.abs_enabled and brake_pressure > 0.05 and absf(w.long_speed) > 1.5 and w.contact:
 			var slip := (w.omega * w.radius - w.long_speed) / absf(w.long_speed)
@@ -238,6 +261,10 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		var inertia := w.inertia + w.extra_inertia
 		if not w.contact:
 			w.omega += w.drive_torque / inertia * dt
+			if w.clutch_cap > 0.0:
+				var dpc := clampf((w.clutch_omega - w.omega) * inertia, -w.clutch_cap * dt, w.clutch_cap * dt)
+				w.omega += dpc / inertia
+				w.clutch_torque = dpc / dt
 			w.omega = move_toward(w.omega, 0.0, (w.brake_torque + 20.0) / inertia * dt)
 			w.force_long = 0.0
 			w.force_lat = 0.0
@@ -264,7 +291,7 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		w.omega += w.drive_torque / inertia * dt
 		var brake_cap := (w.brake_torque + c.rolling_resistance * w.load_n * w.radius) * dt
 		active.append(w)
-		data.append([fwd, lat, rel, mx, my, inertia, f_max * dt, maxf(curve, 0.05) * f_max * dt, 0.0, 0.0, 0.0, brake_cap])
+		data.append([fwd, lat, rel, mx, my, inertia, f_max * dt, maxf(curve, 0.05) * f_max * dt, 0.0, 0.0, 0.0, brake_cap, 0.0])
 	for it in 6:
 		for i in active.size():
 			var w := active[i]
@@ -277,6 +304,13 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 			var inertia: float = d[5]
 			var limit: float = d[6]
 			var r := w.radius
+			# slipping clutch: pulls the wheel towards the engine speed, at most its torque
+			if w.clutch_cap > 0.0:
+				var p_c: float = d[12]
+				var cap_c := w.clutch_cap * dt
+				var new_pc := clampf(p_c + (w.clutch_omega - w.omega) * inertia, -cap_c, cap_c)
+				w.omega += (new_pc - p_c) / inertia
+				d[12] = new_pc
 			# longitudinal
 			var vx := (v_lin + v_ang.cross(rel)).dot(fwd)
 			var p_x: float = d[8]
@@ -313,6 +347,7 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		var fy: float = d[9] / dt
 		w.force_long = fx
 		w.force_lat = fy
+		w.clutch_torque = d[12] / dt
 		var f_max: float = d[6] / dt
 		w.slip_ratio = (w.omega * w.radius - w.long_speed) / maxf(absf(w.long_speed), 1.0)
 		var used := Vector2(fx, fy).length() / maxf(f_max, 1.0)
@@ -377,4 +412,6 @@ func place(at: Transform3D, speed := 0.0) -> void:
 		w.omega = speed / w.radius
 		w.steer = 0.0
 		w.abs_factor = 1.0
+	if drivetrain:
+		drivetrain.traction_factor = 1.0
 	reset_physics_interpolation()

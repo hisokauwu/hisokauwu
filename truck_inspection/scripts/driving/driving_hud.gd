@@ -81,6 +81,8 @@ func _draw() -> void:
 		lamps.append("STARTING")
 	if truck.abs_active():
 		lamps.append("ABS")
+	if truck.asr_active:
+		lamps.append("ASR")
 	if d.limiter_active:
 		lamps.append("LIMIT %d" % roundi(c.speed_limit_kmh))
 	var x := w - 24.0

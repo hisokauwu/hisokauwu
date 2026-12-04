@@ -36,6 +36,9 @@ var slip_ratio := 0.0
 var abs_factor := 1.0
 var drive_torque := 0.0 ## N·m from the drivetrain (set each tick)
 var brake_torque := 0.0 ## N·m available from service + parking brake (set each tick)
+var clutch_cap := 0.0 ## slipping clutch: max torque it can put on this wheel (N·m)
+var clutch_omega := 0.0 ## slipping clutch: wheel speed matching the engine (rad/s)
+var clutch_torque := 0.0 ## torque the clutch actually put on the wheel last tick
 var extra_inertia := 0.0 ## engine inertia reflected through the gearbox (driven wheels, clutch locked)
 var skid := 0.0 ## 0..1, how far the tyre is past its grip
 

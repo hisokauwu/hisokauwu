@@ -57,6 +57,7 @@ extends Resource
 @export var final_drive := 2.85
 @export var driveline_efficiency := 0.92
 @export var clutch_max_torque := 3500.0 ## at the gearbox input
+@export var launch_rpm := 1200.0 ## engine speed the automatic clutch holds while pulling away at full throttle
 @export var shift_time := 0.45
 @export var auto_up_rpm_light := 1250.0 ## upshift point at light throttle
 @export var auto_up_rpm_full := 1850.0 ## upshift point at full throttle
