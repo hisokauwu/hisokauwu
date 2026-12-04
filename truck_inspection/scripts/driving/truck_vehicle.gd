@@ -17,9 +17,14 @@ const GROUND_MASK := 1 ## wheels only see collision layer 1 (drivable ground)
 
 # --- driver inputs (written by the input layer)
 var steer_input := 0.0 ## -1..1, + = left
+var throttle_input := 0.0 ## 0..1
+var brake_input := 0.0 ## 0..1
+var handbrake := true ## parking brake (rear axle)
 
 # --- state
 var steer_angle := 0.0 ## centre road-wheel angle (rad), + = left
+var brake_pressure := 0.0 ## 0..1, follows brake_input with the air-brake lag
+var drivetrain: TruckDrivetrain
 var wheelbase := 3.6
 var track := 2.19
 
@@ -46,6 +51,7 @@ func _ready() -> void:
 	angular_damp = 0.0
 	continuous_cd = false
 	visual = $Visual
+	drivetrain = TruckDrivetrain.new(config)
 	_setup_wheels()
 	_ray.collision_mask = GROUND_MASK
 	_ray.exclude = [get_rid()]
@@ -104,15 +110,54 @@ func _physics_process(delta: float) -> void:
 	for w in wheels:
 		_suspension(w, space, xf, up, delta)
 	_anti_roll(up)
-	var com := xf * center_of_mass
+	_update_drive_and_brakes(delta)
 	for w in wheels:
 		if w.contact:
 			apply_force(up * w.load_n, w.hit_point - xf.origin)
-		_tyre(w, xf, com, delta)
+	_solve_tyres(xf, delta)
+	for w in wheels:
 		w.spin = wrapf(w.spin + w.omega * delta, -PI, PI)
 		w.update_visual()
+	drivetrain.post_step(_driven_omega())
 	_aero()
 	_update_steering_wheel()
+
+
+func _driven_omega() -> float:
+	var sum := 0.0
+	var n := 0
+	for w in wheels:
+		if w.driven:
+			sum += w.omega
+			n += 1
+	return sum / maxf(n, 1)
+
+
+## Drivetrain torque, air-brake pressure (first-order lag), ABS and the parking brake.
+func _update_drive_and_brakes(dt: float) -> void:
+	var c := config
+	var speed := linear_velocity.dot(global_transform.basis.z)
+	var target := clampf(brake_input, 0.0, 1.0)
+	brake_pressure += (target - brake_pressure) * clampf(dt / c.brake_lag, 0.0, 1.0)
+	drivetrain.throttle = clampf(throttle_input, 0.0, 1.0)
+	var out := drivetrain.pre_step(dt, _driven_omega(), speed, brake_pressure > 0.05)
+	var parked := handbrake or drivetrain.selector == "P"
+	for w in wheels:
+		w.drive_torque = out[0] if w.driven else 0.0
+		w.extra_inertia = out[1] if w.driven else 0.0
+		# ABS: release a wheel that starts to lock, reapply when it rolls again
+		if c.abs_enabled and brake_pressure > 0.05 and absf(w.long_speed) > 1.5 and w.contact:
+			var slip := (w.omega * w.radius - w.long_speed) / absf(w.long_speed)
+			if slip < -0.15:
+				w.abs_factor = maxf(0.3, w.abs_factor - dt * 12.0)
+			else:
+				w.abs_factor = minf(1.0, w.abs_factor + dt * 6.0)
+		else:
+			w.abs_factor = 1.0
+		var b := brake_pressure * w.abs_factor * (c.brake_torque_front if w.is_front else c.brake_torque_rear)
+		if parked and not w.is_front:
+			b += c.parking_brake_torque
+		w.brake_torque = b
 
 
 func _suspension(w: TruckWheel, space: PhysicsDirectSpaceState3D, xf: Transform3D, up: Vector3, dt: float) -> void:
@@ -170,70 +215,109 @@ func _update_steering_wheel() -> void:
 	steering_wheel.transform = Transform3D(_steering_wheel_base.basis * Basis(Vector3.BACK, a), _steering_wheel_base.origin)
 
 
-## Tyre forces. Longitudinal: sequential impulses between brake, wheel and ground (stable at
-## standstill and when locking). Lateral: simplified Pacejka curve, capped by the force that
-## would just cancel the sideways speed (no jitter at low speed). Friction circle: lateral
-## grip is what the longitudinal force leaves.
-func _tyre(w: TruckWheel, xf: Transform3D, com: Vector3, dt: float) -> void:
+## Tyre forces, solved together for the whole body (sequential impulses over the four wheels,
+## using the true effective mass at each contact, so e.g. the two braked rear wheels can hold
+## the whole truck on a hill while the front wheels roll freely).
+## Per wheel and iteration:
+##  * longitudinal: first assume the brake holds the wheel (static hold, or a skid when the tyre
+##    force saturates); if that needs more brake torque than available, the brake slips at full
+##    torque and the tyre force brings wheel and ground speed together (limited by grip);
+##  * lateral: cancels the sideways speed, capped by a simplified Pacejka curve of the slip
+##    angle (no jitter at low speed) and by what the longitudinal force leaves of the grip.
+func _solve_tyres(xf: Transform3D, dt: float) -> void:
 	var c := config
-	var drive := w.drive_torque
-	var brake := w.brake_torque
-	if not w.contact:
-		w.omega += drive / w.inertia * dt
-		w.omega = move_toward(w.omega, 0.0, (brake + 20.0) / w.inertia * dt)
-		w.force_long = 0.0
-		w.force_lat = 0.0
-		w.skid = 0.0
-		return
-	var n := w.hit_normal
-	var heading := xf.basis * Basis(Vector3.UP, w.steer).z
-	var fwd := (heading - n * heading.dot(n)).normalized()
-	var lat := n.cross(fwd)
-	var p := w.hit_point
-	var v := linear_velocity + angular_velocity.cross(p - com) + _gravity * dt
-	var vx := v.dot(fwd)
-	var vy := v.dot(lat)
-	w.long_speed = vx
-	w.lat_speed = vy
+	var com := xf * center_of_mass
+	var inv_i := get_inverse_inertia_tensor()
+	var inv_m := 1.0 / mass
+	var v_lin := linear_velocity + _gravity * dt
+	var v_ang := angular_velocity
 	var g := _gravity.length()
-	var load := w.load_n
-	var m_eff := clampf(load / g, mass * 0.03, mass * 0.6)
-	var mu := c.grip * (1.0 if w.is_front else c.rear_grip_factor)
-	var f_max := mu * load
-	var r := w.radius
-	# --- longitudinal: brake (and rolling resistance) vs. wheel vs. ground
-	var omega := w.omega + drive / w.inertia * dt
-	var brake_cap := (brake + c.rolling_resistance * load * r) * dt
-	var p_brake := 0.0
-	var p_tyre := 0.0
-	var gx := vx
-	for i in 4:
-		var target := clampf(p_brake - omega * w.inertia, -brake_cap, brake_cap)
-		omega += (target - p_brake) / w.inertia
-		p_brake = target
-		var slip_v := omega * r - gx
-		var dp := slip_v / (r * r / w.inertia + 1.0 / m_eff)
-		var new_p := clampf(p_tyre + dp, -f_max * dt, f_max * dt)
-		dp = new_p - p_tyre
-		p_tyre = new_p
-		omega -= dp * r / w.inertia
-		gx += dp / m_eff
-	w.omega = omega
-	var fx := p_tyre / dt
-	# --- lateral
-	var alpha := atan2(vy, absf(vx))
-	var curve := sin(c.lateral_c * atan(c.lateral_b * absf(alpha)))
-	var f_curve := mu * load * curve
-	var f_hold := absf(vy) * m_eff / dt
-	var f_lat_max := sqrt(maxf(f_max * f_max - fx * fx, 0.0))
-	var fy := -signf(vy) * minf(minf(f_curve, f_hold), f_lat_max)
-	w.force_long = fx
-	w.force_lat = fy
-	w.slip_ratio = (omega * r - vx) / maxf(absf(vx), 1.0)
-	var over := (minf(f_curve, f_hold) - f_lat_max) / maxf(f_max, 1.0)
-	w.skid = clampf(maxf(absf(w.slip_ratio) * 3.0, over * 4.0), 0.0, 1.0)
-	var at := p + n * c.force_height - xf.origin
-	apply_force(fwd * fx + lat * fy, at)
+	var active: Array[TruckWheel] = []
+	var data := [] # per active wheel: [fwd, lat, rel, mx, my, inertia, limit, lat_cap, p_x, p_y, p_b, brake_cap]
+	for w in wheels:
+		var inertia := w.inertia + w.extra_inertia
+		if not w.contact:
+			w.omega += w.drive_torque / inertia * dt
+			w.omega = move_toward(w.omega, 0.0, (w.brake_torque + 20.0) / inertia * dt)
+			w.force_long = 0.0
+			w.force_lat = 0.0
+			w.skid = 0.0
+			continue
+		var n := w.hit_normal
+		var heading := xf.basis * Basis(Vector3.UP, w.steer).z
+		var fwd := (heading - n * heading.dot(n)).normalized()
+		var lat := n.cross(fwd)
+		var rel := w.hit_point + n * c.force_height - com
+		var rc_x := rel.cross(fwd)
+		var rc_y := rel.cross(lat)
+		var mx := 1.0 / (inv_m + rc_x.dot(inv_i * rc_x))
+		var my := 1.0 / (inv_m + rc_y.dot(inv_i * rc_y))
+		var v := v_lin + v_ang.cross(rel)
+		var vx := v.dot(fwd)
+		var vy := v.dot(lat)
+		w.long_speed = vx
+		w.lat_speed = vy
+		var mu := c.grip * (1.0 if w.is_front else c.rear_grip_factor)
+		var f_max := mu * w.load_n
+		var alpha := atan2(vy, absf(vx))
+		var curve := sin(c.lateral_c * atan(c.lateral_b * absf(alpha)))
+		w.omega += w.drive_torque / inertia * dt
+		var brake_cap := (w.brake_torque + c.rolling_resistance * w.load_n * w.radius) * dt
+		active.append(w)
+		data.append([fwd, lat, rel, mx, my, inertia, f_max * dt, maxf(curve, 0.05) * f_max * dt, 0.0, 0.0, 0.0, brake_cap])
+	for it in 6:
+		for i in active.size():
+			var w := active[i]
+			var d: Array = data[i]
+			var fwd: Vector3 = d[0]
+			var lat: Vector3 = d[1]
+			var rel: Vector3 = d[2]
+			var mx: float = d[3]
+			var my: float = d[4]
+			var inertia: float = d[5]
+			var limit: float = d[6]
+			var r := w.radius
+			# longitudinal
+			var vx := (v_lin + v_ang.cross(rel)).dot(fwd)
+			var p_x: float = d[8]
+			var p_b: float = d[10]
+			var cap: float = d[11]
+			var new_px := clampf(p_x - vx * mx, -limit, limit)
+			var dp := new_px - p_x
+			var new_pb := p_b + dp * r - inertia * w.omega
+			if absf(new_pb) <= cap:
+				w.omega = 0.0
+			else:
+				new_pb = signf(new_pb) * cap
+				var om := w.omega + (new_pb - p_b) / inertia
+				new_px = clampf(p_x + (om * r - vx) / (r * r / inertia + 1.0 / mx), -limit, limit)
+				dp = new_px - p_x
+				w.omega = om - dp * r / inertia
+			d[8] = new_px
+			d[10] = new_pb
+			v_lin += fwd * (dp * inv_m)
+			v_ang += inv_i * rel.cross(fwd * dp)
+			# lateral
+			var vy := (v_lin + v_ang.cross(rel)).dot(lat)
+			var p_y: float = d[9]
+			var lat_lim := minf(float(d[7]), sqrt(maxf(limit * limit - new_px * new_px, 0.0)))
+			var new_py := clampf(p_y - vy * my, -lat_lim, lat_lim)
+			var dpy := new_py - p_y
+			d[9] = new_py
+			v_lin += lat * (dpy * inv_m)
+			v_ang += inv_i * rel.cross(lat * dpy)
+	for i in active.size():
+		var w := active[i]
+		var d: Array = data[i]
+		var fx: float = d[8] / dt
+		var fy: float = d[9] / dt
+		w.force_long = fx
+		w.force_lat = fy
+		var f_max: float = d[6] / dt
+		w.slip_ratio = (w.omega * w.radius - w.long_speed) / maxf(absf(w.long_speed), 1.0)
+		var used := Vector2(fx, fy).length() / maxf(f_max, 1.0)
+		w.skid = clampf(maxf(absf(w.slip_ratio) * 3.0, (used - 0.97) * 30.0) if absf(w.long_speed) + absf(w.lat_speed) > 0.5 else 0.0, 0.0, 1.0)
+		apply_force(d[0] * fx + d[1] * fy, d[2] + com - xf.origin)
 
 
 func _aero() -> void:
@@ -274,8 +358,14 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	angular_velocity = Vector3.ZERO
 	steer_angle = 0.0
 	steer_input = 0.0
+	throttle_input = 0.0
+	brake_input = 0.0
+	brake_pressure = 0.0
+	if speed != 0.0:
+		handbrake = false
 	for w in wheels:
 		w.compression = 0.0
 		w.omega = speed / w.radius
 		w.steer = 0.0
+		w.abs_factor = 1.0
 	reset_physics_interpolation()

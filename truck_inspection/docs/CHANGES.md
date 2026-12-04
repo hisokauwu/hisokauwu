@@ -101,3 +101,22 @@ repository root (`scripts/`, `shaders/`) is untouched.
 * Tests: `--drivetest` 21/21 – coast straight 73 m with 0.000° drift, coast-down 0.145 m/s²,
   wheel speed = ground speed, full lock 35° (Ackermann 41.7° / 30.0°), steering wheel 18:1, turn
   radius within 3 % of geometry, 80 km/h full-input lane change (max roll 1.1°, recovers), speed bumps.
+
+## M3 – engine, transmission, acceleration, braking
+* New `scripts/driving/truck_drivetrain.gd`: generic diesel torque curve (peak 2,500 N·m
+  1,000–1,400 rpm, governor 2,100 rpm), idle governor, engine braking, starter (1.1 s cranking),
+  automatic clutch (launch slip, creep at idle in D, opens when braking near idle so the engine
+  never stalls), 12-speed gearbox + reverse, final drive 2.85, 0.45 s shifts with rev matching.
+  Automatic mode (throttle-dependent shift points, no hunting) and manual mode (+/−; pressing
+  +/− switches to manual; over-revving downshifts are refused). Selector P/R/N/D; R/D/P are
+  refused while rolling the other way. Speed limiter 90 km/h, reverse 12 km/h.
+* Brakes: air-brake pressure lag (0.18 s), front/rear torques, ABS per wheel, parking brake on the
+  rear axle (on by default when the scene opens).
+* Tyre solver rewritten (found in testing): the per-wheel solve converged too slowly and only held
+  each wheel's share of the mass – a parked truck crept down the 8 % hill at 0.13 m/s. Tyres are
+  now solved together for the whole body (sequential impulses with the true effective mass at
+  each contact, exact brake-hold/brake-slip case per wheel).
+* Tests: `--drivetest` 43/43 – parking and service brake hold on 8 % (≤ 0.014 m), creep 2.9 km/h,
+  stop with engine idling, 0–50 km/h 7.4 s, upshifts 2→11 in order, limiter 89.2 km/h, braking
+  50→0 in 14.5 m straight with no locked wheels, reverse 11.1 km/h, hill start without roll-back,
+  manual +/−, no drive with engine off, start → idle.

@@ -20,6 +20,14 @@ func run(p_main: Node3D) -> void:
 	await test_turn_radius()
 	await test_lane_change()
 	await test_bumps()
+	await test_hill_park()
+	await test_creep_and_idle()
+	await test_acceleration_and_limiter()
+	await test_braking()
+	await test_reverse()
+	await test_hill_start()
+	await test_manual()
+	await test_engine_off()
 	print("DRIVETEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	get_tree().quit(0 if fails == 0 else 1)
 
@@ -44,6 +52,27 @@ func check(label: String, ok: bool, detail := "") -> void:
 
 func place(pos: Vector3, yaw := 0.0) -> void:
 	truck.place(Transform3D(Basis(Vector3.UP, yaw), pos))
+	var d := truck.drivetrain
+	d.stop_engine()
+	d.manual = false
+	d.selector = "N"
+	d.gear = 0
+	d.shifting = false
+	d.rpm = 0.0
+	truck.handbrake = true
+
+
+func drive_off() -> void:
+	truck.drivetrain.start_engine(true)
+	truck.drivetrain.set_selector("D", 0.0)
+	truck.handbrake = false
+
+
+func place_on_hill(z := 40.0) -> void:
+	var grade := TestTrack.HILL_GRADE
+	var y := (z - TestTrack.HILL_START_Z) * grade
+	place(Vector3.ZERO)
+	truck.place(Transform3D(Basis(Vector3.RIGHT, -atan(grade)), Vector3(TestTrack.HILL_X, y, z)))
 
 
 func tilt_deg() -> Vector2:
@@ -187,3 +216,187 @@ func test_bumps() -> void:
 		"z %.1f m, %.1f km/h" % [truck.global_position.z, truck.speed_kmh()])
 	check("suspension works on the bumps", max_comp > 0.03 and max_comp <= truck.config.travel_up + 0.001,
 		"max compression %.3f m, wheel-ticks off the ground %d" % [max_comp, airborne])
+
+
+# ------------------------------------------------------------------ M3: engine, gearbox, brakes
+
+func test_hill_park() -> void:
+	place_on_hill()
+	var p0 := truck.global_position
+	await _seconds(6.0)
+	check("parking brake holds on the 8 % hill (engine off)", truck.global_position.distance_to(p0) < 0.05,
+		"moved %.3f m" % truck.global_position.distance_to(p0))
+	truck.handbrake = false
+	truck.brake_input = 0.6
+	await _seconds(1.0)
+	p0 = truck.global_position
+	await _seconds(4.0)
+	check("service brake holds on the 8 % hill", truck.global_position.distance_to(p0) < 0.05,
+		"moved %.3f m" % truck.global_position.distance_to(p0))
+	truck.brake_input = 0.0
+	await _seconds(3.0)
+	check("rolls back without brakes (neutral)", truck.speed_kmh() < -2.0, "%.1f km/h" % truck.speed_kmh())
+
+
+func test_creep_and_idle() -> void:
+	place(Vector3(0.0, 0.0, -40.0))
+	drive_off()
+	await _seconds(8.0)
+	var d := truck.drivetrain
+	check("creeps in D without throttle", truck.speed_kmh() > 1.0 and truck.speed_kmh() < 9.0,
+		"%.1f km/h, gear %s, rpm %.0f" % [truck.speed_kmh(), d.gear_label(), d.rpm])
+	truck.brake_input = 1.0
+	await _seconds(3.0)
+	check("stops with the brake, engine keeps idling", absf(truck.speed_kmh()) < 0.2 and d.is_running() and absf(d.rpm - truck.config.idle_rpm) < 80.0,
+		"%.2f km/h, rpm %.0f, running %s" % [truck.speed_kmh(), d.rpm, d.is_running()])
+	truck.brake_input = 0.0
+
+
+func test_acceleration_and_limiter() -> void:
+	place(Vector3(0.0, 0.0, -950.0)) # 1.9 km of ground ahead
+	drive_off()
+	var d := truck.drivetrain
+	await _seconds(0.5)
+	truck.throttle_input = 1.0
+	var t := 0.0
+	var t50 := -1.0
+	var gears: Array[int] = []
+	var max_rpm := 0.0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t_end := 50.0
+	var v_max := 0.0
+	while t < t_end:
+		await get_tree().physics_frame
+		t += dt
+		if not d.shifting and d.clutch_locked and (gears.is_empty() or gears[-1] != d.gear):
+			gears.append(d.gear)
+		max_rpm = maxf(max_rpm, d.rpm)
+		if t50 < 0.0 and truck.speed_kmh() >= 50.0:
+			t50 = t
+		if t > 35.0:
+			v_max = maxf(v_max, truck.speed_kmh())
+	print("DRIVETEST: info gear sequence ", gears, ", final rpm %.0f, distance %.0f m" % [d.rpm, truck.global_position.z + 950.0])
+	var mono := true
+	for i in range(1, gears.size()):
+		if gears[i] < gears[i - 1]:
+			mono = false
+	check("0-50 km/h time is plausible for an unladen tractor", t50 > 6.0 and t50 < 25.0, "%.1f s" % t50)
+	check("automatic upshifts in order, no hunting", mono and gears.size() >= 6, "%s" % [gears])
+	check("engine stays below the governor", max_rpm <= truck.config.max_rpm + 60.0, "max %.0f rpm" % max_rpm)
+	check("speed limiter holds 90 km/h", v_max > 85.0 and v_max < 91.5, "max %.1f km/h after 35 s" % v_max)
+	truck.throttle_input = 0.0
+
+
+func test_braking() -> void:
+	place(Vector3(0.0, 0.0, -50.0))
+	truck.place(truck.global_transform, 50.0 / 3.6)
+	var z0 := truck.global_position.z
+	truck.brake_input = 1.0
+	var min_abs := 1.0
+	var locked_ticks := 0
+	while truck.speed_kmh() > 0.05:
+		await get_tree().physics_frame
+		for w in truck.wheels:
+			min_abs = minf(min_abs, w.abs_factor)
+			if absf(w.omega) < 0.05 and truck.speed_kmh() > 10.0:
+				locked_ticks += 1
+	var dist := truck.global_position.z - z0
+	check("full braking from 50 km/h: plausible distance", dist > 12.0 and dist < 30.0, "%.1f m" % dist)
+	check("brakes straight", absf(yaw_deg()) < 2.0 and absf(truck.global_position.x) < 0.3,
+		"yaw %.2f°, x %.2f m" % [yaw_deg(), truck.global_position.x])
+	check("ABS prevents locked wheels", locked_ticks < 10, "locked wheel-ticks above 10 km/h: %d, min ABS factor %.2f" % [locked_ticks, min_abs])
+	truck.brake_input = 0.0
+
+
+func test_reverse() -> void:
+	place(Vector3(0.0, 0.0, 0.0))
+	drive_off()
+	var d := truck.drivetrain
+	await _seconds(1.0)
+	truck.throttle_input = 0.6
+	await _seconds(3.0)
+	check("R is refused while rolling forward", not d.set_selector("R", truck.speed_kmh() / 3.6) and d.selector == "D",
+		"selector %s at %.1f km/h" % [d.selector, truck.speed_kmh()])
+	truck.throttle_input = 0.0
+	truck.brake_input = 1.0
+	await _seconds(3.0)
+	check("R is accepted at standstill", d.set_selector("R", truck.speed_kmh() / 3.6), "selector %s" % d.selector)
+	truck.brake_input = 0.0
+	truck.throttle_input = 1.0
+	await _seconds(8.0)
+	check("reverses, limited to 12 km/h", truck.speed_kmh() < -6.0 and truck.speed_kmh() > -13.0,
+		"%.1f km/h, gear %s" % [truck.speed_kmh(), d.gear_label()])
+	truck.throttle_input = 0.0
+
+
+func test_hill_start() -> void:
+	place_on_hill(30.0)
+	drive_off()
+	truck.handbrake = true
+	await _seconds(1.0)
+	var z0 := truck.global_position.z
+	truck.throttle_input = 0.7
+	await _seconds(0.4)
+	truck.handbrake = false
+	var min_z := z0
+	for i in int(6.0 * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		min_z = minf(min_z, truck.global_position.z)
+	check("hill start on 8 %: no roll-back, climbs", z0 - min_z < 0.3 and truck.global_position.z > z0 + 8.0,
+		"roll-back %.2f m, climbed %.1f m, %.1f km/h" % [z0 - min_z, truck.global_position.z - z0, truck.speed_kmh()])
+	truck.throttle_input = 0.0
+
+
+func test_manual() -> void:
+	place(Vector3(0.0, 0.0, -50.0))
+	drive_off()
+	var d := truck.drivetrain
+	await _seconds(0.6)
+	truck.throttle_input = 0.8
+	await _seconds(2.5)
+	while d.shifting:
+		await get_tree().physics_frame
+	var g0 := d.gear
+	var up_ok := d.shift_up()
+	await _seconds(1.0)
+	check("+ shifts up and switches to manual", up_ok and d.manual and d.gear == g0 + 1, "gear %d -> %d" % [g0, d.gear])
+	await _seconds(4.0)
+	var g1 := d.gear
+	check("manual mode holds the gear", g1 == g0 + 1, "gear %d, rpm %.0f" % [g1, d.rpm])
+	d.shift_up()
+	await _seconds(1.0)
+	truck.throttle_input = 0.0
+	truck.brake_input = 0.4
+	await _seconds(1.5)
+	truck.brake_input = 0.0
+	var down_ok := d.shift_down(truck._driven_omega())
+	await _seconds(1.0)
+	check("- shifts down", down_ok and d.gear == g1, "gear %d, rpm %.0f" % [d.gear, d.rpm])
+	truck.throttle_input = 0.0
+	# over-rev protection: try to drop to 1st at speed
+	var refused := true
+	while d.gear > 1:
+		if not d.shift_down(truck._driven_omega()):
+			break
+		await _seconds(0.6)
+	refused = d.gear > 1
+	check("downshift that would over-rev is refused", refused and d.rpm <= truck.config.max_rpm + 60.0,
+		"stopped at gear %d, %.1f km/h, rpm %.0f" % [d.gear, truck.speed_kmh(), d.rpm])
+	d.manual = false
+
+
+func test_engine_off() -> void:
+	place(Vector3(0.0, 0.0, 0.0))
+	var d := truck.drivetrain
+	d.set_selector("D", 0.0)
+	truck.handbrake = false
+	truck.throttle_input = 1.0
+	await _seconds(3.0)
+	check("no drive with the engine off", absf(truck.speed_kmh()) < 0.5, "%.2f km/h" % truck.speed_kmh())
+	d.start_engine()
+	await _seconds(0.5)
+	var cranking := d.engine_state == TruckDrivetrain.EngineState.CRANKING
+	truck.throttle_input = 0.0
+	await _seconds(1.5)
+	check("engine start: cranking, then idle", cranking and d.is_running() and d.rpm > 450.0,
+		"rpm %.0f, state %d" % [d.rpm, d.engine_state])

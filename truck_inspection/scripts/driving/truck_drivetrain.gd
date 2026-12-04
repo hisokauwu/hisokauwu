@@ -1,0 +1,302 @@
+## Engine, automatic clutch and 12-speed gearbox (automatic or manual +/-) of the generic
+## tractor unit. Generic diesel numbers – not the specification of any real engine.
+## Each physics tick: pre_step() gives the drive torque and the engine inertia seen by the
+## driven wheels; the wheels are solved; post_step() reads their speed back.
+class_name TruckDrivetrain
+extends RefCounted
+
+signal gear_changed(gear: int)
+signal engine_state_changed(state: String)
+
+enum EngineState { OFF, CRANKING, RUNNING }
+
+const RPM_TO_RAD := TAU / 60.0
+const CRANK_TIME := 1.1
+
+var c: VehicleConfig
+
+# --- inputs
+var throttle := 0.0 ## 0..1 (pedal)
+var selector := "N" ## "P", "R", "N", "D"
+var manual := false ## false = automatic shifting, true = +/- only
+
+# --- state
+var engine_state := EngineState.OFF
+var rpm := 0.0
+var gear := 0 ## -1 = reverse, 0 = neutral, 1..n
+var shifting := false
+var clutch_locked := false
+var clutch_engage := 0.0
+var engine_torque := 0.0 ## last net engine torque (N·m), for sound / HUD
+var load := 0.0 ## 0..1 engine load, for sound / HUD
+var limiter_active := false
+
+var _shift_timer := 0.0
+var _shift_target := 0
+var _since_shift := 10.0
+var _crank_timer := 0.0
+var _n_driven := 2
+
+
+func _init(config: VehicleConfig) -> void:
+	c = config
+
+
+func gear_count() -> int:
+	return c.gear_ratios.size()
+
+
+func ratio_for(g: int) -> float:
+	if g == 0:
+		return 0.0
+	if g < 0:
+		return -c.reverse_ratio * c.final_drive
+	return c.gear_ratios[g - 1] * c.final_drive
+
+
+func total_ratio() -> float:
+	return ratio_for(gear)
+
+
+func gear_label() -> String:
+	if shifting:
+		return "%s→%s" % [_label(gear), _label(_shift_target)]
+	return _label(gear)
+
+
+func _label(g: int) -> String:
+	if selector == "P":
+		return "P"
+	if g < 0:
+		return "R"
+	if g == 0:
+		return "N"
+	return str(g)
+
+
+func is_running() -> bool:
+	return engine_state == EngineState.RUNNING
+
+
+# ------------------------------------------------------------------ engine on/off
+
+func start_engine(instant := false) -> void:
+	if engine_state != EngineState.OFF:
+		return
+	if instant:
+		rpm = c.idle_rpm
+		_set_engine(EngineState.RUNNING)
+	else:
+		_crank_timer = 0.0
+		_set_engine(EngineState.CRANKING)
+
+
+func stop_engine() -> void:
+	if engine_state == EngineState.OFF:
+		return
+	clutch_locked = false
+	_set_engine(EngineState.OFF)
+
+
+func _set_engine(s: EngineState) -> void:
+	engine_state = s
+	engine_state_changed.emit(["off", "starting", "running"][s])
+
+
+# ------------------------------------------------------------------ selector / shifting
+
+## Returns false when the request is refused (e.g. R while rolling forward).
+func set_selector(s: String, speed_ms: float) -> bool:
+	if s == selector:
+		return true
+	if (s == "R" and speed_ms > 0.8) or (s == "D" and speed_ms < -0.8) or (s == "P" and absf(speed_ms) > 0.8):
+		return false
+	selector = s
+	match s:
+		"P", "N":
+			_begin_shift(0)
+		"R":
+			_begin_shift(-1)
+		"D":
+			_begin_shift(_start_gear(speed_ms))
+	return true
+
+
+func shift_up() -> bool:
+	if selector != "D" or gear < 1:
+		return false
+	var g := (_shift_target if shifting else gear) + 1
+	if g > gear_count():
+		return false
+	if not manual:
+		manual = true # pressing +/- in automatic switches to manual
+	_begin_shift(g)
+	return true
+
+
+func shift_down(wheel_omega := 0.0) -> bool:
+	if selector != "D" or gear < 1:
+		return false
+	var g := (_shift_target if shifting else gear) - 1
+	if g < 1:
+		return false
+	# refuse a downshift that would over-rev the engine
+	if absf(wheel_omega * ratio_for(g)) / RPM_TO_RAD > c.max_rpm * 1.02:
+		return false
+	if not manual:
+		manual = true
+	_begin_shift(g)
+	return true
+
+
+func _start_gear(speed_ms: float) -> int:
+	# Pick the lowest gear in which the engine stays above idle at this speed (min: start gear).
+	var omega := absf(speed_ms) / c.wheel_radius
+	var g := clampi(c.auto_start_gear, 1, gear_count())
+	while g < gear_count() and omega * ratio_for(g) / RPM_TO_RAD > c.auto_up_rpm_light:
+		g += 1
+	return g
+
+
+func _begin_shift(target: int) -> void:
+	if target == gear and not shifting:
+		return
+	_shift_target = target
+	shifting = true
+	clutch_locked = false
+	_shift_timer = c.shift_time if (gear != 0 and target != 0) else c.shift_time * 0.5
+	_since_shift = 0.0
+
+
+# ------------------------------------------------------------------ per tick
+
+## Returns [drive torque per driven wheel (N·m), extra inertia per driven wheel (kg·m²)].
+## wheel_omega: mean angular speed of the driven wheels (rad/s, + = forward).
+func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> Array:
+	_since_shift += dt
+	if shifting:
+		_shift_timer -= dt
+		if _shift_timer <= 0.0:
+			shifting = false
+			gear = _shift_target
+			gear_changed.emit(gear)
+	if not manual and selector == "D" and not shifting and engine_state == EngineState.RUNNING:
+		_auto_shift(wheel_omega, speed_ms, braking)
+
+	# engine state
+	if engine_state == EngineState.CRANKING:
+		_crank_timer += dt
+		rpm = lerpf(0.0, c.idle_rpm * 0.9, clampf(_crank_timer / CRANK_TIME, 0.0, 1.0))
+		if _crank_timer >= CRANK_TIME:
+			_set_engine(EngineState.RUNNING)
+
+	var ratio := total_ratio()
+	var in_rpm := wheel_omega * ratio / RPM_TO_RAD if ratio != 0.0 else 0.0
+	var running := engine_state == EngineState.RUNNING
+	var thr := throttle if running else 0.0
+	# speed limiter (D) / reverse limiter
+	limiter_active = false
+	var lim := c.speed_limit_kmh if gear > 0 else c.reverse_limit_kmh
+	var kmh := absf(speed_ms) * 3.6
+	if gear != 0 and kmh > lim - 3.0:
+		var k := clampf((lim - kmh) / 3.0, 0.0, 1.0)
+		limiter_active = k < 1.0 and thr > k
+		thr = minf(thr, k)
+	if shifting:
+		thr = 0.0
+	# idle governor
+	if running:
+		thr = maxf(thr, clampf((c.idle_rpm + 30.0 - rpm) / 60.0, 0.0, 1.0))
+		if rpm > c.max_rpm:
+			thr = 0.0
+	var t_engine := _engine_torque(rpm, thr) if engine_state != EngineState.OFF else -_friction(rpm)
+	engine_torque = t_engine
+	load = clampf(thr, 0.0, 1.0)
+
+	# clutch
+	if gear == 0 or shifting or engine_state != EngineState.RUNNING:
+		clutch_locked = false
+		clutch_engage = 0.0
+	elif clutch_locked:
+		# open before the engine would stall, and when braking near idle speed
+		if in_rpm < c.idle_rpm * 0.8 or (braking and throttle < 0.05 and in_rpm < c.idle_rpm * 1.3):
+			clutch_locked = false
+	else:
+		if in_rpm >= rpm - 25.0 and in_rpm > c.idle_rpm * 0.9 and not (braking and throttle < 0.05):
+			clutch_locked = true
+			rpm = in_rpm
+
+	var eff := c.driveline_efficiency
+	if clutch_locked:
+		clutch_engage = 1.0
+		return [t_engine * ratio * eff / _n_driven, c.engine_inertia * ratio * ratio / _n_driven]
+
+	# slipping or open clutch: engine spins on its own
+	var t_clutch := 0.0
+	if gear != 0 and not shifting and engine_state == EngineState.RUNNING:
+		var want := 0.0
+		if throttle > 0.02:
+			want = clampf((rpm - c.idle_rpm) / 400.0, 0.0, 1.0)
+		elif not braking:
+			want = 0.12 # creep, like an automated truck gearbox
+		clutch_engage = move_toward(clutch_engage, want, dt * 3.0)
+		t_clutch = clutch_engage * c.clutch_max_torque * signf(rpm - in_rpm) * clampf(absf(rpm - in_rpm) / 50.0, 0.0, 1.0)
+	var target_rpm := rpm
+	if shifting and engine_state == EngineState.RUNNING and _shift_target != 0:
+		# rev-match towards the new gear
+		target_rpm = clampf(absf(wheel_omega * ratio_for(_shift_target)) / RPM_TO_RAD, c.idle_rpm, c.max_rpm)
+		rpm = move_toward(rpm, target_rpm, 2500.0 * dt)
+	elif engine_state != EngineState.CRANKING:
+		rpm += (t_engine - t_clutch) / c.engine_inertia * dt / RPM_TO_RAD
+		rpm = maxf(rpm, 0.0)
+	if engine_state == EngineState.RUNNING and rpm < c.stall_rpm:
+		stop_engine()
+	return [t_clutch * ratio * eff / _n_driven, 0.0]
+
+
+## After the wheels were solved: with the clutch locked the engine turns with the wheels.
+func post_step(wheel_omega: float) -> void:
+	if clutch_locked:
+		rpm = maxf(wheel_omega * total_ratio() / RPM_TO_RAD, 0.0)
+
+
+func _engine_torque(r: float, thr: float) -> float:
+	return thr * _full_load(r) - (1.0 - thr) * _friction(r)
+
+
+func _friction(r: float) -> float:
+	return c.engine_friction + c.engine_friction_per_rpm * r if r > 1.0 else 0.0
+
+
+func _full_load(r: float) -> float:
+	var xs := c.torque_rpm
+	var ys := c.torque_nm
+	if r <= xs[0]:
+		return ys[0] * clampf(r / xs[0], 0.0, 1.0)
+	for i in range(1, xs.size()):
+		if r <= xs[i]:
+			return lerpf(ys[i - 1], ys[i], (r - xs[i - 1]) / (xs[i] - xs[i - 1]))
+	return 0.0
+
+
+func _auto_shift(wheel_omega: float, speed_ms: float, braking: bool) -> void:
+	if gear < 1:
+		return
+	var n := gear_count()
+	var up_rpm := lerpf(c.auto_up_rpm_light, c.auto_up_rpm_full, clampf(throttle, 0.0, 1.0))
+	var down_rpm := c.auto_down_rpm + 250.0 * clampf(throttle, 0.0, 1.0)
+	var cur := absf(wheel_omega * ratio_for(gear)) / RPM_TO_RAD
+	if _since_shift < 1.0:
+		return
+	if absf(speed_ms) < 1.0 and gear > c.auto_start_gear and not clutch_locked:
+		_begin_shift(c.auto_start_gear)
+		return
+	if clutch_locked and gear < n and cur > up_rpm and not braking:
+		var next := absf(wheel_omega * ratio_for(gear + 1)) / RPM_TO_RAD
+		if next > c.auto_down_rpm + 100.0:
+			_begin_shift(gear + 1)
+			return
+	if gear > 1 and cur < down_rpm:
+		var lower := absf(wheel_omega * ratio_for(gear - 1)) / RPM_TO_RAD
+		if lower < c.max_rpm * 0.95 and (clutch_locked or gear > c.auto_start_gear):
+			_begin_shift(gear - 1)
