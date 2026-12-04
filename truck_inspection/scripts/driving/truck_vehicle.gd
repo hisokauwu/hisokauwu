@@ -12,6 +12,7 @@ const WHEEL_NODES := {
 	"Wheel_2_Right": [false, false],
 }
 const GROUND_MASK := 1 ## wheels only see collision layer 1 (drivable ground)
+const MAX_VISUAL_STEER_GAIN := 2.5 ## hard cap of the display-only front-wheel steering exaggeration
 
 @export var config: VehicleConfig
 
@@ -116,8 +117,10 @@ func _physics_process(delta: float) -> void:
 		if w.contact:
 			apply_force(up * w.load_n, w.hit_point - xf.origin)
 	_solve_tyres(xf, delta)
+	var vis_gain := visual_steer_gain(absf(speed_kmh()))
 	for w in wheels:
 		w.spin = wrapf(w.spin + w.omega * delta, -PI, PI)
+		w.visual_steer = w.steer * vis_gain
 		w.update_visual()
 	var clutch_sum := 0.0
 	for w in wheels:
@@ -416,6 +419,17 @@ func _anti_roll(up: Vector3) -> void:
 			l.load_n = maxf(l.load_n + f, 0.0)
 		if r.contact:
 			r.load_n = maxf(r.load_n - f, 0.0)
+
+
+## Display only: how much the 3D front wheels exaggerate the physical steering angle at this speed.
+## 1 up to visual_steer_start_kmh, then a smoothstep to visual_steer_gain at visual_steer_full_kmh,
+## never above MAX_VISUAL_STEER_GAIN. Tyre forces, Ackermann and the cabin steering wheel use the
+## physical angle; at highway speed that is only 2–4°, too small to see on a phone screen.
+func visual_steer_gain(kmh: float) -> float:
+	var c := config
+	var g := clampf(c.visual_steer_gain, 1.0, MAX_VISUAL_STEER_GAIN)
+	var t := smoothstep(c.visual_steer_start_kmh, maxf(c.visual_steer_full_kmh, c.visual_steer_start_kmh + 1.0), kmh)
+	return lerpf(1.0, g, t)
 
 
 func abs_active() -> bool:

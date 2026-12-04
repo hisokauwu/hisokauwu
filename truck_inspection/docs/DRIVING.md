@@ -28,7 +28,7 @@ shapes (no image files). Lamp colours (green, amber, red) are used only for warn
 | Headlights | left panel | two spot lights **without shadows** light the road; lamp lenses glow; tail lamps | L |
 | ← → turn signals | left panel | blink on the truck and on the dashboard; cancel themselves after the turn | [ / ] |
 | Hazard | left panel | all four indicators blink together | K |
-| Steering wheel | bottom left | turn it like a real wheel (±450° = full lock); springs back | A / D |
+| Steering wheel | bottom left | turn it like a real wheel (±270° = full lock); springs back | A / D |
 | ◀ ▶ | beside the wheel | hold to steer gradually | ← / → |
 | Steering mode | beside the wheel | wheel ⇄ ◀ ▶ buttons only (wheel hidden) | – |
 | Reset truck | top right | asks first, then puts the truck back at the start | – |

@@ -23,7 +23,8 @@ var contact := false
 var compression := 0.0 ## + = bump (wheel moves up relative to the body), 0 = model ride height
 var compression_vel := 0.0
 var load_n := 0.0 ## tyre normal load
-var steer := 0.0 ## rad, + = left
+var steer := 0.0 ## rad, + = left (physics: tyre forces use this)
+var visual_steer := 0.0 ## rad, angle the 3D wheel shows (steer × visual gain at speed; see TruckVehicle)
 var omega := 0.0 ## rad/s, + = rolling forward
 var spin := 0.0 ## visual roll angle
 var hit_point := Vector3.ZERO
@@ -48,5 +49,5 @@ func update_visual() -> void:
 	if node == null:
 		return
 	var roll := Basis(Vector3.RIGHT, spin)
-	node.transform = Transform3D(Basis(Vector3.UP, steer) * roll * base.basis,
+	node.transform = Transform3D(Basis(Vector3.UP, visual_steer) * roll * base.basis,
 		base.origin + Vector3(0.0, compression, 0.0))

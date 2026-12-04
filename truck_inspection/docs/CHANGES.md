@@ -285,3 +285,17 @@ repository root (`scripts/`, `shaders/`) is untouched.
   stability tests failed. Tests add 70 km/h, a small correction at 90 km/h, a lateral-g ceiling
   and no wheel lift. (A mis-indented line in the new test briefly measured the front tyres as
   "rear slip" during the first 0.5 s; fixed.)
+* Third device feedback (wheels imperceptible above 70 km/h). Root cause: not a visual bug – the 3D
+  wheels showed exactly the physical angle, pivot/hierarchy are correct, no double reduction. The
+  angle at speed is small by physics (lateral g = v² · δ / wheelbase): 2.7–4° at 70–90 km/h full
+  lock at 0.66 g. Chosen fix (display + touch only, physics unchanged):
+  * `truck_wheel.gd` / `truck_vehicle.gd`: the 3D front wheels show `visual_steer` = physical angle
+    × `visual_steer_gain(speed)`: 1 up to 50 km/h, smoothstep to 2.0 at 70 km/h (`vehicle_config.gd`
+    "Visual steering"), hard cap 2.5. Tyre forces, Ackermann and the cabin steering wheel keep the
+    physical angle.
+  * `ui_steering_wheel.gd`: touch wheel full lock 450° → 270°, spring-back 720 → 432 °/s (same
+    1.6 of full input per second).
+  * Tests: physical angle and yaw rate of every steering case identical to commit bafeb03; visual
+    gain 1 up to 50 km/h, smooth, 2.0 from 70 km/h, ≤ 2.5 even if configured higher; cabin wheel
+    follows the physical angle; touch wheel full at 270°, smooth spring-back; quarter turn of the
+    270° wheel at 90 km/h < 0.5 g. `drive_view_test.gd`: quarter-turn range updated for 270°.

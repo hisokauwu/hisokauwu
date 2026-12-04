@@ -44,11 +44,19 @@ extends Resource
 @export var max_lateral_g := 0.66
 ## Response curve at speed: while the speed limit above is active, steering input u gives
 ## 1 - (1 - |u|)^this of the limited angle instead of |u| (1 = linear). Full lock is unchanged;
-## a part turn of the 450° touch wheel gives a usable angle on the highway (with the linear
+## a part turn of the touch wheel gives a usable angle on the highway (with the linear
 ## mapping a quarter turn gave only 0.4° at 90 km/h). Not used at low speed, where the limit is off.
 @export_range(1.0, 4.0) var high_speed_response := 2.5
 @export var steer_rate_deg := 40.0 ## road-wheel degrees per second
 @export var steering_ratio := 18.0 ## steering-wheel / road-wheel angle
+
+@export_group("Visual steering")
+## Display only (physics, Ackermann and the cabin steering wheel are unchanged): the 3D front wheels
+## show the physical angle × this factor at speed, so steering is visible on a phone at 70–90 km/h.
+## Clamped to TruckVehicle.MAX_VISUAL_STEER_GAIN (2.5).
+@export_range(1.0, 2.5) var visual_steer_gain := 2.0
+@export var visual_steer_start_kmh := 50.0 ## at or below: the wheels show the true angle
+@export var visual_steer_full_kmh := 70.0 ## full visual_steer_gain from here (smoothstep in between)
 
 @export_group("Engine")
 ## rpm -> full-load torque (N·m). Generic heavy diesel curve.

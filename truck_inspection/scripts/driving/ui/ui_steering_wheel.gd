@@ -4,8 +4,8 @@
 class_name UiSteeringWheel
 extends UiElement
 
-var max_turn_deg := 450.0
-var return_speed_deg := 720.0
+var max_turn_deg := 270.0 ## full lock (was 450°: on a phone a normal thumb turn gave only 20–40 % input)
+var return_speed_deg := 432.0 ## spring-back, = 1.6 of full input per second (as with 450° / 720°/s)
 var rotation_deg := 0.0 ## + = clockwise on screen
 var value := 0.0 ## -1..1, + = left
 var _last_angle := 0.0

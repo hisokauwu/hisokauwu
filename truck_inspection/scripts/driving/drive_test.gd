@@ -23,6 +23,8 @@ func run(p_main: Node3D) -> void:
 	await test_grip()
 	await test_steering_speeds()
 	await test_steering_input_path()
+	await test_visual_steering()
+	await test_touch_wheel_lock()
 	await test_wheels()
 	await test_bumps()
 	await test_hill_park()
@@ -285,6 +287,8 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 	var max_rear := 0.0
 	var max_beta := 0.0
 	var max_vis_err := 0.0
+	var max_gain_err := 0.0
+	var max_gain := 1.0
 	var min_load := INF
 	while t < duration:
 		await get_tree().physics_frame
@@ -293,7 +297,12 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 		max_beta = maxf(max_beta, absf(side_slip_deg()))
 		for w in truck.wheels:
 			if w.is_front:
-				max_vis_err = maxf(max_vis_err, absf(visual_steer(w) - w.steer))
+				# the 3D wheel shows visual_steer, which is the physics angle x the display gain
+				max_vis_err = maxf(max_vis_err, absf(visual_steer(w) - w.visual_steer))
+				if absf(w.steer) > 0.002:
+					var gain := w.visual_steer / w.steer
+					max_gain = maxf(max_gain, gain)
+					max_gain_err = maxf(max_gain_err, absf(gain - truck.visual_steer_gain(absf(truck.speed_kmh()))))
 			elif w.contact and absf(w.long_speed) > 2.0:
 				max_rear = maxf(max_rear, absf(rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))))
 			if t > 0.5:
@@ -314,28 +323,40 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 		"vis_err_deg": rad_to_deg(max_vis_err),
 		"up_y": truck.global_transform.basis.y.y,
 		"min_load": min_load,
+		"max_gain": max_gain,
+		"gain_err": max_gain_err,
 	}
 	truck.steer_input = 0.0
 	return res
 
 
 func _fmt(r: Dictionary) -> String:
-	return "%.0f km/h: steer %.2f° (FL %.2f° FR %.2f°), yaw %.3f rad/s, lat %.2f g, R %.0f m, roll %.1f°, rear slip %.2f°, side slip %.2f°, visual err %.3f°, min wheel load %.0f N" % [
-		r.v_kmh, r.steer_deg, r.fl_deg, r.fr_deg, r.yaw_rate, r.lat_g, r.radius, r.roll, r.rear_slip, r.side_slip, r.vis_err_deg, r.min_load]
+	return "%.0f km/h: steer %.2f° (FL %.2f° FR %.2f°), yaw %.3f rad/s, lat %.2f g, R %.0f m, roll %.1f°, rear slip %.2f°, side slip %.2f°, visual err %.3f°, visual gain ≤ %.2f (err %.3f), min wheel load %.0f N" % [
+		r.v_kmh, r.steer_deg, r.fl_deg, r.fr_deg, r.yaw_rate, r.lat_g, r.radius, r.roll, r.rear_slip, r.side_slip, r.vis_err_deg, r.max_gain, r.gain_err, r.min_load]
 
 
 ## Steering at low, medium and high speed: the road wheels visibly turn, the truck answers with a
 ## useful lateral acceleration (a highway curve of ~350 m at 90 km/h needs ~0.18 g), stays stable,
 ## and the visual front wheels always show the angle the tyre physics uses.
 func test_steering_speeds() -> void:
-	var cases := [[20.0, 1.0], [20.0, 0.2], [50.0, 1.0], [50.0, 0.2], [70.0, 1.0], [90.0, 1.0], [90.0, 0.2], [90.0, 0.05]]
+	var cases := [[20.0, 1.0], [20.0, 0.2], [50.0, 1.0], [50.0, 0.2], [70.0, 1.0], [90.0, 1.0], [90.0, 0.2], [90.0, 0.05], [90.0, 1.0 / 3.0]]
+	# physical steering angle (°) and yaw rate (rad/s) of each case before the display-only
+	# visual gain and the 270° touch wheel (commit bafeb03, same deterministic run): must not change
+	var reference := {"20_1.00": [35.00, 0.771], "20_0.20": [7.00, 0.174], "50_1.00": [10.05, 0.536], "50_0.20": [3.11, 0.189],
+		"70_1.00": [5.09, 0.369], "90_1.00": [3.24, 0.283], "90_0.20": [1.23, 0.122], "90_0.05": [0.34, 0.034]}
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
-		res["%d_%.2f" % [int(c[0]), c[1]]] = r
+		var key := "%d_%.2f" % [int(c[0]), c[1]]
+		res[key] = r
+		if reference.has(key):
+			var ref: Array = reference[key]
+			check("steer %.2f at %d km/h: physical angle and yaw identical to before (%s)" % [c[1], int(c[0]), key],
+				absf(r.steer_deg - ref[0]) < 0.006 and absf(r.yaw_rate - ref[1]) < 0.0006,
+				"steer %.3f° (was %.2f°), yaw %.4f rad/s (was %.3f)" % [r.steer_deg, ref[0], r.yaw_rate, ref[1]])
 		print("DRIVETEST: info steer %.2f -> %s" % [c[1], _fmt(r)])
 		check("steer %.2f at %d km/h: visual front wheels = physics steer angle" % [c[1], int(c[0])],
-			r.vis_err_deg < 0.05 and r.fl_deg > 0.0 and r.fr_deg > 0.0, _fmt(r))
+			r.vis_err_deg < 0.05 and r.gain_err < 0.03 and r.max_gain <= TruckVehicle.MAX_VISUAL_STEER_GAIN and r.fl_deg > 0.0 and r.fr_deg > 0.0, _fmt(r))
 		check("steer %.2f at %d km/h: stable (upright, rear grips, no spin)" % [c[1], int(c[0])],
 			# (body side slip is only a stability measure at speed: in a tight low-speed turn the
 			#  centre of mass, ahead of the rear axle, moves sideways by geometry)
@@ -355,6 +376,8 @@ func test_steering_speeds() -> void:
 	check("90 km/h quarter turn of the touch wheel: follows a highway curve, not twitchy (0.2–0.5 g)", hi_part.lat_g > 0.2 and hi_part.lat_g < 0.5 and hi_part.radius < 450.0, _fmt(hi_part))
 	var hi_tiny: Dictionary = res["90_0.05"]
 	check("90 km/h small correction (~22° of touch wheel): gentle (< 0.12 g)", hi_tiny.lat_g < 0.12 and hi_tiny.lat_g > 0.01, _fmt(hi_tiny))
+	var hi_270: Dictionary = res["90_0.33"]
+	check("90 km/h quarter turn of the 270° touch wheel (input 1/3): firm but not twitchy (< 0.5 g), stable", hi_270.lat_g > 0.2 and hi_270.lat_g < 0.5 and hi_270.rear_slip < 3.0, _fmt(hi_270))
 	var low_part: Dictionary = res["20_0.20"]
 	check("low speed: response stays linear (unchanged)", absf(low_part.steer_deg - 0.2 * truck.config.max_steer_deg) < 0.3, _fmt(low_part))
 	check("steering still reduces with speed (stability)", mid.steer_deg < low.steer_deg and hi.steer_deg < mid.steer_deg,
@@ -395,6 +418,105 @@ func test_steering_input_path() -> void:
 	main.input.set_physics_process(false)
 	truck.steer_input = 0.0
 	check("steering input reaches the physics at 10 / 50 / 90 km/h (touch wheel and arrows)", ok, detail)
+
+
+## Display-only steering exaggeration: the 3D front wheels show the physical angle x a gain that is
+## 1 up to 50 km/h, rises smoothly, reaches 2 at 70 km/h and never exceeds 2.5; tyre physics and the
+## cabin steering wheel keep the physical angle.
+func test_visual_steering() -> void:
+	var c := truck.config
+	var ok_low := true
+	var ok_cap := true
+	var mono := true
+	var max_step := 0.0
+	var prev := truck.visual_steer_gain(0.0)
+	var kmh := 0.0
+	while kmh <= 140.0:
+		var g := truck.visual_steer_gain(kmh)
+		if kmh <= 50.0:
+			ok_low = ok_low and g == 1.0
+		ok_cap = ok_cap and g <= TruckVehicle.MAX_VISUAL_STEER_GAIN
+		mono = mono and g >= prev
+		max_step = maxf(max_step, g - prev)
+		prev = g
+		kmh += 0.25
+	check("visual gain is exactly 1 up to 50 km/h", ok_low, "gain(50) %.4f, gain(50.25) %.4f" % [truck.visual_steer_gain(50.0), truck.visual_steer_gain(50.25)])
+	check("visual gain rises smoothly with speed (no jumps)", mono and max_step < 0.02,
+		"largest step %.4f per 0.25 km/h; 55/60/65/70/90 km/h: %.2f / %.2f / %.2f / %.2f / %.2f" % [max_step,
+		truck.visual_steer_gain(55.0), truck.visual_steer_gain(60.0), truck.visual_steer_gain(65.0), truck.visual_steer_gain(70.0), truck.visual_steer_gain(90.0)])
+	check("visual gain is 2.0 from 70 km/h, never above 2.5", absf(truck.visual_steer_gain(70.0) - 2.0) < 0.001 and absf(truck.visual_steer_gain(90.0) - 2.0) < 0.001 and ok_cap,
+		"gain(70) %.3f, gain(90) %.3f, max %.3f" % [truck.visual_steer_gain(70.0), truck.visual_steer_gain(90.0), prev])
+	var g0 := c.visual_steer_gain
+	c.visual_steer_gain = 5.0
+	var capped := truck.visual_steer_gain(120.0)
+	c.visual_steer_gain = g0
+	check("visual gain is capped at 2.5 even if configured higher", capped <= TruckVehicle.MAX_VISUAL_STEER_GAIN + 1e-6, "configured 5.0 -> %.3f" % capped)
+	# on the truck: below 50 km/h the wheels show the true angle, above it the exaggerated one;
+	# physics, Ackermann and the cabin steering wheel use the true angle at every speed
+	var detail := ""
+	var all_ok := true
+	for kmh2 in [30.0, 60.0, 85.0]:
+		place(Vector3(-400.0, 0.0, -400.0))
+		truck.place(truck.global_transform, kmh2 / 3.6)
+		truck.steer_input = 0.5
+		await _seconds(1.5)
+		var v := absf(truck.speed_kmh())
+		var expect_gain := truck.visual_steer_gain(v)
+		var fl: TruckWheel = truck.wheels[0]
+		var shown := visual_steer(fl)
+		var ratio := shown / fl.steer
+		var sw_angle := 0.0
+		if truck.steering_wheel:
+			var d: Basis = truck._steering_wheel_base.basis.inverse() * truck.steering_wheel.transform.basis
+			sw_angle = rad_to_deg(d.get_euler().z)
+		var sw_expect := wrapf(-rad_to_deg(truck.steer_angle) * c.steering_ratio, -180.0, 180.0)
+		var ok := absf(ratio - expect_gain) < 0.03 and absf(wrapf(sw_angle - sw_expect, -180.0, 180.0)) < 0.5 \
+			and (v > 50.0 or absf(ratio - 1.0) < 0.001) and (v < 55.0 or ratio > 1.05)
+		all_ok = all_ok and ok
+		detail += "%.0f km/h: physics FL %.2f°, shown %.2f° (x%.2f, expected x%.2f), cabin wheel %.1f° (expected %.1f°); " % [
+			v, rad_to_deg(fl.steer), rad_to_deg(shown), ratio, expect_gain, sw_angle, sw_expect]
+		truck.steer_input = 0.0
+	check("3D front wheels exaggerated only above 50 km/h; cabin steering wheel shows the physical angle", all_ok, detail)
+
+
+## The touch steering wheel reaches full input at 270° of rotation and springs back smoothly.
+func test_touch_wheel_lock() -> void:
+	var wheel: UiSteeringWheel = main.controls.wheel
+	var c := wheel.size * 0.5
+	var r := maxf(wheel.size.x * 0.4, 60.0)
+	var turn := func(deg: float) -> void:
+		wheel._touch = 77
+		wheel.rotation_deg = 0.0
+		wheel._update_value()
+		wheel._down(c + Vector2(r, 0.0))
+		var steps := int(ceil(absf(deg) / 5.0))
+		for i in range(1, steps + 1):
+			var a := deg_to_rad(deg * i / steps)
+			wheel._move(c + Vector2(cos(a), sin(a)) * r)
+	turn.call(90.0)
+	var v90 := wheel.value
+	turn.call(270.0)
+	var v270 := wheel.value
+	turn.call(330.0)
+	var v330 := wheel.value
+	check("touch wheel: full lock at 270° (90° = 1/3, 270° = full, beyond stays full)",
+		wheel.max_turn_deg == 270.0 and absf(v90 + 1.0 / 3.0) < 0.01 and absf(v270 + 1.0) < 0.001 and absf(v330 + 1.0) < 0.001,
+		"90° -> %.3f, 270° -> %.3f, 330° -> %.3f (clockwise = right = negative)" % [v90, v270, v330])
+	# release: springs back to centre smoothly (no jump, no overshoot) in about 0.6 s
+	wheel._touch = -1
+	var prev := absf(wheel.value)
+	var smooth := true
+	var max_step := 0.0
+	var t := 0.0
+	while t < 1.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		var a := absf(wheel.value)
+		smooth = smooth and a <= prev + 1e-6 and signf(wheel.value) <= 0.0
+		max_step = maxf(max_step, prev - a)
+		prev = a
+	check("touch wheel springs back to centre smoothly after release", smooth and absf(wheel.value) < 0.001 and max_step < 0.1,
+		"value %.4f after 1 s, largest step %.3f per frame" % [wheel.value, max_step])
 
 
 ## Front axle steers, rear axle drives, all four wheels turn with the road.
