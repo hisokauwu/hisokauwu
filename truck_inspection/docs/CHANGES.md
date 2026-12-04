@@ -120,3 +120,19 @@ repository root (`scripts/`, `shaders/`) is untouched.
   stop with engine idling, 0–50 km/h 7.4 s, upshifts 2→11 in order, limiter 89.2 km/h, braking
   50→0 in 14.5 m straight with no locked wheels, reverse 11.1 km/h, hill start without roll-back,
   manual +/−, no drive with engine off, start → idle.
+
+## M4 – cameras
+* New `scripts/driving/driving_camera.gd` (replaces the temporary M1 camera):
+  * **Chase** – follows behind on a lagging boom, never below road level near the truck,
+    pinch / mouse-wheel zoom 6–22 m.
+  * **Cabin** – driver's eye (0.62, 2.45, 1.10) in truck coordinates, FOV 80°, looking 19° down so
+    the road, dashboard and steering wheel are all in view; a few cm of head sway from acceleration.
+  * **Wheel** – low view by the front-left wheel.
+  * One-finger / mouse drag looks around (cabin ±110°), the view eases back 1.5 s after release.
+    Uses the truck's interpolated transform (smooth at any frame rate).
+* New `scripts/driving/drive_view_test.gd` (`--viewtest --shots=DIR`, needs a display).
+* Tuned during testing: the first cabin eye (taken from the inspection view) showed no dashboard
+  or steering wheel when looking at the road; three settings were rendered and compared.
+* Tests: `--viewtest` 7/7 (chase stays behind after a 90° turn, touch-drag look + ease back, cabin
+  eye inside the cab and looking forward, camera cycling); `--drivetest` still 43/43.
+  Draw calls on llvmpipe: chase 17–25, cabin 7–9, wheel 26.

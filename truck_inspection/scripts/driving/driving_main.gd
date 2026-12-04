@@ -9,7 +9,7 @@ const CREDIT := "Model: \"Tractor Unit\" by vinish.dev (vinish.dev/free-3d-model
 const INSPECTION_SCENE := "res://scenes/inspection.tscn"
 
 @onready var truck: TruckVehicle = $Truck
-@onready var camera: Camera3D = $Camera3D
+@onready var camera: DrivingCamera = $Camera3D
 @onready var ui_layer: CanvasLayer = $UI
 
 var _ui_root: Control
@@ -25,13 +25,16 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	reset_physics_interpolation()
 	($Sun as DirectionalLight3D).rotation_degrees = Vector3(-50.0, 35.0, 0.0)
-	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_build_ui()
 	var args := OS.get_cmdline_user_args()
 	if "--drivetest" in args:
 		var tester := DriveTest.new()
 		add_child(tester)
 		tester.run.call_deferred(self)
+	elif "--viewtest" in args:
+		var vt := DriveViewTest.new()
+		add_child(vt)
+		vt.run.call_deferred(self)
 
 
 func _exit_tree() -> void:
@@ -39,13 +42,6 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	# Simple chase view (replaced by DrivingCamera in M4).
-	var xf := truck.get_global_transform_interpolated()
-	var back := -xf.basis.z
-	back.y = 0.0
-	back = back.normalized() if back.length() > 0.01 else Vector3.BACK
-	camera.global_position = xf.origin + back * 12.0 + Vector3.UP * 4.5
-	camera.look_at(xf.origin + Vector3.UP * 1.6)
 	if _stats:
 		_stats.text = "%d FPS   %.1f km/h" % [Engine.get_frames_per_second(), truck.speed_kmh()]
 

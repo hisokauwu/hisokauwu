@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/driving/driving_main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://assets/models/tractor-unit.glb" id="2_truck"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/driving/truck_vehicle.gd" id="4_vehicle"]
 [ext_resource type="Script" path="res://scripts/driving/test_track.gd" id="5_track"]
 [ext_resource type="Script" path="res://scripts/driving/vehicle_config.gd" id="6_config"]
+[ext_resource type="Script" path="res://scripts/driving/driving_camera.gd" id="7_camera"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_day"]
 sky_top_color = Color(0.32, 0.45, 0.62, 1)
@@ -85,10 +86,12 @@ script = ExtResource("3_insp")
 
 [node name="tractor-unit" parent="Truck/Visual" instance=ExtResource("2_truck")]
 
-[node name="Camera3D" type="Camera3D" parent="."]
+[node name="Camera3D" type="Camera3D" parent="." node_paths=PackedStringArray("truck")]
 current = true
 fov = 60.0
 near = 0.05
 far = 600.0
+script = ExtResource("7_camera")
+truck = NodePath("../Truck")
 
 [node name="UI" type="CanvasLayer" parent="."]
