@@ -62,28 +62,44 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 		var b := a + 3
 		for col in 2:
 			paved.add_quad(a + col + 1, a + col, b + col, b + col + 1)
-	# verges: [outer, 1 m, edge] on the left, [edge, 1 m, outer] on the right
+	# verges: [batter, outer, 1 m, edge] on the left, [edge, 1 m, outer, batter] on the right.
+	# The batter runs from the verge's outer border down (or up) onto the terrain itself, so the
+	# ground the wheels read is continuous: the terrain grid (8 m) cannot follow the verge border,
+	# which used to leave a ledge of 0.15 m to 1.5 m there and threw the truck up when it drove
+	# between the road and the open ground.
 	for side: int in [-1, 1]:
 		var no_flag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
 		var base := verge.verts.size()
 		for i in range(r0, r1 + 1):
 			var edge := road.row_point(i, side * w)
 			var rh := _horizontal(road.row_right[i]) * side
-			var pts := [edge, edge + rh * 1.0 - Vector3(0, 0.06, 0), edge + rh * vw - Vector3(0, p.verge_drop, 0)]
-			var dirt := [1.0, 0.85, 0.35]
+			var outer := edge + rh * vw - Vector3(0, p.verge_drop, 0)
+			var pts := [edge, edge + rh * 1.0 - Vector3(0, 0.06, 0), outer, _verge_batter_foot(road, i, side, outer, rh)]
+			var dirt := [1.0, 0.85, 0.35, 0.0]
 			if side < 0:
 				pts.reverse()
 				dirt.reverse()
-			var across: Vector3 = (pts[2] - pts[0]).normalized()
-			var nrm := across.cross(road.row_tan[i]).normalized()
-			for q in 3:
+			var tan := road.row_tan[i]
+			for q in 4:
+				# verge normal across the gravel; the batter's across its own slope
+				var a3: Vector3 = pts[q] if q < 3 else pts[2]
+				var b3: Vector3 = pts[q + 1] if q < 3 else pts[3]
+				if side < 0:
+					a3 = pts[maxi(q - 1, 0)] if q > 0 else pts[0]
+					b3 = pts[q] if q > 0 else pts[1]
+				var nrm := ((b3 - a3).normalized()).cross(tan).normalized()
+				if nrm.y < 0.0:
+					nrm = -nrm
 				verge.add_vertex(pts[q], nrm, Vector2.ZERO, Color(dirt[q], 0.0, 0.0, 1.0))
+		# Also under junction mouths and lay-bys (no_verge): there the branch, the fillets or the
+		# paved area lie at road height above this falling verge and hide it, and beyond their ends
+		# it closes the 0.6 m drop the bare paved edge used to leave. Not on bridges or in tunnels.
 		for i in range(r1 - r0):
-			if road.row_flags[r0 + i] & no_flag or road.row_flags[r0 + i + 1] & no_flag:
+			if (road.row_flags[r0 + i] | road.row_flags[r0 + i + 1]) & (RoadPath.BRIDGE | RoadPath.TUNNEL):
 				continue
-			var a := base + i * 3
-			var b := a + 3
-			for col in 2:
+			var a := base + i * 4
+			var b := a + 4
+			for col in 3:
 				verge.add_quad(a + col + 1, a + col, b + col, b + col + 1)
 	var mesh := ArrayMesh.new()
 	paved.commit(mesh, mats.road(p))
@@ -99,6 +115,102 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 	_static_trimesh(parent, faces, "%s_col_%03d" % [road.id, index])
 	stats["road_tris"] += (paved.indices.size() + verge.indices.size()) / 3
 	stats["road_chunks"] += 1
+
+
+var _batter_edges := [] ## outer borders of junction and area skirts: Array of [point, outward dir]
+
+
+## Batters from the outer borders of the junction fillets' and paved areas' skirts onto the
+## terrain. Those skirts are built while the terrain is still being shaped, so their batters wait
+## for the finished terrain (call after the terrain is built and _terrain_at is set).
+func build_batters(parent: Node3D) -> void:
+	var md := MeshData.new()
+	md.use_colors = true
+	for border: Array in _batter_edges:
+		var base := md.verts.size()
+		for e: Array in border:
+			var top: Vector3 = e[0]
+			md.add_vertex(top, Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
+			md.add_vertex(_batter_foot(top, e[1]), Vector3.UP, Vector2.ZERO, Color(0.0, 0, 0, 1))
+		for k in border.size() - 1:
+			var i := base + k * 2
+			PropMeshes.tri_facing(md, i, i + 2, i + 3, Vector3.UP)
+			PropMeshes.tri_facing(md, i, i + 3, i + 1, Vector3.UP)
+	_batter_edges.clear()
+	if md.indices.is_empty():
+		return
+	var mesh := ArrayMesh.new()
+	md.commit(mesh, mats.verge)
+	var mi := MeshInstance3D.new()
+	mi.name = "SkirtBatters"
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = ROAD_RANGE
+	parent.add_child(mi)
+	_static_trimesh(parent, md.collision_faces(), "SkirtBatters_col")
+
+
+const BATTER := 3.0 ## m: shortest horizontal run of the verge batter
+const BATTER_MAX := 10.0 ## m: longest run, used where the ground lies far below (or above) the verge
+const BATTER_SLOPE := 0.2 ## steepest batter (1:5) when the run allows it
+const BATTER_RUNS := [3.0, 4.5, 6.0, 8.0, 10.0]
+## The batter's foot ends this far below the terrain, never above it: more than the error of the
+## physics height field (Jolt stores heights compressed: up to 0.16 m off on this terrain).
+const BATTER_SINK := 0.2
+
+
+## Shortest run (BATTER..BATTER_MAX) from `outer` along rh at which the batter's slope is at most
+## BATTER_SLOPE; BATTER_MAX if none. 0 where the ground at BATTER m already lies above the verge
+## (a cutting): the verge then ends inside the bank and needs no batter.
+func _batter_run(outer: Vector3, rh: Vector3) -> float:
+	var f0 := outer + rh * BATTER
+	if float(_terrain_at.call(f0.x, f0.z)) >= outer.y:
+		return 0.0
+	for run: float in BATTER_RUNS:
+		var f := outer + rh * run
+		if absf(float(_terrain_at.call(f.x, f.z)) - outer.y) <= BATTER_SLOPE * run:
+			return run
+	return BATTER_MAX
+
+
+## Foot of a verge's batter at row i on `side`: the longest run of rows i-2..i+2 that still ends
+## below this row's verge, so the foot line runs parallel to the road instead of zig-zagging (and
+## is the same in both chunks sharing a row). In a cutting: a short dive under the bank.
+func _verge_batter_foot(road: RoadPath, i: int, side: int, outer: Vector3, rh: Vector3) -> Vector3:
+	if not _terrain_at.is_valid():
+		return outer + rh * BATTER - Vector3(0, 0.6, 0)
+	var own := _batter_run(outer, rh)
+	if own == 0.0:
+		return outer + rh * 1.0 - Vector3(0, 0.6, 0)
+	var p := road.profile
+	var w := p.paved_half_width()
+	var run := own
+	for j in range(maxi(i - 2, 0), mini(i + 3, road.rows())):
+		if j == i:
+			continue
+		var o := road.row_point(j, side * w) + _horizontal(road.row_right[j]) * side * p.verge_width - Vector3(0, p.verge_drop, 0)
+		var rj := _batter_run(o, _horizontal(road.row_right[j]) * side)
+		if rj > run:
+			var f := outer + rh * rj
+			if float(_terrain_at.call(f.x, f.z)) < outer.y:
+				run = rj
+	return _foot_at(outer, rh, run)
+
+
+func _foot_at(outer: Vector3, rh: Vector3, run: float) -> Vector3:
+	var f := outer + rh * run
+	f.y = float(_terrain_at.call(f.x, f.z)) - BATTER_SINK
+	return f
+
+
+## Foot of a skirt's batter (junction fillets, paved areas): see _batter_run.
+func _batter_foot(outer: Vector3, rh: Vector3) -> Vector3:
+	if not _terrain_at.is_valid():
+		return outer + rh * BATTER - Vector3(0, 0.6, 0)
+	var run := _batter_run(outer, rh)
+	if run == 0.0:
+		return outer + rh * 1.0 - Vector3(0, 0.6, 0)
+	return _foot_at(outer, rh, run)
 
 
 func _static_trimesh(parent: Node3D, faces: PackedVector3Array, node_name: String) -> void:
@@ -391,6 +503,7 @@ func guardrail_rows(road: RoadPath, side: int) -> PackedByteArray:
 
 
 var _ground_at := Callable() ## (x, z) -> natural ground height, set by the region
+var _terrain_at := Callable() ## (x, z) -> height of the built terrain (its collision), set by the region
 
 
 func build_furniture(road: RoadPath, parent: Node3D) -> void:
@@ -548,6 +661,12 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 			skirt.add_vertex(top, Vector3.UP, Vector2.ZERO, Color(1, 0, 0, 1))
 			skirt.add_vertex(top + out * 1.5 - Vector3(0, 0.03, 0), Vector3.UP, Vector2.ZERO, Color(0.7, 0, 0, 1))
 			skirt.add_vertex(top + out * 5.0 - Vector3(0, 0.45, 0), Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
+		var border := []
+		for k in range(first_arc, pts.size()):
+			var top := md.verts[base + k]
+			var out := _horizontal(o - top)
+			border.append([top + out * 5.0 - Vector3(0, 0.45, 0), out])
+		_batter_edges.append(border)
 		for k in range(pts.size() - first_arc - 1):
 			var i0 := sbase + k * 3
 			for r in 2:
@@ -595,6 +714,41 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 ## Rectangular paved area at height h. frame: origin = corner on the road edge, basis.x = across
 ## (away from the road), basis.z = along. size = (depth across, length along). open_road_edge:
 ## no skirt on the edge that touches the road.
+## A paved strip from a curved road's edge to the straight road-side edge of a lay-by (frame as
+## for build_area: x across, away from the road; z along) from s0 to s1, where the two part: the
+## road bends away from the rectangle, which used to leave a pit up to 0.6 m deep between them.
+func build_lay_by_apron(road: RoadPath, s0: float, s1: float, side: int, frame: Transform3D, h: float, material: Material, parent: Node3D, area_name: String) -> void:
+	var x := _horizontal(frame.basis.x)
+	var w := road.profile.paved_half_width()
+	var md := MeshData.new()
+	md.use_colors = true
+	var prev := -1
+	var n := maxi(int((s1 - s0) / 2.0), 1)
+	for k in n + 1:
+		var s := lerpf(s0, s1, float(k) / n)
+		var e := road.frame_at(s, side * w).origin
+		var u := (e - frame.origin).dot(x) # < 0: the road edge lies short of the area's edge
+		var gap := -u
+		var a := Vector3(e.x, h, e.z) + x * maxf(gap, 0.0)
+		var i := md.add_vertex(e, Vector3.UP, Vector2.ZERO, Color(0, 0, 0, 0))
+		md.add_vertex(a + x * 0.05, Vector3.UP, Vector2.ZERO, Color(0, 0, 0, 0)) # tucked under the area
+		if prev >= 0 and gap > 0.02:
+			PropMeshes.tri_facing(md, prev, prev + 1, i + 1, Vector3.UP)
+			PropMeshes.tri_facing(md, prev, i + 1, i, Vector3.UP)
+		prev = i
+	if md.indices.is_empty():
+		return
+	var mesh := ArrayMesh.new()
+	md.commit(mesh, material)
+	var mi := MeshInstance3D.new()
+	mi.name = area_name
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = ROAD_RANGE
+	parent.add_child(mi)
+	_static_trimesh(parent, md.collision_faces(), area_name + "_col")
+
+
 func build_area(frame: Transform3D, size: Vector2, h: float, material: Material, parent: Node3D, area_name: String) -> PackedVector2Array:
 	var x := _horizontal(frame.basis.x)
 	var z := _horizontal(frame.basis.z)
@@ -628,6 +782,7 @@ func build_area(frame: Transform3D, size: Vector2, h: float, material: Material,
 		skirt.add_vertex(a + out * 3.0 - Vector3(0, 0.45, 0), Vector3.UP, Vector2.ZERO, Color(0.4, 0, 0, 1))
 		PropMeshes.tri_facing(skirt, i, i + 1, i + 2, Vector3.UP)
 		PropMeshes.tri_facing(skirt, i, i + 2, i + 3, Vector3.UP)
+		_batter_edges.append([[a + out * 3.0 - Vector3(0, 0.45, 0), out], [b + out * 3.0 - Vector3(0, 0.45, 0), out]])
 	var mesh := ArrayMesh.new()
 	md.commit(mesh, material)
 	skirt.commit(mesh, mats.verge)

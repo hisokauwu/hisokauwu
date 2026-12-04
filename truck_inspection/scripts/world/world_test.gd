@@ -81,6 +81,9 @@ func checks_all() -> void:
 	await test_lanes_clear()
 	await test_tunnel_portals()
 	test_vegetation_clear_of_roads()
+	test_terrain_matches_collision()
+	test_road_edges_continuous()
+	await test_road_edge_transitions()
 	await test_drops()
 	await test_uphill_start(wd.region.road("highway"))
 	await test_uphill_start(_steepest_secondary())
@@ -202,6 +205,368 @@ func test_minimap() -> void:
 		"%.2f km → %.2f km" % [before / 1000.0, mm.remaining_m / 1000.0])
 	place(r.spawn_xf)
 	await _ticks(5)
+
+
+# ------------------------------------------------------------------ road edges
+
+## Cross-sections of every road with the wheels' own rays (layer 1): from the paved edge over the
+## verge onto the terrain. Returns per-section [road id, s, side, max upward step over 0.1 m, lat of it].
+func edge_profiles(stride := 10) -> Array:
+	var space := main.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 1
+	var out := []
+	for rd in wd.region.roads:
+		var p := rd.profile
+		var w := p.paved_half_width()
+		# rows within 12 m of a bridge or tunnel: abutments and portals, no verge to drive onto
+		var near := PackedByteArray()
+		near.resize(rd.rows())
+		for k in rd.rows():
+			# 12 m around bridges (abutments); 60 m around tunnels (the portal cuttings' rock faces)
+			var reach := 30 if rd.row_flags[k] & RoadPath.TUNNEL else 6
+			if rd.row_flags[k] & (RoadPath.BRIDGE | RoadPath.TUNNEL):
+				for m in range(maxi(k - reach, 0), mini(k + reach + 1, rd.rows())):
+					near[m] = 1
+		# a branch's first / last 12 m at a junction: its cross-sections run along the other road
+		var j0 := 0
+		var j1 := rd.rows()
+		for jn in wd.region.junctions:
+			if jn["branch"] == rd:
+				if jn["at_start"]:
+					j0 = 7
+				else:
+					j1 = rd.rows() - 7
+		for i in range(0, rd.rows() - 1, stride):
+			var f := rd.row_flags[i] | rd.row_flags[i + 1]
+			if near[i] or near[i + 1] or i < j0 or i + 1 >= j1:
+				continue
+			for side: int in [-1, 1]:
+				# rows without a verge (junction mouths, lay-bys): only with WT_EDGE_ALL, to look at them
+				if f & (RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R) and OS.get_environment("WT_EDGE_ALL") == "":
+					continue
+				var prev := NAN
+				var worst := 0.0
+				var at := 0.0
+				var prof := PackedFloat32Array()
+				var lat := w - 0.45 # off the exact edge lines, where two bodies meet
+				while lat < w + p.verge_width + RoadBuilder.BATTER_MAX + 1.0:
+					# between two rows (0.7 m on): a ray down a shared triangle edge can slip through
+					var pt := rd.row_pos[i].lerp(rd.row_pos[i + 1], 0.35) + rd.row_right[i].lerp(rd.row_right[i + 1], 0.35) * (side * lat)
+					q.from = pt + Vector3(0, 6, 0)
+					q.to = pt - Vector3(0, 12, 0)
+					var hit := space.intersect_ray(q)
+					if hit.is_empty():
+						break
+					var y: float = hit.position.y
+					prof.append(y)
+					if not is_nan(prev):
+						# step met driving back towards the road (outward samples: prev is nearer the road)
+						var up := prev - y
+						var down := y - prev
+						if absf(up) > absf(worst):
+							worst = up
+							at = lat
+						if absf(down) > absf(worst):
+							worst = -down
+							at = lat
+					prev = y
+					lat += 0.1
+				out.append([rd.id, rd.row_s[i], side, worst, at - w, prof])
+	return out
+
+
+## height_at() (used to place everything on the ground and by the tests) and the render mesh cut
+## each terrain cell along the same diagonal as the physics height field: they agree with the
+## collision to within its height compression.
+func test_terrain_matches_collision() -> void:
+	var ter := wd.region.terrain
+	var space := main.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var worst := 0.0
+	var at := Vector2.ZERO
+	var nn := 0
+	for t in 4000:
+		var x := rng.randf_range(-ter.size * 0.48, ter.size * 0.48)
+		var z := rng.randf_range(-ter.size * 0.48, ter.size * 0.48)
+		if ter.distance_to_road(x, z) < 60.0:
+			continue
+		q.from = Vector3(x, 2000, z)
+		q.to = Vector3(x, -2000, z)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or str(hit.collider.name) != "TerrainCollision":
+			continue
+		var e := absf(float(hit.position.y) - ter.height_at(x, z))
+		if e > worst:
+			worst = e
+			at = Vector2(x, z)
+		nn += 1
+	check("terrain: height_at() matches the collision (%d points)" % nn, nn > 2000 and worst < 0.2,
+		"largest difference %.3f m at (%.0f, %.0f)" % [worst, at.x, at.y])
+
+
+## Static: the ground the wheel rays read is continuous across every verge, its batter and the
+## skirts of junctions and lay-bys: no upward or downward step of more than 0.1 m within 0.1 m
+## (steeper than 45°) from 0.5 m inside the paved edge to 1 m past the longest batter's foot.
+## Not checked: bridges (and 12 m around them), tunnels (and their 60 m portal cuttings) and a branch's first or last 12 m at a
+## junction (the fillet ends on a curved main road keep a step of up to 0.36 m: see the report).
+func test_road_edges_continuous() -> void:
+	var prof := edge_profiles(5)
+	var worst: Array = [null, null, null, 0.0, 0.0]
+	var over := 0
+	for e: Array in prof:
+		if absf(float(e[3])) > 0.1:
+			over += 1
+		if absf(float(e[3])) > absf(float(worst[3])):
+			worst = e
+	check("road edges: no ledge between the asphalt, the verge and the terrain (%d cross-sections)" % prof.size(),
+		prof.size() > 2000 and over == 0,
+		"%d steps over 0.1 m; largest %.3f m on %s s %.0f, %.1f m beyond the paved edge" % [over, worst[3], worst[0], worst[1], worst[4]])
+
+
+## Sites for driving off and onto a road: verge on that side, no barrier, open ground beside it
+## that stays within 2.5 m of the road height, on a gentle bend. [road, row, side sign] per site.
+func _edge_sites(want: int) -> Array:
+	var space := main.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 3
+	var out := []
+	for rd in wd.region.roads:
+		if out.size() >= want:
+			break
+		var w := rd.profile.paved_half_width()
+		var i := 80
+		while i < rd.rows() - 80 and out.size() < want:
+			var ok := true
+			for side: int in [1, -1]:
+				ok = true
+				var vflag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
+				for k in range(i - 52, i + 53):
+					if rd.row_flags[k] & (vflag | RoadPath.BRIDGE | RoadPath.TUNNEL | RoadPath.FLAT) or absf(rd.row_curv[k]) > 1.0 / 250.0:
+						ok = false
+						break
+				if not ok:
+					continue
+				for k in range(i - 50, i + 51, 2):
+					for lat in range(0, 24, 2):
+						var pt := rd.row_point(k, side * (w + lat))
+						# open ground: up to 3 m below the road, no cutting (a bank rising beside it) and
+						# even (no hump or hollow of more than 0.3 m over 4 m across or along)
+						var ter := wd.region.terrain
+						var dh := ter.height_at(pt.x, pt.z) - rd.row_pos[k].y
+						var ax := rd.row_right[k] * 2.0
+						var al := rd.row_tan[k] * 2.0
+						var bend_x := ter.height_at(pt.x + ax.x, pt.z + ax.z) + ter.height_at(pt.x - ax.x, pt.z - ax.z) - 2.0 * ter.height_at(pt.x, pt.z)
+						var bend_s := ter.height_at(pt.x + al.x, pt.z + al.z) + ter.height_at(pt.x - al.x, pt.z - al.z) - 2.0 * ter.height_at(pt.x, pt.z)
+						if dh < -3.0 or (dh > 0.6 and lat < 12) or (lat > 12 and (absf(bend_x) > 0.3 or absf(bend_s) > 0.3)):
+							ok = false
+							break
+					if not ok:
+						break
+					# no barrier, building or other obstacle between the lane and 40 m out
+					for hgt: float in [0.4, 1.2]:
+						q.from = rd.row_point(k, side * (w - 1.0)) + Vector3(0, hgt + 0.3, 0)
+						q.to = rd.row_point(k, side * (w + 40.0)) + Vector3(0, hgt, 0)
+						var hit := space.intersect_ray(q)
+						if not hit.is_empty() and (hit.collider as Node).name.find("_col_") < 0 and str((hit.collider as Node).name) != "TerrainCollision" and str((hit.collider as Node).name) != "SkirtBatters_col":
+							ok = false
+							break
+					if not ok:
+						break
+				if ok:
+					out.append([rd, i, side])
+					break
+			i += 300 if ok else 10
+	return out
+
+
+## Drives straight (no steering) from `start` at `kmh` until `done` says so; the vertical motion of
+## the cab while it crosses between the road and the ground beside it.
+func _edge_run(start: Transform3D, kmh: float, done: Callable, max_t: float, rd: RoadPath = null, band := Vector2(-INF, INF)) -> Dictionary:
+	place_running(start, kmh / 3.6)
+	truck.handbrake = false
+	if OS.get_environment("WT_EDGE_TRACE") != "":
+		truck.contact_monitor = true
+		truck.max_contacts_reported = 8
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t := 0.0
+	var prev_vy := truck.linear_velocity.y
+	var res := {"peak_ay": 0.0, "airborne": 0, "flying": 0, "max_damper": 0.0, "time": 0.0, "done": false, "peak_at": 0.0, "air_at": []}
+	_int = 0.0
+	while t < max_t:
+		hold_speed(kmh / 3.6, dt)
+		truck.steer_input = 0.0
+		await get_tree().physics_frame
+		t += dt
+		var vy := truck.linear_velocity.y
+		var lat_now := absf(rd.nearest(truck.global_position).y) if rd else 0.0
+		if t > 0.8 and lat_now > band.x and lat_now < band.y: # past the placement, in the transition band
+			if absf(vy - prev_vy) / dt > res["peak_ay"]:
+				res["peak_at"] = lat_now
+			res["peak_ay"] = maxf(res["peak_ay"], absf(vy - prev_vy) / dt)
+			for wh in truck.wheels:
+				res["max_damper"] = maxf(res["max_damper"], absf(wh.compression_vel))
+			if wheels_in_contact() == 0:
+				res["flying"] += 1
+			if wheels_in_contact() < truck.wheels.size():
+				res["airborne"] += 1
+				if res["air_at"].size() < 3:
+					res["air_at"].append(snappedf(lat_now, 0.1))
+		if OS.get_environment("WT_EDGE_TRACE") != "" and rd and t > 0.8 and absf(vy - prev_vy) / dt > 25.0:
+			var wtxt := ""
+			for wh in truck.wheels:
+				wtxt += " [lat %.2f c %.3f cv %.2f %s y %.2f]" % [absf(rd.nearest(wh.hit_point).y) - rd.profile.paved_half_width() if wh.contact else NAN,
+					wh.compression, wh.compression_vel, "on" if wh.contact else "OFF", wh.hit_point.y]
+			var cc := ""
+			if truck.contact_monitor:
+				for b in truck.get_colliding_bodies():
+					cc += str(b.name) + " "
+			print("EDGETRACE t %.2f ay %.1f centre %.2f%s contacts: %s" % [t, (vy - prev_vy) / dt, lat_now - rd.profile.paved_half_width(), wtxt, cc])
+		prev_vy = vy
+		if done.call():
+			res["done"] = true
+			break
+	res["time"] = t
+	truck.throttle_input = 0.0
+	return res
+
+
+static func goal_lat(leaving: bool, w: float, far: float) -> float:
+	return far if leaving else w - 2.5
+
+
+## Height of the ground the wheels read (layer 1) under p.
+func _ground_y(p: Vector3) -> float:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 30, 0), p - Vector3(0, 60, 0), 1)
+	var hit := main.get_world_3d().direct_space_state.intersect_ray(q)
+	return float(hit.position.y) if hit else p.y
+
+
+## Dynamic: leaving the road onto the open ground and coming back, at several speeds and angles.
+## A ledge reads as a spike of vertical acceleration and as wheels leaving the ground.
+func test_road_edge_transitions() -> void:
+	var sites := _edge_sites(3)
+	# (the Valle Grande has one 200 m stretch of open, even ground without barriers beside a road)
+	check("road edge transitions: open sites found beside the roads", sites.size() >= 1, "%d sites" % sites.size())
+	if sites.is_empty():
+		return
+	var lines := []
+	var worst_ay := 0.0
+	var worst_air := 0
+	var worst_txt := ""
+	var runs := 0
+	var unfinished := 0
+	var rolled := 0
+	var slow_worst := 0.0
+	var slow_flying := 0
+	var k := 0
+	for kmh: float in [20.0, 50.0, 80.0]:
+		for ang: float in [10.0, 20.0, 30.0]:
+			for leaving: bool in [true, false]:
+				if not leaving and kmh > 50.0:
+					continue
+				var site: Array = sites[k % sites.size()]
+				k += 1
+				var rd: RoadPath = site[0]
+				var i: int = site[1]
+				var sgn: int = site[2]
+				var w := rd.profile.paved_half_width()
+				var far := w + rd.profile.verge_width + RoadBuilder.BATTER_MAX + 3.0
+				var vlat := kmh / 3.6 * sin(deg_to_rad(ang))
+				var base := rd.frame_at(rd.row_s[i] - (kmh / 3.6) * cos(deg_to_rad(ang)) * 2.0, 0.0)
+				var left_is_side := (rd.row_point(i, sgn * 1.0) - rd.row_pos[i]).dot(base.basis.x) > 0.0
+				var turn := deg_to_rad(ang) * (1.0 if left_is_side == leaving else -1.0)
+				var lat0 := (w - 1.4 - vlat * 1.2) if leaving else far
+				lat0 = maxf(lat0, 1.5) if leaving else lat0
+				# centre the run on the site: it covers (lateral distance) / tan(angle) along the road
+				var along := absf(goal_lat(leaving, w, far) - lat0) / tan(deg_to_rad(ang))
+				var p0 := rd.frame_at(rd.row_s[i] - along * 0.5, sgn * lat0).origin
+				p0.y = _ground_y(p0) + 0.05
+				var start := Transform3D(Basis(Vector3.UP, turn) * base.basis, p0)
+				var goal := goal_lat(leaving, w, far)
+				var done := func() -> bool:
+					var lat := absf(rd.nearest(truck.global_position).y)
+					return lat > goal if leaving else lat < goal
+				var band := Vector2(w - 3.0, w + rd.profile.verge_width + RoadBuilder.BATTER_MAX + 2.0)
+				var r: Dictionary = await _edge_run(start, kmh, done, 40.0, rd, band)
+				var end_lat := rd.nearest(truck.global_position).y
+				var start_lat := rd.nearest(start.origin).y
+				if OS.get_environment("WT_EDGE") != "":
+					print("EDGESIDE %s sgn %d start lat %.1f end lat %.1f" % ["off" if leaving else "on", sgn, start_lat, end_lat])
+				runs += 1
+				if not r["done"]:
+					unfinished += 1
+				if kmh <= 50.0:
+					slow_worst = maxf(slow_worst, r["peak_ay"])
+					slow_flying = maxi(slow_flying, r["flying"])
+				if truck.global_transform.basis.y.y < 0.7:
+					rolled += 1
+				var txt := "%s %2.0f km/h %2.0f° (%s s %.0f): peak %.1f m/s² at %.1f m, a wheel off %d ticks %s, all off %d, damper %.2f m/s%s" % [
+					"off" if leaving else "on ", kmh, ang, rd.id, rd.row_s[i], r["peak_ay"], r["peak_at"] - w, r["airborne"], (r["air_at"] as Array).map(func(v): return snappedf(v - w, 0.1)), r["flying"], r["max_damper"], "" if r["done"] else " (did not finish)"]
+				lines.append(txt)
+				if r["peak_ay"] > worst_ay:
+					worst_ay = r["peak_ay"]
+					worst_txt = txt
+				worst_air = maxi(worst_air, r["flying"])
+	if OS.get_environment("WT_EDGE") != "":
+		for l in lines:
+			print("EDGERUN ", l)
+	check("road edge transitions: on and off the road at 20-50 km/h, 10-30°, without a jolt",
+		slow_worst < EDGE_MAX_AY and slow_flying == 0,
+		"peak %.1f m/s², all wheels off the ground %d ticks" % [slow_worst, slow_flying])
+	# at 80 km/h the truck crosses the open ground beyond (its natural humps and ditches throw it
+	# about, as they would a real truck): it must only get through, upright
+	check("road edge transitions: off the road at 80 km/h, 10-30°, gets through upright (%d runs in all)" % runs,
+		unfinished == 0 and rolled == 0, "worst of all: %s; %d did not finish, %d rolled" % [worst_txt, unfinished, rolled])
+
+
+## m/s²: the largest vertical acceleration of the cab allowed while crossing the road edge at up to
+## 50 km/h. Measured after the fix: 2..9 m/s²; with the old ledges the same runs reached 26..43 m/s²
+## (see the report of 2026-12-04).
+const EDGE_MAX_AY := 15.0
+
+
+func edge_report() -> void:
+	await _ticks(5)
+	if OS.get_environment("WT_EDGE_AT") != "":
+		var parts := OS.get_environment("WT_EDGE_AT").split(",")
+		var rd := wd.region.road(parts[0])
+		var i := rd.row_at(float(parts[1]))
+		var side := int(parts[2])
+		var w := rd.profile.paved_half_width()
+		var space := main.get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.new()
+		q.collision_mask = 1
+		for k in 30:
+			var lat := w + k * 0.5
+			var pt := rd.row_pos[i].lerp(rd.row_pos[i + 1], 0.35) + rd.row_right[i].lerp(rd.row_right[i + 1], 0.35) * (side * lat)
+			q.from = pt + Vector3(0, 6, 0)
+			q.to = pt - Vector3(0, 12, 0)
+			var hit := space.intersect_ray(q)
+			print("EDGEAT lat +%.1f  hit %.2f (%s)  terrain %.2f" % [k * 0.5, float(hit.position.y) - rd.row_pos[i].y if hit else NAN,
+				str(hit.collider.name) if hit else "-", wd.region.terrain.height_at(pt.x, pt.z) - rd.row_pos[i].y])
+	var t0 := Time.get_ticks_msec()
+	var prof := edge_profiles(int(OS.get_environment("WT_EDGE")))
+	print("EDGE probe took %d ms" % (Time.get_ticks_msec() - t0))
+	var buckets := [0, 0, 0, 0, 0]
+	var worst := []
+	for e: Array in prof:
+		var st := absf(float(e[3]))
+		buckets[0 if st < 0.03 else (1 if st < 0.06 else (2 if st < 0.1 else (3 if st < 0.2 else 4)))] += 1
+		worst.append(e)
+	worst.sort_custom(func(a, b): return absf(a[3]) > absf(b[3]))
+	print("EDGE sections %d  step<3cm %d  3-6cm %d  6-10cm %d  10-20cm %d  >20cm %d" % ([prof.size()] + buckets))
+	for e in worst.slice(0, int(OS.get_environment("WT_EDGE_N")) if OS.get_environment("WT_EDGE_N") != "" else 12):
+		print("EDGE worst %s s %.0f side %d step %.3f at %.1f m beyond paved edge" % e.slice(0, 5))
+	for e in worst.slice(0, 4):
+		var pr: PackedFloat32Array = e[5]
+		var txt := ""
+		for k in range(0, pr.size(), 5):
+			txt += " %.2f" % (pr[k] - pr[0])
+		print("EDGE profile %s s %.0f (every 0.5 m from 0.5 m inside the edge):%s" % [e[0], e[1], txt])
 
 
 # ------------------------------------------------------------------ vegetation vs. bridges and roads
@@ -1316,6 +1681,21 @@ func bridge_shots(dir: String) -> void:
 			cam.current = true
 			await _seconds(1.0)
 			await shot(dir, "b%02d_%s_%d.jpg" % [n, rd.id, roundi(rd.row_s[rng.x])])
+	# road edges on embankments where the verge used to end in a ledge (up to 1.4 m): the verge,
+	# its batter and the ground, seen along the road from beside it
+	for e: Array in [["highway", 950.0, 1], ["highway", 90.0, -1], ["highway", 3240.0, -1]]:
+		var rd := r.road(str(e[0]))
+		var i := rd.row_at(float(e[1]))
+		var sd: int = e[2]
+		var w := rd.profile.paved_half_width()
+		var foot := rd.row_point(i, sd * (w + 9.0))
+		var eye := rd.row_point(mini(i + 14, rd.rows() - 1), sd * (w + 16.0))
+		eye.y = maxf(r.terrain.height_at(eye.x, eye.z), rd.row_pos[i].y - 1.0) + 1.6
+		place(rd.frame_at(maxf(float(e[1]) - 150.0, 10.0)))
+		cam.global_transform = Transform3D(Basis(), eye).looking_at(foot, Vector3.UP)
+		cam.current = true
+		await _seconds(1.0)
+		await shot(dir, "e_%s_%d.jpg" % [rd.id, roundi(float(e[1]))])
 	cam.queue_free()
 	main.camera.current = true
 

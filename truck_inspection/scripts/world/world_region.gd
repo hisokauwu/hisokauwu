@@ -123,11 +123,13 @@ func _step_terrain_mesh() -> void:
 
 func _step_roads() -> void:
 	road_builder._ground_at = func(x: float, z: float) -> float: return terrain.height_at(x, z, true)
+	road_builder._terrain_at = func(x: float, z: float) -> float: return terrain.height_at(x, z)
 	for road in roads:
 		road_builder.build_road(road, _roads_node)
 		road_builder.build_bridges(road, _roads_node, terrain)
 		road_builder.build_tunnels(road, _roads_node)
 		road_builder.build_furniture(road, _roads_node)
+	road_builder.build_batters(_roads_node)
 
 
 func _step_structures() -> void:
@@ -322,6 +324,7 @@ func _build_lay_by(lb: Dictionary) -> void:
 	var bays: Vector4 = lb["bays"]
 	var mat: Material = mats.lot_with_bays(bays, lb["bay_width"]) if bays.z > bays.x else mats.lot
 	var poly := road_builder.build_area(frame, Vector2(lb["depth"], s1 - s0), h, mat, _roads_node, "LayBy_%s_%d" % [r.id, int(s0)])
+	road_builder.build_lay_by_apron(r, s0, s1, side, frame, h, mats.lot, _roads_node, "LayByApron_%s_%d" % [r.id, int(s0)])
 	lb["frame"] = frame
 	lb["h"] = h
 	lb["poly"] = poly

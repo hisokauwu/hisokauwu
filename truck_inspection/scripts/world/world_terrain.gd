@@ -118,10 +118,13 @@ func height_at(x: float, z: float, use_natural := false) -> float:
 	var tx := fx - i
 	var tz := fz - j
 	var k := j * n + i
-	# same diagonal split as the render mesh and the height map shape: triangles (i,j)-(i+1,j)-(i+1,j+1) / (i,j)-(i+1,j+1)-(i,j+1)
-	if tx >= tz:
-		return arr[k] + (arr[k + 1] - arr[k]) * tx + (arr[k + n + 1] - arr[k + 1]) * tz
-	return arr[k] + (arr[k + n + 1] - arr[k + n]) * tx + (arr[k + n] - arr[k]) * tz
+	# the same diagonal split as the collision: Jolt's height field (behind HeightMapShape3D) cuts
+	# each cell from (i+1, j) to (i, j+1), triangles (i,j)-(i+1,j)-(i,j+1) / (i+1,j)-(i+1,j+1)-(i,j+1).
+	# (The other diagonal was used here and in the render mesh until 2026-12: up to 3.6 m off the
+	# collision on steep cells; WORLDTEST "terrain: height_at() matches the collision" guards it.)
+	if tx + tz <= 1.0:
+		return arr[k] + (arr[k + 1] - arr[k]) * tx + (arr[k + n] - arr[k]) * tz
+	return arr[k + n + 1] + (arr[k + n] - arr[k + n + 1]) * (1.0 - tx) + (arr[k + 1] - arr[k + n + 1]) * (1.0 - tz)
 
 
 func distance_to_road(x: float, z: float) -> float:
@@ -431,9 +434,9 @@ func _chunk_mesh(ci: int, cj: int, step: int, skirts: bool) -> MeshData:
 			var v10 := v00 + 1
 			var v01 := v00 + side
 			var v11 := v01 + 1
-			# up-facing, same diagonal as the HeightMapShape3D and height_at()
-			md.add_tri(v00, v10, v11)
-			md.add_tri(v00, v11, v01)
+			# up-facing, same diagonal as the collision height field and height_at()
+			md.add_tri(v00, v10, v01)
+			md.add_tri(v10, v11, v01)
 	if skirts:
 		var depth := 6.0 * step
 		var edges := [[0, 1, 0, 0], [0, 1, cells, 0], [0, 0, 0, 1], [cells, 0, 0, 1]]
