@@ -57,6 +57,7 @@ truck_inspection/
 
 ## Documentation
 
+* [`docs/HANDOFF.md`](docs/HANDOFF.md) – **start here**: state, decisions, tests, next steps
 * [`docs/ASSET_INVENTORY.md`](docs/ASSET_INVENTORY.md) – what is in each archive, real contents, problems found
 * [`docs/MATERIALS.md`](docs/MATERIALS.md) – which texture goes where and why, Android memory
 * [`docs/AUDIO.md`](docs/AUDIO.md) – audio classification and loop setup
