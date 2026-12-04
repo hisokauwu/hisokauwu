@@ -250,7 +250,7 @@ The only error in the logs is ALSA "cannot open", expected because the container
    ```
 3. Run the tests:
    ```
-   xvfb-run -a -s "-screen 0 1280x720x24" ./Godot_v4.5.1-stable_linux.x86_64 --path truck_inspection --rendering-method mobile --resolution 1280x720 -- --autotest --shots=/abs/dir
+   xvfb-run -a -s "-screen 0 1280x720x24" ./Godot_v4.5.1-stable_linux.x86_64 --path truck_inspection --rendering-method mobile --resolution 1280x720 res://scenes/inspection.tscn -- --autotest --shots=/abs/dir
    ```
    * The full autotest takes about 10–25 minutes on llvmpipe; run it in the background.
    * The input test takes about 30 s.

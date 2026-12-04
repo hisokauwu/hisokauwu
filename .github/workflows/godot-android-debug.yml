@@ -23,11 +23,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check game files are identical to commit 1139d7b
+      - name: Check game code is identical to commit 1139d7b
         run: |
           git diff --stat 1139d7b HEAD
-          git diff --quiet 1139d7b HEAD -- truck_inspection
-          echo "truck_inspection/ is identical to 1139d7b"
+          # Only the startup scene setting and test docs may differ from 1139d7b.
+          git diff --quiet 1139d7b HEAD -- truck_inspection ':!truck_inspection/project.godot' ':!truck_inspection/docs'
+          changed=$(git diff -U0 1139d7b HEAD -- truck_inspection/project.godot | grep -E '^[+-][^+-]' || true)
+          echo "$changed"
+          test -z "$(grep -v 'run/main_scene=' <<<"$changed")"
+          grep -qx 'run/main_scene="res://scenes/driving.tscn"' truck_inspection/project.godot
+          echo "Code, scenes and assets identical to 1139d7b; startup scene = driving.tscn"
 
       - uses: actions/setup-java@v4
         with:
@@ -91,12 +96,37 @@ jobs:
           test -s build/android/truck_drive_debug.apk
           ls -lh build/android/
 
-      - name: Verify APK
+      - name: Verify APK contents and configuration
         run: |
+          APK=build/android/truck_drive_debug.apk
           BT="$ANDROID_SDK/build-tools/35.0.0"
-          "$BT/apksigner" verify --verbose build/android/truck_drive_debug.apk | head -5
-          unzip -l build/android/truck_drive_debug.apk | grep -E "lib/" || true
-          "$BT/aapt" dump badging build/android/truck_drive_debug.apk | head -3
+          "$BT/apksigner" verify --verbose "$APK" | head -5
+          badging=$("$BT/aapt" dump badging "$APK")
+          echo "$badging" | grep -E "^package:|application-label:|native-code"
+          grep -q "package: name='com.truckinspection.drive'" <<<"$badging"
+          grep -q "application-label:'Truck Drive (generic)'" <<<"$badging"
+          grep -q "native-code: 'arm64-v8a'" <<<"$badging"
+          mkdir -p apk_x && unzip -q -o "$APK" -d apk_x
+          ls -R apk_x/assets | head -40
+          # project settings packed in the APK must start the driving scene
+          strings -n 6 apk_x/assets/project.binary 2>/dev/null | grep -E "main_scene|scenes/" || true
+          grep -rqa "res://scenes/driving.tscn" apk_x/assets/project.binary
+          if grep -rqa "rutadecarga" apk_x; then echo "old game package found"; exit 1; fi
+          for f in scenes/driving.tscn scripts/driving/truck_vehicle scripts/driving/truck_wheel \
+                   scripts/driving/truck_drivetrain scripts/driving/vehicle_input scripts/driving/ui/driving_controls; do
+            if find apk_x/assets -path "*$f*" | grep -q .; then echo "OK   $f"; \
+            elif grep -rqa "res://$f" apk_x/assets; then echo "OK   $f (packed)"; \
+            else echo "MISSING $f"; exit 1; fi
+          done
+
+      - name: Headless start of the main scene (no scene argument)
+        run: |
+          timeout 300 "$GODOT" --headless --verbose --path truck_inspection --quit-after 240 > start.log 2>&1 || true
+          grep -E "Loading resource: res://scenes/" start.log | head -5
+          grep -E "SCRIPT ERROR|Parse Error" start.log && exit 1 || true
+          first=$(grep -oE "Loading resource: res://scenes/[a-z_]+\.tscn" start.log | head -1)
+          echo "First scene loaded: $first"
+          [ "$first" = "Loading resource: res://scenes/driving.tscn" ]
 
       - uses: actions/upload-artifact@v4
         with:

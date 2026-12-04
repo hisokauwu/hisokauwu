@@ -8,14 +8,14 @@
 * Automated test built into the scene:
 
   ```
-  godot --path truck_inspection -- --autotest --shots=/absolute/output/dir
+  godot --path truck_inspection res://scenes/inspection.tscn -- --autotest --shots=/absolute/output/dir
   ```
 
   It prints the model/material statistics and the audio loop check, visits every camera view,
   compares Original vs Enhanced materials, highlights and frames 5 materials, steers the front
   axle 30°, runs the engine start → loop → stop sequence, saves screenshots and quits.
   A second mode sends real input events (mouse, touch, pinch, button click) and checks the result:
-  `godot --path truck_inspection -- --inputtest` (exit code 0 = pass).
+  `godot --path truck_inspection res://scenes/inspection.tscn -- --inputtest` (exit code 0 = pass).
   Extra switches for debugging: `--only=<view or material>`, `--original`, `--noshadow`,
   `--nomsaa`, `--near=<m>`.
 
