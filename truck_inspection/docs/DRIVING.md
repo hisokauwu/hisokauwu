@@ -111,10 +111,10 @@ side force it is using in a turn (friction circle). Brakes balanced for the unla
 10,500 / rear 5,000 N·m per wheel). Steering is Ackermann and rate-limited (40 °/s up to 20 km/h,
 easing to 10 °/s at 80 km/h); the maximum angle shrinks with speed to keep below ~0.66 g lateral,
 and while braking that limit does not open above 30 km/h (a held wheel keeps its angle).
-Engine peak 1,800 N·m (~240 kW), automated gearbox with 0.7 s shifts. A transmission retarder
+Engine peak 1,800 N·m (~240 kW), automated gearbox with 0.7 s shifts, pulling away in 1st. A transmission retarder
 (2,500 N·m on the gearbox output) holds the speed limit downhill with the accelerator released.
 
-Measured in the tests (generic values, flat road, unladen tractor, phase F4): 0–80 km/h ≈ 21 s;
+Measured in the tests (generic values, flat road, unladen tractor, phase F4): 0–80 km/h ≈ 20 s;
 limiter ≈ 89 km/h; 7 % downhill without pedals ≤ 91 km/h (retarder); emergency stop 80 → 0 km/h
 ≈ 38 m (6.4 m/s², no lock); hard braking in a R 250 m curve at 80 km/h ≈ 2.7° side slip, no spin;
 parked on 8 % moves < 2 cm. `-- --drivetest --measure` prints all handling measurements.

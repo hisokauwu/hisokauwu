@@ -356,10 +356,12 @@ extended with the first two; the guard is unchanged otherwise). `truck_wheel.gd`
   0.5 °/s above 30 km/h (`steer_open_rate_braking_deg`), so a held wheel keeps its angle instead of
   turning in as the speed falls. Steady-state angles at speed unchanged (`max_lateral_g` 0.66).
 * Engine and gearbox: torque curve peak 2,500 → 1,800 N·m (cut mostly above 1,400 rpm), shift time
-  0.45 → 0.7 s.
+  0.45 → 0.7 s, automatic start gear 2 → 1 (2nd lugged and hunted 2-1-2 with the lower torque),
+  clutch capacity 3,500 → 2,500 N·m (still ~1.4 × the engine peak; keeps pulling away in 1st
+  within the 25 m/s³ jerk limit).
 * Retarder (`truck_drivetrain.gd`): 2,500 N·m on the gearbox output, automatic with the accelerator
   released from speed limit + 0.5 km/h, full 2.5 km/h higher, 0.6 s response; `retarder` (0..1).
-* Measured (`--measure`, before → after): 0–80 km/h 12.9 → 21.0 s; 7 % downhill coast 121 →
+* Measured (`--measure`, before → after): 0–80 km/h 12.9 → 20.4 s; 7 % downhill coast 121 →
   91 km/h; straight stop 6.93 → 6.39 m/s²; R 250 m curve braking 52° (spin) → 2.7° side slip;
   full brake + steering at 80 km/h 37° → 2.0° side slip above 30 km/h; steering rate at 80 km/h
   40 → 10 °/s. Unchanged: limiter (≈ 89 km/h), brake pressure build-up (0.40 s), steady cornering,
@@ -369,3 +371,6 @@ extended with the first two; the guard is unchanged otherwise). `truck_wheel.gd`
   reference steering values of `test_steering_speeds` updated (0.02–0.04° lower at full lock,
   same tolerance). Measurement mode: steering rates, rollover manoeuvres, side slopes, kerb trip;
   `--dtonly=` runs single checks, `--whatif=` works with the checks too.
+  `drive_view_test.gd`: before the cruise and pause checks the truck is put back on the straight
+  road at its current speed (with the slower acceleration it reached the side of the test-track hill
+  block there); the pause and hill-hold checks print more state on failure. Same limits.
