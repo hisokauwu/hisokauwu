@@ -390,6 +390,6 @@ Full detail in [`WORLD.md`](WORLD.md); Spanish session reports in [`informes/`](
   `route_planner.gd`).
 * **Terrain cache:** `tools/bake_region.gd` writes `data/regions/*_natural.res` (not in git; CI
   bakes it before the tests and the export). Re-bake after changing a region's landscape.
-* **Tests:** `--worldtest` 82/82, `--drivetest` 140/140, locally and in CI.
+* **Tests:** `--worldtest` 103/103, `--drivetest` 150/150, `--viewtest` 79/79 locally (5 Dec 2026); CI blocked by the guard until the owner approves the control files.
 * **Not measured yet:** frame rate, heat and memory on the Infinix GT30 Pro. Use the clock HUD
   (tap it twice) to read FPS, draw calls and triangles on the phone.

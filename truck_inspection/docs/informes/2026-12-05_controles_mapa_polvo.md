@@ -5,7 +5,7 @@ Rama: `ccr-1eff2db8-f8t7ff` · Proyecto: `truck_inspection/` (Godot 4.5.1, Andro
 ## 1. Resumen
 - Las 12 tareas están hechas en el código y tienen pruebas automáticas.
 - Resultados de las pruebas, en el contenedor:
-  - **WORLDTEST __WT__**;
+  - **WORLDTEST 103/103**;
   - **DRIVETEST 150/150**;
   - **VIEWTEST 79/79** (táctil y dibujo, con pantalla virtual).
 - **Hay un bloqueo para el APK.** El guardia del CI no deja cambiar archivos de conducción,
@@ -30,7 +30,7 @@ Rama: `ccr-1eff2db8-f8t7ff` · Proyecto: `truck_inspection/` (Godot 4.5.1, Andro
 | `fd49743` | 2 – suelo continuo entre asfalto, arcén y terreno (sin saltos al salir de la carretera) |
 | `73d7a9a` | 3 – polvo detrás de las ruedas en tierra y grava |
 | `26041fd` | 4–7 – sensibilidad de dirección, modos A/B, controles 20 % más grandes, pedales progresivos |
-| `__C5__` | 8–9 – borde difuminado del minimapa, mapa completo; pruebas, capturas, documentación, este informe |
+| `ea102a3` | 8–9 – borde difuminado del minimapa, mapa completo; pruebas, capturas, documentación, este informe |
 
 ## 3. Lo que se hizo, tarea por tarea
 
