@@ -4,6 +4,8 @@
 // UV.y = metres along the road (s)
 // COLOR: r = solid centre line (else dashed), g = left edge line, b = right edge line,
 //        a = markings on (0 for junction fillets and lay-bys)
+// Divided roads (median_half > 0): a solid line on each side of the median instead of the
+// centre line, and dashed lane dividers between the `lanes` lanes of each direction.
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -17,6 +19,8 @@ uniform vec3 edge_color : source_color = vec3(0.93, 0.93, 0.9);
 uniform float half_width = 6.15;
 uniform float shoulder = 2.5;
 uniform float lane_width = 3.65;
+uniform float median_half = 0.0; // half the paved median of a divided road (0 = undivided)
+uniform int lanes = 1; // lanes per direction
 uniform float line_width = 0.15;
 uniform float dash_length = 4.5;
 uniform float dash_period = 12.0;
@@ -44,16 +48,25 @@ void fragment() {
 	vec3 col = mix(asphalt_dark, asphalt_light, tone);
 	// polished, darker wheel tracks in each lane
 	float lat = abs(x - half_width);
-	float in_lane = mod(lat, lane_width) - lane_width * 0.5;
-	float tracks = band(abs(in_lane), 0.95, 0.75) * step(lat, half_width - shoulder);
+	float lat_m = lat - median_half; // metres from the inner edge of this direction's lanes
+	float in_lane = mod(max(lat_m, 0.0), lane_width) - lane_width * 0.5;
+	float tracks = band(abs(in_lane), 0.95, 0.75) * step(lat, half_width - shoulder) * step(0.0, lat_m);
 	col *= 1.0 - tracks * 0.12 * COLOR.a;
 	// shoulder slightly lighter, worn edge
-	float on_shoulder = step(half_width - shoulder, lat);
+	float on_shoulder = max(step(half_width - shoulder, lat), step(lat, median_half - 0.01));
 	col = mix(col, col * 1.12, on_shoulder * COLOR.a);
 	// markings
 	float dash = step(mod(s, dash_period), dash_length);
 	float solid = step(0.5, COLOR.r);
-	float c = band(x, half_width, line_width) * max(dash, solid);
+	float c;
+	if (median_half > 0.0) {
+		c = max(band(x, half_width - median_half, line_width), band(x, half_width + median_half, line_width));
+	} else {
+		c = band(x, half_width, line_width) * max(dash, solid);
+	}
+	// dashed dividers between the lanes of one direction
+	float k = clamp(round(lat_m / lane_width), 1.0, max(float(lanes) - 1.0, 1.0));
+	c = max(c, band(lat_m, k * lane_width, line_width) * dash * step(2.0, float(lanes)));
 	float el = band(x, shoulder, line_width) * step(0.5, COLOR.g);
 	float er = band(x, 2.0 * half_width - shoulder, line_width) * step(0.5, COLOR.b);
 	float m = max(c, max(el, er)) * COLOR.a;

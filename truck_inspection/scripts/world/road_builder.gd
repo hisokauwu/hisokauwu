@@ -14,7 +14,8 @@ const LAYER_GROUND := 1
 const LAYER_BARRIER := 2
 
 var mats: WorldMaterials
-var stats := {"road_tris": 0, "road_chunks": 0, "bridges": 0, "guardrail_m": 0.0, "fillets": 0}
+var stats := {"road_tris": 0, "road_chunks": 0, "bridges": 0, "guardrail_m": 0.0, "fillets": 0,
+	"median_m": 0.0, "median_tris": 0}
 var guard_metal: StandardMaterial3D
 
 
@@ -523,8 +524,13 @@ func build_furniture(road: RoadPath, parent: Node3D) -> void:
 	body.name = "%s_guardrail_col" % road.id
 	body.collision_layer = LAYER_BARRIER
 	body.collision_mask = 0
+	var medians := median_ranges(road)
 	while start < count - 1:
 		var stop := mini(start + ROWS_PER_CHUNK, count - 1)
+		var median := MeshData.new()
+		if not medians.is_empty():
+			_median_chunk(median, body, road, medians, start, stop)
+			stats["median_tris"] += median.indices.size() / 3
 		var beam := MeshData.new()
 		var posts := MeshData.new()
 		var paint := MeshData.new()
@@ -567,6 +573,7 @@ func build_furniture(road: RoadPath, parent: Node3D) -> void:
 		beam.commit(mesh, guard_metal)
 		posts.commit(mesh, mats.metal)
 		paint.commit(mesh, mats.painted)
+		median.commit(mesh, mats.concrete)
 		if mesh.get_surface_count() > 0:
 			var mi := MeshInstance3D.new()
 			mi.name = "%s_furniture_%03d" % [road.id, chunk]
@@ -576,6 +583,63 @@ func build_furniture(road: RoadPath, parent: Node3D) -> void:
 		start = stop
 		chunk += 1
 	parent.add_child(body)
+
+
+# ------------------------------------------------------------------ median barrier
+
+## Cross-section of the median barrier (lateral from the road axis, height): a low concrete
+## wall, 0.6 m at the foot (sunk 5 cm into the deck), 0.24 m at the top, 0.8 m high.
+const MEDIAN_PROFILE := [Vector2(-0.3, -0.05), Vector2(-0.12, 0.8), Vector2(0.12, 0.8), Vector2(0.3, -0.05)]
+const MEDIAN_HEIGHT := 0.8
+
+
+## Contiguous row ranges [first, last] of the median barrier (divided roads; gaps at junctions).
+static func median_ranges(road: RoadPath) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not road.profile.median_barrier:
+		return out
+	var count := road.rows()
+	var i := 0
+	while i < count:
+		if road.row_flags[i] & RoadPath.NO_MEDIAN:
+			i += 1
+			continue
+		var j := i
+		while j + 1 < count and not (road.row_flags[j + 1] & RoadPath.NO_MEDIAN):
+			j += 1
+		if j > i:
+			out.append(Vector2i(i, j))
+		i = j + 1
+	return out
+
+
+## Median barrier rows start..stop (one furniture chunk) into md, with end caps at the gaps, and
+## its collision boxes into body (barrier layer). Part of the furniture chunk meshes: no extra nodes.
+func _median_chunk(md: MeshData, body: StaticBody3D, road: RoadPath, ranges: Array[Vector2i], start: int, stop: int) -> void:
+	for rng in ranges:
+		var a := maxi(rng.x, start)
+		var b := mini(rng.y, stop)
+		if b <= a:
+			continue
+		_extrude(md, road, a, b, MEDIAN_PROFILE, 1, 0.0)
+		if a == rng.x:
+			_median_cap(md, road, a, -1)
+		if b == rng.y:
+			_median_cap(md, road, b, 1)
+		_barrier_boxes(body, road, a, b, 0.0, 0.5, MEDIAN_HEIGHT)
+		stats["median_m"] += road.row_s[b] - road.row_s[a]
+
+
+## Flat end of the median barrier at row i, facing dir (-1 back, +1 forward along the road).
+func _median_cap(md: MeshData, road: RoadPath, i: int, dir: int) -> void:
+	var rt := road.row_right[i]
+	var up := road.row_up[i]
+	var nrm := road.row_tan[i] * dir
+	var base := md.verts.size()
+	for p: Vector2 in MEDIAN_PROFILE:
+		md.add_vertex(road.row_pos[i] + rt * p.x + up * p.y, nrm)
+	for t in MEDIAN_PROFILE.size() - 2:
+		PropMeshes.tri_facing(md, base, base + t + 1, base + t + 2, nrm)
 
 
 ## W-beam guardrail: a folded ribbon 0.55–0.85 m above the verge, facing the road.

@@ -320,7 +320,7 @@ func layout(r: WorldRegion) -> void:
 	var c0 := r.edge_point(hw, j["central"], side_c)
 	var cn := r.away_from(hw, j["central"], side_c)
 	var ce := r.edge_point(rb, j["rb_w"], 1)
-	var central := r.add_road("central", "Ruta Central", RoadProfile.highway(), PackedVector2Array([c0, c0 + cn * 160.0,
+	var central := r.add_road("central", "Ruta Central", RoadProfile.main_road(), PackedVector2Array([c0, c0 + cn * 160.0,
 		Vector2(-1450, -150), Vector2(-900, -160), Vector2(-350, -150), Vector2(350, -150), Vector2(900, -205),
 		ce + r.away_from(rb, j["rb_w"], 1) * 110.0, ce]),
 		PackedFloat32Array([0.0, 300.0, 900.0, 1500.0, 2000.0, 2000.0, 800.0, 200.0, 0.0]), false)
@@ -335,7 +335,7 @@ func layout(r: WorldRegion) -> void:
 	var side_v2 := _side(hw, j["village"], VILLAGE_C)
 	var v1 := r.edge_point(hw, j["village"], side_v2)
 	var vn1 := r.away_from(hw, j["village"], side_v2)
-	var village := r.add_road("village", "Calle Mayor", RoadProfile.secondary(), PackedVector2Array([v0, v0 + vn * 90.0,
+	var village := r.add_road("village", "Calle Mayor", RoadProfile.rural(), PackedVector2Array([v0, v0 + vn * 90.0,
 		Vector2(-1452, -380), VILLAGE_C, Vector2(-1610, -690), Vector2(-1760, -680), v1 + vn1 * 80.0, v1]),
 		PackedFloat32Array([0.0, 120.0, 400.0, 160.0, 140.0, 120.0, 60.0, 0.0]), false)
 	r.add_junction(central, j["c_village"], side_v, village, true, 16.0)
@@ -365,7 +365,7 @@ func layout(r: WorldRegion) -> void:
 	var r0p := r.edge_point(acceso, j["a_rio"], side_r)
 	var rn := r.away_from(acceso, j["a_rio"], side_r)
 	var re := r.edge_point(rb, j["rb_s"], 1)
-	var rio := r.add_road("rio", "Camino del Río", RoadProfile.secondary(), PackedVector2Array([r0p, r0p + rn * 80.0,
+	var rio := r.add_road("rio", "Camino del Río", RoadProfile.rural(), PackedVector2Array([r0p, r0p + rn * 80.0,
 		Vector2(100, 420), Vector2(600, 310), Vector2(1000, 150), Vector2(1290, 20), re + r.away_from(rb, j["rb_s"], 1) * 90.0, re]),
 		PackedFloat32Array([0.0, 120.0, 260.0, 300.0, 260.0, 150.0, 50.0, 0.0]), false)
 	r.add_junction(acceso, j["a_rio"], side_r, rio, true, 16.0)
@@ -392,7 +392,7 @@ func layout(r: WorldRegion) -> void:
 	var m0 := r.edge_point(hw, j["mirador"], side_m)
 	var mn := r.away_from(hw, j["mirador"], side_m)
 	# hairpins: each is two 90° corners 60 m apart (a single corner of ~165° would need very long tangents)
-	var mir := r.add_road("mirador", "Camino del Mirador", RoadProfile.secondary(), PackedVector2Array([m0, m0 + mn * 50.0,
+	var mir := r.add_road("mirador", "Camino del Mirador", RoadProfile.rural(), PackedVector2Array([m0, m0 + mn * 50.0,
 		Vector2(1450, -1090), Vector2(1450, -1150), Vector2(1110, -1190), Vector2(1110, -1250), Vector2(1450, -1290),
 		Vector2(1450, -1350), Vector2(1160, -1385)]),
 		PackedFloat32Array([0.0, 40.0, 25.0, 25.0, 25.0, 25.0, 25.0, 25.0, 0.0]), false)
@@ -797,17 +797,17 @@ static func _ccw(rb: RoadPath, s_a: float, s_b: float) -> float:
 func shot_spots(r: WorldRegion) -> Array:
 	var hw := r.road("highway")
 	var out := []
-	out.append(["g02_truck_stop_entry.jpg", "acceso", float(lot["s0"]) - 120.0, 1.6, 1])
-	out.append(["g03_village.jpg", "village", s_village - 180.0, 1.6, 1])
-	out.append(["g04_church_square.jpg", "village", s_village + 70.0, -1.6, -1])
+	out.append(["g02_truck_stop_entry.jpg", "acceso", float(lot["s0"]) - 120.0, r.road("acceso").profile.drive_lane(1), 1])
+	out.append(["g03_village.jpg", "village", s_village - 180.0, r.road("village").profile.drive_lane(1), 1])
+	out.append(["g04_church_square.jpg", "village", s_village + 70.0, r.road("village").profile.drive_lane(-1), -1])
 	var cb := RoadBuilder.bridge_ranges(r.road("central"))
 	var longest := Vector2i()
 	for b in cb:
 		if b.y - b.x > longest.y - longest.x:
 			longest = b
 	var cen := r.road("central")
-	out.append(["g05_viaduct_approach.jpg", "central", cen.row_s[longest.x] - 120.0, 1.8, 1])
-	out.append(["g06_on_viaduct.jpg", "central", 0.5 * (cen.row_s[longest.x] + cen.row_s[longest.y]), 1.8, 1])
+	out.append(["g05_viaduct_approach.jpg", "central", cen.row_s[longest.x] - 120.0, r.road("central").profile.drive_lane(1), 1])
+	out.append(["g06_on_viaduct.jpg", "central", 0.5 * (cen.row_s[longest.x] + cen.row_s[longest.y]), r.road("central").profile.drive_lane(1), 1])
 	var k := 0
 	for t in r.tunnels:
 		if t.has("a") and k < 2:
@@ -815,20 +815,20 @@ func shot_spots(r: WorldRegion) -> Array:
 			k += 1
 	for t in r.tunnels:
 		if t.has("a"):
-			out.append(["g08_inside_tunnel.jpg", "highway", 0.5 * (float(t["a"]) + float(t["b"])), 1.8, 1])
+			out.append(["g08_inside_tunnel.jpg", "highway", 0.5 * (float(t["a"]) + float(t["b"])), r.road("highway").profile.drive_lane(1), 1])
 			break
-	out.append(["g09_roundabout.jpg", "central", cen.length - 140.0, 1.8, 1])
-	out.append(["g10_industrial.jpg", "industrial", float(yard_n["s0"]) - 60.0, 1.6, 1])
+	out.append(["g09_roundabout.jpg", "central", cen.length - 140.0, r.road("central").profile.drive_lane(1), 1])
+	out.append(["g10_industrial.jpg", "industrial", float(yard_n["s0"]) - 60.0, r.road("industrial").profile.drive_lane(1), 1])
 	var mir := r.road("mirador")
-	out.append(["g11_hairpins.jpg", "mirador", mir.length * 0.45, 1.6, 1])
-	out.append(["g12_viewpoint.jpg", "mirador", mir.length - 170.0, 1.6, 1])
+	out.append(["g11_hairpins.jpg", "mirador", mir.length * 0.45, r.road("mirador").profile.drive_lane(1), 1])
+	out.append(["g12_viewpoint.jpg", "mirador", mir.length - 170.0, r.road("mirador").profile.drive_lane(1), 1])
 	var rio := r.road("rio")
 	for b in RoadBuilder.bridge_ranges(rio):
-		out.append(["g13_river_bridge.jpg", "rio", rio.row_s[b.x] - 100.0, 1.6, 1])
+		out.append(["g13_river_bridge.jpg", "rio", rio.row_s[b.x] - 100.0, r.road("rio").profile.drive_lane(1), 1])
 		break
 	for b in RoadBuilder.bridge_ranges(hw):
 		if hw.row_pos[b.x].z < -800.0:
-			out.append(["g14_waterfall_bridge.jpg", "highway", hw.row_s[b.y] + 140.0, -1.8, -1])
+			out.append(["g14_waterfall_bridge.jpg", "highway", hw.row_s[b.y] + 140.0, r.road("highway").profile.drive_lane(-1), -1])
 			break
-	out.append(["g15_north_forest.jpg", "highway", float(j["mirador"]) + 600.0, 1.8, 1])
+	out.append(["g15_north_forest.jpg", "highway", float(j["mirador"]) + 600.0, r.road("highway").profile.drive_lane(1), 1])
 	return out

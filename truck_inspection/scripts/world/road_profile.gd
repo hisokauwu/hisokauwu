@@ -3,13 +3,20 @@
 ## marking colours, speed limits) without touching the builders.
 ##
 ## Cross-section, from the centre line outwards (each side):
-##   lanes_per_side × lane_width | shoulder (paved) | verge (gravel/grass, drops verge_drop m)
+##   median / 2 (divided roads) | lanes_per_side × lane_width | shoulder (paved) | verge
+##   (gravel/grass, drops verge_drop m)
+##
+## Classes (Valle Grande): highway = 2 + 2 lanes with a median and a concrete barrier; main = the
+## wide two-lane trunk road; secondary = wider two-lane roads for trucks; rural = narrow lanes for
+## village streets, mountain and river roads.
 class_name RoadProfile
 extends RefCounted
 
 var name := "road"
 var lanes_per_side := 1
 var lane_width := 3.5
+var median := 0.0 ## divided roads: paved median between the two directions (m, 0 = undivided)
+var median_barrier := false ## a low concrete barrier along the middle of the median
 var shoulder := 1.5 ## paved shoulder outside the edge line (m)
 var verge_width := 5.0 ## unpaved strip from the paved edge to the terrain (m)
 var verge_drop := 0.45 ## the verge falls this much from the paved edge to its outer border (m)
@@ -29,7 +36,7 @@ var delineator_spacing := 50.0 ## white roadside posts (0 = none)
 
 
 func paved_half_width() -> float:
-	return lanes_per_side * lane_width + shoulder
+	return median * 0.5 + lanes_per_side * lane_width + shoulder
 
 
 func footprint_half_width() -> float:
@@ -37,14 +44,50 @@ func footprint_half_width() -> float:
 
 
 ## Lateral offset (m, + = right of the centre line) of the centre of a lane. lane 0 is the lane
-## next to the centre line, dir +1 = traffic in the road's +s direction (right-hand traffic).
+## next to the centre line (or the median), dir +1 = traffic in the road's +s direction
+## (right-hand traffic).
 func lane_offset(lane := 0, dir := 1) -> float:
-	return dir * (lane + 0.5) * lane_width
+	return dir * (median * 0.5 + (lane + 0.5) * lane_width)
 
 
+## Centre of the outer (slow, truck) lane for traffic in direction dir: where the truck drives.
+func drive_lane(dir := 1) -> float:
+	return lane_offset(lanes_per_side - 1, dir)
+
+
+## Lateral offset of the inner edge of the carriageway (the median's edge line), each side.
+func median_edge() -> float:
+	return median * 0.5
+
+
+## Divided highway: two 3.65 m lanes each way, a 1.2 m median with a concrete barrier, 3 m hard
+## shoulders (room for a stopped truck).
 static func highway() -> RoadProfile:
 	var p := RoadProfile.new()
 	p.name = "highway"
+	p.lanes_per_side = 2
+	p.lane_width = 3.65
+	p.median = 1.2
+	p.median_barrier = true
+	p.shoulder = 3.0
+	p.verge_width = 5.0
+	p.speed_limit = 90
+	p.design_speed = 100.0
+	p.max_bank = 0.05
+	p.bank_radius = 350.0
+	p.dash_length = 4.5
+	p.dash_gap = 7.5
+	p.no_passing_radius = 500.0
+	p.guardrail_fill = 2.5
+	p.guardrail_curve_radius = 320.0
+	p.delineator_spacing = 50.0
+	return p
+
+
+## Wide two-lane trunk road (the former highway cross-section): 3.65 m lanes, 2.5 m shoulders.
+static func main_road() -> RoadProfile:
+	var p := RoadProfile.new()
+	p.name = "main"
 	p.lanes_per_side = 1
 	p.lane_width = 3.65
 	p.shoulder = 2.5
@@ -62,9 +105,21 @@ static func highway() -> RoadProfile:
 	return p
 
 
+## Two-lane road for trucks: 3.5 m lanes, 1.25 m paved shoulders.
 static func secondary() -> RoadProfile:
-	var p := RoadProfile.new()
+	var p := rural()
 	p.name = "secondary"
+	p.lane_width = 3.5
+	p.shoulder = 1.25
+	p.verge_width = 4.0
+	return p
+
+
+## Narrow two-lane road (village streets, mountain and river roads): 3.25 m lanes, 0.75 m
+## shoulders (the former secondary cross-section).
+static func rural() -> RoadProfile:
+	var p := RoadProfile.new()
+	p.name = "rural"
 	p.lanes_per_side = 1
 	p.lane_width = 3.25
 	p.shoulder = 0.75

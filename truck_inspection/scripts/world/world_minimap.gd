@@ -573,8 +573,14 @@ class _MapContent extends Node2D:
 			var dashes: PackedVector2Array = polys[q][3]
 			if w * k >= 3.0 and dashes.size() >= 2:
 				draw_multiline(dashes, C_LINE, maxf(0.3, 0.7 * px))
+			# divided roads: the median barrier as a solid line (open at the junctions)
+			if w * k >= 3.0:
+				for seg: PackedVector2Array in polys[q][4]:
+					draw_polyline(seg, C_LINE, maxf(0.4, 0.9 * px))
 
-	## [whole polyline, bridge segments, tunnel segments, centre-line dashes (pairs)]
+	## [whole polyline, bridge segments, tunnel segments, lane-line dashes (pairs), median segments]
+	## Undivided roads dash the centre line; divided roads dash the lane dividers of each
+	## direction and draw the median barrier as solid segments.
 	func _road_points(r: RoadPath) -> Array:
 		var step := 6.0
 		var n := maxi(int(r.length / step), 2)
@@ -602,16 +608,44 @@ class _MapContent extends Node2D:
 					cur = PackedVector2Array()
 			if cur.size() >= 2:
 				(bridges if which == RoadPath.BRIDGE else tunnels).append(cur)
+		var p := r.profile
+		var lats: Array[float] = []
+		if p.median > 0.0:
+			for kk in range(1, p.lanes_per_side):
+				var d := p.median_edge() + kk * p.lane_width
+				lats.append_array([-d, d])
+		else:
+			lats.append(0.0)
 		var dashes := PackedVector2Array()
-		var dash := 0
-		for q in pts.size() - 1:
-			if flags[q] & RoadPath.TUNNEL:
-				continue
-			if dash % 2 == 0:
-				dashes.append(pts[q])
-				dashes.append(pts[q + 1])
-			dash += 1
-		return [pts, bridges, tunnels, dashes]
+		for lat in lats:
+			var line := pts
+			if lat != 0.0:
+				line = PackedVector2Array()
+				for q in n + 1:
+					var s := r.length * q / n
+					var o := r.frame_at(minf(s, r.length - 0.01) if r.closed else s, lat).origin
+					line.append(Vector2(o.x, o.z))
+			var dash := 0
+			for q in line.size() - 1:
+				if flags[q] & RoadPath.TUNNEL:
+					continue
+				if dash % 2 == 0:
+					dashes.append(line[q])
+					dashes.append(line[q + 1])
+				dash += 1
+		var median := []
+		if p.median_barrier:
+			var cur := PackedVector2Array()
+			for q in pts.size():
+				if not (flags[q] & RoadPath.NO_MEDIAN):
+					cur.append(pts[q])
+				else:
+					if cur.size() >= 2:
+						median.append(cur)
+					cur = PackedVector2Array()
+			if cur.size() >= 2:
+				median.append(cur)
+		return [pts, bridges, tunnels, dashes, median]
 
 
 ## The route and the destination marker (redrawn when the route changes).

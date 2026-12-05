@@ -84,19 +84,32 @@ third-party assets** in the world.
   It is smoothed along the road and is zero on flat spans (junctions, lay-bys).
 - **Rows:** the road is sampled about every 2 m. The road mesh, its collision, the terrain cut, the
   signs and the tests all use the same rows, so the surfaces cannot leave gaps.
-- **Spans** mark stretches as `bridge`, `flat`, `no_verge`, `no_edge`, `no_guard`, `no_markings`
-  or `solid` (no-passing line). No-passing zones on curves tighter than the profile's
+- **Spans** mark stretches as `bridge`, `flat`, `no_verge`, `no_edge`, `no_guard`, `no_markings`,
+  `median_gap` or `solid` (no-passing line). No-passing zones on curves tighter than the profile's
   `no_passing_radius` are added automatically.
 - **Coordinate convention:** `frame_at(s, lateral, dir)` returns a transform with x = left,
   y = up, z = forward, the same convention as the truck. Lateral + is to the right of +s.
 
 ### Road classes (`RoadProfile`)
-| | Highway | Secondary |
-|---|---|---|
-| Lanes | 2 × 3.65 m | 2 × 3.25 m |
-| Paved shoulder | 2.5 m | 0.75 m |
-| Speed limit | 90 km/h (trucks 80) | 60 km/h |
-| Guardrails | fills over 2.5 m, outside of tight curves | fills over 2.5 m |
+| | Highway `highway()` | Main road `main_road()` | Secondary `secondary()` | Rural `rural()` |
+|---|---|---|---|---|
+| Valle Grande | Autopista del Valle | Ruta Central | Acceso Parador, Calle Industrial, Rotonda Este | Calle Mayor, Camino del Río, Camino del Mirador |
+| Valle Alto | – | Carretera del Valle | Camino Los Álamos | – |
+| Lanes | 2 + 2 × 3.65 m | 1 + 1 × 3.65 m | 1 + 1 × 3.5 m | 1 + 1 × 3.25 m |
+| Median | 1.2 m, concrete barrier 0.8 m high (open at junctions) | – | – | – |
+| Paved shoulder | 3.0 m | 2.5 m | 1.25 m | 0.75 m |
+| Paved width | 21.8 m | 12.3 m | 9.5 m | 8.0 m |
+| Speed limit | 90 km/h (trucks 80) | 90 km/h (trucks 80) | 60 km/h | 60 km/h |
+| Guardrails | fills over 2.5 m, outside of tight curves | same | fills over 2.5 m | fills over 2.5 m |
+
+`lane_offset(lane, dir)` gives the lateral of a lane centre (lane 0 = next to the centre or the
+median; `dir` +1 = right of +s) and `drive_lane(dir)` the outer (slow, truck) lane. The asphalt
+cross-section is still three vertices wide (edge, axis, edge), so wider roads add no triangles:
+the markings (median lines, dashed lane dividers, edge lines, wheel tracks) are painted by
+`road.gdshader` from the `median_half` and `lanes` uniforms. The median barrier is part of the
+furniture chunk meshes (3 faces per 2 m, end caps at the gaps) and of the guardrail collision body
+(boxes every 8 m on layer 2). `add_junction` opens it with a `median_gap` span (`NO_MEDIAN` rows)
+of the junction mouth plus 12 m either way, so a truck can turn across.
 
 New classes are a new `RoadProfile` preset. Width, markings, dash pattern, colours, banking and
 guardrail rules are all fields of the profile.
@@ -277,8 +290,11 @@ those test routes; `WT_TRACE=1` prints the autopilot every 0.5 s.
 | Road network | Every road reachable from the highway; the test routes drive ≥ 90 % of every road (roundabouts: half a lap) |
 | Spawn | Truck rests at the truck stop: 4/4 wheels down, level, not moving |
 | Collision sweep | Rays down on every road row, at mid-row and 2 cm either side of every row (every chunk seam), at 5 lateral positions across the paved width, and a grid over every lay-by. Every ray must hit layer 1 within 5 cm of the road surface (about 160,000 rays) |
-| Lanes clear | Rays along every lane at 1.2 m and 3.6 m height: nothing in the way (terrain, walls, portals, signs) |
-| Tunnel portals | Both lanes open at 1 / 2.5 / 4.5 m height through every portal |
+| Lanes clear | Rays along the centre of every lane (both lanes of each direction on the highway) at 1.2 m and 3.6 m height: nothing in the way (terrain, walls, portals, signs, median barrier) |
+| Tunnel portals | Every lane open at 1 / 2.5 / 4.5 m height through every portal |
+| Road classes | Lanes 3.2–3.75 m; the highway 2+2 with a median barrier and shoulders ≥ 2.5 m; highway > main > secondary > rural; every road material matches its profile; a truck centred in the inner lane clears the barrier by ≥ 0.4 m |
+| Median barrier | Rays across the median every 10 m hit the barrier on the axis wherever it should be and nothing in the junction gaps; every gap is wider than the branch plus both corner radii |
+| Highway lanes | Inner lane through the tightest curve at 80 km/h and over the longest bridge at 70 km/h; a lane change outer → inner → outer at 80 km/h: on line, all wheels down, no contact with the barrier |
 | Drops | Truck dropped from 0.5 m on chunk seams and the middle of every bridge: lands, rests on the road |
 | Hill start | On the steepest grade of the highway and of the steepest other road: parking brake holds in D, then it pulls away with no rollback and reaches 20 km/h |
 | Downhill braking | Full braking from 60 km/h on the steepest descent; then the parking brake holds |

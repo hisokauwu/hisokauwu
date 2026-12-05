@@ -27,6 +27,7 @@ const NO_MARKINGS := 128
 const NO_GUARD_L := 256
 const NO_GUARD_R := 512
 const TUNNEL := 1024
+const NO_MEDIAN := 2048 ## divided roads: gap in the median barrier (junctions)
 
 var id := ""
 var display_name := ""
@@ -58,7 +59,7 @@ var _vs := PackedFloat32Array()
 var _vh := PackedFloat32Array()
 var _vm := PackedFloat32Array()
 
-## Spans: {"kind": "bridge"|"tunnel"|"no_verge"|"no_edge"|"flat"|"no_markings"|"no_guard", "from": s, "to": s, "side": -1|0|1}
+## Spans: {"kind": "bridge"|"tunnel"|"no_verge"|"no_edge"|"flat"|"no_markings"|"no_guard"|"median_gap", "from": s, "to": s, "side": -1|0|1}
 var spans: Array[Dictionary] = []
 
 # rows (index 0..rows-1; a closed road repeats row 0 as its last row)
@@ -353,6 +354,8 @@ func build_rows() -> void:
 					f |= NO_MARKINGS
 				"solid":
 					f |= SOLID_CENTER
+				"median_gap":
+					f |= NO_MEDIAN
 		row_flags[i] = f
 	# no-passing zones: tight curves, extended 60 m before and after
 	var tight := 1.0 / profile.no_passing_radius

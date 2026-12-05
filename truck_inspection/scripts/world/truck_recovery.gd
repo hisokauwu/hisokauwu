@@ -115,7 +115,7 @@ func recover() -> void:
 	var fwd := truck.global_transform.basis.z
 	var tangent := best.frame_at(best_sl.x).basis.z
 	var dir := 1 if fwd.dot(tangent) >= 0.0 else -1
-	var lane := best.profile.lane_width * 0.5 * dir
+	var lane := best.profile.drive_lane(dir)
 	var xf := best.frame_at(best_sl.x, lane, dir)
 	truck.place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.05, 0)))
 	truck.handbrake = true

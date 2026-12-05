@@ -90,6 +90,9 @@ func checks_all() -> void:
 	await test_uphill_start(_steepest_secondary())
 	await test_downhill_braking()
 	await test_curves()
+	test_road_classes()
+	await test_median_barrier()
+	await test_highway_lanes()
 	await test_route_drive()
 	await test_minimap()
 	test_minimap_edge()
@@ -149,7 +152,7 @@ func test_minimap() -> void:
 				cases.append([rd, rd.length * f, dir])
 	for cs: Array in cases:
 		var rd: RoadPath = cs[0]
-		var lw: float = rd.profile.lane_width * 0.5 * cs[2]
+		var lw: float = rd.profile.drive_lane(cs[2])
 		place(rd.frame_at(cs[1], lw, cs[2]))
 		await _ticks(10)
 		for hu: bool in [true, false]:
@@ -452,6 +455,13 @@ static func goal_lat(leaving: bool, w: float, far: float) -> float:
 	return far if leaving else w - 2.5
 
 
+## Normal of the ground the wheels read (layer 1) under p (up if there is none).
+func _ground_normal(p: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 30, 0), p - Vector3(0, 60, 0), 1)
+	var hit := main.get_world_3d().direct_space_state.intersect_ray(q)
+	return (hit.normal as Vector3).normalized() if hit else Vector3.UP
+
+
 ## Height of the ground the wheels read (layer 1) under p.
 func _ground_y(p: Vector3) -> float:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 30, 0), p - Vector3(0, 60, 0), 1)
@@ -493,13 +503,22 @@ func test_road_edge_transitions() -> void:
 				var base := rd.frame_at(rd.row_s[i] - (kmh / 3.6) * cos(deg_to_rad(ang)) * 2.0, 0.0)
 				var left_is_side := (rd.row_point(i, sgn * 1.0) - rd.row_pos[i]).dot(base.basis.x) > 0.0
 				var turn := deg_to_rad(ang) * (1.0 if left_is_side == leaving else -1.0)
-				var lat0 := (w - 1.4 - vlat * 1.2) if leaving else far
-				lat0 = maxf(lat0, 1.5) if leaving else lat0
+				# coming back on: start 3 m beyond the measured band, settled before it enters it
+				var lat0 := (w - 1.4 - vlat * 1.2) if leaving else far + 3.0
+				# leaving: never over the median of a divided road (the yawed truck's tail clear of it)
+				var min_lat := 1.5
+				if rd.profile.median > 0.0:
+					min_lat = rd.profile.median_edge() + TRUCK_HALF_WIDTH + 5.0 * sin(deg_to_rad(ang)) + 0.3
+				lat0 = maxf(lat0, min_lat) if leaving else lat0
 				# centre the run on the site: it covers (lateral distance) / tan(angle) along the road
 				var along := absf(goal_lat(leaving, w, far) - lat0) / tan(deg_to_rad(ang))
 				var p0 := rd.frame_at(rd.row_s[i] - along * 0.5, sgn * lat0).origin
 				p0.y = _ground_y(p0) + 0.05
 				var start := Transform3D(Basis(Vector3.UP, turn) * base.basis, p0)
+				if not leaving:
+					# placed on the open ground: seated on its slope, not level
+					var gn := _ground_normal(p0)
+					start.basis = Basis(Quaternion(start.basis.y.normalized(), gn)) * start.basis
 				var goal := goal_lat(leaving, w, far)
 				var done := func() -> bool:
 					var lat := absf(rd.nearest(truck.global_position).y)
@@ -638,7 +657,7 @@ func test_wheel_dust() -> void:
 	var i: int = sites[0][1]
 	var sgn: int = sites[0][2]
 	var w := rd.profile.paved_half_width()
-	var lw := rd.profile.lane_width * 0.5
+	var lw := rd.profile.drive_lane()
 	var s0 := rd.row_s[i] - 40.0
 	var on_road := rd.frame_at(s0, sgn * lw)
 	var off_lat := w + rd.profile.verge_width + RoadBuilder.BATTER_MAX + 4.0
@@ -743,6 +762,8 @@ func test_vegetation_clear_of_roads() -> void:
 			bridges += 1
 			var seen := {}
 			var below := 0
+			# 20 m from the axis, or 14 m beyond the paved edge of a wider road (the 2+2 highway)
+			var radius := maxf(20.0, rd.profile.paved_half_width() + 14.0)
 			for q in range(rng.x, rng.y + 1, 2):
 				var pq := rd.row_pos[q]
 				var key0 := Vector2i(floori(pq.x / 16.0), floori(pq.z / 16.0))
@@ -750,7 +771,7 @@ func test_vegetation_clear_of_roads() -> void:
 					for dx in range(-2, 3):
 						for it: Array in grid.get(key0 + Vector2i(dx, dz), []):
 							var wa: AABB = it[0]
-							if Vector2(wa.get_center().x - pq.x, wa.get_center().z - pq.z).length() < 20.0 and wa not in seen:
+							if Vector2(wa.get_center().x - pq.x, wa.get_center().z - pq.z).length() < radius and wa not in seen:
 								seen[wa] = true
 								if wa.end.y < pq.y - 1.6:
 									below += 1
@@ -758,8 +779,8 @@ func test_vegetation_clear_of_roads() -> void:
 			# measured on the Valle Grande: 23..97 plants within 20 m of each bridge (445 in all;
 			# 462 before decks were taken into account), 6..73 of them below the deck
 			if seen.size() < 20 or below < 5:
-				sparse += " %s s %.0f (%d within 20 m, %d below)" % [rd.id, rd.row_s[rng.x], seen.size(), below]
-	check("vegetation: the landscape stays dense beside and under all %d bridges (%d plants within 20 m)" % [bridges, total],
+				sparse += " %s s %.0f (%d within %.0f m, %d below)" % [rd.id, rd.row_s[rng.x], seen.size(), radius, below]
+	check("vegetation: the landscape stays dense beside and under all %d bridges (%d plants within 20 m, or 14 m beyond a wider deck)" % [bridges, total],
 		bridges >= 8 and total >= 400 and sparse == "", sparse)
 	check("vegetation: no tree, bush or rock reaches into a bridge deck or up through a road (%d plants)" % count,
 		deck_hits == 0 and road_hits == 0 and count > 1000,
@@ -826,7 +847,7 @@ func test_surface_sweep() -> void:
 	var space := truck.get_world_3d().direct_space_state
 	for r in wd.region.roads:
 		var phw := r.profile.paved_half_width()
-		var lats: Array[float] = [-phw + 0.15, -r.profile.lane_width * 0.5, 0.0, r.profile.lane_width * 0.5, phw - 0.15]
+		var lats: Array[float] = [-phw + 0.15, -r.profile.drive_lane(), 0.0, r.profile.drive_lane(), phw - 0.15]
 		var rays := 0
 		var misses := 0
 		var worst := 0.0
@@ -879,7 +900,7 @@ func test_surface_sweep() -> void:
 
 func test_drops() -> void:
 	var hw := wd.region.road("highway")
-	var lw := hw.profile.lane_width * 0.5
+	var lw := hw.profile.drive_lane()
 	var spots := []
 	for s: float in [500.0, 1000.0, 3000.0]: # road chunk seams (100 m chunks)
 		spots.append(["chunk seam s %.0f" % s, hw.frame_at(s, lw)])
@@ -1227,7 +1248,7 @@ func test_uphill_start(hw: RoadPath) -> void:
 	var i := _steepest(hw)
 	var s := hw.row_s[i]
 	var dir := 1 if hw.row_tan[i].y > 0.0 else -1
-	var lw := hw.profile.lane_width * 0.5 * dir
+	var lw := hw.profile.drive_lane(dir)
 	var grade := absf(hw.row_tan[i].y) * 100.0
 	path_clear()
 	path_add_all(lane(hw, s, s + dir * 400.0, lw, 25.0, "hw"), 25.0, "hw")
@@ -1263,7 +1284,7 @@ func test_downhill_braking() -> void:
 	var i := _steepest(hw)
 	var s := hw.row_s[i]
 	var dir := -1 if hw.row_tan[i].y > 0.0 else 1 # downhill
-	var lw := hw.profile.lane_width * 0.5 * dir
+	var lw := hw.profile.drive_lane(dir)
 	var grade := absf(hw.row_tan[i].y) * 100.0
 	var s0 := s - dir * 60.0
 	path_clear()
@@ -1305,7 +1326,7 @@ func test_curves() -> void:
 	for j in hw.corner_radius.size():
 		if hw.corner_radius[j] < hw.corner_radius[k]:
 			k = j
-	var lw := hw.profile.lane_width * 0.5
+	var lw := hw.profile.drive_lane()
 	var c0 := hw.corner_s[k] - hw.corner_len[k] * 0.5
 	var c1 := hw.corner_s[k] + hw.corner_len[k] * 0.5
 	for kmh: float in [40.0, 60.0, 80.0]:
@@ -1318,6 +1339,190 @@ func test_curves() -> void:
 		check("curve R %.0f m at %.0f km/h (%.2f g): stays in lane, all wheels down" % [hw.corner_radius[k], kmh, lat_g],
 			res["done"] and _drive_ok(res, 0.45, 0.45) and res["lost_contact_ticks"] == 0 and res["max_roll"] < 6.0,
 			"%s, roll max %.1f°, wheel-off ticks %d, top %.0f km/h" % [_dev_text(res), res["max_roll"], res["lost_contact_ticks"], res["max_kmh"]])
+
+
+# ------------------------------------------------------------------ road classes and lanes
+
+const TRUCK_HALF_WIDTH := 1.3 ## half the widest part of the truck (mirrors), for clearances
+
+## Cross-sections of the road classes: lane widths 3.25–3.75 m, the highway 2+2 with a median
+## barrier, each class wider than the next, and every road's markings match its profile.
+func test_road_classes() -> void:
+	var reg := wd.region
+	var widths := {}
+	var ok := true
+	var parts := PackedStringArray()
+	for r in reg.roads:
+		var p := r.profile
+		widths[p.name] = p.paved_half_width() * 2.0
+		parts.append("%s %s %d×%.2f m, median %.1f, shoulder %.2f, paved %.1f m" % [r.id, p.name, p.lanes_per_side, p.lane_width, p.median, p.shoulder, p.paved_half_width() * 2.0])
+		if p.lane_width < 3.2 or p.lane_width > 3.75:
+			ok = false
+		var m := reg.mats.road(p)
+		if not is_equal_approx(m.get_shader_parameter("half_width"), p.paved_half_width()) \
+				or not is_equal_approx(m.get_shader_parameter("median_half"), p.median_edge()) \
+				or int(m.get_shader_parameter("lanes")) != p.lanes_per_side:
+			ok = false
+			parts.append("material of %s does not match its profile" % r.id)
+	check("road classes: lanes 3.2–3.75 m, markings match each profile", ok, "; ".join(parts))
+	var hw := reg.road("highway").profile
+	check("highway: 2 lanes each way, median barrier, shoulders >= 2.5 m, lanes 3.5–3.75 m",
+		hw.lanes_per_side == 2 and hw.median > 0.0 and hw.median_barrier and hw.shoulder >= 2.5 and hw.lane_width >= 3.5 and hw.lane_width <= 3.75,
+		"%d lanes, median %.1f m, shoulder %.1f m, lane %.2f m" % [hw.lanes_per_side, hw.median, hw.shoulder, hw.lane_width])
+	var order := ["highway", "main", "secondary", "rural"]
+	var widening := true
+	for k in range(1, order.size()):
+		if widths.has(order[k - 1]) and widths.has(order[k]) and widths[order[k - 1]] <= widths[order[k]]:
+			widening = false
+	check("road classes: highway > main road > secondary > rural (paved width)", widening, str(widths))
+	var clear := hw.lane_offset(0) - TRUCK_HALF_WIDTH - absf(RoadBuilder.MEDIAN_PROFILE[0].x)
+	check("highway: a truck centred in the inner lane clears the median barrier by >= 0.4 m", clear >= 0.4,
+		"inner lane centre %.2f m from the axis, truck half width %.2f m, barrier foot %.2f m: %.2f m clear" % [hw.lane_offset(0), TRUCK_HALF_WIDTH, absf(RoadBuilder.MEDIAN_PROFILE[0].x), clear])
+
+
+## The median barrier: rays across the median between the two inner lanes, every 10 m, 0.5 m
+## above the road, hit the barrier (within 0.35 m of the axis) wherever the road has one, and
+## nothing at the junction gaps, which are wide enough for a truck turning across.
+func test_median_barrier() -> void:
+	await _ticks(1)
+	var space := truck.get_world_3d().direct_space_state
+	for r in wd.region.roads:
+		if not r.profile.median_barrier:
+			continue
+		var p := r.profile
+		var rays := 0
+		var missed := 0
+		var off_axis := 0
+		var gap_hits := 0
+		var first := ""
+		var s := 1.0
+		while s < r.length - 1.0:
+			var i := r.row_at(s)
+			var gap := (r.row_flags[i] & RoadPath.NO_MEDIAN) != 0
+			# skip the rows next to a barrier end (the boxes span 4 rows)
+			var near_end := false
+			for d in range(-6, 7):
+				var j := clampi(i + d, 0, r.rows() - 1)
+				if ((r.row_flags[j] & RoadPath.NO_MEDIAN) != 0) != gap:
+					near_end = true
+			if not near_end:
+				var a := r.frame_at(s, p.lane_offset(0, -1))
+				var b := r.frame_at(s, p.lane_offset(0, 1))
+				var q := PhysicsRayQueryParameters3D.create(a.origin + a.basis.y * 0.5, b.origin + b.basis.y * 0.5, 2)
+				var hit := space.intersect_ray(q)
+				rays += 1
+				if gap and hit:
+					gap_hits += 1
+					if first == "":
+						first = "gap at s %.0f blocked by %s" % [s, hit["collider"].name]
+				elif not gap and not hit:
+					missed += 1
+					if first == "":
+						first = "no barrier at s %.0f" % s
+				elif hit:
+					var lat: float = (hit["position"] - r.frame_at(s).origin).dot(r.frame_at(s).basis.x)
+					if absf(lat) > 0.35:
+						off_axis += 1
+						if first == "":
+							first = "hit %s %.2f m off the axis at s %.0f" % [hit["collider"].name, lat, s]
+			s += 10.0
+		check("road '%s': median barrier continuous, on the axis, open at the junctions" % r.id,
+			missed == 0 and off_axis == 0 and gap_hits == 0,
+			"%d rays, %d missing, %d off the axis, %d gaps blocked %s; %.0f m of barrier" % [rays, missed, off_axis, gap_hits, first, wd.region.road_builder.stats["median_m"]])
+		# every junction on this road has a gap at least the branch width plus both corner radii
+		var short := ""
+		for jn in wd.region.junctions:
+			if jn["main"] != r:
+				continue
+			var need: float = (jn["branch"] as RoadPath).profile.paved_half_width() * 2.0 + float(jn["radius"]) * 2.0
+			var s0: float = jn["s"]
+			var lo := 0.0
+			while lo < 200.0 and r.row_flags[r.row_at(fposmod(s0 - lo, r.length))] & RoadPath.NO_MEDIAN:
+				lo += 2.0
+			var hi := 0.0
+			while hi < 200.0 and r.row_flags[r.row_at(fposmod(s0 + hi, r.length))] & RoadPath.NO_MEDIAN:
+				hi += 2.0
+			if lo + hi < need:
+				short += "s %.0f: %.0f m < %.0f m; " % [s0, lo + hi, need]
+		check("road '%s': median gap at every junction wide enough to turn across" % r.id, short == "", short)
+
+
+## The truck in the inner lane of the highway: through the tightest corner at 80 km/h and over the
+## longest bridge at 70 km/h, then a lane change to the outer lane and back on a straight at
+## 80 km/h. It stays on its line with all wheels down and never touches the barrier.
+func test_highway_lanes() -> void:
+	var hw := wd.region.road("highway")
+	var p := hw.profile
+	var inner := p.lane_offset(0, 1)
+	var outer := p.lane_offset(p.lanes_per_side - 1, 1)
+	var k := 0
+	for j in hw.corner_radius.size():
+		if hw.corner_radius[j] < hw.corner_radius[k]:
+			k = j
+	var c0 := hw.corner_s[k] - hw.corner_len[k] * 0.5
+	var c1 := hw.corner_s[k] + hw.corner_len[k] * 0.5
+	var br := RoadBuilder.bridge_ranges(hw)
+	var longest := br[0]
+	for b in br:
+		if b.y - b.x > longest.y - longest.x:
+			longest = b
+	var cases := [["tightest curve R %.0f m" % hw.corner_radius[k], c0 - 200.0, c1 + 80.0, 80.0],
+		["longest bridge (%.0f m)" % (hw.row_s[longest.y] - hw.row_s[longest.x]), hw.row_s[longest.x] - 150.0, hw.row_s[longest.y] + 80.0, 70.0]]
+	for cs: Array in cases:
+		path_clear()
+		path_add_all(lane(hw, cs[1], cs[2], inner, cs[3] / 3.6, "hw"), cs[3] / 3.6, "hw")
+		path_finish(false)
+		place_running(hw.frame_at(cs[1], inner), cs[3] / 3.6)
+		_enable_contacts()
+		var res: Dictionary = await drive_path(120.0, cs[3] / 3.6)
+		truck.contact_monitor = false
+		check("highway inner lane, %s at %.0f km/h: in lane, wheels down, no barrier contact" % [cs[0], cs[3]],
+			res["done"] and _drive_ok(res, 0.45, 0.45) and res["lost_contact_ticks"] == 0 and res["body_contacts"] == 0,
+			"%s, wheel-off ticks %d, body contacts %d %s, top %.0f km/h" % [_dev_text(res), res["lost_contact_ticks"], res["body_contacts"], res.get("first_contact", ""), res["max_kmh"]])
+	# lane change on the straightest 600 m of the highway (no junction, bridge or tunnel)
+	var best_s := -1.0
+	var best_c := INF
+	var s := 100.0
+	while s < hw.length - 700.0:
+		var c := 0.0
+		var bad := false
+		for q in range(0, 600, 10):
+			var i := hw.row_at(s + q)
+			c = maxf(c, absf(hw.row_curv[i]))
+			if hw.row_flags[i] & (RoadPath.FLAT | RoadPath.BRIDGE | RoadPath.TUNNEL | RoadPath.NO_MEDIAN):
+				bad = true
+		if not bad and c < best_c:
+			best_c = c
+			best_s = s
+		s += 50.0
+	check("highway: a straight 600 m without junctions found for the lane change", best_s >= 0.0, "s %.0f, curvature %.5f" % [best_s, best_c])
+	if best_s < 0.0:
+		return
+	var v := 80.0 / 3.6
+	path_clear()
+	path_add_all(lane(hw, best_s, best_s + 150.0, outer, v, "hw"), v, "hw")
+	path_add_all(_lane_shift(hw, best_s + 152.0, best_s + 272.0, outer, inner), v, "turn")
+	path_add_all(lane(hw, best_s + 274.0, best_s + 350.0, inner, v, "hw"), v, "hw")
+	path_add_all(_lane_shift(hw, best_s + 352.0, best_s + 472.0, inner, outer), v, "turn")
+	path_add_all(lane(hw, best_s + 474.0, best_s + 600.0, outer, v, "hw"), v, "hw")
+	path_finish(false)
+	place_running(hw.frame_at(best_s, outer), v)
+	_enable_contacts()
+	var res: Dictionary = await drive_path(90.0, v)
+	truck.contact_monitor = false
+	check("highway: lane change outer > inner > outer at 80 km/h, stays on its line, no contact",
+		res["done"] and _drive_ok(res, 0.45, 0.6) and res["lost_contact_ticks"] == 0 and res["body_contacts"] == 0 and res["max_roll"] < 6.0,
+		"%s, roll max %.1f°, wheel-off ticks %d, body contacts %d" % [_dev_text(res), res["max_roll"], res["lost_contact_ticks"], res["body_contacts"]])
+
+
+## Points along r from s0 to s1 moving smoothly from lateral lat0 to lat1 (a lane change).
+func _lane_shift(r: RoadPath, s0: float, s1: float, lat0: float, lat1: float) -> PackedVector3Array:
+	var pts := PackedVector3Array()
+	var n := maxi(int(absf(s1 - s0) / 2.0), 1)
+	for k in n + 1:
+		var t := float(k) / n
+		pts.append(r.frame_at(lerpf(s0, s1, t), lerpf(lat0, lat1, smoothstep(0.0, 1.0, t))).origin)
+	return pts
 
 
 # ------------------------------------------------------------------ full route
@@ -1375,7 +1580,7 @@ func build_route(legs: Array) -> Transform3D:
 		if s0 < 0.0:
 			s0 = rd.nearest(_path[-1]).x - 2.0 * signf(s1 - rd.nearest(_path[-1]).x)
 		var dir := 1 if s1 > s0 else -1
-		var lat := rd.profile.lane_width * 0.5 * dir
+		var lat := rd.profile.drive_lane(dir)
 		var tag := "hw" if rd.profile.design_speed > 80.0 else "sec"
 		if not rd.auto_signs:
 			tag = "rb"
@@ -1400,7 +1605,7 @@ func build_route(legs: Array) -> Transform3D:
 func _lot_uturn(lb: Dictionary) -> void:
 	var reg := wd.region
 	var rd: RoadPath = lb["road"]
-	var lws := rd.profile.lane_width * 0.5
+	var lws := rd.profile.drive_lane()
 	var phw := rd.profile.paved_half_width()
 	var vl := 12.0 / 3.6
 	var u_lane := -phw - lws
@@ -1478,6 +1683,15 @@ func test_network() -> void:
 	check("road network: the test routes drive every road (roundabouts: half a lap)", ok, ", ".join(parts))
 
 
+## Lateral offsets of the centres of every lane of a road, both directions.
+func _all_lanes(r: RoadPath) -> Array[float]:
+	var out: Array[float] = []
+	for dir: int in [1, -1]:
+		for k in r.profile.lanes_per_side:
+			out.append(r.profile.lane_offset(k, dir))
+	return out
+
+
 ## Nothing stands in any lane: rays along every lane at 1.2 m and 3.6 m above the road hit no
 ## collider (terrain, buildings, signs, guardrails, tunnel walls).
 func test_lanes_clear() -> void:
@@ -1487,8 +1701,7 @@ func test_lanes_clear() -> void:
 		var hits := 0
 		var first := ""
 		var rays := 0
-		for dir: int in [1, -1]:
-			var lat := r.profile.lane_width * 0.5 * dir
+		for lat in _all_lanes(r):
 			var s := 2.0
 			while s < r.length - 6.0:
 				for h: float in [1.2, 3.6]:
@@ -1520,7 +1733,7 @@ func test_tunnel_portals() -> void:
 			for end in 2:
 				var sp := r.row_s[rng.x] if end == 0 else r.row_s[rng.y]
 				var inward := 1.0 if end == 0 else -1.0
-				for lat: float in [-r.profile.lane_width * 0.5, r.profile.lane_width * 0.5]:
+				for lat: float in _all_lanes(r):
 					for h: float in [1.0, 2.5, 4.5]:
 						var s := sp - inward * 40.0
 						while (s - sp) * inward < 40.0:
@@ -1534,7 +1747,7 @@ func test_tunnel_portals() -> void:
 								if first == "":
 									first = "%s s %.0f lat %.1f h %.1f: %s" % [r.id, s, lat, h, hit["collider"].name]
 							s += inward * 4.0
-	check("tunnels: %d tunnels, both portals open along both lanes (1 / 2.5 / 4.5 m)" % count, blocked == 0, "%d blocked rays %s" % [blocked, first])
+	check("tunnels: %d tunnels, both portals open along every lane (1 / 2.5 / 4.5 m)" % count, blocked == 0, "%d blocked rays %s" % [blocked, first])
 
 
 ## The baked natural layers (data/regions/<id>_natural.res) match the region's functions.
@@ -1775,7 +1988,7 @@ func minimap_shots(dir: String) -> void:
 	var r := wd.region
 	var hw := r.road("highway")
 	var keep := [mm.zoom, mm.heading_up]
-	var spots := [["m01", r.spawn_xf], ["m02", hw.frame_at(hw.length * 0.22, hw.profile.lane_width * 0.5)]]
+	var spots := [["m01", r.spawn_xf], ["m02", hw.frame_at(hw.length * 0.22, hw.profile.drive_lane())]]
 	for sp: Array in spots:
 		place(sp[1])
 		await _seconds(2.0)
@@ -1896,7 +2109,7 @@ func take_shots(dir: String) -> void:
 			await breakdown()
 	# cabin view on the highway
 	var hw := r.road("highway")
-	var lw := hw.profile.lane_width * 0.5
+	var lw := hw.profile.drive_lane()
 	place(hw.frame_at(hw.length * 0.3, lw))
 	main.camera.set_mode(DrivingCamera.Mode.CABIN)
 	await _seconds(2.0)
@@ -2212,7 +2425,7 @@ func test_rollovers() -> void:
 	var reg := wd.region
 	var lb: Dictionary = reg.lay_bys[0]
 	var hw := reg.road("highway")
-	var lw := hw.profile.lane_width * 0.5
+	var lw := hw.profile.drive_lane()
 	var phw := hw.profile.paved_half_width()
 	var flat := Transform3D(reg.spawn_xf.basis, reg.lay_by_point(lb, 82.0, 70.0))
 	# [name, start transform, linear v, angular v, expect: "side" (stays overturned), "up" (back on its wheels), "any"]

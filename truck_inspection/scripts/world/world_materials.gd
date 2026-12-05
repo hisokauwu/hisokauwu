@@ -174,6 +174,8 @@ func road(p: RoadProfile) -> ShaderMaterial:
 	m.set_shader_parameter("half_width", p.paved_half_width())
 	m.set_shader_parameter("shoulder", p.shoulder)
 	m.set_shader_parameter("lane_width", p.lane_width)
+	m.set_shader_parameter("median_half", p.median_edge())
+	m.set_shader_parameter("lanes", p.lanes_per_side)
 	m.set_shader_parameter("line_width", p.line_width)
 	m.set_shader_parameter("dash_length", p.dash_length)
 	m.set_shader_parameter("dash_period", p.dash_length + p.dash_gap)

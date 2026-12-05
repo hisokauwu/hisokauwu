@@ -272,12 +272,17 @@ func away_from(r: RoadPath, s: float, side: int) -> Vector2:
 
 
 ## T-junction: `branch` starts (at_start) or ends at main's paved edge at s on `side`.
+const MEDIAN_GAP_EXTRA := 12.0 ## the median barrier opens this much beyond a junction mouth
+
+
 func add_junction(main: RoadPath, s: float, side: int, branch: RoadPath, at_start: bool, radius := 16.0) -> void:
 	var mouth := branch.profile.paved_half_width() + radius + 1.0
 	main.add_span("flat", s - 70.0, s + 70.0)
 	main.add_span("no_verge", s - mouth, s + mouth, side)
 	main.add_span("no_edge", s - mouth, s + mouth, side)
 	main.add_span("no_guard", s - mouth - 40.0, s + mouth + 40.0, side)
+	if main.profile.median_barrier:
+		main.add_span("median_gap", s - mouth - MEDIAN_GAP_EXTRA, s + mouth + MEDIAN_GAP_EXTRA)
 	var b0 := 0.0 if at_start else branch.length - 60.0
 	branch.add_span("flat", b0, b0 + 60.0)
 	branch.add_span("no_guard", b0 - 20.0, b0 + 80.0)

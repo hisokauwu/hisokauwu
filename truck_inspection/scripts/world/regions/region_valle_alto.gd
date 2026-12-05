@@ -106,7 +106,7 @@ func rivers() -> Array[Dictionary]:
 
 func layout(r: WorldRegion) -> void:
 	var hw_pts := PackedVector2Array(HIGHWAY_POINTS)
-	var hw := r.add_road("highway", "Carretera del Valle", RoadProfile.highway(), hw_pts, PackedFloat32Array(HIGHWAY_RADII), true)
+	var hw := r.add_road("highway", "Carretera del Valle", RoadProfile.main_road(), hw_pts, PackedFloat32Array(HIGHWAY_RADII), true)
 	s_j1 = r.s_near(hw, Vector2(-715, -1064))
 	s_j2 = r.s_near(hw, Vector2(-894, 829))
 	var e1 := r.edge_point(hw, s_j1, 1)
@@ -306,7 +306,7 @@ func test_routes(r: WorldRegion) -> Array:
 
 func shot_spots(r: WorldRegion) -> Array:
 	var hw := r.road("highway")
-	var lw := hw.profile.lane_width * 0.5
+	var lw := hw.profile.drive_lane()
 	var out := [["w02_junction1.jpg", "secondary", 60.0, -1.6, -1], ["w03_highway_east.jpg", "highway", s_j1 + 400.0, lw, 1],
 		["w04_hamlet.jpg", "secondary", hamlet_s - 150.0, 1.6, 1]]
 	var br := RoadBuilder.bridge_ranges(hw)
