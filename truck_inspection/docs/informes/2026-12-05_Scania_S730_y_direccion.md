@@ -178,10 +178,15 @@ No se ha tocado la sensibilidad, el volante táctil ni ningún control.
 
 **Riesgos en el móvil:**
 - El modelo es **4,6 veces más pesado en triángulos y 6,7 veces en llamadas de dibujo**. **No sé cuántos FPS dará en el Infinix GT30 Pro.**
-- El APK crece unos 60 MB (el modelo importado ocupa 64 MB sin comprimir). `scene.bin` y `license.txt` no entran en el APK; entra la versión importada.
+- **El APK crece mucho:** el artefacto de la CI pesa **107,6 MB** (antes unos 43 MB). `scene.bin` y `license.txt` no entran en el APK; entra la versión importada del modelo (64 MB).
 - Si el móvil va lento, el paso siguiente sería una **copia optimizada** del modelo (piezas unidas por material, menos triángulos), guardada aparte y sin tocar el original. Necesita tu aprobación.
 
 ---
+
+## APK
+
+- CI: ejecución 47526008658, commit `6c9c44c`. **Todos los pasos OK**, incluidas la protección de archivos, las pruebas de física y del mundo, la exportación y la verificación del APK.
+- Artefacto: `truck_drive_debug-arm64-6c9c44c1fe375af425a6af55899b6714444da308` (107,6 MB), en la pestaña *Actions* de GitHub, ejecución del commit `6c9c44c`.
 
 ## 7. Archivos
 
