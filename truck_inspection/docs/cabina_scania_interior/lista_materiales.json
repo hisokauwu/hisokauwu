@@ -1,0 +1,467 @@
+{
+ "imagenes": [
+  {
+   "indice": 0,
+   "nombre": "",
+   "mime": "image/jpeg",
+   "formato": "JPEG",
+   "modo": "RGB",
+   "ancho": 2048,
+   "alto": 2048,
+   "bytes": 3115968
+  },
+  {
+   "indice": 1,
+   "nombre": "",
+   "mime": "image/png",
+   "formato": "PNG",
+   "modo": "RGB",
+   "ancho": 256,
+   "alto": 256,
+   "bytes": 48524
+  },
+  {
+   "indice": 2,
+   "nombre": "",
+   "mime": "image/png",
+   "formato": "PNG",
+   "modo": "RGB",
+   "ancho": 256,
+   "alto": 128,
+   "bytes": 12263
+  },
+  {
+   "indice": 3,
+   "nombre": "",
+   "mime": "image/png",
+   "formato": "PNG",
+   "modo": "RGB",
+   "ancho": 256,
+   "alto": 512,
+   "bytes": 77767
+  },
+  {
+   "indice": 4,
+   "nombre": "",
+   "mime": "image/png",
+   "formato": "PNG",
+   "modo": "RGB",
+   "ancho": 256,
+   "alto": 256,
+   "bytes": 62652
+  },
+  {
+   "indice": 5,
+   "nombre": "",
+   "mime": "image/png",
+   "formato": "PNG",
+   "modo": "RGB",
+   "ancho": 256,
+   "alto": 128,
+   "bytes": 26424
+  },
+  {
+   "indice": 6,
+   "nombre": "",
+   "mime": "image/png",
+   "formato": "PNG",
+   "modo": "RGB",
+   "ancho": 2048,
+   "alto": 2048,
+   "bytes": 2329489
+  },
+  {
+   "indice": 7,
+   "nombre": "",
+   "mime": "image/png",
+   "formato": "PNG",
+   "modo": "P",
+   "ancho": 128,
+   "alto": 128,
+   "bytes": 3060
+  }
+ ],
+ "materiales": [
+  {
+   "nombre": "Chrome",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": [
+    0.360784,
+    0.360784,
+    0.360784,
+    1.0
+   ],
+   "metalico": 0.0,
+   "rugosidad": 0.82591,
+   "textura_color": null,
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    6
+   ],
+   "triangulos": 180,
+   "uv_min": [
+    0.512,
+    1.126
+   ],
+   "uv_max": [
+    2.4,
+    3.755
+   ]
+  },
+  {
+   "nombre": "HL_Glass",
+   "alpha": "BLEND",
+   "doble_cara": true,
+   "color_base": [
+    0.196078,
+    0.196078,
+    0.196078,
+    0.47
+   ],
+   "metalico": 0.0,
+   "rugosidad": 0.805084,
+   "textura_color": null,
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    8
+   ],
+   "triangulos": 336,
+   "uv_min": [
+    0.0,
+    0.319
+   ],
+   "uv_max": [
+    0.02,
+    0.326
+   ]
+  },
+  {
+   "nombre": "Material__01",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": [
+    0.752941,
+    0.752941,
+    0.752941,
+    1.0
+   ],
+   "metalico": 0.0,
+   "rugosidad": 1,
+   "textura_color": null,
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    10
+   ],
+   "triangulos": 6,
+   "uv_min": [
+    0.5,
+    -1.0
+   ],
+   "uv_max": [
+    0.75,
+    0.0
+   ]
+  },
+  {
+   "nombre": "Material__02",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": [
+    0.752941,
+    0.752941,
+    0.752941,
+    1.0
+   ],
+   "metalico": 0.0,
+   "rugosidad": 1,
+   "textura_color": null,
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    12
+   ],
+   "triangulos": 6,
+   "uv_min": [
+    0.5,
+    -1.0
+   ],
+   "uv_max": [
+    0.75,
+    0.0
+   ]
+  },
+  {
+   "nombre": "0___Default",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 1,
+   "rugosidad": 0.3293237919283407,
+   "textura_color": " (2048x2048 JPEG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [
+    "KHR_materials_specular"
+   ],
+   "nodos": [
+    14,
+    38
+   ],
+   "triangulos": 7019,
+   "uv_min": [
+    -41.803,
+    -56.867
+   ],
+   "uv_max": [
+    41.716,
+    36.18
+   ]
+  },
+  {
+   "nombre": "3___Default",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 0.0,
+   "rugosidad": 0.872721,
+   "textura_color": " (256x256 PNG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    16
+   ],
+   "triangulos": 3622,
+   "uv_min": [
+    0.008,
+    0.01
+   ],
+   "uv_max": [
+    0.977,
+    0.994
+   ]
+  },
+  {
+   "nombre": "4___Default",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 0.0,
+   "rugosidad": 0.817251,
+   "textura_color": " (256x128 PNG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    18
+   ],
+   "triangulos": 1876,
+   "uv_min": [
+    0.002,
+    0.01
+   ],
+   "uv_max": [
+    0.989,
+    0.99
+   ]
+  },
+  {
+   "nombre": "5___Default",
+   "alpha": "BLEND",
+   "doble_cara": true,
+   "color_base": [
+    0.0156863,
+    0.0901961,
+    0.129412,
+    0.42
+   ],
+   "metalico": 0.0,
+   "rugosidad": 0.817251,
+   "textura_color": null,
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    20
+   ],
+   "triangulos": 216,
+   "uv_min": [
+    0.0,
+    0.328
+   ],
+   "uv_max": [
+    0.031,
+    0.838
+   ]
+  },
+  {
+   "nombre": "6___Default",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 0.0,
+   "rugosidad": 0.872721,
+   "textura_color": " (256x512 PNG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    22
+   ],
+   "triangulos": 124,
+   "uv_min": [
+    0.413,
+    0.185
+   ],
+   "uv_max": [
+    0.959,
+    0.45
+   ]
+  },
+  {
+   "nombre": "7___Default",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 0.0,
+   "rugosidad": 0.872721,
+   "textura_color": " (256x256 PNG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    24
+   ],
+   "triangulos": 594,
+   "uv_min": [
+    0.033,
+    0.011
+   ],
+   "uv_max": [
+    0.932,
+    0.977
+   ]
+  },
+  {
+   "nombre": "9___Default",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 0.0,
+   "rugosidad": 0.872721,
+   "textura_color": " (256x128 PNG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    26
+   ],
+   "triangulos": 837,
+   "uv_min": [
+    0.036,
+    0.105
+   ],
+   "uv_max": [
+    4.209,
+    1.023
+   ]
+  },
+  {
+   "nombre": "New_Material01",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 1,
+   "rugosidad": 0.4116766846644151,
+   "textura_color": " (2048x2048 PNG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [
+    "KHR_materials_clearcoat",
+    "KHR_materials_specular"
+   ],
+   "nodos": [
+    28,
+    30,
+    32,
+    34,
+    36
+   ],
+   "triangulos": 43938,
+   "uv_min": [
+    -0.0,
+    0.0
+   ],
+   "uv_max": [
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "nombre": "2___Default",
+   "alpha": "OPAQUE",
+   "doble_cara": true,
+   "color_base": null,
+   "metalico": 0.0,
+   "rugosidad": 0.77509,
+   "textura_color": " (128x128 PNG)",
+   "textura_mr": null,
+   "textura_normal": null,
+   "textura_emisiva": null,
+   "extensiones": [],
+   "nodos": [
+    40,
+    42,
+    44,
+    46,
+    48,
+    50,
+    52,
+    54,
+    56,
+    58,
+    60,
+    62,
+    64,
+    66
+   ],
+   "triangulos": 146086,
+   "uv_min": [
+    0.026,
+    0.043
+   ],
+   "uv_max": [
+    0.96,
+    0.984
+   ]
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987,
+   "wrapS": 10497,
+   "wrapT": 10497
+  }
+ ]
+}

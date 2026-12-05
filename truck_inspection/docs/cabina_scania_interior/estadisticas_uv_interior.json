@@ -1,0 +1,387 @@
+{
+ "salpicadero": {
+  "triangulos": 196,
+  "uv_min": [
+   0.2049,
+   0.0
+  ],
+  "uv_max": [
+   0.4205,
+   0.1878
+  ],
+  "caja_px_atlas_2048": [
+   419,
+   0,
+   862,
+   385
+  ],
+  "pixeles_atlas_2048": 31236,
+  "area_m2_escala_juego": 3.741,
+  "densidad_px_por_m": 91.4,
+  "px_compartidos_con_otras_piezas_interiores": 2546,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 8331,
+  "caja_unidades_modelo": [
+   [
+    -14.52,
+    20.77,
+    21.59
+   ],
+   [
+    14.52,
+    31.15,
+    37.89
+   ]
+  ]
+ },
+ "cuadro_instrumentos": {
+  "triangulos": 125,
+  "uv_min": [
+   0.1874,
+   0.0028
+  ],
+  "uv_max": [
+   0.4186,
+   0.1396
+  ],
+  "caja_px_atlas_2048": [
+   383,
+   5,
+   858,
+   286
+  ],
+  "pixeles_atlas_2048": 17242,
+  "area_m2_escala_juego": 1.008,
+  "densidad_px_por_m": 130.8,
+  "px_compartidos_con_otras_piezas_interiores": 8577,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 1940,
+  "caja_unidades_modelo": [
+   [
+    -0.0,
+    26.49,
+    30.23
+   ],
+   [
+    14.42,
+    43.51,
+    37.86
+   ]
+  ]
+ },
+ "consola_central": {
+  "triangulos": 20,
+  "uv_min": [
+   0.3893,
+   0.1673
+  ],
+  "uv_max": [
+   0.423,
+   0.2007
+  ],
+  "caja_px_atlas_2048": [
+   797,
+   342,
+   867,
+   411
+  ],
+  "pixeles_atlas_2048": 4795,
+  "area_m2_escala_juego": 1.481,
+  "densidad_px_por_m": 56.9,
+  "px_compartidos_con_otras_piezas_interiores": 0,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 352,
+  "caja_unidades_modelo": [
+   [
+    -5.4,
+    20.38,
+    17.73
+   ],
+   [
+    5.63,
+    24.16,
+    34.06
+   ]
+  ]
+ },
+ "puerta_conductor": {
+  "triangulos": 83,
+  "uv_min": [
+   0.2277,
+   0.0429
+  ],
+  "uv_max": [
+   0.3491,
+   0.1393
+  ],
+  "caja_px_atlas_2048": [
+   466,
+   87,
+   715,
+   286
+  ],
+  "pixeles_atlas_2048": 14461,
+  "area_m2_escala_juego": 1.057,
+  "densidad_px_por_m": 117.0,
+  "px_compartidos_con_otras_piezas_interiores": 14461,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 1242,
+  "caja_unidades_modelo": [
+   [
+    11.9,
+    20.77,
+    13.1
+   ],
+   [
+    15.11,
+    43.31,
+    34.44
+   ]
+  ]
+ },
+ "puerta_acompanante": {
+  "triangulos": 83,
+  "uv_min": [
+   0.2277,
+   0.0429
+  ],
+  "uv_max": [
+   0.3491,
+   0.1393
+  ],
+  "caja_px_atlas_2048": [
+   466,
+   87,
+   715,
+   286
+  ],
+  "pixeles_atlas_2048": 14461,
+  "area_m2_escala_juego": 1.057,
+  "densidad_px_por_m": 117.0,
+  "px_compartidos_con_otras_piezas_interiores": 14461,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 1242,
+  "caja_unidades_modelo": [
+   [
+    -15.11,
+    20.77,
+    13.1
+   ],
+   [
+    -11.9,
+    43.31,
+    34.44
+   ]
+  ]
+ },
+ "pilares_a_marco_parabrisas": {
+  "triangulos": 245,
+  "uv_min": [
+   0.2046,
+   0.0088
+  ],
+  "uv_max": [
+   0.3692,
+   0.1477
+  ],
+  "caja_px_atlas_2048": [
+   419,
+   18,
+   757,
+   303
+  ],
+  "pixeles_atlas_2048": 6983,
+  "area_m2_escala_juego": 0.939,
+  "densidad_px_por_m": 86.2,
+  "px_compartidos_con_otras_piezas_interiores": 563,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 6638,
+  "caja_unidades_modelo": [
+   [
+    -14.96,
+    20.77,
+    21.49
+   ],
+   [
+    14.96,
+    40.87,
+    37.04
+   ]
+  ]
+ },
+ "pared_trasera": {
+  "triangulos": 48,
+  "uv_min": [
+   0.198,
+   0.0
+  ],
+  "uv_max": [
+   0.3286,
+   0.1261
+  ],
+  "caja_px_atlas_2048": [
+   405,
+   0,
+   673,
+   259
+  ],
+  "pixeles_atlas_2048": 26954,
+  "area_m2_escala_juego": 8.22,
+  "densidad_px_por_m": 57.3,
+  "px_compartidos_con_otras_piezas_interiores": 756,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 26954,
+  "caja_unidades_modelo": [
+   [
+    -14.54,
+    20.73,
+    11.99
+   ],
+   [
+    14.54,
+    43.52,
+    32.48
+   ]
+  ]
+ },
+ "paneles_interiores_otros": {
+  "triangulos": 62,
+  "uv_min": [
+   0.1874,
+   0.0
+  ],
+  "uv_max": [
+   0.3318,
+   0.1004
+  ],
+  "caja_px_atlas_2048": [
+   383,
+   0,
+   680,
+   206
+  ],
+  "pixeles_atlas_2048": 14682,
+  "area_m2_escala_juego": 2.921,
+  "densidad_px_por_m": 70.9,
+  "px_compartidos_con_otras_piezas_interiores": 6316,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 9397,
+  "caja_unidades_modelo": [
+   [
+    -14.54,
+    20.77,
+    14.29
+   ],
+   [
+    14.54,
+    43.52,
+    36.5
+   ]
+  ]
+ },
+ "asiento_conductor": {
+  "triangulos": 200,
+  "uv_min": [
+   0.2075,
+   0.1478
+  ],
+  "uv_max": [
+   0.3459,
+   0.2614
+  ],
+  "caja_px_atlas_2048": [
+   424,
+   302,
+   709,
+   536
+  ],
+  "pixeles_atlas_2048": 21132,
+  "area_m2_escala_juego": 1.439,
+  "densidad_px_por_m": 121.2,
+  "px_compartidos_con_otras_piezas_interiores": 21132,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 21132,
+  "caja_unidades_modelo": [
+   [
+    4.78,
+    20.29,
+    20.92
+   ],
+   [
+    11.96,
+    37.3,
+    29.62
+   ]
+  ]
+ },
+ "asiento_acompanante": {
+  "triangulos": 200,
+  "uv_min": [
+   0.2075,
+   0.1478
+  ],
+  "uv_max": [
+   0.3459,
+   0.2614
+  ],
+  "caja_px_atlas_2048": [
+   424,
+   302,
+   709,
+   536
+  ],
+  "pixeles_atlas_2048": 21132,
+  "area_m2_escala_juego": 1.441,
+  "densidad_px_por_m": 121.1,
+  "px_compartidos_con_otras_piezas_interiores": 21132,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 21132,
+  "caja_unidades_modelo": [
+   [
+    -11.96,
+    20.28,
+    18.74
+   ],
+   [
+    -4.78,
+    37.29,
+    27.44
+   ]
+  ]
+ },
+ "litera_y_estante": {
+  "triangulos": 36,
+  "uv_min": [
+   0.4217,
+   0.1131
+  ],
+  "uv_max": [
+   0.4543,
+   0.184
+  ],
+  "caja_px_atlas_2048": [
+   863,
+   231,
+   931,
+   377
+  ],
+  "pixeles_atlas_2048": 7113,
+  "area_m2_escala_juego": 4.775,
+  "densidad_px_por_m": 38.6,
+  "px_compartidos_con_otras_piezas_interiores": 0,
+  "px_compartidos_con_exterior": 0,
+  "px_superpuestos_dentro_de_la_pieza": 2334,
+  "caja_unidades_modelo": [
+   [
+    -13.89,
+    20.36,
+    11.96
+   ],
+   [
+    13.85,
+    37.74,
+    19.32
+   ]
+  ]
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "centro_modelo": [
+  7.58,
+  29.908,
+  29.096
+ ],
+ "normal_hacia_conductor": [
+  -0.006,
+  0.683,
+  -0.73
+ ],
+ "radio_exterior_unidades": 3.292,
+ "radio_exterior_m": 0.245,
+ "inclinacion_columna_grados": 46.9
+}
