@@ -88,6 +88,8 @@ func _ready() -> void:
 	full_map.setup(minimap, driving)
 	full_map.add_switch_button("Volver al mundo actual", func() -> void:
 		get_tree().paused = false
+		streaming = false
+		mregion.finish_tasks()
 		get_tree().change_scene_to_file.call_deferred(WORLD_SCENE))
 	dust = WheelDust.new()
 	dust.name = "WheelDust"

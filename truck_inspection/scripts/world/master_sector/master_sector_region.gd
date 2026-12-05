@@ -247,6 +247,22 @@ func _poll() -> void:
 			_wait(s)
 
 
+## Waits for every sector still computing on a worker thread. Called before the region is freed
+## (quit, scene change): a worker task still running on freed data aborts the engine on exit.
+func finish_tasks() -> int:
+	var n := 0
+	for s in tiles:
+		if not tiles[s]["computed"]:
+			_wait(s)
+			n += 1
+	return n
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		finish_tasks()
+
+
 func _wait(s: Vector2i) -> void:
 	var t: Dictionary = tiles[s]
 	if not t["computed"]:

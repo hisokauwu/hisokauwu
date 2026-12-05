@@ -95,6 +95,11 @@ Conducción automática dentro del sector:
 - El camión para a 12 m del Aeropuerto. En el Puerto para a 679 m, porque el nodo del grafo está a
   667 m del símbolo del puerto (es así en los datos).
 
+**Fallo encontrado en el CI y corregido:** en el servidor de GitHub, Godot se cerraba con un error al
+salir (las pruebas ya habían pasado). La causa era que un cuadro del mapa seguía calculándose en otro
+hilo cuando el juego se cerraba. Ahora el sector espera a que terminen esos cálculos antes de cerrarse
+(también al pulsar "Volver al mundo actual"). Este botón no tiene una prueba automática.
+
 ## 5. Rendimiento (ordenador de 4 núcleos)
 
 - Carga inicial: unos 10 s (parte fija) + 3,5 s (cuadros de salida).

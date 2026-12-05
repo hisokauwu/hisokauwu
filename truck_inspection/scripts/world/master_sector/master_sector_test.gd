@@ -36,6 +36,8 @@ func run(p: WorldDrive) -> void:
 	else:
 		await checks_master()
 	print("MASTERTEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
+	md.streaming = false
+	print("MASTERTEST: info sectors still computing at the end (waited for): %d" % reg.finish_tasks())
 	main.sound._exit_tree()
 	OS.delay_msec(200)
 	get_tree().quit(0 if fails == 0 else 1)
