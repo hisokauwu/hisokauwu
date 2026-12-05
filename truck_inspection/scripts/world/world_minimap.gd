@@ -6,14 +6,23 @@
 ## zoom changes); following the truck only moves / rotates / scales that node. The route is
 ## recomputed every ROUTE_EVERY s at most; the frame and the arrow redraw at REFRESH Hz.
 ##
-## Touch: tap the map = zoom (3 levels); tap the N badge = heading-up / north-up;
-## hold 0.6 s = next destination. Settings are saved in user://settings.cfg [minimap].
+## Edge: no hard frame – the map fades out over its outer FEATHER share of the radius (an alpha mask,
+## the map itself is not blurred) over a soft dark halo, so it blends into the scene.
+##
+## Touch: tap the map = zoom (3 levels); tap the N badge = heading-up / north-up; tap the map badge
+## (lower left of the circle) = full map (WorldFullMap); hold 0.6 s = next destination.
+## Settings are saved in user://settings.cfg [minimap].
 class_name WorldMinimap
 extends Control
 
+signal full_map_requested
+
 const BASE_SIZE := 145.0 ## diameter at 1280×720 (UiLayout units)
 const MARGIN := 6.0 ## clear gap to any control (units)
-const RING := 7.0 ## frame width (units)
+const RING := 7.0 ## edge band (units): the north badge sits on it; the map scale leaves it out
+const FEATHER := 0.13 ## outer share of the radius over which the map fades out
+const HALO := 0.06 ## the soft dark halo reaches this share of the radius beyond the circle
+const MAP_BADGE_R := 10.0 ## full-map badge radius (units); its touch target is twice as large
 const ZOOMS: Array[float] = [220.0, 450.0, 900.0] ## view radius (m)
 const REFRESH := 20.0
 const ROUTE_EVERY := 2.0
@@ -52,6 +61,7 @@ var centre_world := Vector2.ZERO
 var map_rotation := 0.0
 
 var _mask: Control
+var _halo: Control
 var _content: _MapContent
 var _route_layer: _RouteLayer
 var _overlay: _Overlay
@@ -74,6 +84,10 @@ const ES := {
 	"Village": "Pueblo",
 	"Viewpoint": "Mirador",
 	"Truck stop": "Parador de camiones",
+	"Fuel": "Gasolinera",
+	"Route": "Ruta",
+	"Your truck": "Tu camión",
+	"Full map": "Mapa completo",
 }
 static var _tr_done := false
 
@@ -99,6 +113,9 @@ func setup(p_region: WorldRegion, p_controls: DrivingControls, p_hud: WorldHud, 
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = false
 	_load_settings()
+	_halo = _Halo.new()
+	_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_halo)
 	_mask = _CircleMask.new()
 	_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
@@ -135,6 +152,8 @@ func relayout() -> void:
 	size = r.size
 	_mask.position = Vector2.ZERO
 	_mask.size = r.size
+	_halo.position = Vector2.ZERO
+	_halo.size = r.size
 	_overlay.position = Vector2.ZERO
 	_overlay.size = r.size
 	_content.redraw_all()
@@ -343,7 +362,11 @@ func _gui_input(event: InputEvent) -> void:
 		_press_pos = pos
 	elif released and _press_t >= 0.0:
 		_press_t = -1.0
-		if _press_pos.distance_to(north_badge_pos()) < 18.0 * UiLayout.unit(get_viewport_rect().size):
+		var u := UiLayout.unit(get_viewport_rect().size)
+		if _press_pos.distance_to(map_badge_pos()) < MAP_BADGE_R * 2.0 * u:
+			full_map_requested.emit()
+			return
+		if _press_pos.distance_to(north_badge_pos()) < 18.0 * u:
 			heading_up = not heading_up
 		else:
 			zoom = (zoom + 1) % ZOOMS.size()
@@ -355,6 +378,26 @@ func _gui_input(event: InputEvent) -> void:
 func north_badge_pos() -> Vector2:
 	var r := size.x * 0.5 - RING * UiLayout.unit(get_viewport_rect().size) * 0.5
 	return size * 0.5 + Vector2(0, -1).rotated(map_rotation) * r
+
+
+## Full-map badge: fixed at the lower left of the circle, on the edge band.
+func map_badge_pos() -> Vector2:
+	var r := size.x * 0.5 - RING * UiLayout.unit(get_viewport_rect().size) * 0.5 - MAP_BADGE_R * 0.4 * UiLayout.unit(get_viewport_rect().size)
+	return size * 0.5 + Vector2(-0.7071, 0.7071) * r
+
+
+## Places for the full map (and its legend): the region's own list.
+func places() -> Array:
+	return region.def.map_places(region)
+
+
+func set_destination(i: int) -> void:
+	if i < 0 or i >= destinations.size():
+		return
+	dest_index = i
+	name_time = 4.0
+	_save_settings()
+	update_route()
 
 
 func _load_settings() -> void:
@@ -416,14 +459,56 @@ func _build_texture() -> void:
 
 # ------------------------------------------------------------------ drawing layers
 
+## Alpha mask of the map: opaque inside, fading to nothing over the outer FEATHER of the radius.
+## One 128² radial gradient texture, shared; the map under it is not blurred.
 class _CircleMask extends Control:
+	static var _tex: GradientTexture2D
+
+	static func feather_texture() -> GradientTexture2D:
+		if _tex == null:
+			var g := Gradient.new()
+			g.set_color(0, Color(1, 1, 1, 1))
+			g.set_color(1, Color(1, 1, 1, 0))
+			g.add_point(1.0 - FEATHER, Color(1, 1, 1, 1))
+			g.add_point(1.0 - FEATHER * 0.45, Color(1, 1, 1, 0.55))
+			_tex = GradientTexture2D.new()
+			_tex.gradient = g
+			_tex.fill = GradientTexture2D.FILL_RADIAL
+			_tex.fill_from = Vector2(0.5, 0.5)
+			_tex.fill_to = Vector2(1.0, 0.5)
+			_tex.width = 128
+			_tex.height = 128
+		return _tex
+
 	func _draw() -> void:
-		draw_circle(size * 0.5, size.x * 0.5, Color(1, 1, 1, 1))
+		draw_texture_rect(feather_texture(), Rect2(Vector2.ZERO, size), false)
+
+
+## Soft dark halo behind the map (keeps it readable over a bright sky), fading out past the edge.
+class _Halo extends Control:
+	static var _tex: GradientTexture2D
+
+	func _draw() -> void:
+		if _tex == null:
+			var g := Gradient.new()
+			g.set_color(0, Color(0, 0, 0, 0.32))
+			g.set_color(1, Color(0, 0, 0, 0))
+			g.add_point(0.8, Color(0, 0, 0, 0.3))
+			_tex = GradientTexture2D.new()
+			_tex.gradient = g
+			_tex.fill = GradientTexture2D.FILL_RADIAL
+			_tex.fill_from = Vector2(0.5, 0.5)
+			_tex.fill_to = Vector2(1.0, 0.5)
+			_tex.width = 128
+			_tex.height = 128
+		var grow := size.x * 0.5 * HALO
+		draw_texture_rect(_tex, Rect2(-Vector2(grow, grow), size + Vector2(grow, grow) * 2.0), false)
 
 
 ## Everything that does not move: terrain, water, lay-bys, roads. World coordinates (x, z).
 class _MapContent extends Node2D:
 	var map: WorldMinimap
+	var k_override := 0.0 ## px per m when used by the full map (0 = the minimap's own)
 	var _polys := [] ## per road: _road_points(), built on the first draw
 
 	func redraw_all() -> void:
@@ -433,7 +518,7 @@ class _MapContent extends Node2D:
 
 	func _draw() -> void:
 		var reg := map.region
-		var k := map.px_per_m()
+		var k := k_override if k_override > 0.0 else map.px_per_m()
 		if k <= 0.0:
 			return
 		var px := 1.0 / k # one pixel in metres
@@ -532,9 +617,10 @@ class _MapContent extends Node2D:
 ## The route and the destination marker (redrawn when the route changes).
 class _RouteLayer extends Node2D:
 	var map: WorldMinimap
+	var k_override := 0.0
 
 	func _draw() -> void:
-		var k := map.px_per_m()
+		var k := k_override if k_override > 0.0 else map.px_per_m()
 		if k <= 0.0:
 			return
 		var px := 1.0 / k
@@ -558,12 +644,7 @@ class _Overlay extends Control:
 		var c := size * 0.5
 		var r := size.x * 0.5
 		var ring := RING * u
-		# dark metallic ring: shadow, body, a bright bevel on top, a dark inner lip
-		draw_arc(c, r - ring * 0.5, 0.0, TAU, 72, Color(0.05, 0.06, 0.07, 0.8), ring + 2.0 * u, true)
-		draw_arc(c, r - ring * 0.5, 0.0, TAU, 72, Color(0.22, 0.24, 0.26, 0.92), ring, true)
-		draw_arc(c, r - ring * 0.3, PI * 1.05, PI * 1.95, 36, Color(0.75, 0.77, 0.8, 0.55), ring * 0.25, true)
-		draw_arc(c, r - ring * 0.7, PI * 0.05, PI * 0.95, 36, Color(0.45, 0.47, 0.5, 0.35), ring * 0.2, true)
-		draw_arc(c, r - ring, 0.0, TAU, 72, Color(0.02, 0.02, 0.03, 0.9), 1.2 * u, true)
+		# no frame: the edge is the feathered mask (_CircleMask) over the halo (_Halo)
 		# player arrow
 		var f := map.truck_forward().rotated(map.map_rotation)
 		var side := Vector2(-f.y, f.x)
@@ -585,6 +666,22 @@ class _Overlay extends Control:
 		var tw := font.get_string_size("N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		draw_string(font, nb + Vector2(-tw.x * 0.5, tw.y * 0.32), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
 				Color(1, 0.35, 0.3) if map.heading_up else Color(1, 1, 1))
+		# full-map badge (lower left)
+		var mb := map.map_badge_pos()
+		var br := MAP_BADGE_R * u
+		draw_circle(mb + Vector2(0.6, 1.0) * u, br, Color(0, 0, 0, 0.35))
+		draw_circle(mb, br, Color(0.08, 0.09, 0.1, 0.92))
+		draw_arc(mb, br, 0.0, TAU, 24, Color(0.7, 0.72, 0.75, 0.8), 1.0 * u, true)
+		# folded-map glyph: three panels
+		var gw := br * 1.1
+		var gh := br * 0.9
+		var tl := mb - Vector2(gw, gh) * 0.5
+		var pw := gw / 3.0
+		for q in 3:
+			var x0 := tl.x + pw * q
+			var dy := gh * 0.12 * (1 if q % 2 == 0 else -1)
+			draw_colored_polygon(PackedVector2Array([Vector2(x0, tl.y + dy), Vector2(x0 + pw, tl.y - dy), Vector2(x0 + pw, tl.y + gh - dy), Vector2(x0, tl.y + gh + dy)]),
+					Color(0.85, 0.87, 0.9) if q != 1 else Color(0.62, 0.66, 0.7))
 		# distance to the destination, bottom of the circle
 		if not map.destination().is_empty():
 			var txt := "%.1f km" % (map.remaining_m / 1000.0)

@@ -376,8 +376,16 @@ Full detail in [`WORLD.md`](WORLD.md); Spanish session reports in [`informes/`](
   `driving.tscn` into it. Default region **Valle Grande** (5.6 km; tunnels, bridges, viaduct,
   roundabout, village, industrial park, truck stop, mirador hairpins, river, lake, waterfall,
   ~66,000 trees). The first region, Valle Alto, still loads with `-- --region=valle_alto`.
-* **Driving files changed:** only `truck_vehicle.gd` (rollover fix requested by the owner). The
-  CI guard fails if any other file of the driving game changes.
+* **Driving files changed:** `truck_vehicle.gd` (rollover fix requested by the owner) and, on
+  5 Dec 2026, the touch controls (owner's request: steering sensitivity, steering modes A/B,
+  larger wheel / arrows / pedals, progressive sliding pedals): `vehicle_input.gd`,
+  `driving_main.gd`, `i18n.gd`, `ui/driving_controls.gd`, `ui/ui_element.gd`, `ui/ui_menu.gd`,
+  `ui/ui_pedal.gd`, `ui/ui_steering_wheel.gd`, the two test files, and a new `ui/ui_slider.gd`.
+  The CI guard (`.github/workflows/godot-android-debug.yml`) still lists only `truck_vehicle.gd`
+  as allowed, so CI fails until the owner approves adding these files to it (see the report
+  `informes/2026-12-05_controles_mapa_polvo.md`).
+* **Minimap and full map:** feathered edge; full map from the region data (`world_full_map.gd`).
+* **Wheel dust:** `wheel_dust.gd`.
 * **Minimap:** circular GPS map at the top right with routing (`world_minimap.gd`,
   `route_planner.gd`).
 * **Terrain cache:** `tools/bake_region.gd` writes `data/regions/*_natural.res` (not in git; CI

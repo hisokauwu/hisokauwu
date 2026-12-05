@@ -741,6 +741,26 @@ func destinations(_r: WorldRegion) -> Array:
 	return out
 
 
+## Full map: the truck stop (fuel and rest), the village, the industrial estate, the viewpoint and
+## the highway lay-bys, from the same records that build them.
+func map_places(r: WorldRegion) -> Array:
+	var out := []
+	var c := func(lb: Dictionary) -> Vector2:
+		var p := r.lay_by_point(lb, float(lb["depth"]) * 0.5, (float(lb["s1"]) - float(lb["s0"])) * 0.5)
+		return Vector2(p.x, p.z)
+	var fuel := r.lay_by_point(lot, 24.0, 45.0)
+	out.append({"name": "Parador La Cascada", "kind": "fuel", "pos": Vector2(fuel.x, fuel.z), "destination": 3})
+	out.append({"name": "Rest area", "kind": "rest", "pos": c.call(lot), "destination": 3}) # truck parking bays
+	out.append({"name": "San Isidro", "kind": "town", "pos": VILLAGE_C, "destination": 1})
+	out.append({"name": "Industrial park", "kind": "industrial", "pos": c.call(yard_n), "destination": 0})
+	out.append({"name": "Viewpoint", "kind": "viewpoint", "pos": c.call(view_lot), "destination": 2})
+	for lb: Dictionary in r.lay_bys:
+		if lb in [lot, plaza, view_lot, yard_n, yard_s] or not lb.has("frame"):
+			continue
+		out.append({"name": "Rest area", "kind": "rest", "pos": c.call(lb), "destination": -1})
+	return out
+
+
 func test_routes(r: WorldRegion) -> Array:
 	var hw := r.road("highway")
 	var acc := r.road("acceso")

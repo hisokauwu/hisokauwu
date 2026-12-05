@@ -75,6 +75,24 @@ func destinations(r: WorldRegion) -> Array:
 	return out
 
 
+## Places shown on the full map: Array of {"name": String (English key or a proper name), "kind":
+## "fuel" | "rest" | "town" | "industrial" | "viewpoint", "pos": Vector2 (x, z),
+## "destination": index in destinations() or -1}. Default: every lay-by as a rest area.
+func map_places(r: WorldRegion) -> Array:
+	var out := []
+	var dests := destinations(r)
+	for lb: Dictionary in r.lay_bys:
+		if not lb.has("frame"):
+			continue
+		var p := r.lay_by_point(lb, float(lb["depth"]) * 0.5, (float(lb["s1"]) - float(lb["s0"])) * 0.5)
+		var di := -1
+		for k in dests.size():
+			if dests[k]["road"] == lb["road"] and absf(float(dests[k]["s"]) - (float(lb["s0"]) + float(lb["s1"])) * 0.5) < 1.0:
+				di = k
+		out.append({"name": "Rest area", "kind": "rest", "pos": Vector2(p.x, p.z), "destination": di})
+	return out
+
+
 func layout(_r: WorldRegion) -> void:
 	pass
 

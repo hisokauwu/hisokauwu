@@ -92,6 +92,8 @@ func checks_all() -> void:
 	await test_curves()
 	await test_route_drive()
 	await test_minimap()
+	test_minimap_edge()
+	await test_full_map()
 	await test_rollovers()
 
 
@@ -189,9 +191,19 @@ func test_minimap() -> void:
 	mm.dest_index = keep_d
 	mm.update_route()
 	check("minimap: a route to every destination (%d)" % mm.destinations.size(), ok and not mm.destinations.is_empty(), ", ".join(lens))
-	# the remaining distance shrinks as the truck drives along the route
+	# the remaining distance shrinks as the truck drives along the route (to the destination
+	# farthest from the start: earlier tests may have left a nearby one selected)
 	place(r.spawn_xf)
 	await _ticks(5)
+	var far_k := 0
+	var far_d := -1.0
+	for k in mm.destinations.size():
+		mm.dest_index = k
+		var dd := Vector2(r.spawn_xf.origin.x, r.spawn_xf.origin.z).distance_to(mm.destination_point())
+		if dd > far_d:
+			far_d = dd
+			far_k = k
+	mm.dest_index = far_k
 	mm.update_route()
 	var before := mm.remaining_m
 	var pts2: PackedVector2Array = mm.route.get("points", PackedVector2Array())
@@ -334,6 +346,7 @@ func _edge_sites(want: int) -> Array:
 	var space := main.get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.new()
 	q.collision_mask = 3
+	q.exclude = [truck.get_rid()] # the truck itself, parked by an earlier test, is no obstacle
 	var out := []
 	for rd in wd.region.roads:
 		if out.size() >= want:
@@ -1582,6 +1595,179 @@ func shot(dir: String, file: String) -> void:
 	print("WORLDTEST: shot %s  draws %d  objects %d  primitives %d" % [file, draws, objs, prims])
 
 
+# ------------------------------------------------------------------ minimap edge, full map
+
+## Feathered edge: an alpha mask (opaque inside, fading over the outer FEATHER of the radius), no
+## blur of the map, no frame; the minimap keeps its circle, size and place.
+func test_minimap_edge() -> void:
+	var mm := wd.minimap
+	# the texture is radial from the centre to the rim: its gradient offset is the share of the radius
+	var tex := WorldMinimap._CircleMask.feather_texture()
+	var a := func(rr: float) -> float:
+		return tex.gradient.sample(rr).a
+	var inner: float = a.call(0.0)
+	var at80: float = a.call(0.8)
+	var at94: float = a.call(0.94)
+	var at99: float = a.call(0.995)
+	var mono := true
+	var prev := 2.0
+	for i in 41:
+		var v: float = a.call(i / 40.0)
+		mono = mono and v <= prev + 0.02
+		prev = v
+	var mask := mm._mask
+	var no_blur := mask.material == null and mm._content.material == null and mask.clip_children == CanvasItem.CLIP_CHILDREN_ONLY
+	var u := UiLayout.unit(mm.get_viewport_rect().size)
+	var same := absf(mm.size.x - roundf(WorldMinimap.BASE_SIZE * u)) < 0.5 and is_equal_approx(mm.size.x, mm.size.y)
+	var badge_in := Rect2(Vector2.ZERO, mm.size).grow(-1.0).has_point(mm.map_badge_pos() + Vector2(1, 1) * WorldMinimap.MAP_BADGE_R * u) \
+		and mm.map_badge_pos().distance_to(mm.size * 0.5) < mm.size.x * 0.5
+	check("minimap edge: feathered alpha mask (opaque inside, fades to 0 at the rim), no blur, same circle and size; map badge inside",
+		inner > 0.99 and at80 > 0.99 and at94 > 0.2 and at94 < 0.9 and at99 < 0.1 and mono and no_blur and same and badge_in,
+		"alpha centre %.2f, 0.80 r %.2f, 0.94 r %.2f, 0.995 r %.2f; size %.0f px" % [inner, at80, at94, at99, mm.size.x])
+
+
+func _touch_ev(idx: int, pos: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var e := InputEventScreenTouch.new()
+	e.index = idx
+	e.position = pos
+	e.pressed = pressed
+	return e
+
+
+func _drag_ev(idx: int, pos: Vector2) -> InputEventScreenDrag:
+	var e := InputEventScreenDrag.new()
+	e.index = idx
+	e.position = pos
+	return e
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func test_full_map() -> void:
+	var mm := wd.minimap
+	var fm := wd.full_map
+	var r := wd.region
+	# open from the minimap's badge while driving at 50 km/h: the game pauses and the truck is held
+	place_running(r.spawn_xf, 50.0 / 3.6)
+	await _seconds(0.5)
+	var p0 := truck.global_position
+	var v0 := truck.linear_velocity
+	mm._gui_input(_touch_ev(0, mm.map_badge_pos(), true))
+	mm._gui_input(_touch_ev(0, mm.map_badge_pos(), false))
+	await _frames(20)
+	var held := truck.global_position.distance_to(p0) < 0.01 and get_tree().paused and fm.is_open and fm.visible
+	check("full map: the badge opens it; the game pauses and the truck is held (moved %.3f m)" % truck.global_position.distance_to(p0), held, "")
+	# drawn from the region's data: the minimap's map layers (terrain texture, every road), not a picture
+	var real := fm._content is WorldMinimap._MapContent and (fm._content as WorldMinimap._MapContent).map == mm and fm._route is WorldMinimap._RouteLayer
+	var kinds := {}
+	var far := []
+	for pl: Dictionary in mm.places():
+		kinds[pl["kind"]] = true
+		var p2: Vector2 = pl["pos"]
+		var here: Array = mm.planner.locate(Vector3(p2.x, r.ground(p2.x, p2.y), p2.y))
+		var o := (here[0] as RoadPath).frame_at(float(here[1])).origin
+		if Vector2(o.x, o.z).distance_to(p2) > 250.0:
+			far.append("%s %.0f m" % [pl["name"], Vector2(o.x, o.z).distance_to(p2)])
+	var all_kinds := kinds.has("fuel") and kinds.has("rest") and kinds.has("town") and kinds.has("industrial") and kinds.has("viewpoint")
+	check("full map: real map layers; places from the region (fuel, rest areas, town, industrial, viewpoint), each by its road",
+		real and all_kinds and far.is_empty(), "kinds %s; far from a road: %s" % [kinds.keys(), far])
+	# the truck at the centre, north up; route from the truck to the destination
+	fm.centre_on_truck()
+	var tp := fm.world_to_screen(Vector2(p0.x, p0.z))
+	var mid := fm._clip.size * 0.5
+	var pts: PackedVector2Array = mm.route.get("points", PackedVector2Array())
+	var here: Array = mm.planner.locate(p0)
+	var ho := (here[0] as RoadPath).frame_at(float(here[1])).origin
+	var start_gap := pts[0].distance_to(Vector2(ho.x, ho.z)) if pts.size() > 0 else INF
+	var end_gap := pts[pts.size() - 1].distance_to(mm.destination_point()) if pts.size() > 0 else INF
+	var route_ok := pts.size() >= 2 and start_gap < 30.0 and end_gap < 30.0
+	var north := fm.world_to_screen(Vector2(p0.x, p0.z - 100.0)) - tp
+	check("full map: truck centred, north up; route from the truck's road to the destination",
+		tp.distance_to(mid) < 0.5 and absf(north.x) < 0.01 and north.y < 0.0 and route_ok,
+		"truck at %s (centre %s), north %s, route %d points, start %.1f m, end %.1f m" % [tp, mid, north, pts.size(), start_gap, end_gap])
+	# zoom (+ / − buttons and pinch) keeps the point under the fingers; pan by dragging
+	var z0 := fm.zoom
+	var at := mid + Vector2(120, -40)
+	var w_at := fm.screen_to_world(at)
+	fm.zoom_by(1.6, at)
+	var zoom_ok := absf(fm.zoom / z0 - 1.6) < 0.01 and fm.world_to_screen(w_at).distance_to(at) < 0.5
+	fm._zout.pressed.emit()
+	var zout_ok := absf(fm.zoom / z0 - 1.0) < 0.01
+	var off := fm._clip.position
+	var a := mid + Vector2(-60, 0)
+	var b := mid + Vector2(60, 0)
+	var zp := fm.zoom
+	fm._gui_input(_touch_ev(0, a + off, true))
+	fm._gui_input(_touch_ev(1, b + off, true))
+	for i in 5:
+		fm._gui_input(_drag_ev(1, b + Vector2(24.0 * (i + 1), 0) + off))
+	fm._gui_input(_touch_ev(1, b + Vector2(120, 0) + off, false))
+	fm._gui_input(_touch_ev(0, a + off, false))
+	var pinch_ok := absf(fm.zoom / zp - 2.0) < 0.02
+	var w_c := fm.screen_to_world(mid)
+	fm._gui_input(_touch_ev(0, mid + off, true))
+	for i in 5:
+		fm._gui_input(_drag_ev(0, mid + Vector2(20.0 * (i + 1), 10.0 * (i + 1)) + off))
+	fm._gui_input(_touch_ev(0, mid + Vector2(100, 50) + off, false))
+	var pan_ok := fm.world_to_screen(w_c).distance_to(mid + Vector2(100, 50)) < 0.5
+	check("full map: zoom (buttons, pinch ×2) around the fingers; one-finger drag pans",
+		zoom_ok and zout_ok and pinch_ok and pan_ok, "zoom ×%.2f, out ×%.2f, pinch ×%.2f, pan %s" % [1.6, fm.zoom / z0, fm.zoom / zp, pan_ok])
+	# tap a place that is a destination: the route goes there
+	var target := -1
+	var tpos := Vector2.ZERO
+	for pl: Dictionary in mm.places():
+		if int(pl["destination"]) >= 0 and int(pl["destination"]) != mm.dest_index:
+			target = int(pl["destination"])
+			tpos = pl["pos"]
+			break
+	var routed := false
+	if target >= 0:
+		fm.centre = tpos
+		fm._apply(false)
+		var sp := fm.world_to_screen(tpos)
+		fm._gui_input(_touch_ev(0, sp + off, true))
+		fm._gui_input(_touch_ev(0, sp + off, false))
+		var rp: PackedVector2Array = mm.route.get("points", PackedVector2Array())
+		routed = mm.dest_index == target and rp.size() >= 2 and rp[rp.size() - 1].distance_to(mm.destination_point()) < 30.0
+	check("full map: tapping a place routes there", routed, "destination %d (%s)" % [mm.dest_index, mm.destination().get("name", "")])
+	await shot_if(fm)
+	# close: the ✕ button resumes the game; the back button closes it without leaving a menu open
+	fm._close.pressed.emit()
+	await _frames(3)
+	var closed := not fm.is_open and not fm.visible and not get_tree().paused
+	await _seconds(0.3)
+	var moving := truck.global_position.distance_to(p0) > 1.0
+	mm._gui_input(_touch_ev(0, mm.map_badge_pos(), true))
+	mm._gui_input(_touch_ev(0, mm.map_badge_pos(), false))
+	await _frames(2)
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(4)
+	var menu_open: bool = main.get("menu").visible
+	check("full map: ✕ closes and the truck drives on; Android back closes it with no menu left open",
+		closed and moving and not fm.is_open and not get_tree().paused and not menu_open, "moving %s, menu %s" % [moving, menu_open])
+	if get_tree().paused:
+		main.call("close_menu")
+	place(r.spawn_xf)
+	await _seconds(0.5)
+
+
+## Full-map screenshots (only when --worldshots is running; the check run has no images).
+var fullmap_shot_dir := ""
+
+
+func shot_if(fm: WorldFullMap) -> void:
+	if fullmap_shot_dir == "":
+		return
+	await shot(fullmap_shot_dir, "fm02_full_map_zoomed.jpg")
+	fm.zoom = fm._fit_zoom() * 1.05
+	fm.centre = fm.bounds().get_center()
+	fm._apply(true)
+	await shot(fullmap_shot_dir, "fm01_full_map_region.jpg")
+
+
 ## The minimap at the truck stop and on the highway: the whole screen, and the minimap alone
 ## (cropped, 2× enlarged) at each zoom level and in north-up mode.
 func minimap_shots(dir: String) -> void:
@@ -1687,6 +1873,10 @@ func take_shots(dir: String) -> void:
 		await bridge_shots(dir)
 		return
 	await minimap_shots(dir)
+	# full map: opened from the badge, zoomed in, then the whole region
+	fullmap_shot_dir = dir
+	await test_full_map()
+	fullmap_shot_dir = ""
 	if "--minimaponly" in OS.get_cmdline_user_args():
 		return
 	var r := wd.region

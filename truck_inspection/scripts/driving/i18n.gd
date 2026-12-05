@@ -125,7 +125,6 @@ const ES := {
 	"STEERING: ◀ ▶ ARROWS": "DIRECCIÓN: FLECHAS ◀ ▶",
 	"STEERING SENSITIVITY: %d %%": "SENSIBILIDAD DE DIRECCIÓN: %d %%",
 	"Steering sensitivity: %d %%": "Sensibilidad de dirección: %d %%",
-	"Full map": "Mapa completo",
 	"RESET TRUCK?": "¿REINICIAR CAMIÓN?",
 	"RESET TRUCK": "REINICIAR CAMIÓN",
 	"CANCEL": "CANCELAR",

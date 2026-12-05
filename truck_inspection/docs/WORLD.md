@@ -40,7 +40,9 @@ WorldDrive (world_drive.gd)
 | `regions/region_valle_alto.gd` | – | The first region (still available with `-- --region=valle_alto`) |
 | `region_natural_cache.gd` | RegionNaturalCache | Baked natural terrain layers (`data/regions/<id>_natural.res`) |
 | `route_planner.gd` | RoutePlanner | Shortest route over the road network (junction graph, Dijkstra; roundabouts one-way) |
-| `world_minimap.gd` | WorldMinimap | Circular GPS minimap |
+| `world_minimap.gd` | WorldMinimap | Circular GPS minimap (feathered edge, full-map badge) |
+| `world_full_map.gd` | WorldFullMap | Full-screen map from the region's data: places, route, truck; zoom, pan, close; pauses the game |
+| `wheel_dust.gd` | WheelDust | Dust behind the wheels on dirt and gravel (GPU particles, one emitter per wheel) |
 | `country_style.gd` | CountryStyle | Sign colours, sign words, marking colours, traffic side, per country |
 | `road_profile.gd` | RoadProfile | Cross-section and rules of a road class (`highway()`, `secondary()`) |
 | `road_path.gd` | RoadPath | Road geometry: alignment, vertical profile, superelevation, rows, spans, queries |
@@ -177,7 +179,8 @@ The natural height, forest, wetness and field layers are baked by `tools/bake_re
 - Top right, 145 px at 1280×720 (scaled with the controls), placed automatically in the
   right-most free spot along the top edge, clear of every visible control, the dashboard and the
   clock (re-checked on resize and after the layout editor).
-- Dark metallic ring; inside: terrain colours (grass, forest, fields, rock, snow, water, hill
+- No frame: the map fades out over the outer 13 % of its radius (an alpha mask, the map itself
+  is not blurred) over a soft dark halo. Inside: terrain colours (grass, forest, fields, rock, snow, water, hill
   shading) from the region's own terrain arrays, the lake and rivers, lay-bys, and every road at
   its real paved width with bridges, tunnels and centre-line dashes when zoomed in.
 - The truck is an arrow at the centre. Heading-up (map turns) or north-up.
@@ -185,8 +188,31 @@ The natural height, forest, wetness and field layers are baked by `tools/bake_re
   computed by `RoutePlanner` (Dijkstra over the junction graph; roundabouts one-way) and
   recomputed when the truck leaves it; the remaining distance is shown at the bottom. On arrival
   the next destination is chosen.
-- Touch: **tap** = zoom (220 / 450 / 900 m); **tap the N** = heading-up / north-up; **hold** =
-  next destination. Saved in `user://settings.cfg` `[minimap]`.
+- Touch: **tap** = zoom (220 / 450 / 900 m); **tap the N** = heading-up / north-up; **tap the
+  map badge** (lower left) = full map; **hold** = next destination. Saved in
+  `user://settings.cfg` `[minimap]`.
+
+## Full map (`WorldFullMap`)
+- Opened from the minimap's map badge. Full screen, north up, drawn with the minimap's own layers
+  (terrain texture, water, lay-bys, every road with bridges and tunnels): no image.
+- Shows the truck (arrow along its heading), the red route and the destination flag, and the
+  places from `RegionDefinition.map_places()`: fuel, rest areas, towns, industrial areas,
+  viewpoints (Valle Grande: Parador La Cascada, San Isidro, the industrial estate, the mirador).
+  Legend and scale bar.
+- Touch: drag = pan, pinch = zoom, + / − = zoom, truck button = centre on the truck, tap a place
+  that is a destination = route there, X / Esc / Android back = close.
+- The game is paused while it is open (vehicle physics, audio and driving input stop; held
+  controls are released), as with the pause menu.
+- Cost: nothing while closed; open, the map is redrawn only when the zoom changed by more than
+  ×1.35 (line widths), otherwise panning and zooming only move a transform.
+
+## Wheel dust (`WheelDust`)
+- One GPUParticles3D per wheel (rear 28 particles, front 10), soft unshaded billboards that fade
+  out; global coordinates so the trail stays behind.
+- Surface from a ray under each tyre every 3 ticks: terrain = dirt (less where wet or grassy),
+  verge gravel and batters = gravel (paler, lighter), asphalt / paved areas / bridges = none.
+- Intensity from speed, wheel slip, lateral sliding and throttle on the driven wheels; rear
+  wheels raise more than the front ones.
 - Cost: the map is drawn once in world coordinates; following the truck only changes a Node2D
   transform. The frame and arrow redraw at 20 Hz, the route check runs every 2 s.
 

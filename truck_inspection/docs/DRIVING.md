@@ -28,25 +28,39 @@ shapes (no image files). Lamp colours (green, amber, red) are used only for warn
 | Headlights | left panel | two spot lights **without shadows** light the road; lamp lenses glow; tail lamps | L |
 | ← → turn signals | left panel | blink on the truck and on the dashboard; cancel themselves after the turn | [ / ] |
 | Hazard | left panel | all four indicators blink together | K |
-| Steering wheel | bottom left | turn it like a real wheel (±270° = full lock); springs back | A / D |
-| ◀ ▶ | beside the wheel | hold to steer gradually | ← / → |
-| Steering mode | beside the wheel | wheel ⇄ ◀ ▶ buttons only (wheel hidden) | – |
+| Steering wheel (mode A) | bottom left | turn it like a real wheel (±270° = full lock at 100 % sensitivity, ±270° / sensitivity otherwise); springs back. 20 % larger than the first layout | A / D |
+| ◀ ▶ (mode B) | beside the wheel's place | shown only in mode B; hold to steer progressively (a tap is a small correction, ~1 s to full lock), back to centre on release. 20 % larger | ← / → |
+| Steering mode | above the wheel | mode A (wheel only) ⇄ mode B (◀ ▶ only); also in Menu → CONTROLS…; saved | – |
 | Reset truck | top right | asks first, then puts the truck back at the start | – |
 | Wipers | top right | **pending**: greyed out; the model's wipers are part of the cab mesh and cannot move | – |
 | Seatbelt | top right | fastens / unfastens; red dashboard lamp while unfastened with the engine running | B |
-| Menu ☰ | top right | menu (paused): resume, edit control layout, frame cap 30/60, language (Español (Latinoamérica) – default – / English, saved), reset truck, back to inspection | – |
+| Menu ☰ | top right | menu (paused): resume, edit control layout, CONTROLS… (steering mode A / B, steering sensitivity slider 50–150 %, 5 % steps, saved), frame cap 30/60, language (Español (Latinoamérica) – default – / English, saved), reset truck, back to inspection | – |
 | Gear selector | lower right, above the brake | top cell: automatic ⇄ manual; P / R / N / D. R can be selected while rolling forward (and D while rolling back): the gearbox goes to neutral, the brakes are applied gradually (with ABS) until the truck nearly stops, then the gear engages and the truck moves the new way. P only at standstill | T, P / R / N / F |
 | + / − | left of the selector (lower right) | manual shift up / down (switches to manual) | X / Z |
 | Cruise control | right | holds the current speed (D, ≥ 15 km/h); brake, parking brake or leaving D cancels | O |
 | Hill-hold | right | on by default: after stopping with the brake, holds the truck up to 2 s or until the accelerator | J |
 | Parking brake (P) | right | toggle; also released by pressing the accelerator in D / R | Space |
 | ENGINE START/STOP | right | start / stop; LED green = running, amber = cranking | E |
-| Brake / accelerator | brake bottom right; accelerator higher up on the right edge | press anywhere; higher on the pedal = harder | S / W |
+| Brake / accelerator | brake bottom right; accelerator higher up on the right edge | sliding pedals: the value follows the finger's height (bottom 6 % = 0, top 14 % = full), sliding down eases off, lifting the finger = 0. Partly transparent while held, with a fill bar (green / red) showing how far it is pressed. 20 % larger than the first layout | S / W |
 | Instrument cluster | bottom centre | rev counter (×100 rpm), speedometer, speed, gear (A9 auto / M9 manual / N / R / P), turn lamps, fuel gauge (display only); ◀ ▶ page the strip: lamps / camera + FPS / trip | – |
 | Look around / zoom | empty screen | drag (finger up = look up, right = look right, in every view); pinch in chase view | mouse |
 
 Every control handles its own fingers, so any combination can be held at once (tested with five:
-wheel, accelerator, brake, + and a camera drag).
+wheel, accelerator, brake, + and a camera drag). A control that is hidden (steering mode switched)
+or an app sent to the background lets go of its finger, so no throttle, brake or steering stays
+stuck.
+
+### Steering sensitivity
+
+Menu → CONTROLS… → slider, 50–150 % (default 100 %), saved with the control preferences
+(`user://controls_layout.cfg` `[prefs] steer_sensitivity`). It changes how much finger movement
+gives how much steering, **not** the truck's maximum road-wheel angle:
+- wheel: full lock at 270° / sensitivity of wheel rotation (540° at 50 %, 180° at 150 %); the drawn
+  wheel always shows the rotation of the current input;
+- ◀ ▶ and keys: the ramp is faster or slower by the same factor;
+- a new value is eased in (1 unit per second) so the steering never jumps;
+- above 100 % the extra is reduced between 60 and 100 km/h to 30 % of itself (150 % acts as
+  ~115 % on the highway), so the truck stays calm at speed. Below 100 % always applies.
 
 ### Language
 

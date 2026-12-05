@@ -19,6 +19,7 @@ var tod: TimeOfDay
 var hud: WorldHud
 var recovery: TruckRecovery
 var minimap: WorldMinimap
+var full_map: WorldFullMap
 var dust: WheelDust
 var build_ms := 0.0
 var _loading: CanvasLayer
@@ -65,6 +66,13 @@ func _ready() -> void:
 	minimap = WorldMinimap.new()
 	hud.add_child(minimap)
 	minimap.setup(region, driving.get("controls"), hud, driving.get_node("Truck"))
+	var map_layer := CanvasLayer.new()
+	map_layer.name = "FullMapLayer"
+	map_layer.layer = 5 # above the driving controls and the pause menu
+	add_child(map_layer)
+	full_map = WorldFullMap.new()
+	map_layer.add_child(full_map)
+	full_map.setup(minimap, driving)
 	dust = WheelDust.new()
 	dust.name = "WheelDust"
 	driving.add_child(dust)
