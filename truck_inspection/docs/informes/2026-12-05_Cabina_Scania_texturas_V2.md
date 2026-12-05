@@ -155,3 +155,12 @@ Carpeta: `docs/screenshots/cabina_v2_2026-12-05/`
    - ¿el volante gira suave y vuelve al centro?
    - ¿va fluido?
 4. Dime qué ajustar.
+
+## 8. CI y APK de Android
+
+- Ejecución: https://github.com/hisokauwu/hisokauwu/actions/runs/47549582093 → **success**.
+- Guard de archivos protegidos: **OK** (no se tocó nada protegido).
+- En el CI también pasan las pruebas de conducción y de mundo, la exportación del APK, la verificación del APK y el arranque sin pantalla.
+- Artefacto: `truck_drive_debug-arm64-cbe5b0c…` (APK arm64, zip de 119.6 MB; antes 118.1 MB). Los +1.5 MB son las texturas V2 y confirman que van dentro del APK.
+- Descarga: en la página de la ejecución, apartado **Artifacts**.
+- Desde aquí no se puede descargar el APK (la red lo bloquea), así que la prueba en el Infinix GT30 Pro queda pendiente.
