@@ -145,7 +145,7 @@ jobs:
             | tee mastermap.log | grep --line-buffered -E "MASTERMAP|SCRIPT ERROR|Parse Error"
           grep -q "MASTERMAP: PASS" mastermap.log
 
-      - name: Master map test sector 3D (Ciudad Central - Aeropuerto - Puerto Comercial: terrain, roads, junctions, bridges, drives, streaming; headless)
+      - name: Master map test sector 3D (Ciudad Central - Aeropuerto - Puerto Comercial; terrain, roads, junctions, bridges, drives, streaming; headless)
         run: |
           set -o pipefail
           timeout 1500 "$GODOT" --headless --path truck_inspection --fixed-fps 60 res://scripts/world/master_sector/master_sector_drive.tscn -- --mastertest 2>&1 \
