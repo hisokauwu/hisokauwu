@@ -1708,7 +1708,6 @@ func _m_steer_step() -> void:
 			var lat := absf(truck.angular_velocity.y) * truck.linear_velocity.length()
 			lat_peak = maxf(lat_peak, lat)
 			lat_end = lat
-			_m_slip_track(st)
 			beta = maxf(beta, absf(_m_beta_deg()))
 			r_peak = maxf(r_peak, absf(rad_to_deg(truck.angular_velocity.y)))
 		_m("steering step %.0f %% at 80 km/h" % (u * 100.0), "road wheels %.1f° (rate up to %.1f °/s), lateral %.2f g peak / %.2f g after 4 s, yaw rate peak %.1f °/s, body slip up to %.1f°" % [
