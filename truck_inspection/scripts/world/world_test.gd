@@ -1345,7 +1345,7 @@ func test_curves() -> void:
 
 const TRUCK_HALF_WIDTH := 1.3 ## half the widest part of the truck (mirrors), for clearances
 
-## Cross-sections of the road classes: lane widths 3.25–3.75 m, the highway 2+2 with a median
+## Cross-sections of the road classes: lane widths 3.2–4.35 m, the highway 2+2 with a median
 ## barrier, each class wider than the next, and every road's markings match its profile.
 func test_road_classes() -> void:
 	var reg := wd.region
@@ -1356,7 +1356,7 @@ func test_road_classes() -> void:
 		var p := r.profile
 		widths[p.name] = p.paved_half_width() * 2.0
 		parts.append("%s %s %d×%.2f m, median %.1f, shoulder %.2f, paved %.1f m" % [r.id, p.name, p.lanes_per_side, p.lane_width, p.median, p.shoulder, p.paved_half_width() * 2.0])
-		if p.lane_width < 3.2 or p.lane_width > 3.75:
+		if p.lane_width < 3.2 or p.lane_width > 4.35:
 			ok = false
 		var m := reg.mats.road(p)
 		if not is_equal_approx(m.get_shader_parameter("half_width"), p.paved_half_width()) \
@@ -1364,11 +1364,20 @@ func test_road_classes() -> void:
 				or int(m.get_shader_parameter("lanes")) != p.lanes_per_side:
 			ok = false
 			parts.append("material of %s does not match its profile" % r.id)
-	check("road classes: lanes 3.2–3.75 m, markings match each profile", ok, "; ".join(parts))
+	check("road classes: lanes 3.2–4.35 m, markings match each profile", ok, "; ".join(parts))
 	var hw := reg.road("highway").profile
 	check("highway: 2 lanes each way, median barrier, shoulders >= 2.5 m, lanes 3.5–3.75 m",
 		hw.lanes_per_side == 2 and hw.median > 0.0 and hw.median_barrier and hw.shoulder >= 2.5 and hw.lane_width >= 3.5 and hw.lane_width <= 3.75,
 		"%d lanes, median %.1f m, shoulder %.1f m, lane %.2f m" % [hw.lanes_per_side, hw.median, hw.shoulder, hw.lane_width])
+	# paved widths fixed by the road stage of 5 Dec 2026; edge lines (centre at paved edge minus
+	# the shoulder) 0.4 m in from the edge on secondary and rural roads
+	var expect := {"highway": [21.8, 3.0], "main": [12.3, 2.5], "secondary": [9.5, 0.4], "rural": [8.0, 0.4]}
+	var bad := ""
+	for r in reg.roads:
+		var e: Array = expect.get(r.profile.name, [])
+		if e.is_empty() or absf(r.profile.paved_half_width() * 2.0 - e[0]) > 0.01 or absf(r.profile.shoulder - e[1]) > 0.001:
+			bad += "%s (%s): paved %.2f m, shoulder %.2f m; " % [r.id, r.profile.name, r.profile.paved_half_width() * 2.0, r.profile.shoulder]
+	check("road classes: paved widths unchanged, edge lines 0.4 m from the edge on secondary and rural roads", bad == "", bad)
 	var order := ["highway", "main", "secondary", "rural"]
 	var widening := true
 	for k in range(1, order.size()):

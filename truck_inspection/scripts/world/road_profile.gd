@@ -105,24 +105,24 @@ static func main_road() -> RoadProfile:
 	return p
 
 
-## Two-lane road for trucks: 3.5 m lanes, 1.25 m paved shoulders.
+## Two-lane road for trucks: 4.35 m lanes, 0.4 m paved shoulders (9.5 m paved).
 static func secondary() -> RoadProfile:
 	var p := rural()
 	p.name = "secondary"
-	p.lane_width = 3.5
-	p.shoulder = 1.25
+	p.lane_width = 4.35 # edge line 0.4 m from the paved edge; paved width unchanged (9.5 m)
+	p.shoulder = 0.4
 	p.verge_width = 4.0
 	return p
 
 
-## Narrow two-lane road (village streets, mountain and river roads): 3.25 m lanes, 0.75 m
-## shoulders (the former secondary cross-section).
+## Narrow two-lane road (village streets, mountain and river roads): 3.6 m lanes, 0.4 m
+## shoulders (8.0 m paved, the width of the former secondary cross-section).
 static func rural() -> RoadProfile:
 	var p := RoadProfile.new()
 	p.name = "rural"
 	p.lanes_per_side = 1
-	p.lane_width = 3.25
-	p.shoulder = 0.75
+	p.lane_width = 3.6 # edge line 0.4 m from the paved edge; paved width unchanged (8.0 m)
+	p.shoulder = 0.4
 	p.verge_width = 4.0
 	p.speed_limit = 60
 	p.design_speed = 60.0

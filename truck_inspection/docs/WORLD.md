@@ -95,9 +95,9 @@ third-party assets** in the world.
 |---|---|---|---|---|
 | Valle Grande | Autopista del Valle | Ruta Central | Acceso Parador, Calle Industrial, Rotonda Este | Calle Mayor, Camino del Río, Camino del Mirador |
 | Valle Alto | – | Carretera del Valle | Camino Los Álamos | – |
-| Lanes | 2 + 2 × 3.65 m | 1 + 1 × 3.65 m | 1 + 1 × 3.5 m | 1 + 1 × 3.25 m |
+| Lanes | 2 + 2 × 3.65 m | 1 + 1 × 3.65 m | 1 + 1 × 4.35 m | 1 + 1 × 3.6 m |
 | Median | 1.2 m, concrete barrier 0.8 m high (open at junctions) | – | – | – |
-| Paved shoulder | 3.0 m | 2.5 m | 1.25 m | 0.75 m |
+| Paved shoulder (outside the edge line) | 3.0 m | 2.5 m | 0.4 m | 0.4 m |
 | Paved width | 21.8 m | 12.3 m | 9.5 m | 8.0 m |
 | Speed limit | 90 km/h (trucks 80) | 90 km/h (trucks 80) | 60 km/h | 60 km/h |
 | Guardrails | fills over 2.5 m, outside of tight curves | same | fills over 2.5 m | fills over 2.5 m |
@@ -292,7 +292,7 @@ those test routes; `WT_TRACE=1` prints the autopilot every 0.5 s.
 | Collision sweep | Rays down on every road row, at mid-row and 2 cm either side of every row (every chunk seam), at 5 lateral positions across the paved width, and a grid over every lay-by. Every ray must hit layer 1 within 5 cm of the road surface (about 160,000 rays) |
 | Lanes clear | Rays along the centre of every lane (both lanes of each direction on the highway) at 1.2 m and 3.6 m height: nothing in the way (terrain, walls, portals, signs, median barrier) |
 | Tunnel portals | Every lane open at 1 / 2.5 / 4.5 m height through every portal |
-| Road classes | Lanes 3.2–3.75 m; the highway 2+2 with a median barrier and shoulders ≥ 2.5 m; highway > main > secondary > rural; every road material matches its profile; a truck centred in the inner lane clears the barrier by ≥ 0.4 m |
+| Road classes | Lanes 3.2–4.35 m; paved widths fixed (21.8 / 12.3 / 9.5 / 8.0 m) and edge lines 0.4 m from the edge on secondary and rural roads; the highway 2+2 with a median barrier and shoulders ≥ 2.5 m; highway > main > secondary > rural; every road material matches its profile; a truck centred in the inner lane clears the barrier by ≥ 0.4 m |
 | Median barrier | Rays across the median every 10 m hit the barrier on the axis wherever it should be and nothing in the junction gaps; every gap is wider than the branch plus both corner radii |
 | Highway lanes | Inner lane through the tightest curve at 80 km/h and over the longest bridge at 70 km/h; a lane change outer → inner → outer at 80 km/h: on line, all wheels down, no contact with the barrier |
 | Drops | Truck dropped from 0.5 m on chunk seams and the middle of every bridge: lands, rests on the road |
