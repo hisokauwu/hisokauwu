@@ -68,7 +68,12 @@ Represa del Norte. Code in `scripts/world/master_sector/`:
 | `master_sector_definition.gd` | zone, local origin (99 000, 54 000), graph roads → 3D road chains, crossing splits, T junctions, spawn |
 | `master_sector_region.gd` | static build (layout, profiles, junctions, pieces, landmarks) + streaming of 2 × 2 km sectors |
 | `master_tile_terrain.gd` | one sector: 8 m grid (model sampled every 16 m), collision, meshes, water |
-| `master_landmarks.gd` | airport (3 200 × 45 m runway, apron, terminal, tower), port (yard, 161 containers, 3 cranes), dam (540 × 50 m), barriers at the zone edge |
+| `master_landmarks.gd` | runway pad (3 200 × 45 m), port (yard, 161 containers, 3 cranes), dam (540 × 50 m), barriers at the zone edge |
+| `master_airport.gd` | the complete airport: taxiway A + 4 connectors, apron with 6 contact stands (jet bridges), 3 remote and 2 cargo stands, 12 parked aircraft, terminal with drop-off kerb and canopy, 2 car parks, control tower, 3 hangars, fire station, cargo terminal (truck docks, yard), warehouse, fuel farm; runway markings (piano keys, 09/27, touchdown zone, aiming point, edge lines), taxiway lines and holding positions, edge / threshold / taxiway / approach lights, signs, windsocks; the landside road from the end of S9 (`M_AEROPUERTO_ACCESO`, 2.6 km, not a graph road) |
+| `building_models.gd` | the user's building models (CC BY 4.0, `assets/models/buildings/`): 20 towers, "Realistic building", "City_building"; tints per copy |
+| `building_kit.gd`, `materials/world/facade.gdshader` | the types the models do not cover (houses, farms, warehouses, shops, offices, apartment blocks): boxes with one facade shader (windows, brick, cladding … drawn in the shader) |
+| `master_town_planner.gd` | where and what (zones around the places), pavements, access roads (a network joined to the map's roads) |
+| `building_set.gd` | one sector's buildings as data (worker thread) → nodes: facades, details, model MultiMeshes, far boxes, access roads, collision |
 | `master_sector_drive.gd/.tscn` | playable scene: same truck, controls, HUD, minimap, full map, dust, recovery as the current world |
 | `master_sector_test.gd` | 21 checks (`--mastertest`), also run in CI |
 
@@ -94,6 +99,20 @@ Results (desktop, 4 cores; no Android device test yet):
 Limits: no device test; thin rivers of the image are not in the land cover; highway interchanges are
 at-grade T junctions; the A4 tunnel is shorter than on the graph (trimmed to rock cover); the port's
 road node is 667 m from the port symbol; the rest of the map (≈ 12 000 km²) is not built in 3D.
+
+## Buildings and airport (2026-12-05)
+The user's models are the main source in the city and the town centres: Ciudad Central's core is
+towers (scale 0.8–1.2), the rings and Villa Verde's centre brick buildings and the brick block, all
+turned to their street with one of a few realistic tints. Houses, farms, warehouses, shops, offices
+and apartment blocks are not in the packs and are made by `BuildingKit` (per-type palettes, no random
+colours). Every building gets an asphalt access road (draped on the terrain, visual only) to the
+nearest road or to a neighbour's access road. The airport is `master_airport.gd` (above).
+
+Recorded for the next phase (NOT done yet, waiting for the building review):
+- A: the white edge lines sit too far inside the road: move them to the real edge of the driving lane
+  and keep a paved shoulder outside them.
+- B: the central concrete barrier is continuous: openings only at interchanges, ramps or designated
+  crossovers (about every 5–8 km, adapted to the layout) with safe U-turns; none for lane changes.
 
 ## Not done yet (phases 6–8)
 3D for the other sectors, LOD for distant sectors, origin shifting (float32), traffic, economy/cargo,

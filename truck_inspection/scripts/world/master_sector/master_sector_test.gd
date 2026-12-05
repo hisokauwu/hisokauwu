@@ -141,6 +141,8 @@ func test_buildings() -> void:
 	var bodies := 0
 	var hulls := 0
 	var access := 0.0
+	var joined := 0
+	var unjoined := 0
 	var model_kinds := ["tower", "brick_mid", "brick_block"]
 	for sk in reg.tiles:
 		var tl: Dictionary = reg.tiles[sk]
@@ -149,6 +151,8 @@ func test_buildings() -> void:
 			continue
 		var bs := ter.buildings
 		access += bs.access_m
+		joined += bs.access_count
+		unjoined += bs.access_missing
 		hulls += bs.hulls.size()
 		for k in bs.counts:
 			counts[k] = int(counts.get(k, 0)) + int(bs.counts[k])
@@ -181,7 +185,7 @@ func test_buildings() -> void:
 			models += int(counts[k])
 		elif k in ["apartments", "shops", "office"]:
 			urban_kit += int(counts[k])
-	info("buildings in the loaded sectors: %s; access roads %.1f km; collision boxes %d of %d" % [counts, access / 1000.0, bodies, hulls])
+	info("buildings in the loaded sectors: %s; access roads %.1f km joining %d buildings (%d without: no road within reach, water or a building in the way); collision boxes %d of %d" % [counts, access / 1000.0, joined, unjoined, bodies, hulls])
 	check("buildings: the user's models are loaded (20 towers of \"Low-poly City Buildings\", \"Realistic building\", \"City_building\")",
 		BuildingModels.ids("tower").size() == 20 and BuildingModels.entries.has("brick_mid") and BuildingModels.entries.has("brick_block"), "%d models" % BuildingModels.entries.size())
 	check("buildings: the user's models are most of the city buildings, every type is built (towers, brick, apartments, shops, offices, houses, warehouses, farms)",
@@ -191,7 +195,8 @@ func test_buildings() -> void:
 		"on a road: %s; in an area: %s" % [", ".join(on_road.slice(0, 5)), ", ".join(in_area.slice(0, 5))])
 	check("buildings: no tree inside a building (ground marked), every building has a collision box",
 		no_block == 0 and bodies == hulls and hulls > 0, "%d unmarked, %d boxes for %d buildings" % [no_block, bodies, hulls])
-	check("buildings: access roads lead from the buildings to the roads", access > 5000.0, "%.1f km" % (access / 1000.0))
+	check("buildings: access roads lead from the buildings to the roads (a network: far buildings join a neighbour's access road), at least 80 % of the buildings joined",
+		access > 5000.0 and joined >= (joined + unjoined) * 0.8, "%.1f km, %d joined, %d not" % [access / 1000.0, joined, unjoined])
 
 
 ## The airport: every part is there, the landside road starts where S9 ends and reaches the

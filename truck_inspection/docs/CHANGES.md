@@ -3,6 +3,19 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-05 – Master map: buildings from the user's models, access roads, complete airport
+* `assets/models/buildings/`: the three supplied packs (CC BY 4.0, byte-identical, credits in
+  `docs/CREDITS.md`); textures imported with VRAM compression.
+* The models are the main source of the city's buildings (towers, brick building, brick block), with
+  scale, turn and tint variation; the other types (houses, farms, warehouses, shops, offices, blocks)
+  come from `BuildingKit` with realistic palettes per type; pavements in the city; denser centres.
+* Access roads: every building joined to the road network (network of draped asphalt strips).
+* Complete airport (`master_airport.gd`) and its landside road from the end of S9.
+* Facade shader: fine patterns fade with distance (no moiré).
+* Tests: buildings (models, types, nothing on roads/areas, trees, collision, access roads), airport
+  (parts, aircraft, cars, landside road) and a drive on the landside road.
+* Not done (next phase, after review): road edge lines (A) and median barrier openings (B).
+
 ## 2026-12-05 – Scania cab textures V2
 * V2 interior atlas on the 11 interior parts only (exterior keeps the original atlas); original files
   unchanged (MD5 checked by the tests); `VehicleConfig.cabin_textures` switches back to "original".
