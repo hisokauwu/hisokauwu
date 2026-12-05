@@ -381,15 +381,14 @@ Full detail in [`WORLD.md`](WORLD.md); Spanish session reports in [`informes/`](
   larger wheel / arrows / pedals, progressive sliding pedals): `vehicle_input.gd`,
   `driving_main.gd`, `i18n.gd`, `ui/driving_controls.gd`, `ui/ui_element.gd`, `ui/ui_menu.gd`,
   `ui/ui_pedal.gd`, `ui/ui_steering_wheel.gd`, the two test files, and a new `ui/ui_slider.gd`.
-  The CI guard (`.github/workflows/godot-android-debug.yml`) still lists only `truck_vehicle.gd`
-  as allowed, so CI fails until the owner approves adding these files to it (see the report
-  `informes/2026-12-05_controles_mapa_polvo.md`).
+  The owner approved adding them to the CI guard's allowed list
+  (`.github/workflows/godot-android-debug.yml`); everything else stays protected.
 * **Minimap and full map:** feathered edge; full map from the region data (`world_full_map.gd`).
 * **Wheel dust:** `wheel_dust.gd`.
 * **Minimap:** circular GPS map at the top right with routing (`world_minimap.gd`,
   `route_planner.gd`).
 * **Terrain cache:** `tools/bake_region.gd` writes `data/regions/*_natural.res` (not in git; CI
   bakes it before the tests and the export). Re-bake after changing a region's landscape.
-* **Tests:** `--worldtest` 103/103, `--drivetest` 150/150, `--viewtest` 79/79 locally (5 Dec 2026); CI blocked by the guard until the owner approves the control files.
+* **Tests:** `--worldtest` 103/103, `--drivetest` 150/150, `--viewtest` 79/79 locally (5 Dec 2026); the CI guard allows the approved control files.
 * **Not measured yet:** frame rate, heat and memory on the Infinix GT30 Pro. Use the clock HUD
   (tap it twice) to read FPS, draw calls and triangles on the phone.

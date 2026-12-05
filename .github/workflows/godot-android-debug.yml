@@ -29,12 +29,27 @@ jobs:
           git diff --stat 6dda37d HEAD
           # The driving scene, its scripts and the assets must not be modified, renamed or deleted
           # (Godot may add missing .uid files).
-          # Allowed on purpose: truck_vehicle.gd (rollover fix requested by the owner: tipped-tyre
-          # contact, bump-stop/damper energy, anti-roll with a wheel in the air, tyre side plates).
+          # Allowed on purpose (approved by the owner):
+          # - truck_vehicle.gd: rollover fix (tipped-tyre contact, bump-stop/damper energy,
+          #   anti-roll with a wheel in the air, tyre side plates);
+          # - the touch controls (5 Dec 2026): steering sensitivity, steering modes A/B, larger
+          #   wheel / arrows / pedals, progressive sliding pedals, CONTROLS menu, and their tests.
+          # Everything else of the driving game stays protected.
+          allowed='truck_inspection/scripts/driving/truck_vehicle.gd
+          truck_inspection/scripts/driving/vehicle_input.gd
+          truck_inspection/scripts/driving/driving_main.gd
+          truck_inspection/scripts/driving/i18n.gd
+          truck_inspection/scripts/driving/drive_test.gd
+          truck_inspection/scripts/driving/drive_view_test.gd
+          truck_inspection/scripts/driving/ui/driving_controls.gd
+          truck_inspection/scripts/driving/ui/ui_element.gd
+          truck_inspection/scripts/driving/ui/ui_menu.gd
+          truck_inspection/scripts/driving/ui/ui_pedal.gd
+          truck_inspection/scripts/driving/ui/ui_steering_wheel.gd'
           protected=$(git diff --name-only --diff-filter=MDRT 6dda37d HEAD -- \
             truck_inspection/scenes truck_inspection/scripts/driving truck_inspection/scripts/inspection_main.gd \
             truck_inspection/assets truck_inspection/export_presets.cfg \
-            | grep -vx 'truck_inspection/scripts/driving/truck_vehicle.gd' || true)
+            | grep -vxF -f <(sed 's/^ *//' <<<"$allowed") || true)
           if [ -n "$protected" ]; then echo "Protected files changed:"; echo "$protected"; exit 1; fi
           # project.godot: only the startup scene may change
           changed=$(git diff -U0 6dda37d HEAD -- truck_inspection/project.godot | grep -E '^[+-][^+-]' || true)
