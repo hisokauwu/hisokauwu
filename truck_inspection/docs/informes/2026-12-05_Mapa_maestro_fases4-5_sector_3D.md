@@ -95,6 +95,10 @@ Conducción automática dentro del sector:
 - El camión para a 12 m del Aeropuerto. En el Puerto para a 679 m, porque el nodo del grafo está a
   667 m del símbolo del puerto (es así en los datos).
 
+**CI de GitHub (commit 803ad7f): todo en verde**: las 4 pruebas, la exportación y la revisión del APK.
+APK: artefacto `truck_drive_debug-arm64-803ad7f7d0752d22107a1c17f4b4206486cbabe0` (unos 120 MB) en
+https://github.com/hisokauwu/hisokauwu/actions/runs/47573111901
+
 **Fallo encontrado en el CI y corregido:** en el servidor de GitHub, Godot se cerraba con un error al
 salir (las pruebas ya habían pasado). La causa era que un cuadro del mapa seguía calculándose en otro
 hilo cuando el juego se cerraba. Ahora el sector espera a que terminen esos cálculos antes de cerrarse
@@ -148,4 +152,5 @@ Fases 4 y 5 del mapa maestro (V2.1):
 - Memoria 317 MB, carga unos 13 s en ordenador.
 - Falta: probar en Android (Infinix GT30 Pro) y construir el resto del mapa.
 - Se abre en: mapa completo -> "Probar sector del mapa maestro".
+- CI en verde, APK: https://github.com/hisokauwu/hisokauwu/actions/runs/47573111901
 ```
