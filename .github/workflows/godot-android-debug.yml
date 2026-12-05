@@ -138,6 +138,13 @@ jobs:
             | tee worldtest.log | grep --line-buffered -E "WORLDTEST|SCRIPT ERROR|Parse Error"
           grep -q "WORLDTEST: PASS" worldtest.log
 
+      - name: Master world map V2.0 data tests (frame, sectors, places, land cover, road graph, GPS; headless)
+        run: |
+          set -o pipefail
+          timeout 600 "$GODOT" --headless --path truck_inspection -s res://scripts/world/master_map/master_map_test.gd 2>&1 \
+            | tee mastermap.log | grep --line-buffered -E "MASTERMAP|SCRIPT ERROR|Parse Error"
+          grep -q "MASTERMAP: PASS" mastermap.log
+
       - name: Export ARM64 debug APK (preset "Android")
         run: |
           mkdir -p build/android

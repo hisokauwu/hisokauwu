@@ -435,3 +435,12 @@ suspension / mass / centre of mass values.
 * Tests: drive test checks the new model (files, materials, 11 interior parts, size, wheel fit,
   steering wheel, eye, cab light, S730 backup); view test: cab screenshots, cockpit brightness,
   steering wheel turning direction.
+
+## Master world map V2.0 – phases 1–3, data only (2026-12-05)
+* Added the source image (`source_originals/master_map_v2/`), the tracing tool
+  (`tools/master_map/trace_master_map.py`), the traced data (`data/master_map/master_map_v2.json`),
+  `scripts/world/master_map/` (`MasterWorld`, `MasterRoadGraph`, `master_map_test.gd`, 23 checks),
+  `docs/MASTER_MAP.md` and `docs/master_map/` images.
+* CI: new step "Master world map V2.0 data tests" (after the world tests). Guard unchanged.
+* **Not changed**: the current playable world, truck, cab, physics, controls, UI, audio, weather.
+  No existing file was modified except the CI workflow (one added step) and this changelog.
