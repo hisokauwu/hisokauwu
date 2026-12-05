@@ -36,6 +36,8 @@ var visual: Node3D
 var model: TruckModel ## the 3D model in use and how it was fitted to the wheels
 var steering_wheel: Node3D
 var _steering_wheel_base: Transform3D
+var steering_wheel_angle := 0.0 ## cabin steering wheel angle shown (rad, about the column, see _update_steering_wheel)
+var _steering_wheel_vel := 0.0
 var _ray := PhysicsRayQueryParameters3D.new()
 var _gravity := Vector3.DOWN * 9.8
 var _raw_compression := {} ## TruckWheel -> unclamped compression of the last tick
@@ -138,7 +140,7 @@ func _physics_process(delta: float) -> void:
 	drivetrain.post_step(_driven_omega(), clutch_sum)
 	_traction_control(delta)
 	_aero()
-	_update_steering_wheel()
+	_update_steering_wheel(delta)
 
 
 ## Thin collision plates on the outer face of each wheel. The wheels themselves are rays, so
@@ -330,12 +332,27 @@ func _understeer_angle(lat_g: float) -> float:
 	return maxf(_slip_for(lat_g / c.grip) - _slip_for(lat_g / (c.grip * c.rear_grip_factor)), 0.0)
 
 
-func _update_steering_wheel() -> void:
+## Cabin steering wheel (display only). The node's origin is the rim centre and its local +Z the
+## column axis (tools/cabina/build_scania_interior.py), so it turns in place about the column.
+## Same convention as TruckInspector: negative = counter-clockwise (a left turn).
+func _update_steering_wheel(dt: float) -> void:
 	if steering_wheel == null:
 		return
-	# Same convention as TruckInspector: rotate about the column (local Z), negative = counter-clockwise.
-	var a := -steer_angle * config.steering_ratio
-	steering_wheel.transform = Transform3D(_steering_wheel_base.basis * Basis(Vector3.BACK, a), _steering_wheel_base.origin)
+	var target := -steer_angle * config.steering_ratio
+	var t := config.steering_wheel_smooth_s
+	if t <= 0.0:
+		steering_wheel_angle = target
+		_steering_wheel_vel = 0.0
+	else:
+		# critically damped follower (exact-step form: stable at any frame time)
+		var w := 2.0 / t
+		var x := w * dt
+		var e := 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+		var change := steering_wheel_angle - target
+		var tmp := (_steering_wheel_vel + w * change) * dt
+		_steering_wheel_vel = (_steering_wheel_vel - w * tmp) * e
+		steering_wheel_angle = target + (change + tmp) * e
+	steering_wheel.transform = Transform3D(_steering_wheel_base.basis * Basis(Vector3.BACK, steering_wheel_angle), _steering_wheel_base.origin)
 
 
 ## Tyre forces, solved together for the whole body (sequential impulses over the four wheels,
@@ -525,6 +542,8 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	linear_velocity = at.basis.z * speed
 	angular_velocity = Vector3.ZERO
 	steer_angle = 0.0
+	steering_wheel_angle = 0.0
+	_steering_wheel_vel = 0.0
 	_steer_limit = PI
 	steer_input = 0.0
 	throttle_input = 0.0

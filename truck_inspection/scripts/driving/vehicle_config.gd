@@ -26,6 +26,11 @@ extends Resource
 ## "scania_interior" (Scania Truck+Interior, with driver's cab, CC BY 4.0), "scania_s730" (Scania
 ## S730 2-Axle 2016, CC BY 4.0, backup) or "tractor_unit" (original model, backup).
 @export_enum("scania_interior", "scania_s730", "tractor_unit") var visual_model := "scania_interior"
+## Cab textures of the "scania_interior" model (visual only): "v2" = Scania Cabin Textures V2 (the
+## darker interior atlas on the 11 INT_* parts only + instrument cluster, GPS screen and control panel
+## on the dashboard); "original" = the model's own atlas, no panels (as in phase 2). The original
+## image files are kept either way; the exterior always uses its original textures.
+@export_enum("v2", "original") var cabin_textures := "v2"
 
 @export_group("Suspension")
 @export var travel_up := 0.12 ## bump travel from the model's ride height
@@ -85,7 +90,15 @@ extends Resource
 ## road wheels further as the speed fell (3.4° → 35° from 80 km/h to a stop) and the truck swung
 ## into the curve.
 @export var steer_open_rate_braking_deg := 0.5
-@export var steering_ratio := 18.0 ## steering-wheel / road-wheel angle
+## Cabin steering wheel / road-wheel angle (display only: the physics steers the road wheels).
+## Heavy trucks: about 20:1 (17–24:1); with max_steer_deg 35 the wheel turns 700° each way, about
+## 3.9 turns lock to lock (was 18).
+@export var steering_ratio := 20.0
+## Cabin steering wheel smoothing (display only, s): a critically damped follower of
+## -steer_angle × steering_ratio, so the wheel eases in and out of a turn and settles on the centre
+## without the corners of the rate-limited road-wheel angle. Steady state is exact; while the angle
+## changes at a constant rate the wheel trails by about rate × this time. 0 = no smoothing.
+@export_range(0.0, 0.2) var steering_wheel_smooth_s := 0.05
 
 @export_group("Visual steering")
 ## Display only (physics, Ackermann and the cabin steering wheel are unchanged): the 3D front wheels

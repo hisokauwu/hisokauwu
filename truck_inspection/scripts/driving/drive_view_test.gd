@@ -28,6 +28,7 @@ func run(p_main: Node3D) -> void:
 	main.input.set_physics_process(false) # M4 part drives the truck's inputs directly
 	await test_cameras()
 	await test_cab_views()
+	await test_cab_v2_views()
 	main.input.set_physics_process(true)
 	ctl = main.controls
 	ctl.layout.file_path = "user://viewtest_controls_layout.cfg"
@@ -1115,5 +1116,106 @@ func test_cab_views() -> void:
 	main.ui_layer.visible = true
 	await _frames(3)
 	await shot("p2_cockpit_ui")
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	await _frames(3)
+
+
+# ------------------------------------------------------------------ cab textures V2
+
+## Orange needle pixels in the live cluster viewport (the needles are drawn in 255/96/40).
+func _needle_pixels(img: Image) -> int:
+	var n := 0
+	for y in range(0, img.get_height(), 2):
+		for x in range(0, img.get_width(), 2):
+			var c := img.get_pixel(x, y)
+			if c.r > 0.85 and c.g > 0.25 and c.g < 0.55 and c.b < 0.3:
+				n += 1
+	return n
+
+
+## Cab with the Scania Cabin Textures V2: cockpit while driving (live cluster), close-ups of the
+## cluster, GPS screen and control panel, the steering wheel turned, and the interior with the
+## original and the V2 atlas from the same camera.
+func test_cab_v2_views() -> void:
+	var m: TruckModel = truck.model
+	if m == null or m.model != "scania_interior" or m.cabin_textures != "v2":
+		return
+	main.ui_layer.visible = false
+	# driving at ~50 km/h in D, engine running
+	truck.handbrake = false
+	truck.place(truck.global_transform, 50.0 / 3.6)
+	truck.drivetrain.start_engine(true)
+	truck.drivetrain.set_selector("D", 50.0 / 3.6)
+	truck.throttle_input = 0.35
+	cam.set_mode(DrivingCamera.Mode.CABIN)
+	cam.look_yaw = 0.0
+	cam.look_pitch = 0.0
+	cam._idle = 0.0
+	await _seconds(1.0)
+	await shot("v2_cockpit_driving")
+	var cl := m.cluster
+	var img := cl.get_texture().get_image()
+	var needles := _needle_pixels(img) if img else 0
+	print("VIEWTEST: cluster at %d km/h, gear %s, %.0f rpm" % [cl.speed_shown, cl.gear_shown, cl.rpm_shown])
+	check("live cluster viewport draws (artwork + both needles) while driving", img != null and img.get_width() == 768 and needles > 150,
+		"%s, %d orange needle pixels; shows %d km/h, gear %s, %.0f rpm (truck %.0f km/h)" % [img.get_size() if img else Vector2i.ZERO, needles,
+			cl.speed_shown, cl.gear_shown, cl.rpm_shown, truck.speed_kmh()])
+	if img:
+		img.save_png(shots.path_join("v2_cluster_viewport.png")) if shots != "" else null
+	# the cluster, the GPS screen and the control panel are inside the cabin camera's view
+	var cam3d := get_viewport().get_camera_3d()
+	var vp := get_viewport().get_visible_rect().size
+	var inview := ""
+	var all_in := true
+	for pn in ["cuadro", "gps", "mandos"]:
+		var c3 := TruckModel.mesh_aabb(m.panel(pn)).get_center()
+		var sp := cam3d.unproject_position(c3)
+		var ok := not cam3d.is_position_behind(c3) and Rect2(Vector2.ZERO, vp).has_point(sp)
+		all_in = all_in and ok
+		inview += "%s at (%.0f %%, %.0f %%); " % [pn, sp.x / vp.x * 100.0, sp.y / vp.y * 100.0]
+	check("cabin camera (driver's eye) sees the cluster, the GPS screen and the control panel", all_in, inview)
+	truck.throttle_input = 0.0
+	truck.brake_input = 1.0
+	await _seconds(3.0)
+	truck.brake_input = 0.0
+	truck.handbrake = true
+	var inv := truck.global_transform.affine_inverse()
+	var eye := m.cabin_eye
+	for sdef in [["v2_cluster", "cuadro", 26.0], ["v2_gps_screen", "gps", 26.0], ["v2_control_panel", "mandos", 26.0]]:
+		var target := inv * TruckModel.mesh_aabb(m.panel(sdef[1])).get_center()
+		# from the driver's eye, moved half-way to the panel (and past the steering wheel rim for the cluster)
+		var from := eye.lerp(target, 0.45)
+		var c := _doc_cam(from, target, sdef[2])
+		await shot(sdef[0])
+		c.queue_free()
+	var dash := inv * TruckModel.mesh_aabb(m.interior_part("salpicadero"))
+	var c_dash := _doc_cam(eye + Vector3(-0.25, -0.05, 0.05), dash.get_center() + Vector3(0.0, 0.08, 0.0), 70.0)
+	await shot("v2_dashboard")
+	c_dash.queue_free()
+	# same camera, original atlas vs V2 atlas
+	var c_int := _doc_cam(Vector3(-0.2, 2.6, 0.45), Vector3(0.1, 2.0, 2.0), 85.0)
+	m.set_cabin_textures("original", truck)
+	await _frames(3)
+	await shot("v2_interior_compare_original")
+	var lum_o := _luma(Rect2(0.0, 0.5, 1.0, 0.5))
+	m.set_cabin_textures("v2", truck)
+	await _frames(3)
+	await shot("v2_interior_compare_v2")
+	var lum_v := _luma(Rect2(0.0, 0.5, 1.0, 0.5))
+	check("switching cab textures at run time: V2 interior is a little darker than the original (restrained dark tint), panels back",
+		lum_v < lum_o and lum_v > lum_o * 0.6 and m.panel("cuadro").visible,
+		"lower half brightness: original %.3f, V2 %.3f" % [lum_o, lum_v])
+	c_int.queue_free()
+	cam.make_current()
+	# steering wheel turned (left, ~1/4 turn) seen from the driver
+	truck.steer_input = 0.28
+	await _seconds(2.0)
+	await shot("v2_cockpit_steering_left")
+	truck.steer_input = 0.0
+	await _seconds(2.0)
+	await shot("v2_cockpit")
+	main.ui_layer.visible = true
+	await _frames(3)
+	await shot("v2_cockpit_ui")
 	cam.set_mode(DrivingCamera.Mode.CHASE)
 	await _frames(3)

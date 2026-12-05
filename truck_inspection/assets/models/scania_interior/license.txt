@@ -17,3 +17,12 @@ the original GLB (source_originals/scania_truckinterior/scania_truckinterior.glb
 regrouped by tools/cabina/build_scania_interior.py: same triangles, UVs and textures; the wheels,
 the steering wheel and 11 interior parts are separate nodes; the interior parts and the steering
 wheel use non-metallic copies of the original materials; headliner and floor use plain colours.
+
+Cab Textures V2 (2026-12-05), files in textures_v2/ (copies, byte-identical, of the package kept in
+source_originals/scania_cabin_textures_v2/): scania_interior_atlas_materials_2048.png is derived from
+this model's own atlas (New_Material01) - a darker tint inside the interior UV islands only - so it is
+covered by the same CC BY 4.0 credit above; the instrument cluster, GPS screen and control panel images
+are new artwork supplied by the project owner. Further changes to the model for them: three new thin
+panel meshes on the dashboard (own UVs), the steering wheel pivot moved to the rim centre, and the
+steering wheel and column tilted 7 degrees down (as an adjustable truck column). The original atlas
+img6_New_Material01.png is unchanged and still used by the exterior.

@@ -20,6 +20,13 @@ file's metadata (`asset.extras`).
   physical wheels like the S730.
 * The attribution is shown on screen in the driving scene (bottom centre).
 * Trademark note: as below – "Scania" names and logos are trademarks of Scania CV AB.
+* **Cab Textures V2** (2026-12-05, `assets/models/scania_interior/textures_v2/`, package kept as
+  received in `source_originals/scania_cabin_textures_v2/`): the interior atlas is **derived from this
+  model's atlas** (darker tint inside the interior UV islands only, 2.3 % of the pixels), so the
+  CC BY credit above covers it; the instrument cluster, GPS screen and control-panel images are new
+  artwork supplied by the project owner. Model changes for them (listed in `license.txt`): three
+  dashboard panel meshes, steering-wheel pivot on the rim centre, wheel and column tilted 7° down.
+  The original atlas is unchanged and still used by the exterior.
 
 ## 3D model of the driving truck until 2026-12-05 (now the backup) – licence known
 

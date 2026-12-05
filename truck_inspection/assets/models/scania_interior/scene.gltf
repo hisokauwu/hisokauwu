@@ -19,7 +19,7 @@
   {
    "name": "ScaniaInterior",
    "nodes": [
-    36
+    39
    ]
   }
  ],
@@ -144,15 +144,15 @@
    "name": "VolanteCabina",
    "mesh": 29,
    "rotation": [
-    0.3547333894948915,
-    0.0954892461844778,
-    -0.23417358994654283,
-    0.9001159680908533
+    0.3144562608873164,
+    -0.00032237142883555084,
+    -0.00015257701495452296,
+    0.9492718961318113
    ],
    "translation": [
-    7.580316230765799,
-    29.907641659426083,
-    29.096354962863987
+    7.922954007097194,
+    29.948789470409103,
+    29.232019622647318
    ]
   },
   {
@@ -192,10 +192,22 @@
    ]
   },
   {
+   "name": "PANEL_cuadro",
+   "mesh": 34
+  },
+  {
+   "name": "PANEL_gps",
+   "mesh": 35
+  },
+  {
+   "name": "PANEL_mandos",
+   "mesh": 36
+  },
+  {
    "name": "DriverEye",
    "translation": [
-    8.372235059738104,
-    36.05125273755869,
+    7.922954007097194,
+    35.802711037283565,
     24.92129978747849
    ]
   },
@@ -245,7 +257,10 @@
     32,
     33,
     34,
-    35
+    35,
+    36,
+    37,
+    38
    ]
   }
  ],
@@ -909,6 +924,51 @@
      "mode": 4
     }
    ]
+  },
+  {
+   "name": "PANEL_cuadro",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 196,
+      "NORMAL": 197,
+      "TEXCOORD_0": 198
+     },
+     "indices": 199,
+     "material": 27,
+     "mode": 4
+    }
+   ]
+  },
+  {
+   "name": "PANEL_gps",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 200,
+      "NORMAL": 201,
+      "TEXCOORD_0": 202
+     },
+     "indices": 203,
+     "material": 28,
+     "mode": 4
+    }
+   ]
+  },
+  {
+   "name": "PANEL_mandos",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 204,
+      "NORMAL": 205,
+      "TEXCOORD_0": 206
+     },
+     "indices": 207,
+     "material": 29,
+     "mode": 4
+    }
+   ]
   }
  ],
  "materials": [
@@ -1250,6 +1310,57 @@
     },
     "metallicFactor": 0.0,
     "roughnessFactor": 0.95
+   }
+  },
+  {
+   "name": "PANEL_cuadro",
+   "doubleSided": true,
+   "extras": {
+    "image": "textures_v2/scania_instrument_cluster_texture_2048x1024.png"
+   },
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.1,
+     0.11,
+     0.12,
+     1.0
+    ],
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.6
+   }
+  },
+  {
+   "name": "PANEL_gps",
+   "doubleSided": true,
+   "extras": {
+    "image": "textures_v2/scania_gps_screen_shell_1024x600.png"
+   },
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.1,
+     0.11,
+     0.12,
+     1.0
+    ],
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.6
+   }
+  },
+  {
+   "name": "PANEL_mandos",
+   "doubleSided": true,
+   "extras": {
+    "image": "textures_v2/scania_dashboard_controls_decal_2048x1024.png"
+   },
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.1,
+     0.11,
+     0.12,
+     1.0
+    ],
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.6
    }
   }
  ],
@@ -2288,14 +2399,14 @@
    "count": 456,
    "type": "VEC3",
    "min": [
-    5.0413899421691895,
-    20.849700927734375,
-    29.49571990966797
+    5.0412821769714355,
+    20.881929397583008,
+    29.341720581054688
    ],
    "max": [
-    10.660289764404297,
-    30.26132583618164,
-    34.55256271362305
+    10.660244941711426,
+    29.986988067626953,
+    35.35222244262695
    ]
   },
   {
@@ -2322,14 +2433,14 @@
    "count": 2179,
    "type": "VEC3",
    "min": [
-    -2.6211133003234863,
-    -2.2222578525543213,
-    -0.18329882621765137
+    -2.446335792541504,
+    -2.9167680740356445,
+    -0.2234792709350586
    ],
    "max": [
-    2.6520907878875732,
-    3.626535177230835,
-    1.3145642280578613
+    2.9217653274536133,
+    2.9218990802764893,
+    1.2538787126541138
    ]
   },
   {
@@ -2356,14 +2467,14 @@
    "count": 2171,
    "type": "VEC3",
    "min": [
-    -2.918182134628296,
-    -2.2222578525543213,
-    -0.18077848851680756
+    -2.9218459129333496,
+    -2.922031879425049,
+    -0.213304340839386
    ],
    "max": [
-    2.9179799556732178,
-    1.9935165643692017,
-    0.2625327706336975
+    2.910275459289551,
+    2.4075119495391846,
+    0.2021409124135971
    ]
   },
   {
@@ -2994,6 +3105,108 @@
    "bufferView": 195,
    "componentType": 5125,
    "count": 48960,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 196,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC3",
+   "min": [
+    6.132585048675537,
+    27.959699630737305,
+    33.025611877441406
+   ],
+   "max": [
+    9.776834487915039,
+    29.989961624145508,
+    33.8206901550293
+   ]
+  },
+  {
+   "bufferView": 197,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 198,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 199,
+   "componentType": 5125,
+   "count": 864,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 200,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC3",
+   "min": [
+    2.248805284500122,
+    29.066120147705078,
+    31.78385353088379
+   ],
+   "max": [
+    4.757071495056152,
+    30.81543731689453,
+    33.16046905517578
+   ]
+  },
+  {
+   "bufferView": 201,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 202,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 203,
+   "componentType": 5125,
+   "count": 864,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 204,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC3",
+   "min": [
+    2.273629903793335,
+    27.57500648498535,
+    31.409690856933594
+   ],
+   "max": [
+    4.709503650665283,
+    29.063339233398438,
+    32.74142074584961
+   ]
+  },
+  {
+   "bufferView": 205,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 206,
+   "componentType": 5126,
+   "count": 175,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 207,
+   "componentType": 5125,
+   "count": 864,
    "type": "SCALAR"
   }
  ],
@@ -4173,12 +4386,84 @@
    "byteOffset": 8020800,
    "byteLength": 195840,
    "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8216640,
+   "byteLength": 2100,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8218740,
+   "byteLength": 2100,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8220840,
+   "byteLength": 1400,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8222240,
+   "byteLength": 3456,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8225696,
+   "byteLength": 2100,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8227796,
+   "byteLength": 2100,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8229896,
+   "byteLength": 1400,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8231296,
+   "byteLength": 3456,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8234752,
+   "byteLength": 2100,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8236852,
+   "byteLength": 2100,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8238952,
+   "byteLength": 1400,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 8240352,
+   "byteLength": 3456,
+   "target": 34963
   }
  ],
  "buffers": [
   {
    "uri": "scene.bin",
-   "byteLength": 8216640
+   "byteLength": 8243808
   }
  ]
 }

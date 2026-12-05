@@ -8,7 +8,8 @@
 ##    exterior AND driver's cab. res://assets/models/scania_interior/scene.gltf, regrouped from the
 ##    unmodified original by tools/cabina/build_scania_interior.py (same triangles, UVs, textures):
 ##    own nodes for the 4 wheels, the steering wheel, the 11 interior parts (INT_*) and the driver's
-##    eye (DriverEye, used for the cabin camera).
+##    eye (DriverEye, used for the cabin camera); plus three dashboard panels (PANEL_*) for the
+##    Scania Cabin Textures V2 (cluster, GPS screen, control panel; see cfg.cabin_textures).
 ##  * "scania_s730": "Scania S730 2-Axle 2016" by Asadawut.Kaewma (Sketchfab), CC BY 4.0 (backup).
 ##    res://assets/models/scania_s730/scene.gltf with scene.bin and textures/ next to it, unmodified.
 ##  * "tractor_unit": the original generic tractor unit (tractor-unit.glb, kept as the backup).
@@ -26,6 +27,18 @@ const INTERIOR_PARTS := ["salpicadero", "cuadro_instrumentos", "consola_central"
 ## Cabin camera pitch for the interior model (rad, negative = down): the road ahead, the top of the
 ## dashboard and the top of the steering wheel rim are all in view from the driver's eye.
 const INTERIOR_CABIN_PITCH := -0.21
+## Scania Cabin Textures V2 (cfg.cabin_textures == "v2"): interior atlas for the 11 INT_* parts only
+## (same UVs as the original atlas, which the exterior keeps), and the three dashboard panels built
+## by tools/cabina/build_scania_interior.py (own meshes and 0..1 UVs on the dashboard band).
+const CABIN_V2_ATLAS := "res://assets/models/scania_interior/textures_v2/scania_interior_atlas_materials_2048.png"
+const PANELS := ["PANEL_cuadro", "PANEL_gps", "PANEL_mandos"]
+## Images of the panels (PANEL_cuadro shows the live CabInstrumentCluster, drawn over its artwork).
+const PANEL_IMAGES := {
+	"PANEL_gps": "res://assets/models/scania_interior/textures_v2/scania_gps_screen_shell_1024x600.png",
+	"PANEL_mandos": "res://assets/models/scania_interior/textures_v2/scania_dashboard_controls_decal_2048x1024.png"}
+## Brightness of the instrument cluster and of the GPS screen: they are backlit, so they are drawn
+## unshaded (the artwork as it is, not darkened by the cab light), times this factor.
+const SCREEN_BRIGHT := 0.9
 const SCANIA_NODE := "ScaniaS730"
 ## Mesh LOD bias of the Scania's meshes (Godot default 1.0; lower = simpler LODs sooner). The model
 ## has 2.09 M triangles; at 1.0 a chase-view frame still drew 1.21 M of them.
@@ -50,6 +63,8 @@ var has_cabin_eye := false ## the model says where the driver's eye is (else the
 var cabin_eye := Vector3.ZERO ## truck frame, metres
 var cabin_pitch := 0.0 ## rad
 var cab_light: CabFillLight ## soft daylight inside the cab (interior model only)
+var cabin_textures := "" ## "v2" or "original" (interior model only)
+var cluster: CabInstrumentCluster ## live instrument cluster (interior model with the V2 textures)
 var scale := 1.0 ## model units -> metres
 ## Fit report (metres, truck frame): visual tyre radius / centre of each wheel as modelled, before the
 ## wheel nodes are put on the physical wheel centres, and the largest correction that needed.
@@ -154,12 +169,82 @@ func build(visual: Node3D, cfg: VehicleConfig, name: String) -> bool:
 			for m in steering_wheel.find_children("*", "MeshInstance3D", true, false) + [steering_wheel]:
 				if m is MeshInstance3D:
 					(m as MeshInstance3D).layers |= CabFillLight.LAYER
+		_apply_cabin_textures(cfg.cabin_textures, visual.get_parent() as TruckVehicle)
 		var marker := root.find_child("CabLight", true, false) as Node3D
 		if marker:
 			cab_light = CabFillLight.new()
 			cab_light.name = "CabFillLight"
 			marker.add_child(cab_light)
 	return true
+
+
+## Cab textures of the interior model: "v2" puts the V2 atlas on the 11 INT_* parts (a copy of each
+## material, so the original materials, the exterior and the image files stay as they are) and shows
+## the dashboard panels; "original" hides the panels and keeps the model's own atlas.
+func set_cabin_textures(set_name: String, truck: TruckVehicle) -> void:
+	if model == "scania_interior":
+		_apply_cabin_textures(set_name, truck)
+
+
+func _apply_cabin_textures(set_name: String, truck: TruckVehicle) -> void:
+	var v2 := set_name == "v2"
+	var atlas: Texture2D = load(CABIN_V2_ATLAS) as Texture2D if v2 else null
+	if v2 and atlas == null:
+		push_error("TruckModel: %s could not be loaded; keeping the original cab textures" % CABIN_V2_ATLAS)
+		v2 = false
+	cabin_textures = "v2" if v2 else "original"
+	var copies := {}
+	for part in INTERIOR_PARTS:
+		var mi := interior_part(part)
+		if mi == null:
+			continue
+		for k in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(k) as StandardMaterial3D
+			if mat == null or not v2:
+				mi.set_surface_override_material(k, null) # the model's own material
+				continue
+			if not copies.has(mat):
+				var cp := mat.duplicate() as StandardMaterial3D
+				cp.albedo_texture = atlas
+				copies[mat] = cp
+			mi.set_surface_override_material(k, copies[mat])
+	for pname in PANELS:
+		var mi := root.find_child(pname, true, false) as MeshInstance3D
+		if mi == null:
+			continue
+		mi.visible = v2
+		if not v2:
+			if cluster and pname == "PANEL_cuadro":
+				cluster.process_mode = Node.PROCESS_MODE_DISABLED
+			continue
+		var mat := mi.get_surface_override_material(0) as StandardMaterial3D
+		if mat == null: # first time: own copy of the material, lit by the cab light, no shadow
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.layers |= CabFillLight.LAYER
+			mat = (mi.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+			mat.albedo_color = Color.WHITE
+			mat.texture_repeat = false
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if PANEL_IMAGES.has(pname):
+				mat.albedo_texture = load(PANEL_IMAGES[pname]) as Texture2D
+			if pname != "PANEL_mandos": # backlit screens
+				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mat.albedo_color = Color(SCREEN_BRIGHT, SCREEN_BRIGHT, SCREEN_BRIGHT)
+			mi.set_surface_override_material(0, mat)
+		if pname == "PANEL_cuadro":
+			if cluster == null:
+				cluster = CabInstrumentCluster.new()
+				cluster.name = "CabInstrumentCluster"
+				cluster.truck = truck
+				mi.add_child(cluster)
+			cluster.process_mode = Node.PROCESS_MODE_INHERIT
+			mat.albedo_texture = cluster.get_texture()
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+
+
+## The dashboard panel PANEL_<name> ("cuadro", "gps", "mandos"), or null.
+func panel(pname: String) -> MeshInstance3D:
+	return root.find_child("PANEL_" + pname, true, false) as MeshInstance3D if root else null
 
 
 ## The interior part node INT_<part> (see INTERIOR_PARTS, plus "techo" / "suelo"), or null.

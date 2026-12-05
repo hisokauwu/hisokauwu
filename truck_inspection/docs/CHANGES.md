@@ -3,6 +3,18 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-05 – Scania cab textures V2
+* V2 interior atlas on the 11 interior parts only (exterior keeps the original atlas); original files
+  unchanged (MD5 checked by the tests); `VehicleConfig.cabin_textures` switches back to "original".
+* New dashboard panels: instrument cluster (live needles, speed, gear; seen through the top opening of
+  the steering wheel), GPS screen shell (on the model's baked screen), control panel (below it). The two
+  screens are unshaded (backlit look); an emissive version washed them out and was dropped.
+* Steering wheel: pivot fixed (was ~5 cm below the rim centre), ratio 18 → 20:1, smoothing, column tilt 7°.
+* Cabin camera on the steering column, 0.80 m above the seat surface.
+* Problem found and fixed: panel images referenced from the glTF hung the first frame on the Mobile
+  renderer (worker-thread deadlock); the game now puts them on at run time.
+* Not done: GPS map, button functions, cluster warning lamps/gauges, mirror reflections, device test.
+
 ## Added (original files, unchanged)
 * `assets/models/tractor-unit.glb` – byte-identical to the archive.
 * `assets/audio/<category>/…` – the 17 audio files, byte-identical, sorted into engine / turbo /

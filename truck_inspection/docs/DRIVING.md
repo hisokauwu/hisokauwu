@@ -184,3 +184,26 @@ Exit code 0 = pass. Details and results in [`TESTING.md`](TESTING.md).
   lights the interior parts (render layer 11) and follows the scene's sun (off at night): without
   global illumination the interior was almost black.
 * Not yet (phase 3): working GPS screen, dashboard buttons, instruments, mirror reflections.
+
+## Scania cab, textures V2 (2026-12-05)
+* `VehicleConfig.cabin_textures`: `"v2"` (default) or `"original"` (phase-2 look). Switchable at run
+  time (`TruckModel.set_cabin_textures`); the original files are untouched (tests check their MD5).
+* V2 interior atlas on the 11 `INT_*` parts only (copies of their materials, original UVs); the exterior
+  keeps the original atlas.
+* Three new dashboard panels (built by `tools/cabina/build_scania_interior.py`, own 0..1 UVs, laid on
+  the dashboard face, projected from the driver's eye, 4 mm in front of it):
+  `PANEL_cuadro` (instrument cluster, centred on the sight line through the top opening of the steering
+  wheel, 27×15 cm), `PANEL_gps` (GPS screen shell, centred on the model's baked screen, 19×13 cm),
+  `PANEL_mandos` (control panel, below the GPS screen, 18×11 cm). Their images are put on by
+  `TruckModel` (referencing them from the glTF hung the Mobile renderer). The two screens are unshaded
+  (backlit: the artwork as it is, ×0.9); the control panel is lit by the cab light.
+* Live instrument cluster (`CabInstrumentCluster`, 768×384 viewport at 20 Hz): the V2 artwork plus the
+  needles (0–3000 rpm, 0–120 km/h, 270° dials measured on the artwork), speed and gear. Display only.
+* Steering wheel: pivot on the rim centre (circle fit, 0.1 mm), turning about the column axis; it was
+  ~5 cm off and wobbled. Ratio 20:1 (3.9 turns lock to lock); a critically damped follower
+  (`steering_wheel_smooth_s` 0.05 s) smooths it; steady state exact, centres with the road wheels.
+  Wheel and column tilted 7° down (the wheel 2.8 cm lower) so the cluster is seen through the wheel.
+* Cabin camera: eye on the steering column (was 3.4 cm to the side) and 0.80 m above the seat's
+  sitting surface (phase 2 measured from the top of the cushion: 2 cm higher): (0.59, 2.65, 1.28) m.
+* Not yet: GPS map/route (the screen shows the static shell), buttons do nothing (artwork only), warning
+  lamps / fuel / air gauges of the cluster, mirror reflections.

@@ -44,6 +44,7 @@ func _run_all() -> void:
 	await test_drop()
 	await test_coast_straight()
 	await test_steer_standstill()
+	await test_cab_live()
 	await test_turn_radius()
 	await test_lane_change()
 	await test_grip()
@@ -201,7 +202,7 @@ func test_steer_standstill() -> void:
 		check("cabin steering wheel: the Scania model has no separate steering-wheel node (not animated)", truck.steering_wheel == null,
 			"model %s" % truck.model.model)
 	else:
-		check("steering wheel turns with the road wheels (18:1)", sw != null and absf(wrapf(sw_angle - expect, -180.0, 180.0)) < 1.0,
+		check("steering wheel turns with the road wheels (%.0f:1)" % truck.config.steering_ratio, sw != null and absf(wrapf(sw_angle - expect, -180.0, 180.0)) < 1.0,
 			"steering wheel %.0f° (mod 360), expected %.0f° = -%.0f° x %.0f" % [sw_angle, expect, rad_to_deg(truck.steer_angle), truck.config.steering_ratio])
 	check("steering at standstill does not move the truck", truck.global_position.length() < 0.05,
 		"moved %.3f m" % truck.global_position.length())
@@ -2316,6 +2317,87 @@ func measure_steering() -> void:
 
 # ---- Scania S730 model and progressive steering (Scania phase) ----
 
+## Cab V2, live parts (display only): the steering wheel follows the road wheels smoothly and
+## centres, and the instrument cluster shows the truck's speed, gear and rpm.
+func test_cab_live() -> void:
+	var c := truck.config
+	var turns := 2.0 * c.max_steer_deg * c.steering_ratio / 360.0
+	check("cabin steering ratio is a heavy-truck one (17-24:1, 3.5-5 turns lock to lock)",
+		c.steering_ratio >= 17.0 and c.steering_ratio <= 24.0 and turns >= 3.5 and turns <= 5.0,
+		"%.0f:1, %.1f turns lock to lock (max road-wheel angle %.0f°)" % [c.steering_ratio, turns, c.max_steer_deg])
+	if truck.steering_wheel == null:
+		return
+	place(Vector3(0.0, 0.0, 0.0))
+	await _ticks(5)
+	var dt := 1.0 / float(Engine.physics_ticks_per_second)
+	var max_lag := 0.0
+	var max_step := 0.0
+	var max_target_step := 0.0
+	var prev := truck.steering_wheel_angle
+	var prev_t := -truck.steer_angle * c.steering_ratio
+	var node_ok := true
+	truck.steer_input = 1.0
+	for i in int(1.6 / dt):
+		await get_tree().physics_frame
+		var target := -truck.steer_angle * c.steering_ratio
+		max_lag = maxf(max_lag, absf(rad_to_deg(target - truck.steering_wheel_angle)))
+		max_step = maxf(max_step, absf(rad_to_deg(truck.steering_wheel_angle - prev)))
+		max_target_step = maxf(max_target_step, absf(rad_to_deg(target - prev_t)))
+		prev = truck.steering_wheel_angle
+		prev_t = target
+		var d: Basis = truck._steering_wheel_base.basis.inverse() * truck.steering_wheel.transform.basis
+		node_ok = node_ok and absf(wrapf(rad_to_deg(d.get_euler().z) - rad_to_deg(truck.steering_wheel_angle), -180.0, 180.0)) < 0.5
+	var held_err := absf(rad_to_deg(-truck.steer_angle * c.steering_ratio - truck.steering_wheel_angle))
+	var rate := c.steer_rate_deg * c.steering_ratio # wheel °/s at parking speed
+	check("cabin steering wheel follows the road wheels smoothly: trails by at most rate x smoothing time, exact when held, never jumps",
+		max_lag < rate * c.steering_wheel_smooth_s * 1.3 + 2.0 and held_err < 0.5 and max_step <= max_target_step + 0.01 and node_ok,
+		"max lag %.1f° of wheel (%.0f°/s x %.2f s = %.0f°), held error %.2f°, largest step per tick %.1f° (road-wheel angle x ratio: %.1f°)" % [
+			max_lag, rate, c.steering_wheel_smooth_s, rate * c.steering_wheel_smooth_s, held_err, max_step, max_target_step])
+	# release: the wheel comes back to the centre and settles there without swinging past it
+	truck.steer_input = 0.0
+	var overshoot := 0.0
+	var t_back := -1.0
+	for i in int(2.5 / dt):
+		await get_tree().physics_frame
+		overshoot = maxf(overshoot, rad_to_deg(truck.steering_wheel_angle)) # it was negative (left turn)
+		if t_back < 0.0 and absf(truck.steer_angle) < 1e-4:
+			t_back = i * dt
+	var left := absf(rad_to_deg(truck.steering_wheel_angle))
+	check("released, the cabin steering wheel returns to the centre with the road wheels and settles (no swing past the centre)",
+		t_back >= 0.0 and left < 0.5 and overshoot < 1.0,
+		"road wheels centred after %.2f s; steering wheel then %.2f° off centre; swing past centre %.2f°" % [t_back, left, overshoot])
+	# instrument cluster: speed, gear and rpm of the truck
+	var m := truck.model
+	if m == null or m.cluster == null:
+		return
+	var cl := m.cluster
+	var a0 := rad_to_deg(CabInstrumentCluster.needle_dir(0.0, 100.0).angle())
+	var a1 := rad_to_deg(CabInstrumentCluster.needle_dir(100.0, 100.0).angle())
+	var am := rad_to_deg(CabInstrumentCluster.needle_dir(50.0, 100.0).angle())
+	check("cluster needles: 0 at the lower left tick (225°), full scale at the lower right (-45°), half scale straight up",
+		absf(a0 - 135.0) < 0.1 and absf(a1 - 45.0) < 0.1 and absf(am + 90.0) < 0.1,
+		"screen angles (y down) %.1f° / %.1f° / %.1f°" % [a0, am, a1])
+	var detail := ""
+	var ok := true
+	for kmh in [0.0, 47.0, 82.0]:
+		place(Vector3(-300.0, 0.0, -300.0))
+		truck.place(truck.global_transform, kmh / 3.6)
+		truck.drivetrain.start_engine(true)
+		truck.drivetrain.set_selector("D" if kmh > 0.0 else "N", kmh / 3.6)
+		truck.throttle_input = 0.3 if kmh > 0.0 else 0.0
+		await _seconds(0.6)
+		var v := roundi(absf(truck.speed_kmh()))
+		var g := CabInstrumentCluster.gear_text(truck.drivetrain)
+		var r := truck.drivetrain.rpm
+		var good := absi(cl.speed_shown - v) <= 2 and cl.gear_shown == g and absf(cl.rpm_shown - r) < maxf(80.0, r * 0.1)
+		ok = ok and good
+		detail += "%.0f km/h: shows %d km/h (truck %d), gear %s (%s), %.0f rpm (%.0f); " % [kmh, cl.speed_shown, v, cl.gear_shown, g, cl.rpm_shown, r]
+	truck.throttle_input = 0.0
+	check("instrument cluster shows the truck's speed, gear and rpm (updated 20 times a second), engine running, in D",
+		ok and cl.rpm_shown > 400.0 and cl.gear_shown.begins_with("A"), detail)
+	truck.drivetrain.set_selector("N", 0.0)
+
+
 ## The truck model: the "Scania Truck+Interior" cab model (default) or the S730 (backup), loaded
 ## from scene.gltf (with scene.bin and textures/), every wheel on its physical wheel, tyres on the
 ## ground (no floating, no clipping), wheels spin at v / r and only the front ones steer, all
@@ -2514,6 +2596,192 @@ func _s730_model_checks(m: TruckModel) -> void:
 ## The "Scania Truck+Interior" model (default): files, materials of the exterior and of the 11
 ## interior parts (original atlas texture and UVs), size, steering wheel, driver's eye, cab light;
 ## and the S730 backup still loads.
+## Lowest part of the cluster artwork that must be seen past the steering-wheel hub: the dial rings
+## end 13 % above its bottom edge (below: the "ENGINE • AIR • FUEL • WARNINGS" label line).
+const CLUSTER_MIN_VISIBLE := 0.13
+
+
+## Steering wheel node: origin on the rim centre, local +Z on the column (the rim lies in local XY).
+func _steering_wheel_geometry_checks(m: TruckModel, eye: Vector3) -> void:
+	var sw := m.steering_wheel
+	var pts := PackedVector3Array()
+	for n in sw.find_children("*", "MeshInstance3D", true, false) + [sw]:
+		var mi := n as MeshInstance3D
+		if mi == null:
+			continue
+		var to_sw := sw.global_transform.affine_inverse() * mi.global_transform
+		for k in mi.mesh.get_surface_count():
+			for v in mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+				pts.append(to_sw * v)
+	# outermost vertex per 15° sector = the rim; centre and plane from those
+	var outer := []
+	for k in 24:
+		outer.append(Vector3.ZERO)
+	for p in pts:
+		var sec := int(floor((atan2(p.y, p.x) + PI) / TAU * 24.0)) % 24
+		if Vector2(p.x, p.y).length() > Vector2(outer[sec].x, outer[sec].y).length():
+			outer[sec] = p
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	var rmin := INF
+	var rmax := 0.0
+	var zmin := INF
+	var zmax := -INF
+	for p: Vector3 in outer:
+		lo = lo.min(Vector2(p.x, p.y))
+		hi = hi.max(Vector2(p.x, p.y))
+		rmin = minf(rmin, Vector2(p.x, p.y).length())
+		rmax = maxf(rmax, Vector2(p.x, p.y).length())
+		zmin = minf(zmin, p.z)
+		zmax = maxf(zmax, p.z)
+	var s := m.scale
+	var off := (lo + hi) * 0.5 * s
+	# tilt of the rim plane: mean z of the right/left and top/bottom quarters of the rim
+	var zq := [0.0, 0.0, 0.0, 0.0]
+	var nq := [0, 0, 0, 0]
+	for p in pts: # all vertices of the rim tube (outer 3.5 cm), front and back alike
+		if Vector2(p.x, p.y).length() < rmin - 0.035 / s:
+			continue
+		var q := int(floor((atan2(p.y, p.x) + PI * 1.25) / (PI * 0.5))) % 4
+		zq[q] += p.z
+		nq[q] += 1
+	for q in 4:
+		zq[q] /= maxf(nq[q], 1)
+	var r_avg := (rmin + rmax) * 0.5
+	var tilt := rad_to_deg(maxf(absf(atan2(zq[0] - zq[2], 2.0 * r_avg)), absf(atan2(zq[1] - zq[3], 2.0 * r_avg))))
+	check("cabin steering wheel pivot on the rim centre, rotation axis = column (rim is a circle about the pivot, in the plane normal to the axis)",
+		off.length() < 0.005 and (rmax - rmin) * s < 0.006 and tilt < 1.5 and absf(zmin + zmax) * 0.5 * s < 0.03,
+		"rim centre off the pivot by %.1f mm, rim radius %.3f…%.3f m, rim plane tilted %.2f° to the axis, rim depth %.0f…%.0f mm" % [
+			off.length() * 1000.0, rmin * s, rmax * s, tilt, zmin * s * 1000.0, zmax * s * 1000.0])
+	# the instrument cluster is seen between the hub and the rim (top opening of the wheel)
+	var open_lo := INF
+	var open_hi := INF
+	var ys := []
+	for p in pts:
+		if absf(p.x) * s < 0.01 and p.y > 0.0:
+			ys.append(p.y * s)
+	ys.sort()
+	var best := 0.0
+	for i in ys.size() - 1:
+		if ys[i + 1] - ys[i] > best:
+			best = ys[i + 1] - ys[i]
+			open_lo = ys[i]
+			open_hi = ys[i + 1]
+	var cl := m.panel("cuadro")
+	var inv := truck.global_transform.affine_inverse()
+	var sw_xf := inv * sw.global_transform
+	var axis := sw_xf.basis.z.normalized()
+	# points of the cluster panel on its vertical centre line, by UV (v = 1 bottom … 0 top)
+	var arr := cl.mesh.surface_get_arrays(0)
+	var pv := arr[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var puv := arr[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+	var to_truck := inv * cl.global_transform
+	var at := func(h: float) -> Vector3: # h = height fraction from the bottom
+		var best_lo := -1
+		var best_hi := -1
+		for i in pv.size():
+			if absf(puv[i].x - 0.5) > 0.01:
+				continue
+			var hv := 1.0 - puv[i].y
+			if hv <= h + 1e-4 and (best_lo < 0 or hv > 1.0 - puv[best_lo].y):
+				best_lo = i
+			if hv >= h - 1e-4 and (best_hi < 0 or hv < 1.0 - puv[best_hi].y):
+				best_hi = i
+		var h0 := 1.0 - puv[best_lo].y
+		var h1 := 1.0 - puv[best_hi].y
+		var f := 0.0 if h1 - h0 < 1e-6 else (h - h0) / (h1 - h0)
+		return to_truck * pv[best_lo].lerp(pv[best_hi], f)
+	var hits := []
+	var all_in := true
+	for h in [0.0, CLUSTER_MIN_VISIBLE, 0.5, 1.0]:
+		var target: Vector3 = at.call(h)
+		var d := target - eye
+		var k := (sw_xf.origin - eye).dot(axis) / d.dot(axis)
+		var q := eye + d * k - sw_xf.origin
+		var r := (q - axis * q.dot(axis)).length()
+		hits.append(r)
+		if h >= CLUSTER_MIN_VISIBLE:
+			all_in = all_in and r > open_lo + 0.003 and r < open_hi - 0.003
+	check("from the driver's eye the instrument cluster (both dials and the centre display: %.0f %%–100 %% of its height) is seen through the top opening of the steering wheel" % (CLUSTER_MIN_VISIBLE * 100.0),
+		all_in, "sight lines (bottom edge / %.0f %% / middle / top of the cluster) cross the wheel at %.3f / %.3f / %.3f / %.3f m from its centre; opening between hub and rim %.3f…%.3f m (below %.0f %%: the label line of the artwork, may be behind the hub)" % [
+			CLUSTER_MIN_VISIBLE * 100.0, hits[0], hits[1], hits[2], hits[3], open_lo, open_hi, CLUSTER_MIN_VISIBLE * 100.0])
+	await _ticks(1)
+
+
+## The three V2 dashboard panels: visible, own 0..1 UVs, on the dashboard, facing the driver, apart.
+func _panel_checks(m: TruckModel, eye: Vector3) -> void:
+	var inv := truck.global_transform.affine_inverse()
+	var dash := inv * TruckModel.mesh_aabb(m.interior_part("salpicadero")).merge(TruckModel.mesh_aabb(m.interior_part("cuadro_instrumentos")))
+	var ok := true
+	var txt := ""
+	var boxes := []
+	for pn in ["cuadro", "gps", "mandos"]:
+		var mi := m.panel(pn)
+		if mi == null:
+			ok = false
+			txt += "%s missing; " % pn
+			continue
+		var arr := mi.mesh.surface_get_arrays(0)
+		var uv := arr[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+		var ulo := Vector2(INF, INF)
+		var uhi := Vector2(-INF, -INF)
+		for u in uv:
+			ulo = ulo.min(u)
+			uhi = uhi.max(u)
+		var bb := inv * TruckModel.mesh_aabb(mi)
+		var nrm := (inv.basis * (mi.global_transform.basis * (arr[Mesh.ARRAY_NORMAL] as PackedVector3Array)[0])).normalized()
+		var faces := nrm.dot((eye - bb.get_center()).normalized())
+		var mat := mi.get_active_material(0) as BaseMaterial3D
+		var good := mi.visible and ulo.is_equal_approx(Vector2.ZERO) and uhi.is_equal_approx(Vector2.ONE) \
+			and dash.grow(0.01).encloses(bb) and faces > 0.5 and mat != null and mat.albedo_texture != null
+		ok = ok and good
+		if not good:
+			txt += "[%s bad: vis %s uv %s..%s in-dash %s] " % [pn, mi.visible, ulo, uhi, dash.grow(0.01).encloses(bb)]
+		# the panel's vertices (truck frame) and its own "up the face" direction (from its UVs: v = 0 at the top)
+		var pts := PackedVector3Array()
+		for v in arr[Mesh.ARRAY_VERTEX] as PackedVector3Array:
+			pts.append(inv * (mi.global_transform * v))
+		var up := Vector3.ZERO # bottom-left corner (uv 0,1) to top-left corner (uv 0,0)
+		for i in uv.size():
+			if uv[i].is_equal_approx(Vector2(0, 1)):
+				up -= pts[i]
+			elif uv[i].is_equal_approx(Vector2.ZERO):
+				up += pts[i]
+		up -= nrm * up.dot(nrm)
+		boxes.append([pts, up.normalized()])
+		txt += "%s %.0fx%.0f cm at (%.2f, %.2f, %.2f), faces driver %.2f, tex %s; " % [pn, bb.size.x * 100.0, bb.size.y * 100.0,
+			bb.get_center().x, bb.get_center().y, bb.get_center().z, faces,
+			mat.albedo_texture.resource_path.get_file() if mat and mat.albedo_texture and mat.albedo_texture.resource_path != "" else "(live viewport)"]
+	# no overlap: each pair is separated along the truck's x, y or z axis or along a panel's "up" (the
+	# panels lie on a slanted, bent face, so their 3D boxes can touch while the panels do not)
+	var apart := boxes.size() == 3
+	var gaps := []
+	for pair in ([[0, 1], [0, 2], [1, 2]] if apart else []):
+		var best := -INF
+		for axis in [Vector3.RIGHT, Vector3.UP, Vector3.BACK, boxes[pair[0]][1], boxes[pair[1]][1]]:
+			var r := []
+			for k in pair:
+				var lo := INF
+				var hi := -INF
+				for q in boxes[k][0] as PackedVector3Array:
+					lo = minf(lo, q.dot(axis))
+					hi = maxf(hi, q.dot(axis))
+				r.append(Vector2(lo, hi))
+			best = maxf(best, maxf(r[1].x - r[0].y, r[0].x - r[1].y))
+		gaps.append(best)
+		apart = apart and best > 0.005
+	if gaps.size() == 3:
+		txt += "gaps (> 0.5 cm) cluster-gps %.1f, cluster-controls %.1f, gps-controls %.1f cm" % [gaps[0] * 100.0, gaps[1] * 100.0, gaps[2] * 100.0]
+	check("V2 dashboard panels (cluster, GPS screen, control panel): visible, own 0..1 UVs, on the dashboard, facing the driver, not overlapping",
+		ok and apart, txt)
+	var cl := m.panel("cuadro")
+	var cmat := cl.get_active_material(0) as BaseMaterial3D if cl else null
+	check("instrument cluster panel shows the live cluster viewport (artwork + needles, speed, gear)",
+		m.cluster != null and cmat != null and cmat.albedo_texture == m.cluster.get_texture() and m.cluster.truck == truck,
+		"cluster %s" % m.cluster)
+	await _ticks(1)
+
+
 func _interior_model_checks(m: TruckModel) -> void:
 	var tractor := truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) as Node3D
 	check("Scania Truck+Interior model in use, original tractor unit kept (hidden) as backup",
@@ -2521,10 +2789,23 @@ func _interior_model_checks(m: TruckModel) -> void:
 	var missing := []
 	for f in ["scene.gltf", "scene.bin", "license.txt", "textures/img0_0___Default.jpg", "textures/img1_3___Default.png",
 			"textures/img2_4___Default.png", "textures/img3_6___Default.png", "textures/img4_7___Default.png",
-			"textures/img5_9___Default.png", "textures/img6_New_Material01.png", "textures/img7_2___Default.png"]:
+			"textures/img5_9___Default.png", "textures/img6_New_Material01.png", "textures/img7_2___Default.png",
+			"textures_v2/scania_interior_atlas_materials_2048.png", "textures_v2/scania_dashboard_controls_decal_2048x1024.png",
+			"textures_v2/scania_instrument_cluster_texture_2048x1024.png", "textures_v2/scania_gps_screen_shell_1024x600.png"]:
 		if not FileAccess.file_exists("res://assets/models/scania_interior/" + f):
 			missing.append(f)
-	check("model files in place: scene.gltf, scene.bin, license.txt, the 8 original textures", missing.is_empty(), "missing %s" % [missing])
+	check("model files in place: scene.gltf, scene.bin, license.txt, the 8 original textures, the 4 V2 textures", missing.is_empty(), "missing %s" % [missing])
+	# the original atlas and the V2 images are the files as received (nothing overwritten)
+	var md5 := {"textures/img6_New_Material01.png": "7c11e42a76b23112a95c2dc413804a5b",
+		"textures_v2/scania_interior_atlas_materials_2048.png": "90ec24baa861680066a7f98305d614a9",
+		"textures_v2/scania_dashboard_controls_decal_2048x1024.png": "d1b7748951e0009ab8f25de85cc38b03",
+		"textures_v2/scania_instrument_cluster_texture_2048x1024.png": "8ac565bdf5563cae48619a4eaa9b6606",
+		"textures_v2/scania_gps_screen_shell_1024x600.png": "f59a87877bbe8de2a29a6d1f574ecaba"}
+	var changed := []
+	for f in md5:
+		if FileAccess.get_md5("res://assets/models/scania_interior/" + f) != md5[f]:
+			changed.append(f)
+	check("original atlas kept byte-identical; V2 images are the files as received", changed.is_empty(), "changed %s" % [changed])
 	# every surface has its material; exterior keeps the original materials
 	var meshes: Array = m.root.find_children("*", "MeshInstance3D", true, false)
 	for n in m.wheel_nodes:
@@ -2533,40 +2814,53 @@ func _interior_model_checks(m: TruckModel) -> void:
 	var no_mat := 0
 	var surfaces := 0
 	var tris := 0
+	var panel_tris := 0
+	var ext_atlas := {}
 	for mi: MeshInstance3D in meshes:
 		for k in mi.mesh.get_surface_count():
 			surfaces += 1
 			var arr := mi.mesh.surface_get_arrays(k)
-			tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			var nt := (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			if mi.name.begins_with("PANEL_"):
+				panel_tris += nt
+			else:
+				tris += nt
+			var am := mi.get_active_material(k) as BaseMaterial3D
+			if am and am.resource_name == "New_Material01" and am.albedo_texture:
+				ext_atlas[am.albedo_texture.resource_path.get_file()] = true
 			var mat := mi.get_active_material(k) as BaseMaterial3D
 			if mat == null:
 				no_mat += 1
 			else:
 				names[mat.resource_name] = true
 	var want := ["New_Material01", "2___Default", "3___Default", "4___Default", "5___Default", "6___Default",
-		"7___Default", "9___Default", "Chrome", "HL_Glass", "Material__01", "Material__02", "INT_volante", "INT_techo", "INT_suelo"]
+		"7___Default", "9___Default", "Chrome", "HL_Glass", "Material__01", "Material__02", "INT_volante", "INT_techo", "INT_suelo",
+		"PANEL_cuadro", "PANEL_gps", "PANEL_mandos"]
 	for p in TruckModel.INTERIOR_PARTS:
 		want.append("INT_" + p)
 	var lacking := want.filter(func(x): return not names.has(x))
-	check("all %d meshes / %d surfaces have their material: 12 original + 14 interior materials" % [meshes.size(), surfaces],
+	check("all %d meshes / %d surfaces have their material: 12 original + 14 interior + 3 panel materials" % [meshes.size(), surfaces],
 		no_mat == 0 and lacking.is_empty() and names.size() == want.size(),
 		"%d materials; missing %s; surfaces without material %d" % [names.size(), lacking, no_mat])
-	check("all 204 840 triangles of the original model are there", tris == 204840, "%d triangles" % tris)
-	# the 11 interior parts: own node, original atlas texture (original UVs), non-metallic, on the cab layer
+	check("all 204 840 triangles of the original model are there (+ 3 dashboard panels of 288)", tris == 204840 and panel_tris == 864,
+		"%d triangles, panels %d" % [tris, panel_tris])
+	check("exterior keeps the ORIGINAL atlas (the V2 atlas is only on the interior parts)",
+		ext_atlas.keys() == ["img6_New_Material01.png"], "exterior New_Material01 textures %s" % [ext_atlas.keys()])
+	# the 11 interior parts: own node, V2 atlas (original UVs), non-metallic, on the cab layer
 	var atlas_ok := true
 	var txt := ""
 	for p in TruckModel.INTERIOR_PARTS:
 		var mi := m.interior_part(p)
 		var mat := mi.get_active_material(0) as BaseMaterial3D if mi else null
 		var tex := mat.albedo_texture.resource_path if mat and mat.albedo_texture else ""
-		var ok := mi != null and mi.visible and mat != null and tex.ends_with("img6_New_Material01.png") \
+		var ok := mi != null and mi.visible and mat != null and tex.ends_with("scania_interior_atlas_materials_2048.png") \
 			and mat.metallic == 0.0 and (mi.layers & CabFillLight.LAYER) != 0
 		atlas_ok = atlas_ok and ok
 		if not ok:
 			txt += "%s: %s %s; " % [p, mi, tex]
 	var techo := m.interior_part("techo")
 	var suelo := m.interior_part("suelo")
-	check("11 interior parts: own node, original atlas texture + UVs, non-metallic, lit by the cab light; headliner and floor present",
+	check("11 interior parts: own node, V2 interior atlas on the original UVs, non-metallic, lit by the cab light; headliner and floor present",
 		atlas_ok and techo != null and suelo != null, txt if txt != "" else "ok")
 	# size (truck frame), predicted from the model file at the fitted scale (0.0746 m/unit: tyre
 	# 6.97 units -> 0.52 m): 82.4 units long, top 47.6 units above the front wheel centre (+0.52 m),
@@ -2591,8 +2885,8 @@ func _interior_model_checks(m: TruckModel) -> void:
 	var eye := m.cabin_eye
 	var roof := inv * TruckModel.mesh_aabb(techo)
 	var cushion := inv * TruckModel.mesh_aabb(m.root.find_child("INT_asiento_conductor", true, false))
-	check("driver's eye over the driver's seat, under the headliner, ~0.2-0.3 m higher than the old cabin camera",
-		m.has_cabin_eye and eye.x > seat.position.x and eye.x < seat.end.x and eye.y < roof.position.y - 0.2
+	check("driver's eye over the driver's seat, on the steering column, under the headliner, 0.15-0.35 m higher than the old cabin camera",
+		m.has_cabin_eye and eye.x > seat.position.x and eye.x < seat.end.x and eye.y < roof.position.y - 0.2 and absf(eye.x - swp.x) < 0.01
 		and eye.y - DrivingCamera.CABIN_EYE.y > 0.15 and eye.y - DrivingCamera.CABIN_EYE.y < 0.35 and eye.z > seat.position.z and eye.z < swp.z,
 		"eye (%.2f, %.2f, %.2f), old (%.2f, %.2f, %.2f): +%.0f cm; headliner from y %.2f; seat top y %.2f" % [eye.x, eye.y, eye.z,
 			DrivingCamera.CABIN_EYE.x, DrivingCamera.CABIN_EYE.y, DrivingCamera.CABIN_EYE.z, (eye.y - DrivingCamera.CABIN_EYE.y) * 100.0, roof.position.y, cushion.end.y])
@@ -2602,6 +2896,26 @@ func _interior_model_checks(m: TruckModel) -> void:
 		m.cab_light != null and m.cab_light.light_cull_mask == CabFillLight.LAYER and not m.cab_light.shadow_enabled
 		and m.cab_light.light_energy > 0.0 and (inv * m.cab_light.global_position).y < roof.position.y,
 		"energy %.2f" % (m.cab_light.light_energy if m.cab_light else -1.0))
+	await _steering_wheel_geometry_checks(m, eye)
+	await _panel_checks(m, eye)
+	# the "original" cab textures still work (scratch model)
+	var cfg2 := truck.config.duplicate() as VehicleConfig
+	cfg2.cabin_textures = "original"
+	var scratch0 := Node3D.new()
+	truck.add_child(scratch0)
+	var orig := TruckModel.new()
+	var ok0 := orig.build(scratch0, cfg2, "scania_interior")
+	var sal := orig.interior_part("salpicadero")
+	var sal_tex: String = (sal.get_active_material(0) as BaseMaterial3D).albedo_texture.resource_path.get_file() if sal else ""
+	var pan_vis := false
+	for pn in TruckModel.PANELS:
+		var pm := orig.root.find_child(pn, true, false) as MeshInstance3D
+		pan_vis = pan_vis or (pm != null and pm.visible)
+	check("option cabin_textures = \"original\": original atlas on the interior, no panels, no live cluster (switch back without rebuilding)",
+		ok0 and orig.cabin_textures == "original" and sal_tex == "img6_New_Material01.png" and not pan_vis and orig.cluster == null,
+		"set %s, dashboard texture %s, panels visible %s" % [orig.cabin_textures, sal_tex, pan_vis])
+	scratch0.queue_free()
+	await _ticks(2)
 	# backups: the S730 still loads and fits (built on a scratch node, then freed)
 	var scratch := Node3D.new()
 	truck.add_child(scratch)
