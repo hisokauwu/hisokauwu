@@ -322,3 +322,22 @@ repository root (`scripts/`, `shaders/`) is untouched.
   cancelling; deceleration, jerk, no reverse torque while rolling forward, no wheel lock, heading,
   release of the brakes. Layout on 7 screen shapes and with a camera cut-out, new positions,
   multitouch of the moved controls. Language: default, translations complete, menu switch, saved.
+
+## Progressive minimap route (F1) and physics measurements (F2)
+
+* Minimap (`scripts/world/world_minimap.gd`): the red route is drawn only from the truck's
+  projection on it to the destination, so the driven part disappears as the truck advances
+  (projection at 20 Hz, searched 300 m ahead of the last progress, never backwards; the remaining
+  distance is the remaining route length). The destination flag stays. More than 30 m off the
+  route nothing is erased; the 2 s check recomputes the route from the truck's current position.
+  The full map uses the same route layer, so both show the same remaining route.
+* Tests (`world_test.gd`, `test_route_progress`): 3 routes followed 4 m at a time (truck stop →
+  industrial park, highway → viewpoint through the hairpins, and the other way): the drawn route
+  only shortens (≤ 7 m per step; at sharp junction corners the geometric bound 4 + 6·tan(θ/2) m),
+  starts within 3.6 m of the truck, ends at the destination and equals the distance to go; off the
+  route nothing is erased and the route is recomputed from the truck; minimap and full map match.
+* Physics measurements (`drive_test.gd`, `-- --drivetest --measure`, optional
+  `--whatif=name=value,...` to measure a proposal in memory): acceleration, top speed with and
+  without the limiter, 7 % downhill, straight braking, steering steps, braking with steering and
+  braking in an R 250 m curve. They print values only; no pass/fail, the 150 drive checks are
+  unchanged. No physics value was changed.

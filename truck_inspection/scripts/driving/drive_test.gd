@@ -14,6 +14,13 @@ func run(p_main: Node3D) -> void:
 	truck = main.truck
 	main.input.set_physics_process(false) # the tests drive the truck's inputs directly
 	await _ticks(2)
+	if "--measure" in OS.get_cmdline_user_args():
+		await measure_physics()
+		main.sound._exit_tree()
+		OS.delay_msec(300)
+		await _ticks(2)
+		get_tree().quit(0)
+		return
 	await test_settle_flat()
 	await test_drop()
 	await test_coast_straight()
@@ -1447,4 +1454,347 @@ func test_cost() -> void:
 	print("DRIVETEST: info vehicle script cost on this CPU: avg %.0f µs, worst %d µs per physics tick (60 Hz -> %.2f ms per second of driving)" % [avg, worst, avg * 60.0 / 1000.0])
 	check("vehicle simulation is cheap (< 1 ms per tick here)", avg < 1000.0, "avg %.0f µs" % avg)
 	truck.throttle_input = 0.0
+	truck.steer_input = 0.0
+
+
+
+# ------------------------------------------------------------------ physics measurements (F2)
+# `-- --drivetest --measure` runs only these. They MEASURE the current handling and print it; they
+# change no physics value and pass or fail nothing (the 150 checks above are unchanged). Extra flat
+# and 7 % downhill strips are added to the test area for them (test geometry only).
+
+const M_STRIP_X := -960.0 ## 10 km flat strip along +z (top at y = 0)
+const M_DOWN_X := 960.0 ## 4 km downhill strip, 7 %, along +z
+const M_DOWN_GRADE := 0.07
+const M_CIRCLE := Vector3(-500.0, 0.0, 300.0) ## centre of the R 250 m circle
+const M_R := 250.0
+var _mlines: Array[String] = []
+
+
+func _m(label: String, value: String) -> void:
+	_mlines.append("%s: %s" % [label, value])
+	print("MEASURE: %s: %s" % [label, value])
+
+
+func _m_strip(pos: Vector3, size: Vector3, basis := Basis()) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	cs.shape = shape
+	body.add_child(cs)
+	main.add_child(body)
+	body.global_transform = Transform3D(basis, pos)
+
+
+## Surface point of the downhill strip at z.
+func _m_down_y(z: float) -> float:
+	return (3000.0 - z) * M_DOWN_GRADE
+
+
+func _m_running(xf: Transform3D, kmh: float) -> void:
+	place(xf.origin)
+	truck.drivetrain.start_engine(true)
+	truck.place(xf, kmh / 3.6)
+	truck.drivetrain.set_selector("D", kmh / 3.6)
+	truck.handbrake = false
+
+
+func _m_hold(target_kmh: float) -> void:
+	var e := target_kmh - truck.speed_kmh()
+	truck.throttle_input = clampf(e * 0.25, 0.0, 1.0)
+	truck.brake_input = clampf(-e * 0.2, 0.0, 1.0)
+
+
+func _m_vel() -> Vector2:
+	var b := truck.global_transform.basis
+	return Vector2(truck.linear_velocity.dot(b.x), truck.linear_velocity.dot(b.z)) # (lateral + left, forward)
+
+
+func _m_beta_deg() -> float:
+	var v := _m_vel()
+	return rad_to_deg(atan2(v.x, maxf(absf(v.y), 0.5))) if v.length() > 1.0 else 0.0
+
+
+func measure_physics() -> void:
+	var c := truck.config
+	# `--whatif=name=value,...`: measure a proposal. The values are set on the loaded config in
+	# memory for this run only (nothing is saved; the protected files keep their values).
+	# torque_scale=k multiplies the torque curve.
+	for a: String in OS.get_cmdline_user_args():
+		if not a.begins_with("--whatif="):
+			continue
+		for kv: String in a.trim_prefix("--whatif=").split(",", false):
+			var parts := kv.split("=")
+			if parts[0] == "torque_scale":
+				var tq := c.torque_nm.duplicate()
+				for k in tq.size():
+					tq[k] *= float(parts[1])
+				c.torque_nm = tq
+			elif parts[0] in c:
+				c.set(parts[0], float(parts[1]))
+			else:
+				push_error("whatif: no config value %s" % parts[0])
+				continue
+			_m("what-if", "%s = %s" % [parts[0], parts[1]])
+	_m("truck", "mass %.0f kg, peak torque %.0f N·m, gears %d, final drive %.2f, wheel radius %.2f m, speed limit %.0f km/h" % [
+		c.mass, Array(c.torque_nm).max(), c.gear_ratios.size(), c.final_drive, c.wheel_radius, c.speed_limit_kmh])
+	var pk := 0.0
+	for k in c.torque_rpm.size():
+		pk = maxf(pk, c.torque_nm[k] * c.torque_rpm[k] * TAU / 60.0)
+	_m("power", "peak %.0f kW, %.1f kW/t unladen" % [pk / 1000.0, pk / c.mass])
+	var bf := (2.0 * c.brake_torque_front + 2.0 * c.brake_torque_rear) / c.wheel_radius
+	_m("brake capacity", "%.0f kN = %.2f g at the unladen mass (grip %.2f)" % [bf / 1000.0, bf / (c.mass * 9.8), c.grip])
+	var top_theory := c.max_rpm / 60.0 * TAU / (c.gear_ratios[c.gear_ratios.size() - 1] * c.final_drive) * c.wheel_radius * 3.6
+	_m("top gear at the governor", "%.0f km/h (without the limiter)" % top_theory)
+	_m_strip(Vector3(M_STRIP_X, -1.0, 4000.0), Vector3(30.0, 2.0, 10000.0))
+	var th := atan(M_DOWN_GRADE)
+	var bas := Basis(Vector3.RIGHT, th)
+	_m_strip(Vector3(M_DOWN_X, _m_down_y(1000.0), 1000.0) - bas.y * 1.0, Vector3(30.0, 2.0, 4000.0 / cos(th) + 20.0), bas)
+	await _ticks(2)
+	await _m_accel()
+	await _m_top_speed()
+	await _m_downhill()
+	await _m_brake_straight()
+	await _m_steer_step()
+	await _m_brake_and_steer()
+	await _m_brake_in_curve()
+	print("MEASURE: ---- summary ----")
+	for l in _mlines:
+		print("MEASURE| ", l)
+
+
+## Full throttle from rest on the flat (D, limiter on): times to 30 / 50 / 60 / 80 / 88 km/h.
+func _m_accel() -> void:
+	place(Vector3(M_STRIP_X, 0.0, -950.0))
+	drive_off()
+	await _seconds(0.5)
+	truck.throttle_input = 1.0
+	var marks := [30.0, 50.0, 60.0, 80.0, 88.0]
+	var times := {}
+	var t := 0.0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var z0 := truck.global_position.z
+	var d80 := -1.0
+	while t < 120.0 and times.size() < marks.size():
+		await get_tree().physics_frame
+		t += dt
+		for m: float in marks:
+			if not times.has(m) and truck.speed_kmh() >= m:
+				times[m] = t
+				if m == 80.0:
+					d80 = truck.global_position.z - z0
+	var parts := PackedStringArray()
+	for m: float in marks:
+		parts.append("0–%.0f %s" % [m, ("%.1f s" % times[m]) if times.has(m) else "not reached"])
+	_m("acceleration, flat, full throttle", ", ".join(parts) + ", %.0f m to 80 km/h" % d80)
+	truck.throttle_input = 0.0
+
+
+## Top speed on the flat with the limiter (as it is) and, for the measurement only, with the
+## limiter raised (the config value is restored afterwards).
+func _m_top_speed() -> void:
+	var c := truck.config
+	var keep := c.speed_limit_kmh
+	for lim: float in [keep, 250.0]:
+		c.speed_limit_kmh = lim
+		_m_running(Transform3D(Basis(), Vector3(M_STRIP_X, 0.0, -950.0)), 80.0)
+		truck.throttle_input = 1.0
+		var vmax := 0.0
+		var t := 0.0
+		while t < 200.0 and truck.global_position.z < 8900.0:
+			await get_tree().physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+			vmax = maxf(vmax, truck.speed_kmh())
+		_m("top speed, flat, limiter %s" % ("%.0f km/h" % lim if lim < 200.0 else "off"), "%.1f km/h (after %.0f s, %.1f km)" % [vmax, t, (truck.global_position.z + 950.0) / 1000.0])
+		truck.throttle_input = 0.0
+	c.speed_limit_kmh = keep
+
+
+## 7 % downhill, 3.5 km, starting at 60 km/h in D: (a) coasting (no pedals), (b) the driver
+## holding 80 km/h with the service brake only. Speed every 500 m, peak brake use.
+func _m_downhill() -> void:
+	for mode: String in ["coast", "hold 80 with the brake"]:
+		var z := -950.0
+		var xf := Transform3D(Basis(Vector3.RIGHT, atan(M_DOWN_GRADE)), Vector3(M_DOWN_X, _m_down_y(z), z))
+		_m_running(xf, 60.0)
+		var marks := PackedStringArray()
+		var next := 500.0
+		var vmax := 0.0
+		var brake_sum := 0.0
+		var n := 0
+		var t := 0.0
+		while truck.global_position.z < 2550.0 and t < 400.0:
+			await get_tree().physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+			if mode != "coast":
+				truck.throttle_input = 0.0
+				truck.brake_input = clampf((truck.speed_kmh() - 80.0) * 0.15, 0.0, 1.0)
+				brake_sum += truck.brake_input
+				n += 1
+			vmax = maxf(vmax, truck.speed_kmh())
+			if truck.global_position.z - z >= next:
+				marks.append("%.0f m %.0f" % [next, truck.speed_kmh()])
+				next += 500.0
+		_m("downhill 7 %%, %s" % mode, "km/h at %s; max %.1f km/h; gear %s, %.0f rpm%s" % [", ".join(marks), vmax, truck.drivetrain.gear_label(), truck.drivetrain.rpm,
+			(", mean brake %.0f %%" % (100.0 * brake_sum / maxf(n, 1))) if n > 0 else ""])
+		truck.brake_input = 0.0
+
+
+## Full braking in a straight line from 80 km/h: brake pressure build-up, distance, mean and peak
+## deceleration, ABS activity, locked wheels, drift and yaw.
+func _m_brake_straight() -> void:
+	_m_running(Transform3D(Basis(), Vector3(M_STRIP_X, 0.0, -900.0)), 80.0)
+	await _ticks(30)
+	var z0 := truck.global_position.z
+	var v0 := truck.linear_velocity.length()
+	truck.throttle_input = 0.0
+	truck.brake_input = 1.0
+	var t := 0.0
+	var t90 := -1.0
+	var peak := 0.0
+	var prev_v := v0
+	var abs_ticks := 0
+	var locked := 0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t_t := 0.0
+	while truck.speed_kmh() > 0.5 and t < 30.0:
+		await get_tree().physics_frame
+		t += dt
+		if t90 < 0.0 and truck.brake_pressure >= 0.9:
+			t90 = t
+		var v := truck.linear_velocity.length()
+		var a := (prev_v - v) / dt
+		prev_v = v
+		if t > 0.05:
+			peak = maxf(peak, a)
+		if truck.abs_active():
+			abs_ticks += 1
+		for w in truck.wheels:
+			if absf(w.omega) < 0.05 and truck.speed_kmh() > 10.0:
+				locked += 1
+		if t_t == 0.0 and truck.speed_kmh() < 40.0:
+			t_t = t
+	var dist := truck.global_position.z - z0
+	_m("brake pressure 0 → 90 %", "%.2f s (brake_lag %.2f s)" % [t90, truck.config.brake_lag])
+	_m("full braking 80 → 0 km/h, straight", "%.1f m, %.1f s, mean %.2f m/s² (%.2f g), peak %.2f m/s², ABS active %.1f s, locked wheel-ticks %d, drift %.2f m, yaw %.2f°" % [
+		dist, t, v0 * v0 / (2.0 * dist), v0 * v0 / (2.0 * dist) / 9.8, peak, abs_ticks / 60.0, locked, truck.global_position.x - M_STRIP_X, rad_to_deg(truck.global_rotation.y)])
+	truck.brake_input = 0.0
+
+
+## Steering step at 80 km/h, no brake: half and full input. Road-wheel angle rate, peak and steady
+## lateral acceleration, yaw rate and body slip angle.
+func _m_steer_step() -> void:
+	for u: float in [0.5, 1.0]:
+		_m_running(Transform3D(Basis(), Vector3(-200.0, 0.0, -900.0)), 80.0)
+		await _ticks(20)
+		var t := 0.0
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		var rate := 0.0
+		var prev := truck.steer_angle
+		var lat_peak := 0.0
+		var beta := 0.0
+		var r_peak := 0.0
+		var lat_end := 0.0
+		while t < 4.0:
+			_m_hold(80.0)
+			truck.steer_input = u
+			await get_tree().physics_frame
+			t += dt
+			rate = maxf(rate, absf(truck.steer_angle - prev) / dt)
+			prev = truck.steer_angle
+			var lat := absf(truck.angular_velocity.y) * truck.linear_velocity.length()
+			lat_peak = maxf(lat_peak, lat)
+			lat_end = lat
+			beta = maxf(beta, absf(_m_beta_deg()))
+			r_peak = maxf(r_peak, absf(rad_to_deg(truck.angular_velocity.y)))
+		_m("steering step %.0f %% at 80 km/h" % (u * 100.0), "road wheels %.1f° (rate up to %.1f °/s), lateral %.2f g peak / %.2f g after 4 s, yaw rate peak %.1f °/s, body slip up to %.1f°" % [
+			rad_to_deg(truck.steer_angle), rad_to_deg(rate), lat_peak / 9.8, lat_end / 9.8, r_peak, beta])
+		truck.steer_input = 0.0
+		truck.throttle_input = 0.0
+		truck.brake_input = 0.0
+
+
+## Full braking from 80 km/h with a steering input at the same moment (half and full): does the
+## truck rotate more than its path (body slip), how fast does it yaw, how far does the heading turn.
+func _m_brake_and_steer() -> void:
+	for u: float in [0.5, 1.0]:
+		_m_running(Transform3D(Basis(), Vector3(-200.0, 0.0, -900.0)), 80.0)
+		await _ticks(20)
+		var y0 := truck.global_rotation.y
+		var t := 0.0
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		var beta := 0.0
+		var r_peak := 0.0
+		var lat_peak := 0.0
+		var abs_t := 0.0
+		truck.throttle_input = 0.0
+		truck.brake_input = 1.0
+		while truck.speed_kmh() > 3.0 and t < 20.0:
+			truck.steer_input = u
+			await get_tree().physics_frame
+			t += dt
+			beta = maxf(beta, absf(_m_beta_deg()))
+			r_peak = maxf(r_peak, absf(rad_to_deg(truck.angular_velocity.y)))
+			lat_peak = maxf(lat_peak, absf(truck.angular_velocity.y) * truck.linear_velocity.length())
+			if truck.abs_active():
+				abs_t += dt
+		_m("full brake + steering %.0f %% at 80 km/h" % (u * 100.0), "stopped in %.1f s, heading turned %.0f°, yaw rate peak %.1f °/s, body slip up to %.1f°%s, lateral up to %.2f g, ABS %.1f s" % [
+			t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), r_peak, beta, " (SPIN)" if beta > 15.0 else "", lat_peak / 9.8, abs_t])
+		truck.steer_input = 0.0
+		truck.brake_input = 0.0
+
+
+## Steady on a R 250 m circle at 80 km/h (steering found by a curvature controller), then full
+## braking with the steering wheel held: body slip, yaw rate against the steady value, how far the
+## truck leaves the circle (+ = wide), spin.
+func _m_brake_in_curve() -> void:
+	var start := M_CIRCLE - Vector3(M_R, 0.0, 0.0) # heading +z, the centre to the left (+x): left turn
+	_m_running(Transform3D(Basis(), start), 80.0)
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t := 0.0
+	var u := 0.0
+	var steady_r := 0.0
+	var steady_off := 0.0
+	while t < 14.0:
+		_m_hold(80.0)
+		var p := Vector2(truck.global_position.x - M_CIRCLE.x, truck.global_position.z - M_CIRCLE.z)
+		var off := p.length() - M_R
+		var v := maxf(truck.linear_velocity.length(), 1.0)
+		var k_act := truck.angular_velocity.y / v
+		var k_des := 1.0 / M_R + off * 0.004 # steer in when wide
+		u = clampf(u + (k_des - k_act) * 60.0 * dt, -1.0, 1.0)
+		truck.steer_input = u
+		await get_tree().physics_frame
+		t += dt
+		if t > 10.0:
+			steady_r = rad_to_deg(truck.angular_velocity.y)
+			steady_off = off
+	var y0 := truck.global_rotation.y
+	_m("steady R %.0f m at %.0f km/h" % [M_R, truck.speed_kmh()], "steering input %.2f, road wheels %.1f°, yaw rate %.2f °/s, lateral %.2f g, off the circle %.2f m, body slip %.1f°" % [
+		u, rad_to_deg(truck.steer_angle), steady_r, deg_to_rad(steady_r) * truck.linear_velocity.length() / 9.8, steady_off, _m_beta_deg()])
+	truck.throttle_input = 0.0
+	truck.brake_input = 1.0
+	t = 0.0
+	var beta := 0.0
+	var r_ratio := 0.0
+	var wide := -INF
+	var inside := INF
+	while truck.speed_kmh() > 3.0 and t < 20.0:
+		truck.steer_input = u # the driver holds the wheel
+		await get_tree().physics_frame
+		t += dt
+		beta = maxf(beta, absf(_m_beta_deg()))
+		var v := truck.linear_velocity.length()
+		if v > 5.0:
+			# yaw rate against what the same steering gives on the path at this speed (v / R)
+			r_ratio = maxf(r_ratio, absf(truck.angular_velocity.y) / (v / M_R))
+		var p := Vector2(truck.global_position.x - M_CIRCLE.x, truck.global_position.z - M_CIRCLE.z)
+		wide = maxf(wide, p.length() - M_R)
+		inside = minf(inside, p.length() - M_R)
+	_m("full braking in the R %.0f m curve from 80 km/h, wheel held" % M_R, "stopped in %.1f s, heading turned %.0f°, body slip up to %.1f°%s, yaw rate up to %.2f × v/R, left the circle %.2f m wide / %.2f m inside" % [
+		t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), beta, " (SPIN)" if beta > 15.0 else "", r_ratio, wide, -inside])
+	truck.brake_input = 0.0
 	truck.steer_input = 0.0

@@ -6,6 +6,11 @@
 ## zoom changes); following the truck only moves / rotates / scales that node. The route is
 ## recomputed every ROUTE_EVERY s at most; the frame and the arrow redraw at REFRESH Hz.
 ##
+## Route progress: the truck is projected onto the route's segments within PROGRESS_WINDOW m ahead
+## of its last position on it (never backwards, so a route that passes close to itself cannot make
+## it jump); the driven part is not drawn, the red line starts at that projection. The full map
+## draws the same route layer, so both always show the same remaining route.
+##
 ## Edge: no hard frame – the map fades out over its outer FEATHER share of the radius (an alpha mask,
 ## the map itself is not blurred) over a soft dark halo, so it blends into the scene.
 ##
@@ -28,6 +33,7 @@ const REFRESH := 20.0
 const ROUTE_EVERY := 2.0
 const OFF_ROUTE := 30.0 ## m: further than this from the route → recompute
 const ARRIVED := 40.0 ## m from the destination → next destination
+const PROGRESS_WINDOW := 300.0 ## m of route ahead of the last progress searched for the truck
 const HOLD := 0.6
 const TEX_STRIDE := 2 ## terrain vertices per minimap texel
 const SETTINGS := "user://settings.cfg"
@@ -54,6 +60,10 @@ var dest_index := 0
 var route: Dictionary = {}
 var route_cum := PackedFloat32Array() ## cumulative length along route["points"]
 var remaining_m := 0.0
+var route_along := 0.0 ## m of the route already driven (only grows until the route is recomputed)
+var route_seg := 0 ## segment of route["points"] the truck is projected onto
+var route_proj := Vector2.ZERO ## the truck's projection onto the route (where the red line starts)
+var route_off := 0.0 ## m from the truck to that projection
 var planner: RoutePlanner
 
 ## state for the tests: the world point at the centre and the map rotation (rad)
@@ -254,7 +264,10 @@ func update_now() -> void:
 	map_rotation = (-PI * 0.5 - f.angle()) if heading_up else 0.0
 	var k := px_per_m()
 	_content.transform = Transform2D(map_rotation, Vector2(k, k), 0.0, size * 0.5) * Transform2D(0.0, -centre_world)
+	var before := route_along
 	_update_remaining()
+	if route_along > before + 0.25:
+		_route_layer.queue_redraw()
 	_overlay.queue_redraw()
 
 
@@ -289,6 +302,12 @@ func next_destination() -> void:
 func update_route() -> void:
 	route = {}
 	route_cum = PackedFloat32Array()
+	route_along = 0.0
+	route_seg = 0
+	route_off = 0.0
+	if truck != null: # the route starts where the truck is now, even before the next frame
+		centre_world = Vector2(truck.global_position.x, truck.global_position.z)
+	route_proj = centre_world
 	var d := destination()
 	if d.is_empty() or truck == null:
 		_route_layer.queue_redraw()
@@ -305,6 +324,8 @@ func update_route() -> void:
 		if i > 0:
 			acc += pts[i].distance_to(pts[i - 1])
 		route_cum.append(acc)
+	if pts.size() > 0:
+		route_proj = pts[0]
 	_update_remaining()
 	_route_layer.queue_redraw()
 
@@ -316,28 +337,79 @@ func _check_route() -> void:
 		next_destination()
 		return
 	var pts: PackedVector2Array = route.get("points", PackedVector2Array())
-	if pts.is_empty() or _nearest_route_index(pts)[1] > OFF_ROUTE:
+	if pts.is_empty():
 		update_route()
-
-
-func _nearest_route_index(pts: PackedVector2Array) -> Array:
-	var bi := 0
-	var bd := INF
-	for i in pts.size():
-		var d := pts[i].distance_squared_to(centre_world)
-		if d < bd:
-			bd = d
-			bi = i
-	return [bi, sqrt(bd)]
+		return
+	_update_remaining()
+	if route_off > OFF_ROUTE:
+		update_route()
 
 
 func _update_remaining() -> void:
 	var pts: PackedVector2Array = route.get("points", PackedVector2Array())
-	if pts.is_empty() or route_cum.is_empty():
+	if pts.size() < 2 or route_cum.size() != pts.size():
 		remaining_m = centre_world.distance_to(destination_point())
+		route_proj = centre_world
 		return
-	var bi: int = _nearest_route_index(pts)[0]
-	remaining_m = route_cum[route_cum.size() - 1] - route_cum[bi]
+	_update_progress(pts)
+	remaining_m = maxf(route_cum[route_cum.size() - 1] - route_along, 0.0)
+
+
+## Projects the truck onto the route segments from route_seg up to PROGRESS_WINDOW m ahead of the
+## last progress; the nearest projection that is not behind the last progress becomes the new one.
+func _update_progress(pts: PackedVector2Array) -> void:
+	var best := _project(pts, PROGRESS_WINDOW)
+	if best[0] > OFF_ROUTE:
+		# not on the next stretch (placed elsewhere, or a short cut): the rest of the route ahead
+		var far := _project(pts, INF)
+		if far[0] < best[0]:
+			best = far
+	var best_d: float = best[0]
+	var best_i: int = best[1]
+	var best_a: float = best[2]
+	var best_p: Vector2 = best[3]
+	if best_d > OFF_ROUTE:
+		# off the route: nothing is erased; _check_route recomputes it
+		route_off = minf(best_d, centre_world.distance_to(route_proj))
+		return
+	route_seg = best_i
+	route_along = best_a
+	route_proj = best_p
+	route_off = best_d
+
+
+## Nearest projection of the truck onto the route segments from route_seg up to `ahead` m past
+## the last progress, never behind it: [distance, segment, metres along, point].
+func _project(pts: PackedVector2Array, ahead: float) -> Array:
+	var out: Array = [INF, route_seg, route_along, route_proj]
+	var i := clampi(route_seg, 0, pts.size() - 2)
+	while i < pts.size() - 1 and route_cum[i] <= route_along + ahead:
+		var a := pts[i]
+		var ab := pts[i + 1] - a
+		var l2 := ab.length_squared()
+		var l := sqrt(l2)
+		var t := clampf((centre_world - a).dot(ab) / l2, 0.0, 1.0) if l2 > 1e-6 else 0.0
+		# never behind the progress already made: on the segment that holds it, hold there
+		if route_cum[i] + t * l < route_along and l > 1e-3:
+			t = clampf((route_along - route_cum[i]) / l, 0.0, 1.0)
+		var q := a + ab * t
+		var along := route_cum[i] + t * l
+		var d := q.distance_to(centre_world)
+		if along >= route_along - 0.01 and d < float(out[0]) - 0.01:
+			out = [d, i, maxf(along, route_along), q]
+		i += 1
+	return out
+
+
+## The part of the route still to drive: from the truck's projection to the destination.
+func remaining_points() -> PackedVector2Array:
+	var pts: PackedVector2Array = route.get("points", PackedVector2Array())
+	if pts.size() < 2 or route_cum.size() != pts.size():
+		return pts
+	var out := PackedVector2Array([route_proj])
+	for k in range(route_seg + 1, pts.size()):
+		out.append(pts[k])
+	return out
 
 
 # ------------------------------------------------------------------ input
@@ -658,7 +730,7 @@ class _RouteLayer extends Node2D:
 		if k <= 0.0:
 			return
 		var px := 1.0 / k
-		var pts: PackedVector2Array = map.route.get("points", PackedVector2Array())
+		var pts := map.remaining_points()
 		if pts.size() >= 2:
 			draw_polyline(pts, Color(0.35, 0.0, 0.0, 0.8), 6.0 * px)
 			draw_polyline(pts, C_ROUTE, 3.6 * px)

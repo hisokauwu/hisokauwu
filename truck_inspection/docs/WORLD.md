@@ -201,6 +201,12 @@ The natural height, forest, wetness and field layers are baked by `tools/bake_re
   computed by `RoutePlanner` (Dijkstra over the junction graph; roundabouts one-way) and
   recomputed when the truck leaves it; the remaining distance is shown at the bottom. On arrival
   the next destination is chosen.
+- **Progressive route:** at 20 Hz the truck is projected onto the route (searched 300 m ahead of
+  the last progress; never backwards). The line is drawn only from that point to the
+  destination, so the driven part disappears, and the distance to go is the remaining route
+  length. The destination flag stays. More than 30 m off the route nothing is erased; the 2 s
+  check then recomputes the route from the truck. The full map draws the same route layer, so
+  both always show the same remaining route.
 - Touch: **tap** = zoom (220 / 450 / 900 m); **tap the N** = heading-up / north-up; **tap the
   map badge** (lower left) = full map; **hold** = next destination. Saved in
   `user://settings.cfg` `[minimap]`.
@@ -300,7 +306,7 @@ those test routes; `WT_TRACE=1` prints the autopilot every 0.5 s.
 | Downhill braking | Full braking from 60 km/h on the steepest descent; then the parking brake holds |
 | Curves | Tightest highway curve at 40, 60 and 80 km/h: stays in lane, all wheels down, roll |
 | Routes | 6 autopilot routes from the region (`test_routes`): truck stop → full highway lap (through all 5 tunnels and 7 bridges), the village, the roundabout and the industrial park, the river road, up and down the mirador hairpins. Lane keeping (0.45 m on roads; 1.2 m in junction turns, roundabouts and hairpins; 1.5 m in lots), wheel contact, chassis contact, never below the surface, roll |
-| Minimap | Placement on 7 screen shapes (incl. 2436×1080) clear of every control and the clock; truck at the centre and heading up/north up on 18 road positions; route from the truck to the destination; a route to every destination; the distance shrinks as the truck advances |
+| Minimap | Placement on 7 screen shapes (incl. 2436×1080) clear of every control and the clock; truck at the centre and heading up/north up on 18 road positions; route from the truck to the destination; a route to every destination; the distance shrinks as the truck advances; **progressive route** on 3 routes (truck stop → industrial park, highway → viewpoint through the hairpins, and the other way): the drawn route only shortens, starts at the truck, ends at the destination and equals the distance to go (sharp junction corners judged by their geometric bound); off the route nothing is erased and the route is recomputed from the truck; the full map shows the same remaining route |
 | Rollovers and recovery | Dropped on its side and on its roof, tipping while sliding at 40 km/h, rollover at 80 km/h on the highway, across a 20° hillside, off a 1.3 m embankment, into a guardrail at 60 km/h: the truck settles without bouncing, energy gain or endless spinning, and tipped tyres carry no load. Then the recovery button: shown only when overturned and still, asks for confirmation (game paused), Cancel leaves everything, Accept puts the truck upright in a lane at rest |
 
 ### Screenshots (`--worldshots=<dir>`, needs a display)

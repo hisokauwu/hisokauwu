@@ -95,6 +95,7 @@ func checks_all() -> void:
 	await test_highway_lanes()
 	await test_route_drive()
 	await test_minimap()
+	await test_route_progress()
 	test_minimap_edge()
 	await test_full_map()
 	await test_rollovers()
@@ -1532,6 +1533,169 @@ func _lane_shift(r: RoadPath, s0: float, s1: float, lat0: float, lat1: float) ->
 		var t := float(k) / n
 		pts.append(r.frame_at(lerpf(s0, s1, t), lerpf(lat0, lat1, smoothstep(0.0, 1.0, t))).origin)
 	return pts
+
+
+# ------------------------------------------------------------------ route progress (minimap)
+
+## The red route shortens as the truck drives it: the truck is moved along two routes (from the
+## truck stop to the industrial park, and up the mirador hairpins, where the route passes close to
+## itself) 3 m beside the route line, 4 m at a time. The drawn route starts at the truck, never
+## grows, drops by about the distance driven (no jumps), matches the distance to go and still ends
+## at the destination. Off the route nothing is erased and the route is recomputed; the full map
+## draws the same remaining route.
+func test_route_progress() -> void:
+	var mm := wd.minimap
+	var r := wd.region
+	var keep_dest := mm.dest_index
+	var hair: Dictionary = {}
+	for jn in r.junctions:
+		if (jn["branch"] as RoadPath).id == "mirador":
+			hair = jn
+	var hw := r.road("highway")
+	var acc := r.road("acceso")
+	var cases := [["truck stop > industrial park", 0, acc.frame_at(40.0, acc.profile.drive_lane())]]
+	if not hair.is_empty():
+		var sj: float = hair["s"]
+		cases.append(["highway > viewpoint (hairpins)", 2, hw.frame_at(fposmod(sj - 150.0, hw.length), hw.profile.drive_lane())])
+		cases.append(["highway > viewpoint, other direction", 2, hw.frame_at(fposmod(sj + 150.0, hw.length), hw.profile.drive_lane(-1), -1)])
+	for cs: Array in cases:
+		place(cs[2])
+		await _ticks(2)
+		mm.dest_index = cs[1]
+		mm.update_route()
+		mm.update_now()
+		print("WORLDTEST: info route %s: %d points, %.0f m, first point %.1f m from the truck" % [cs[0], (mm.route.get("points", PackedVector2Array()) as PackedVector2Array).size(), float(mm.route.get("length", 0.0)),
+			mm.remaining_points()[0].distance_to(Vector2(truck.global_position.x, truck.global_position.z)) if mm.remaining_points().size() > 0 else INF])
+		var res := await _follow_route(mm)
+		check("minimap route %s: shortens as the truck drives (%.1f km, %d steps)" % [cs[0], res["length"] / 1000.0, res["steps"]],
+			res["steps"] > 50 and res["grew"] < 0.3 and res["max_drop"] < 4.0 + 3.0 and res["min_drop"] > -0.3 and res["end_drawn"] < res["length"] * 0.1 and res["corner_excess"] <= 0.0,
+			"drawn %.0f → %.0f m; per 4 m step: largest drop %.2f m at %s, smallest %.2f m; grew %.2f m; %d sharp corners (%d steps), worst vs the corner bound %+.2f m" % [res["length"], res["end_drawn"], res["max_drop"], res.get("drop_at", ""), res["min_drop"], res["grew"], res["corners"], res["corner_steps"], res["corner_excess"]])
+		check("minimap route %s: starts at the truck, ends at the destination, equals the distance to go" % cs[0],
+			res["max_start_gap"] < 3.6 and res["max_end_gap"] < 1.0 and res["max_km_err"] < 1.0,
+			"start ≤ %.2f m from the truck (at %s), end ≤ %.2f m from the route's end, |drawn − to go| ≤ %.2f m" % [res["max_start_gap"], res.get("gap_at", ""), res["max_end_gap"], res["max_km_err"]])
+	# off the route: nothing is erased; the route check recomputes it from the truck
+	mm.dest_index = 0
+	place(acc.frame_at(40.0, acc.profile.drive_lane()))
+	await _ticks(2)
+	mm.update_route()
+	mm.update_now()
+	var drawn0 := _poly_len(mm.remaining_points())
+	var fr := acc.frame_at(300.0)
+	place(Transform3D(fr.basis, fr.origin + fr.basis.x * 150.0 + Vector3(0, 0.3, 0)))
+	await _ticks(2)
+	mm.update_now()
+	var kept := absf(_poly_len(mm.remaining_points()) - drawn0) < 0.5 and mm.route_off > WorldMinimap.OFF_ROUTE
+	mm._check_route()
+	var p0 := truck.global_position
+	var here: Array = mm.planner.locate(p0)
+	var ho := (here[0] as RoadPath).frame_at(float(here[1])).origin
+	var rp := mm.remaining_points()
+	var restart := rp.size() >= 2 and rp[0].distance_to(Vector2(ho.x, ho.z)) < 30.0 and mm.route_along < 0.5
+	check("minimap route: off the route nothing is erased, then it is recomputed from the truck", kept and restart,
+		"off by %.0f m, drawn kept %s, recomputed start %.1f m from the truck's road" % [mm.route_off, kept, rp[0].distance_to(Vector2(ho.x, ho.z)) if rp.size() > 0 else INF])
+	# the full map draws the same remaining route as the minimap
+	place(acc.frame_at(40.0, acc.profile.drive_lane()))
+	await _ticks(2)
+	mm.update_route()
+	var fwd := truck.global_transform.basis.z
+	var fr2 := acc.frame_at(140.0, acc.profile.drive_lane())
+	place(Transform3D(truck.global_transform.basis, fr2.origin + Vector3(0, 0.05, 0)))
+	await _ticks(2)
+	mm.update_now()
+	var fm := wd.full_map
+	var same: bool = fm._route is WorldMinimap._RouteLayer and fm._route.get("map") == mm
+	var mini_len := _poly_len(mm.remaining_points())
+	fm.open()
+	await _frames(5)
+	var full_len := _poly_len((fm._route.get("map") as WorldMinimap).remaining_points())
+	var to_go := mm.remaining_m
+	fm.close()
+	await _frames(5)
+	check("full map: same route layer as the minimap; the remaining route and distance match",
+		same and absf(full_len - to_go) < 1.0 and full_len <= mini_len + 30.0,
+		"minimap %.0f m, full map %.0f m, to go %.0f m (forward %s)" % [mini_len, full_len, to_go, fwd])
+	mm.dest_index = keep_dest
+	place(r.spawn_xf)
+	await _ticks(5)
+	mm.update_route()
+
+
+## Moves the truck along mm's route, 3 m to the right of the line, 4 m per step, until 80 m before
+## the end; after each step the minimap updates and the drawn route is measured.
+func _follow_route(mm: WorldMinimap) -> Dictionary:
+	var pts: PackedVector2Array = mm.route.get("points", PackedVector2Array())
+	var res := {"steps": 0, "length": _poly_len(mm.remaining_points()), "grew": 0.0, "max_drop": 0.0, "min_drop": INF,
+		"max_start_gap": 0.0, "max_end_gap": 0.0, "max_km_err": 0.0, "end_drawn": 0.0}
+	if pts.size() < 2:
+		return res
+	var total: float = mm.route_cum[mm.route_cum.size() - 1]
+	# sharp corners of the route line (junction turns): there the truck, 3 m inside the corner, is
+	# equally near both legs, so the route may skip up to 2 · 3 · tan(θ/2) at once and the start
+	# may sit up to 3 / cos(θ/2) from it; these steps get that geometric bound instead of 4 + 3 m
+	var corners: Array = []
+	for k in range(1, pts.size() - 1):
+		var th := absf((pts[k] - pts[k - 1]).angle_to(pts[k + 1] - pts[k]))
+		if th > deg_to_rad(45.0):
+			corners.append([mm.route_cum[k], th])
+	res["corners"] = corners.size()
+	res["corner_steps"] = 0
+	res["corner_excess"] = -INF
+	var prev := _poly_len(mm.remaining_points())
+	var y := truck.global_position.y
+	var along := 4.0
+	var i := 0
+	while along < total - 80.0:
+		while i < pts.size() - 2 and mm.route_cum[i + 1] < along:
+			i += 1
+		var seg := pts[i + 1] - pts[i]
+		var dir := seg.normalized() if seg.length() > 1e-4 else Vector2(0, 1)
+		var t := clampf((along - mm.route_cum[i]) / maxf(seg.length(), 1e-4), 0.0, 1.0)
+		var c := pts[i] + seg * t
+		var p2 := c + Vector2(-dir.y, dir.x) * 3.0
+		var here: Array = mm.planner.locate(Vector3(c.x, y, c.y))
+		y = (here[0] as RoadPath).frame_at(float(here[1])).origin.y
+		truck.place(Transform3D(Basis(Vector3.UP, atan2(dir.x, dir.y)), Vector3(p2.x, y + 0.05, p2.y)))
+		mm.update_now()
+		var rp := mm.remaining_points()
+		var now := _poly_len(rp)
+		var drop := prev - now
+		var gap := rp[0].distance_to(p2)
+		var corner_th := -1.0
+		for cn: Array in corners:
+			if absf(float(cn[0]) - along) < 8.0:
+				corner_th = maxf(corner_th, float(cn[1]))
+		if corner_th > 0.0:
+			res["corner_steps"] += 1
+			var allow_drop := 4.0 + 6.0 * tan(corner_th * 0.5) + 0.3
+			var allow_gap := 3.0 / cos(corner_th * 0.5) + 0.3
+			res["corner_excess"] = maxf(res["corner_excess"], maxf(drop - allow_drop, gap - allow_gap))
+			drop = minf(drop, 4.0) # judged by the corner bound above, not by the straight-road one
+			gap = minf(gap, 3.0)
+		if drop > res["max_drop"]:
+			res["drop_at"] = "s %.0f (%.0f, %.0f)" % [along, p2.x, p2.y]
+		res["max_drop"] = maxf(res["max_drop"], drop)
+		res["min_drop"] = minf(res["min_drop"], drop)
+		if drop < 0.0:
+			res["grew"] = maxf(res["grew"], -drop)
+		if gap > res["max_start_gap"]:
+			res["gap_at"] = "s %.0f (%.0f, %.0f)" % [along, p2.x, p2.y]
+		res["max_start_gap"] = maxf(res["max_start_gap"], gap)
+		res["max_end_gap"] = maxf(res["max_end_gap"], rp[rp.size() - 1].distance_to(pts[pts.size() - 1]))
+		res["max_km_err"] = maxf(res["max_km_err"], absf(now - mm.remaining_m))
+		prev = now
+		res["steps"] += 1
+		along += 4.0
+		if res["steps"] % 40 == 0:
+			await _ticks(1)
+	res["end_drawn"] = prev
+	return res
+
+
+static func _poly_len(p: PackedVector2Array) -> float:
+	var l := 0.0
+	for k in range(1, p.size()):
+		l += p[k].distance_to(p[k - 1])
+	return l
 
 
 # ------------------------------------------------------------------ full route
