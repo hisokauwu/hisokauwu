@@ -136,3 +136,10 @@ Te recomiendo empezar por la fase 4 y 5 en **una sola zona** (por ejemplo Ciudad
 ## 11. Mensaje listo para copiar
 
 > He revisado el mapa maestro V2.0 (fases 1–3). Los datos están bien. Sobre los km por tipo: [prefiero añadir caminos rurales / acepto los km trazados]. Sobre la barra de escala: [usa 120 × 110 km / usa la barra]. Empieza la fase 4–5 en la zona [Ciudad Central – Aeropuerto – Puerto Comercial / otra zona].
+
+## 12. CI y APK de Android
+
+- Ejecución: https://github.com/hisokauwu/hisokauwu/actions/runs/47556669850 → **success**.
+- Pasos: guard de archivos protegidos **OK**, conducción **OK**, mundo **OK**, **mapa maestro OK** (paso nuevo), exportación del APK **OK**, verificación del APK **OK**.
+- Artefacto: `truck_drive_debug-arm64-9dcf3bf…` (zip de 119.7 MB, casi igual que antes: el mapa maestro son solo datos).
+- El APK no cambia nada al conducir: este mapa todavía no se usa en el juego.
