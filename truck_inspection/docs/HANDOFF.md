@@ -389,6 +389,12 @@ Full detail in [`WORLD.md`](WORLD.md); Spanish session reports in [`informes/`](
   `route_planner.gd`).
 * **Terrain cache:** `tools/bake_region.gd` writes `data/regions/*_natural.res` (not in git; CI
   bakes it before the tests and the export). Re-bake after changing a region's landscape.
-* **Tests:** `--worldtest` 103/103, `--drivetest` 150/150, `--viewtest` 79/79 locally (5 Dec 2026); the CI guard allows the approved control files.
+* **Road classes (5 Dec 2026):** the Autopista del Valle is 2+2 lanes (3.65 m) with a 1.2 m median
+  and a concrete barrier (open at junctions) and 3 m shoulders; Ruta Central uses `main_road()`
+  (the old highway section); access, industrial and roundabout use the wider `secondary()`
+  (3.5 m lanes); village, river and mirador roads use `rural()` (the old secondary). Place
+  vehicles with `profile.lane_offset(lane, dir)` / `drive_lane(dir)`, never `lane_width * 0.5`.
+  No AI traffic yet. Details in WORLD.md, report `informes/2026-12-05_carreteras_ampliadas.md`.
+* **Tests:** `--worldtest` 113/113, `--drivetest` 150/150, `--viewtest` 79/79 locally (5 Dec 2026); the CI guard allows the approved control files.
 * **Not measured yet:** frame rate, heat and memory on the Infinix GT30 Pro. Use the clock HUD
   (tap it twice) to read FPS, draw calls and triangles on the phone.
