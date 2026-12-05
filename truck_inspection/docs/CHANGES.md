@@ -397,12 +397,16 @@ place at 80–90 km/h). The previous model stays as the backup.
   0.0 (progressive centre at low speed), `steer_rate_deg` 40 → 30 °/s.
 - `truck_vehicle.gd` – wheels from the config, the model from TruckModel; progressive input curve.
 - `driving_main.gd` – on-screen CC BY credit of the model in use.
-- `drive_test.gd` – new `test_scania_model` (9 checks) and `test_steering_progressive` (8 checks),
+- `drive_test.gd` – new `test_scania_model` (9 checks) and `test_steering_progressive` (7 checks),
   steering study `--dtonly=measure_steering`; steering references and three bands updated (reasons
   in the code); the cabin steering-wheel checks confirm instead that the Scania has no separate
   steering-wheel node; the turbo blow-off check waits for the sound's 4 s cooldown (it failed on its
   own at the previous commit too when run alone: gearshift timing).
-- `drive_view_test.gd` – rendering cost of the model (triangles / draw calls, Scania vs backup).
+- `drive_view_test.gd` – rendering cost of the model (triangles / draw calls, Scania vs backup):
+  886,536 triangles / 411 draw calls vs 193,726 / 61 (mesh LOD bias 0.3 and no shadows from parts
+  under 0.4 m, set by truck_model.gd; 1.21 M triangles without them).
+- `scripts/world/world_test.gd` – the route driver inverts the new input curve and steers against
+  the steering limit held while braking (F4); without that it ran 1.33 m wide in a braked hairpin.
 - `docs/CREDITS.md`, `docs/DRIVING.md`.
 
 **Not changed**: map, roads, terrain, camera, interface, controls, weather, other vehicles,

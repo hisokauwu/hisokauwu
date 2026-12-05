@@ -13,6 +13,12 @@ extends RefCounted
 
 const SCANIA_PATH := "res://assets/models/scania_s730/scene.gltf"
 const SCANIA_NODE := "ScaniaS730"
+## Mesh LOD bias of the Scania's meshes (Godot default 1.0; lower = simpler LODs sooner). The model
+## has 2.09 M triangles; at 1.0 a chase-view frame still drew 1.21 M of them.
+const SCANIA_LOD_BIAS := 0.3
+## Parts smaller than this (largest side, model units × scale) cast no shadow: bolts, lamps,
+## badges, handles… are invisible in the shadow but each costs a draw call in the shadow pass.
+const SCANIA_SHADOW_MIN_SIZE := 0.4
 const TRACTOR_NODE := "tractor-unit" ## instanced by scenes/driving.tscn (kept, hidden for the Scania)
 ## wheel node -> [front, left], per model
 const WHEELS := {
@@ -44,6 +50,13 @@ func build(visual: Node3D, cfg: VehicleConfig, name: String) -> bool:
 			root = packed.instantiate() as Node3D
 			root.name = SCANIA_NODE
 			visual.add_child(root)
+			var unit := TruckModel.mesh_aabb(root).size.y / 3.32 # model metres per model unit (3.32 = height)
+			for m in root.find_children("*", "MeshInstance3D", true, false):
+				var mi := m as MeshInstance3D
+				mi.lod_bias = SCANIA_LOD_BIAS
+				var size := (mi.global_transform * mi.get_aabb()).size
+				if maxf(size.x, maxf(size.y, size.z)) / unit * 1.2287 < SCANIA_SHADOW_MIN_SIZE:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if tractor:
 				tractor.visible = false # backup model stays in the scene, hidden
 	if name == "tractor_unit":
