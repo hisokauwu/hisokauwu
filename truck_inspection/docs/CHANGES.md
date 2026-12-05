@@ -444,3 +444,21 @@ suspension / mass / centre of mass values.
 * CI: new step "Master world map V2.0 data tests" (after the world tests). Guard unchanged.
 * **Not changed**: the current playable world, truck, cab, physics, controls, UI, audio, weather.
   No existing file was modified except the CI workflow (one added step) and this changelog.
+
+## Master world map V2.1 + phases 4–5: terrain model and first 3D test sector (2026-12-05)
+* Refit without stretching: the image is fitted at 78.125 m/px in X and Z (Z 15–95 km of the
+  120 × 110 km world). X unchanged, Z = 15 000 + 0.7273 · Z_old. Same 15 places (same pixels), same road
+  graph (69 nodes, 82 segments, tested identical). Traced total now 1 038.3 km (V2.0: 1 189.3; legend
+  1 226). V2.0 data kept in `source_originals/master_map_v2/backup_v2.0_stretched/`.
+* Terrain model: `tools/master_map/build_master_terrain.py` → `data/master_map/master_terrain_v2.json`
+  (heights, snow, sea, reservoir, cliffs, road valleys, `road_dist`), `MasterTerrainModel` in GDScript.
+* Test sector Ciudad Central – Aeropuerto – Puerto Comercial (38 × 36 km) in
+  `scripts/world/master_sector/`: streamed 2 × 2 km sectors, 180.7 km of 3D roads on the graph,
+  9 junctions, 10 bridges, A4 tunnel, airport, port, dam, barriers where roads leave the zone.
+  `master_sector_test.gd` (21 checks); screenshots in `docs/screenshots/master_sector/`.
+* `road_builder.gd`: cache of batter runs per row (same result, faster; world tests unchanged).
+  `world_full_map.gd`: `add_switch_button()`. `world_drive.gd`: button "Probar sector del mapa maestro".
+* CI: new step "Master map test sector 3D" after the master map data step; the APK check also looks
+  for `master_sector_drive`. Guard unchanged. `main_scene` unchanged (current world).
+* **Not changed**: current playable world, truck, cab, physics, controls, UI, audio.
+* Not done: Android device test, the other sectors of the map, interchanges, thin rivers.

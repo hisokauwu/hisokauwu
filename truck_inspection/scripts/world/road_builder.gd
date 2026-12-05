@@ -51,6 +51,7 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 	var verge := MeshData.new()
 	verge.use_colors = true
 	var lat := [-w, 0.0, w]
+	_run_cache.clear()
 	for i in range(r0, r1 + 1):
 		var f := road.row_flags[i]
 		var c := Color(1.0 if f & RoadPath.SOLID_CENTER else 0.0, 0.0 if f & RoadPath.NO_EDGE_L else 1.0,
@@ -118,6 +119,7 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 	stats["road_chunks"] += 1
 
 
+var _run_cache := {} ## row * 2 + side -> batter run, for the chunk being built
 var _batter_edges := [] ## outer borders of junction and area skirts: Array of [point, outward dir]
 
 
@@ -180,7 +182,7 @@ func _batter_run(outer: Vector3, rh: Vector3) -> float:
 func _verge_batter_foot(road: RoadPath, i: int, side: int, outer: Vector3, rh: Vector3) -> Vector3:
 	if not _terrain_at.is_valid():
 		return outer + rh * BATTER - Vector3(0, 0.6, 0)
-	var own := _batter_run(outer, rh)
+	var own := _row_run(road, i, side, outer, rh)
 	if own == 0.0:
 		return outer + rh * 1.0 - Vector3(0, 0.6, 0)
 	var p := road.profile
@@ -190,12 +192,23 @@ func _verge_batter_foot(road: RoadPath, i: int, side: int, outer: Vector3, rh: V
 		if j == i:
 			continue
 		var o := road.row_point(j, side * w) + _horizontal(road.row_right[j]) * side * p.verge_width - Vector3(0, p.verge_drop, 0)
-		var rj := _batter_run(o, _horizontal(road.row_right[j]) * side)
+		var rj := _row_run(road, j, side, o, _horizontal(road.row_right[j]) * side)
 		if rj > run:
 			var f := outer + rh * rj
 			if float(_terrain_at.call(f.x, f.z)) < outer.y:
 				run = rj
 	return _foot_at(outer, rh, run)
+
+
+## _batter_run of row j on `side`, remembered for the chunk being built (each row's run is read by
+## its four neighbours too; the result is the same, only computed once).
+func _row_run(road: RoadPath, j: int, side: int, outer: Vector3, rh: Vector3) -> float:
+	var key := j * 2 + (1 if side > 0 else 0)
+	if _run_cache.has(key):
+		return _run_cache[key]
+	var r := _batter_run(outer, rh)
+	_run_cache[key] = r
+	return r
 
 
 func _foot_at(outer: Vector3, rh: Vector3, run: float) -> Vector3:

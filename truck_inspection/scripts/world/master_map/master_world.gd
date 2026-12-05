@@ -20,6 +20,12 @@ const SECTOR_M := 2000.0 ## streaming sector size
 const SECTORS_X := 60
 const SECTORS_Z := 55
 const IMAGE_PX := Vector2(1536.0, 1024.0) ## the master map image the world is traced from
+## Fit of the image into the world (V2.1, isotropic: the image is not stretched). 1 px = 78.125 m
+## in X and in Z; the image is 120 km wide (the whole world) and 80 km tall, centred north-south:
+## it covers Z 15 000 .. 95 000 m. North and south of it (15 km each) the world continues the
+## image's edge rows (land cover only; no roads or places there).
+const IMAGE_M_PER_PX := 78.125
+const IMAGE_OFFSET := Vector2(0.0, 15000.0)
 
 var data: Dictionary
 var places: Array = [] ## Dictionaries: id, name, region, kind, cargo, x, z, node, …
@@ -84,11 +90,16 @@ static func contains(x: float, z: float) -> bool:
 
 ## Master position of a pixel of the master map image.
 static func image_to_world(px: Vector2) -> Vector2:
-	return Vector2(px.x * WIDTH_M / IMAGE_PX.x, px.y * LENGTH_M / IMAGE_PX.y)
+	return IMAGE_OFFSET + px * IMAGE_M_PER_PX
 
 
 static func world_to_image(p: Vector2) -> Vector2:
-	return Vector2(p.x * IMAGE_PX.x / WIDTH_M, p.y * IMAGE_PX.y / LENGTH_M)
+	return (p - IMAGE_OFFSET) / IMAGE_M_PER_PX
+
+
+## The part of the world the image covers (master metres).
+static func image_rect() -> Rect2:
+	return Rect2(IMAGE_OFFSET, IMAGE_PX * IMAGE_M_PER_PX)
 
 
 ## Sector (column, row) holding (x, z); the east and south edges belong to the last sector.
@@ -146,6 +157,15 @@ func land_cover_at(x: float, z: float) -> String:
 	var cx := clampi(int(x / land_cover_cell), 0, land_cover_size.x - 1)
 	var cz := clampi(int(z / land_cover_cell), 0, land_cover_size.y - 1)
 	return land_cover_names[_land_cover[cz * land_cover_size.x + cx]]
+
+
+## Land cover class index at (x, z) (index into land_cover_names), -1 outside the world.
+func land_cover_class_index(x: float, z: float) -> int:
+	if _land_cover.is_empty() or not contains(x, z):
+		return -1
+	var cx := clampi(int(x / land_cover_cell), 0, land_cover_size.x - 1)
+	var cz := clampi(int(z / land_cover_cell), 0, land_cover_size.y - 1)
+	return _land_cover[cz * land_cover_size.x + cx]
 
 
 ## Share (0..1) of the cells of a class within radius of (x, z).

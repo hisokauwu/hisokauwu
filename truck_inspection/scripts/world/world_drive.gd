@@ -73,6 +73,9 @@ func _ready() -> void:
 	full_map = WorldFullMap.new()
 	map_layer.add_child(full_map)
 	full_map.setup(minimap, driving)
+	full_map.add_switch_button("Probar sector del mapa maestro", func() -> void:
+		get_tree().paused = false
+		get_tree().change_scene_to_file.call_deferred(MasterSectorDrive.SCENE))
 	dust = WheelDust.new()
 	dust.name = "WheelDust"
 	driving.add_child(dust)

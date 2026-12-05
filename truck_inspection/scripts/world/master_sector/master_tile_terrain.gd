@@ -1,0 +1,256 @@
+## Terrain of one 2 × 2 km streaming sector of the master world: a WorldTerrain grid (8 m) placed
+## at the sector's corner, filled from the MasterTerrainModel and conformed to every road that
+## passes near it (the same cut / fill, bridge and tunnel rules as the current world). The grid
+## includes the sector's edges, and the natural height is one function of the master position, so
+## two neighbouring sectors have the same heights along their shared edge.
+##
+## compute() is pure data work (thread-safe); build_nodes() makes the meshes and the collision
+## and must run on the main thread.
+class_name MasterTileTerrain
+extends WorldTerrain
+
+const TILE_CHUNK := 50 ## cells per render chunk (400 m)
+const TILE_FAR_STEP := 5 ## the far level of detail uses every 5th vertex (40 m)
+
+var sector := Vector2i.ZERO
+var master_origin := Vector2.ZERO ## master position of local (0, 0)
+var level := PackedFloat32Array() ## water surface of the nearest water at each vertex
+var urban := PackedFloat32Array()
+var quarry := PackedFloat32Array()
+var sdf := PackedFloat32Array() ## signed distance to water (m)
+var compute_ms := 0.0
+var _meshes := [] ## [near MeshData, far MeshData, centre] per chunk, made in compute()
+
+
+func setup_tile(p_sector: Vector2i, p_master_origin: Vector2) -> void:
+	sector = p_sector
+	master_origin = p_master_origin
+	setup(MasterWorld.SECTOR_M, 8.0)
+	origin = Vector2(sector.x * MasterWorld.SECTOR_M, sector.y * MasterWorld.SECTOR_M) - master_origin
+	var count := n * n
+	level.resize(count)
+	urban.resize(count)
+	quarry.resize(count)
+	sdf.resize(count)
+
+
+func rect() -> Rect2:
+	return Rect2(origin, Vector2(size, size))
+
+
+## Natural layers from the model, conform to the roads and flat areas, render meshes (data only).
+func compute(model: MasterTerrainModel, roads: Array, areas: Array) -> void:
+	var t0 := Time.get_ticks_usec()
+	# the model at every 2nd vertex (16 m; both edges are on it, so neighbours share them), the
+	# vertices between interpolated (the model's finest relief is 160 m)
+	for j in range(0, n, 2):
+		var z := origin.y + j * spacing + master_origin.y
+		for i in range(0, n, 2):
+			var x := origin.x + i * spacing + master_origin.x
+			var k := j * n + i
+			var s := model.sample(x, z)
+			natural[k] = s["h"]
+			forest[k] = s["forest"]
+			wet[k] = s["wet"]
+			field[k] = s["field"]
+			level[k] = s["level"]
+			urban[k] = s["urban"]
+			quarry[k] = s["quarry"]
+			sdf[k] = s["sdf"]
+	for arr: PackedFloat32Array in [natural, forest, wet, field, level, urban, quarry, sdf]:
+		_fill_odd(arr)
+	heights = natural.duplicate()
+	var box := rect().grow(MAX_BLEND + 40.0)
+	for road: RoadPath in roads:
+		_conform_near(road, box)
+	for a: Dictionary in areas:
+		var poly: PackedVector2Array = a["poly"]
+		var bb := Rect2(poly[0], Vector2.ZERO)
+		for v in poly:
+			bb = bb.expand(v)
+		if bb.grow(MAX_BLEND + 10.0).intersects(rect()):
+			conform_area(poly, a["h"], a.get("skirt", 3.0))
+	finish_conform()
+	for road: RoadPath in roads:
+		if not RoadBuilder.tunnel_ranges(road).is_empty():
+			cut_portals(road)
+	var chunks := (n - 1) / TILE_CHUNK
+	for cj in chunks:
+		for ci in chunks:
+			_meshes.append([_tile_chunk(ci, cj, 1, false), _tile_chunk(ci, cj, TILE_FAR_STEP, true),
+				vertex_pos(ci * TILE_CHUNK + TILE_CHUNK / 2, cj * TILE_CHUNK + TILE_CHUNK / 2)])
+	# the shaping buffers are not needed any more
+	_target = PackedFloat32Array()
+	_ceiling = PackedFloat32Array()
+	_floor = PackedFloat32Array()
+	compute_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## Fills the vertices between the even ones (sampled) by linear / bilinear interpolation.
+func _fill_odd(a: PackedFloat32Array) -> void:
+	for j in range(0, n, 2):
+		for i in range(1, n, 2):
+			var k := j * n + i
+			a[k] = (a[k - 1] + a[k + 1]) * 0.5
+	for j in range(1, n, 2):
+		for i in n:
+			var k := j * n + i
+			a[k] = (a[k - n] + a[k + n]) * 0.5
+
+
+## Same rules as WorldTerrain.conform_road, only for the parts of the road near this sector.
+func _conform_near(road: RoadPath, box: Rect2) -> void:
+	var p := road.profile
+	var w := p.paved_half_width()
+	var flat := w + p.verge_width + 0.5
+	var reach := flat + MAX_BLEND
+	var count := road.rows()
+	var i := 0
+	while i < count - 1:
+		var j := mini(i + 4, count - 1)
+		var a := road.row_pos[i]
+		var b := road.row_pos[j]
+		var seg := Rect2(Vector2(a.x, a.z), Vector2.ZERO).expand(Vector2(b.x, b.z)).grow(reach)
+		if seg.intersects(box):
+			if road.row_flags[i] & RoadPath.BRIDGE and road.row_flags[j] & RoadPath.BRIDGE:
+				_ceiling_segment(road, i, j, w)
+			elif road.row_flags[i] & RoadPath.TUNNEL and road.row_flags[j] & RoadPath.TUNNEL:
+				_floor_segment(road, i, j, w)
+			else:
+				_conform_segment(road, i, j, w, flat, reach, p.verge_drop)
+		i = j
+
+
+## Meshes (two levels of detail per 400 m chunk) and the height-field collision. Main thread.
+func build_nodes(parent: Node3D, material: Material) -> void:
+	build_collision(parent)
+	build_meshes(parent, material, 0, _meshes.size())
+	_meshes.clear()
+
+
+func mesh_count() -> int:
+	return _meshes.size()
+
+
+## Render chunks c0..c1-1 (main thread; the streaming builds a few per frame).
+func build_meshes(parent: Node3D, material: Material, c0: int, c1: int) -> void:
+	for ci in range(c0, mini(c1, _meshes.size())):
+		var c: Array = _meshes[ci]
+		if c.is_empty():
+			continue
+		var near: MeshData = c[0]
+		var far: MeshData = c[1]
+		var mi := MeshInstance3D.new()
+		mi.name = "TerrainNear"
+		mi.mesh = near.to_mesh(material)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = NEAR_RANGE
+		parent.add_child(mi)
+		var mf := MeshInstance3D.new()
+		mf.name = "TerrainFar"
+		mf.mesh = far.to_mesh(material)
+		mf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mf.visibility_range_begin = NEAR_RANGE
+		mf.visibility_range_end = FAR_RANGE
+		parent.add_child(mf)
+		_meshes[ci] = []
+
+
+func build_collision(parent: Node3D) -> void:
+	var body := StaticBody3D.new()
+	body.name = "TerrainCollision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := HeightMapShape3D.new()
+	shape.map_width = n
+	shape.map_depth = n
+	var scaled := PackedFloat32Array()
+	scaled.resize(heights.size())
+	for k in heights.size():
+		scaled[k] = NAN if hole[k] else heights[k] / spacing
+	shape.map_data = scaled
+	var cs := CollisionShape3D.new()
+	cs.shape = shape
+	cs.scale = Vector3(spacing, spacing, spacing)
+	cs.position = Vector3(origin.x + (n - 1) * 0.5 * spacing, 0.0, origin.y + (n - 1) * 0.5 * spacing)
+	body.add_child(cs)
+	parent.add_child(body)
+
+
+func _tile_chunk(ci: int, cj: int, step: int, skirts: bool) -> MeshData:
+	var md := MeshData.new()
+	md.use_colors = true
+	var cells := TILE_CHUNK / step
+	var i0 := ci * TILE_CHUNK
+	var j0 := cj * TILE_CHUNK
+	var side := cells + 1
+	for b in side:
+		for a in side:
+			var i := i0 + a * step
+			var j := j0 + b * step
+			var k := j * n + i
+			var p := Vector3(origin.x + i * spacing, heights[k], origin.y + j * spacing)
+			# uv in master metres (seamless texture across sectors)
+			md.add_vertex(p, _normal(i, j), Vector2(p.x + master_origin.x, p.z + master_origin.y),
+				Color(dirt[k], forest[k], wet[k], 1.0 - field[k] * (1.0 - dirt[k])))
+	for b in cells:
+		for a in cells:
+			if step == 1:
+				var kk := (j0 + b) * n + i0 + a
+				if hole[kk] or hole[kk + 1] or hole[kk + n] or hole[kk + n + 1]:
+					continue
+			var v00 := b * side + a
+			var v10 := v00 + 1
+			var v01 := v00 + side
+			var v11 := v01 + 1
+			md.add_tri(v00, v10, v01)
+			md.add_tri(v10, v11, v01)
+	if skirts:
+		var depth := 6.0 * step
+		var edges := [[0, 1, 0, 0], [0, 1, cells, 0], [0, 0, 0, 1], [cells, 0, 0, 1]]
+		for e in edges:
+			for t in cells:
+				var ia: int = e[0] + e[1] * t
+				var ja: int = e[2] + e[3] * t
+				var ib: int = e[0] + e[1] * (t + 1)
+				var jb: int = e[2] + e[3] * (t + 1)
+				var va := ja * side + ia
+				var vb := jb * side + ib
+				var pa := md.verts[va]
+				var pb := md.verts[vb]
+				var sa := md.add_vertex(pa - Vector3(0, depth, 0), md.normals[va], Vector2.ZERO, md.colors[va])
+				var sb := md.add_vertex(pb - Vector3(0, depth, 0), md.normals[vb], Vector2.ZERO, md.colors[vb])
+				md.add_tri(va, vb, sb)
+				md.add_tri(va, sb, sa)
+				md.add_tri(va, sb, vb)
+				md.add_tri(va, sa, sb)
+	return md
+
+
+## Water surface over the cells that lie under the water level (sea, rivers, the reservoir), on a
+## 40 m grid (data; main thread turns it into a mesh).
+func water_mesh() -> MeshData:
+	var md := MeshData.new()
+	var st := 5
+	var cells := (n - 1) / st
+	var idx := {}
+	for b in cells:
+		for a in cells:
+			var wetc := false
+			for dj: int in [0, st]:
+				for di: int in [0, st]:
+					var k: int = (b * st + dj) * n + a * st + di
+					if natural[k] < level[k] + 0.2 and sdf[k] < 60.0:
+						wetc = true
+			if not wetc:
+				continue
+			var vs := []
+			for c: Vector2i in [Vector2i(a, b), Vector2i(a + 1, b), Vector2i(a, b + 1), Vector2i(a + 1, b + 1)]:
+				if not idx.has(c):
+					var k := (c.y * st) * n + c.x * st
+					idx[c] = md.add_vertex(Vector3(origin.x + c.x * st * spacing, level[k], origin.y + c.y * st * spacing), Vector3.UP,
+						Vector2(origin.x + c.x * st * spacing, origin.y + c.y * st * spacing))
+				vs.append(idx[c])
+			md.add_tri(vs[0], vs[1], vs[2])
+			md.add_tri(vs[1], vs[3], vs[2])
+	return md

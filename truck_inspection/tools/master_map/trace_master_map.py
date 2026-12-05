@@ -22,8 +22,19 @@ Output: <out>/master_map_v2.json (read by MasterWorld / MasterRoadGraph in Godot
 <out>/../../docs/master_map/trace_overlay.png (the traced network drawn over the image).
 
 The image's own scale bar (50 km = 288 px, i.e. 267 km across) does not agree with its stated size
-(120 x 110 km). The stated size is the one required, so the scale bar is ignored; the frame is
-stretched to it: 1 px = 78.125 m east-west, 107.42 m north-south (shapes 1.375x taller than drawn).
+(120 x 110 km). The stated size is the one required, so the scale bar is ignored.
+
+Fit of the image into the world (V2.1, "isotropic"): the image is NOT stretched. 1 px = 78.125 m in
+both directions, so the 1536 px width is exactly the 120 km of the world and the 1024 px height is
+80 km. The image is centred north-south: it covers Z 15 000 .. 95 000 m. The 15 km strips north
+(Z 0 .. 15 000) and south (Z 95 000 .. 110 000) are outside the image; their land cover continues
+the image's first / last row (nearest cell) and they hold no roads or places.
+(V2.0 stretched the image to 110 km north-south, 107.42 m/px: a backup of that data is in
+source_originals/master_map_v2/backup_v2.0_stretched/.)
+
+The tracing itself (least-cost paths, road snapping, node merging, bridge detection) still runs in
+the V2.0 "trace frame" (78.125 x 107.42 m/px), so the road graph (nodes, segments, ids,
+connections) is exactly the approved one; every coordinate is then mapped to the world with fit().
 """
 import json
 import math
@@ -41,6 +52,9 @@ IMG_W, IMG_H = 1536, 1024
 SX = WORLD_W / IMG_W  # m per px, east-west
 SZ = WORLD_L / IMG_H  # m per px, north-south
 SECTOR = 2000.0       # m
+# isotropic fit of the image into the world (see the docstring)
+S_FIT = WORLD_W / IMG_W                 # 78.125 m per px in X and in Z
+OZ_FIT = (WORLD_L - IMG_H * S_FIT) / 2  # 15 000 m: the image covers Z 15 000 .. 95 000
 
 # parts of the image that are not map: the legend panel and the photo inset (bottom left)
 NOT_MAP = [((0, 100), (250, 745)), ((0, 0), (345, 88))]
@@ -191,7 +205,7 @@ def land_cover(a, road_px):
     Rules on the share of pixels of each colour family in the cell; water touching the east or
     south edge is sea; small water spots (blue icons) and the drawn roads are filled from the
     neighbouring cells; the legend, the title and the photo inset have no data."""
-    W, H = int(WORLD_W / LC_CELL), int(WORLD_L / LC_CELL)
+    W, H = int(WORLD_W / LC_CELL), int(round(IMG_H * S_FIT / LC_CELL))   # the image part: 240 x 160 cells
     R, G, B = a[..., 0].astype(float), a[..., 1].astype(float), a[..., 2].astype(float)
     mx, mn = a.max(-1).astype(float), a.min(-1).astype(float)
     sp = mx - mn
@@ -230,18 +244,37 @@ def land_cover(a, road_px):
     c[f["sand"] > 0.3] = 5
     unknown = np.zeros((H, W), bool)
     # snow only lies on the northern peaks (z < 14 km); white elsewhere is labels, roofs, foam
-    unknown |= (c == 2) & (np.arange(H)[:, None] * LC_CELL >= 14000.0)
+    unknown |= (c == 2) & ((np.arange(H)[:, None] + 0.5) * LC_CELL / S_FIT >= 130.3)   # image y >= 130 px
     c[f["sea"] > 0.3] = 0
     unknown |= (f["road"] > 0.25) & (c != 0) & (c != 1)
     idx = ndimage.distance_transform_edt(unknown, return_distances=False, return_indices=True)
     c = c[idx[0], idx[1]]
     # no data where the image is not map
     ys, xs = np.mgrid[0:H, 0:W]
-    px = (xs + 0.5) * LC_CELL / SX
-    py = (ys + 0.5) * LC_CELL / SZ
+    px = (xs + 0.5) * LC_CELL / S_FIT
+    py = (ys + 0.5) * LC_CELL / S_FIT
     nd = np.vectorize(lambda x, y: not in_map(x, y))(px, py)
     c[nd] = 10
-    return c
+    # into the world: the image rows start at Z = OZ_FIT; the strips outside the image continue
+    # its first / last row
+    full_h = int(WORLD_L / LC_CELL)
+    top = int(round(OZ_FIT / LC_CELL))
+    rows = np.clip(np.arange(full_h) - top, 0, H - 1)
+    out = c[rows]
+    # outside the image: no lakes or rivers are continued; north of it the northern range goes on
+    # (water -> mountain), south of it water and beaches become sea
+    north, south = out[:top], out[top + H:]
+    north[north == 1] = 6
+    # south: the sea goes on where the image's bottom edge is mostly sea (smoothed over 5 km, so the
+    # strip is not cut into thin stripes); elsewhere the land goes on (water there -> forest)
+    last = c[H - 1]
+    share = np.convolve(np.isin(last, [0, 1, 5]).astype(float), np.ones(11) / 11.0, mode="same")
+    south[:, share >= 0.5] = 0
+    land_cols = share < 0.5
+    sub = south[:, land_cols]
+    sub[np.isin(sub, [0, 1, 5])] = 7
+    south[:, land_cols] = sub
+    return out
 
 
 def rle(row):
@@ -390,6 +423,25 @@ def to_world(p):
 
 def to_px(w):
     return (w[0] / SX, w[1] / SZ)
+
+
+def fit(p):
+    """Trace frame (V2.0, 78.125 x 107.42 m/px) -> world (isotropic, 78.125 m/px, image at Z 15 km)."""
+    return (p[0], OZ_FIT + p[1] / SZ * S_FIT)
+
+
+def remap_along(old_pts, new_pts, d):
+    """Distance d along old_pts -> the distance along new_pts of the same point (fit() is affine,
+    so the fraction along each straight piece is kept)."""
+    acc_o = acc_n = 0.0
+    for (a, b), (na, nb) in zip(zip(old_pts, old_pts[1:]), zip(new_pts, new_pts[1:])):
+        lo, ln = math.dist(a, b), math.dist(na, nb)
+        if d <= acc_o + lo or (a, b) == (old_pts[-2], old_pts[-1]):
+            t = min(max((d - acc_o) / max(lo, 1e-9), 0.0), 1.0)
+            return acc_n + t * ln
+        acc_o += lo
+        acc_n += ln
+    return acc_n
 
 
 def plen(pts):
@@ -614,8 +666,9 @@ def main():
                 merged.append([a0, a1])
         for a0, a1 in merged:
             mid = next(p for d, p, dv in samples if d >= (a0 + a1) * 0.5) if samples[-1][0] >= (a0 + a1) * 0.5 else s["pts"][-1]
-            cx = min(int(mid[0] / LC_CELL), lcov.shape[1] - 1)
-            cz = min(int(mid[1] / LC_CELL), lcov.shape[0] - 1)
+            fm = fit(mid)
+            cx = min(int(fm[0] / LC_CELL), lcov.shape[1] - 1)
+            cz = min(int(fm[1] / LC_CELL), lcov.shape[0] - 1)
             # glass towers and blue roofs, not water: 3 or more of the 9 cells around are town
             ring = lcov[max(cz - 1, 0):cz + 2, max(cx - 1, 0):cx + 2]
             in_town = int((ring == LC_NAMES.index("urban")).sum()) >= 3
@@ -669,21 +722,39 @@ def main():
                        "image_px": list(ppx), "x": round(pw[0], 1), "z": round(pw[1], 1),
                        "node": k, "access_road": aroad, "node_distance_m": round(math.dist(nodes[k], pw), 1)})
 
+    # 7. from the trace frame to the world (isotropic fit): positions, lengths, bridge / tunnel spans
+    for s in segments:
+        s["wpts"] = [fit(p) for p in s["pts"]]
+        s["wlength"] = plen(s["wpts"])
+        s["wbridges"] = [[round(remap_along(s["pts"], s["wpts"], a0), 1), round(remap_along(s["pts"], s["wpts"], a1), 1)]
+                         for a0, a1 in s["bridges"]]
+        s["wtunnels"] = [{"from_m": round(remap_along(s["pts"], s["wpts"], t["from_m"]), 1),
+                          "to_m": round(remap_along(s["pts"], s["wpts"], t["to_m"]), 1),
+                          "drawn_length_m": round(t["to_m"] - t["from_m"], 1), "name": t["name"]} for t in s["tunnels"]]
+    wnodes = [fit(p) for p in nodes]
+    for pl in places:
+        w = fit(to_world(pl["image_px"]))
+        pl["x"], pl["z"] = round(w[0], 1), round(w[1], 1)
+        pl["node_distance_m"] = round(math.dist(wnodes[pl["node"]], w), 1)
+
     # 8. write
     km = {c: 0.0 for c in CATEGORY}
     for s in segments:
-        km[s["category"]] += s["length_m"] / 1000.0
+        km[s["category"]] += s["wlength"] / 1000.0
     hidden_km = {c: 0.0 for c in CATEGORY}
     for r in roads:
         frac = r["hidden_px"] / max(r["path_px"], 1)
-        hidden_km[r["category"]] += frac * plen(r["world"]) / 1000.0
+        hidden_km[r["category"]] += frac * plen([fit(p) for p in r["world"]]) / 1000.0
     deg = {i: len(adj[i]) for i in adj}
     data = {
-        "version": "2.0",
+        "version": "2.1",
         "source_image": "source_originals/master_map_v2/truck_drive_mapa_general_v2.png",
         "world": {"width_m": WORLD_W, "length_m": WORLD_L, "area_km2": WORLD_W * WORLD_L / 1e6,
                   "axes": "X east (0 = west edge), Z south (0 = north edge), Y up; 1 unit = 1 m",
-                  "image_px": [IMG_W, IMG_H], "m_per_px": [SX, SZ],
+                  "image_px": [IMG_W, IMG_H], "m_per_px": [S_FIT, S_FIT],
+                  "image_fit": {"mode": "isotropic", "m_per_px": S_FIT, "offset_m": [0.0, OZ_FIT],
+                                "image_rect_m": [0.0, OZ_FIT, IMG_W * S_FIT, IMG_H * S_FIT],
+                                "outside_image": "Z 0-15 km and 95-110 km: land cover continues the image's first / last row; no roads or places"},
                   "sector_m": SECTOR, "sectors": [int(WORLD_W // SECTOR), int(math.ceil(WORLD_L / SECTOR))]},
         "categories": CATEGORY,
         "target_km": TARGET_KM,
@@ -691,11 +762,11 @@ def main():
         "traced_km_total": round(sum(km.values()), 2),
         "traced_km_hidden_by_labels": {c: round(v, 2) for c, v in hidden_km.items()},
         "places": places,
-        "nodes": [{"id": i, "x": round(p[0], 1), "z": round(p[1], 1), "degree": deg[i]} for i, p in enumerate(nodes)],
+        "nodes": [{"id": i, "x": round(p[0], 1), "z": round(p[1], 1), "degree": deg[i]} for i, p in enumerate(wnodes)],
         "roads": [{"id": r["id"], "name": r["name"], "category": r["category"],
-                   "length_m": round(plen(r["world"]), 1)} for r in roads],
+                   "length_m": round(plen([fit(p) for p in r["world"]]), 1)} for r in roads],
         "segments": [],
-        "crossings": [{"a": c["a"], "b": c["b"], "x": round(c["x"][0], 1), "z": round(c["x"][1], 1),
+        "crossings": [{"a": c["a"], "b": c["b"], "x": round(fit(c["x"])[0], 1), "z": round(fit(c["x"])[1], 1),
                        "grade_separated": c["grade_separated"]} for c in crossings],
         "components": [len(c) for c in comps],
         "land_cover": {"cell_m": LC_CELL, "size": [int(lcov.shape[1]), int(lcov.shape[0])], "classes": LC_NAMES,
@@ -706,12 +777,12 @@ def main():
         cat = CATEGORY[s["category"]]
         data["segments"].append({
             "id": "%s-%d" % (s["road"], s["piece"] + 1), "road": s["road"], "category": s["category"],
-            "a": s["a"], "b": s["b"], "length_m": round(s["length_m"], 1),
+            "a": s["a"], "b": s["b"], "length_m": round(s["wlength"], 1),
             "speed_kmh": cat["speed"], "truck_speed_kmh": cat["truck_speed"],
             "lanes_per_direction": cat["lanes"], "direction": "both",
             "connects": [s["a"], s["b"]],
-            "bridges_m": s["bridges"], "tunnels": s["tunnels"],
-            "points": [[round(p[0], 1), round(p[1], 1)] for p in s["pts"]],
+            "bridges_m": s["wbridges"], "tunnels": s["wtunnels"],
+            "points": [[round(p[0], 1), round(p[1], 1)] for p in s["wpts"]],
         })
     out.mkdir(parents=True, exist_ok=True)
     (out / "master_map_v2.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
@@ -731,7 +802,7 @@ def main():
             x, z = p[0] / SX * 2, p[1] / SZ * 2
             dr.ellipse([x - 5, z - 5, x + 5, z + 5], outline=(0, 255, 0), width=2)
     for pl in places:
-        x, z = pl["x"] / SX * 2, pl["z"] / SZ * 2
+        x, z = pl["image_px"][0] * 2, pl["image_px"][1] * 2
         dr.rectangle([x - 7, z - 7, x + 7, z + 7], outline=(255, 0, 255), width=3)
         dr.text((x + 10, z - 8), pl["name"], fill=(255, 0, 255))
     ov = Path(out).resolve().parents[1] / "docs" / "master_map"
@@ -746,7 +817,7 @@ def main():
     for gz in range(0, int(WORLD_L) + 1, 10000):
         ld.line([(0, gz * k4), (lim.size[0], gz * k4)], fill=(0, 0, 0), width=1)
     for sg in segments:
-        ld.line([(x * k4, z * k4) for x, z in sg["pts"]], fill=colour[sg["category"]], width=width[sg["category"]] - 1)
+        ld.line([(x * k4, z * k4) for x, z in sg["wpts"]], fill=colour[sg["category"]], width=width[sg["category"]] - 1)
     for pl in places:
         x, z = pl["x"] * k4, pl["z"] * k4
         ld.rectangle([x - 5, z - 5, x + 5, z + 5], fill=(255, 0, 255))

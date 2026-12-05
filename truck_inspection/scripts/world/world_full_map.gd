@@ -43,6 +43,7 @@ var _close: UiButton
 var _zin: UiButton
 var _zout: UiButton
 var _follow: UiButton
+var _switch: UiButton ## optional: go to another world (the master-map test sector and back)
 var _drawn_zoom := 0.0
 var _touches := {} ## index -> position
 var _press_pos := Vector2.ZERO
@@ -93,6 +94,16 @@ func setup(p_minimap: WorldMinimap, p_driving: Node) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), C_BG)
+
+
+## A wide button at the bottom left of the map that closes it and runs `action` (switching world).
+func add_switch_button(label: String, action: Callable) -> void:
+	_switch = _button("switch_world", "", label)
+	_switch.text = label
+	_switch.pressed.connect(func() -> void:
+		close()
+		action.call())
+	_layout()
 
 
 func _button(id: String, icon: String, nice: String) -> UiButton:
@@ -168,6 +179,10 @@ func _layout() -> void:
 	_follow.position = Vector2(size.x - m - b - 8.0 * u, size.y * 0.5 + b + 18.0 * u)
 	for bb in [_zin, _zout, _follow]:
 		(bb as UiButton).size = Vector2(b, b)
+	if _switch:
+		_switch.size = Vector2(b * 5.0, b * 0.9)
+		_switch.position = Vector2(m + 8.0 * u, size.y - m - b * 0.9 - 8.0 * u)
+		_switch.text_size = int(17 * u)
 	_marks.position = Vector2.ZERO
 	_marks.size = _clip.size
 	if is_open:

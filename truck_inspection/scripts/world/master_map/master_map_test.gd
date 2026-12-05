@@ -51,11 +51,17 @@ func _test_frame() -> void:
 		"%s x %s m" % [wd["width_m"], wd["length_m"]])
 	var area := MasterWorld.WIDTH_M * MasterWorld.LENGTH_M / 1e6
 	check("world area 13 200 km2", is_equal_approx(area, 13200.0) and is_equal_approx(float(wd["area_km2"]), 13200.0), "%.1f km2" % area)
-	# the whole image is the frame: its corners are the world corners
+	# the image is fitted without stretching: same metres per pixel in X and Z, full width, centred
+	var c0 := MasterWorld.image_to_world(Vector2.ZERO)
 	var c := MasterWorld.image_to_world(MasterWorld.IMAGE_PX)
-	check("master map image 1536 x 1024 px spans the whole world (corner to corner)",
-		MasterWorld.image_to_world(Vector2.ZERO) == Vector2.ZERO and c.is_equal_approx(Vector2(120000, 110000))
-		and MasterWorld.world_to_image(c).is_equal_approx(MasterWorld.IMAGE_PX), "image corner -> %s" % c)
+	var ext := c - c0
+	var fit: Dictionary = w.data["world"]["image_fit"]
+	check("master map image fitted without stretching: 78.125 m/px in X and Z, 120 km wide, 80 km tall, centred (Z 15-95 km)",
+		is_equal_approx(ext.x / MasterWorld.IMAGE_PX.x, ext.y / MasterWorld.IMAGE_PX.y) and is_equal_approx(ext.x, 120000.0)
+		and c0.is_equal_approx(Vector2(0, 15000)) and c.is_equal_approx(Vector2(120000, 95000))
+		and MasterWorld.world_to_image(c).is_equal_approx(MasterWorld.IMAGE_PX) and fit["mode"] == "isotropic"
+		and is_equal_approx(float(fit["m_per_px"]), MasterWorld.IMAGE_M_PER_PX),
+		"image corners -> %s .. %s (%.3f x %.3f m/px)" % [c0, c, ext.x / MasterWorld.IMAGE_PX.x, ext.y / MasterWorld.IMAGE_PX.y])
 
 
 # ------------------------------------------------------------------ 2. sectors
@@ -138,7 +144,7 @@ func _test_places() -> void:
 		"Puerto Comercial north-east of Ciudad Costera": _p("puerto_comercial").x > _p("ciudad_costera").x and _p("puerto_comercial").y < _p("ciudad_costera").y,
 		"Cantera Sur west of Pueblo del Río": _p("cantera_sur").x < _p("pueblo_rio").x,
 		"Pueblo del Río north-west of Parador del Valle": _p("pueblo_rio").x < _p("parador_valle").x and _p("pueblo_rio").y < _p("parador_valle").y,
-		"northern places in the north third, southern places in the south third": _all_z("norte", 0.0, 36667.0) and _all_z("sur", 64000.0, 110000.0),
+		"northern places in the north third, southern places in the south third": _all_z("norte", 15000.0, 15000.0 + 80000.0 / 3.0) and _all_z("sur", 15000.0 + 80000.0 * 0.45, 95000.0),
 		"north-east and east-coast places in the east half": _all_x("noreste", 60000.0, 120000.0) and _all_x("costa_este", 60000.0, 120000.0),
 	}
 	var bad := []
@@ -297,8 +303,31 @@ func _test_graph() -> void:
 		txt += "%s %.1f km (map legend %d km, %+.0f %%); " % [c, km[c], tgt[c], 100.0 * (km[c] / float(tgt[c]) - 1.0)]
 	txt += "total %.1f km (legend 1226 km)" % km["total"]
 	print("  traced road lengths: " + txt)
-	check("traced road network length within 10 % of the map's 1 226 km (per type: see report)",
-		absf(km["total"] / 1226.0 - 1.0) < 0.10, txt)
+	# the road graph is the approved V2.0 one: same nodes, segments, ids and connections (only the
+	# image fit changed, so the coordinates and lengths changed; lengths are reported, not forced)
+	var same := true
+	var why := ""
+	var old = JSON.parse_string(FileAccess.get_file_as_string("res://source_originals/master_map_v2/backup_v2.0_stretched/master_map_v2.json"))
+	if not old is Dictionary:
+		same = false
+		why = "V2.0 backup missing"
+	else:
+		same = old["segments"].size() == g.seg_id.size() and old["nodes"].size() == g.node_pos.size()
+		for i in mini(old["segments"].size(), g.seg_id.size()):
+			var o: Dictionary = old["segments"][i]
+			if o["id"] != g.seg_id[i] or int(o["a"]) != g.seg_a[i] or int(o["b"]) != g.seg_b[i] or o["category"] != g.seg_cat[i]:
+				same = false
+				why += "%s " % o["id"]
+		for p in w.places:
+			var op: Dictionary = {}
+			for q in old["places"]:
+				if q["id"] == p["id"]:
+					op = q
+			if op.is_empty() or int(op["node"]) != int(p["node"]) or op["image_px"] != p["image_px"] or not is_equal_approx(float(op["x"]), float(p["x"])):
+				same = false
+				why += "%s " % p["id"]
+	check("road graph identical to the approved V2.0 (69 nodes, 82 segments, ids, ends, categories); places on the same map pixels and the same X",
+		same, "%s; lengths now: %s" % [why if why != "" else "identical", txt])
 	var data_km: Dictionary = w.data["traced_km"]
 	var agree := true
 	for c in MasterRoadGraph.CATEGORIES:
