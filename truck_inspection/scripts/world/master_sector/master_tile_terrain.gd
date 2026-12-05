@@ -19,6 +19,9 @@ var urban := PackedFloat32Array()
 var quarry := PackedFloat32Array()
 var sdf := PackedFloat32Array() ## signed distance to water (m)
 var compute_ms := 0.0
+var blocked := PackedByteArray() ## 1 where a building stands (no trees), set by MasterTownPlanner
+var buildings: BuildingSet = null ## planned on the worker thread after the terrain
+var buildings_ms := 0.0
 var _meshes := [] ## [near MeshData, far MeshData, centre] per chunk, made in compute()
 
 

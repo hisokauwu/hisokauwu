@@ -21,6 +21,7 @@ var world: MasterWorld
 var model: MasterTerrainModel
 ## Per built road: {"road": RoadPath, "category", "segments": [{"id", "from_s", "to_s"}], "master_ids"}
 var road_info: Array = []
+var airport_road: RoadPath = null ## MasterAirport's access road (not in road_info: not a graph road)
 ## Layout record for the tests: nodes of the graph inside the zone and how each was built.
 var node_report: Array = []
 var places_in_zone: Array = []
@@ -415,6 +416,8 @@ func layout(r: WorldRegion) -> void:
 		var q := Vector2(float(p["x"]), float(p["z"]))
 		if ZONE.has_point(q):
 			places_in_zone.append(p)
+	# the airport's landside road (not a road of the graph): on from the end of S9 to the terminal
+	airport_road = MasterAirport.add_access_road(self, r)
 
 
 ## Graph nodes on the chains: node -> [{"chain", "at": "start" | "mid" | "end", "d"}].

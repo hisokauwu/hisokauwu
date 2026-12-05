@@ -33,6 +33,10 @@ var _jobs_for := Vector2i(-9999, -9999)
 var _junction_node := Node3D.new()
 var _tree_meshes := {}
 var _box_mesh: ArrayMesh
+var facade_mat: ShaderMaterial ## every procedural building (facade.gdshader)
+var far_box: ArrayMesh ## unit box centred on the origin, vertex colours (far buildings)
+var town_centres: Array = [] ## the map's places, for the zoning of the buildings
+var stats_buildings := {} ## building type -> number built (streamed sectors)
 
 
 func setup_master(p_def: MasterSectorDefinition) -> void:
@@ -61,6 +65,10 @@ func static_steps() -> Array:
 
 
 func _step_landmarks() -> void:
+	BuildingModels.load_all()
+	facade_mat = BuildingKit.facade_material(mats)
+	_ensure_props()
+	town_centres = MasterTownPlanner.centres(sdef.world.places)
 	MasterLandmarks.build_static(self)
 	structures.flush()
 	spawn_xf = def.spawn(self)
@@ -284,7 +292,13 @@ func _start_tile(s: Vector2i) -> void:
 	var t := MasterTileTerrain.new()
 	t.setup_tile(s, MasterSectorDefinition.ORIGIN)
 	var rs: Array = roads.duplicate()
-	var task := WorkerThreadPool.add_task(t.compute.bind(model, rs, areas), false, "master sector %s" % s)
+	var paved := _areas_near(t, 60.0)
+	var centres := town_centres
+	var task := WorkerThreadPool.add_task(func() -> void:
+		t.compute(model, rs, areas)
+		var b0 := Time.get_ticks_usec()
+		t.buildings = MasterTownPlanner.plan(t, paved, centres, rs)
+		t.buildings_ms = (Time.get_ticks_usec() - b0) / 1000.0, false, "master sector %s" % s)
 	tiles[s] = {"terrain": t, "node": null, "task": task, "computed": false, "ready": false, "ms": 0.0}
 
 
@@ -335,7 +349,20 @@ func _tile_jobs(s: Vector2i) -> Array:
 			road_builder.build_tunnels(piece, node)))
 		jobs.append(_timed.bind(s, "furniture", road_builder.build_furniture.bind(piece, node)))
 	jobs.append(_timed.bind(s, "trees", _trees.bind(ter, node)))
-	jobs.append(_timed.bind(s, "buildings", _buildings.bind(ter, node)))
+	var bs: BuildingSet = ter.buildings
+	if bs and bs.total() > 0:
+		jobs.append(_timed.bind(s, "buildings", bs.build_facade.bind(node, facade_mat)))
+		jobs.append(_timed.bind(s, "buildings", bs.build_detail.bind(node, mats.painted)))
+		jobs.append(_timed.bind(s, "buildings", bs.build_streets.bind(node, mats.lot)))
+		jobs.append(_timed.bind(s, "buildings", func() -> void:
+			bs.build_models(node)
+			bs.build_far(node, far_box)
+			for k in bs.counts:
+				stats_buildings[k] = int(stats_buildings.get(k, 0)) + int(bs.counts[k])
+			stats["buildings"] = int(stats.get("buildings", 0)) + bs.hulls.size()
+			stats["access_km"] = float(stats.get("access_km", 0.0)) + bs.access_m / 1000.0))
+		for c0 in range(0, bs.hulls.size(), 120):
+			jobs.append(_timed.bind(s, "buildings", bs.build_collision.bind(node, c0, c0 + 120)))
 	jobs.append(func() -> void:
 		t["ready"] = true
 		stats_stream["built"] += 1
@@ -450,6 +477,10 @@ func _ensure_props() -> void:
 	for k in box.colors.size():
 		box.colors[k] = Color.WHITE # the roof's code colour would tint it: the instance colour is the colour
 	_box_mesh = box.to_mesh(bm)
+	var fb := PropMeshes.box(Vector3.ONE, Vector3.ZERO)
+	for k in fb.colors.size():
+		fb.colors[k] = Color.WHITE
+	far_box = fb.to_mesh(bm)
 
 
 ## Paved areas (junction fillets, runway, apron, port yard) near a sector, grown by `margin`, as
@@ -496,6 +527,8 @@ func _trees(t: MasterTileTerrain, node: Node3D) -> void:
 				continue
 			if t.road_dist[k] < 6.0 or t.hole[k] or t.sdf[k] < 15.0 or t.heights[k] > def.treeline:
 				continue
+			if not t.blocked.is_empty() and t.blocked[k] != 0:
+				continue
 			if t._normal(i, j).y < 0.8:
 				continue
 			for _q in 2:
@@ -531,52 +564,3 @@ func _trees(t: MasterTileTerrain, node: Node3D) -> void:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(mi)
 		stats["trees"] = int(stats.get("trees", 0)) + arr.size()
-
-
-## Towns and industrial areas: blocks of buildings where the land cover is urban (taller near the
-## centre of Ciudad Central), kept off the roads.
-func _buildings(t: MasterTileTerrain, node: Node3D) -> void:
-	_ensure_props()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(t.sector) + 17
-	var xfs := []
-	var cols := []
-	var cc := MasterSectorDefinition.to_local(Vector2(89062.5, 53281.2))
-	var step := 8 # 64 m
-	var paved := _areas_near(t, 60.0)
-	for j in range(4, t.n - 4, step):
-		for i in range(4, t.n - 4, step):
-			var k := j * t.n + i
-			var u := t.urban[k]
-			if u < 0.45 or rng.randf() > u:
-				continue
-			var x := t.origin.x + (i + rng.randf_range(-2.0, 2.0)) * t.spacing
-			var z := t.origin.y + (j + rng.randf_range(-2.0, 2.0)) * t.spacing
-			var w := rng.randf_range(14.0, 30.0)
-			var d := rng.randf_range(12.0, 26.0)
-			if t.distance_to_road(x, z) < maxf(w, d) * 0.75 + 6.0 or t.sdf[k] < 30.0 or _in_areas(paved, Vector2(x, z), maxf(w, d) * 0.75 + 40.0):
-				continue
-			var y0 := minf(minf(t.height_at(x - w * 0.5, z - d * 0.5), t.height_at(x + w * 0.5, z + d * 0.5)), minf(t.height_at(x + w * 0.5, z - d * 0.5), t.height_at(x - w * 0.5, z + d * 0.5)))
-			var dc := Vector2(x, z).distance_to(cc)
-			var tall := 1.0 - smoothstep(300.0, 2200.0, dc)
-			var h := rng.randf_range(7.0, 16.0) + tall * rng.randf_range(20.0, 95.0)
-			var b := Basis(Vector3.UP, rng.randf_range(-0.2, 0.2) + (PI * 0.5 if rng.randf() < 0.5 else 0.0)).scaled(Vector3(w, h + 2.0, d))
-			xfs.append(Transform3D(b, Vector3(x, y0 - 2.0, z)))
-			var g := rng.randf_range(0.55, 0.85)
-			cols.append(Color(g, g * rng.randf_range(0.95, 1.0), g * rng.randf_range(0.92, 1.02)) if tall < 0.4 else Color(0.45 + rng.randf() * 0.2, 0.55 + rng.randf() * 0.15, 0.65 + rng.randf() * 0.15))
-	if xfs.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = _box_mesh
-	mm.instance_count = xfs.size()
-	for q in xfs.size():
-		mm.set_instance_transform(q, xfs[q])
-		mm.set_instance_color(q, cols[q])
-	var mi := MultiMeshInstance3D.new()
-	mi.name = "Buildings"
-	mi.multimesh = mm
-	mi.visibility_range_end = 3600.0
-	node.add_child(mi)
-	stats["buildings"] = int(stats.get("buildings", 0)) + xfs.size()

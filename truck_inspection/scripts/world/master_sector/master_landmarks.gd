@@ -50,8 +50,8 @@ static func _pad(region: MasterSectorRegion, parent: Node3D, c: Vector3, dir: Ve
 	return poly
 
 
-## Runway (3 200 × 45 m, east–west, at the levelled height of the model), taxiway, apron,
-## terminal and control tower next to the Aeropuerto location.
+## Runway (3 200 × 45 m, east–west, at the levelled height of the model) and its centre line;
+## the rest of the airport is MasterAirport.
 static func _airport(region: MasterSectorRegion, parent: Node3D, p: Dictionary) -> void:
 	var m := region.model
 	var rc: Vector2 = m.runway["centre"]
@@ -64,36 +64,18 @@ static func _airport(region: MasterSectorRegion, parent: Node3D, p: Dictionary) 
 	var half := Vector2(length * 0.5 + 300.0, 150.0)
 	region.no_build.append(PackedVector2Array([Vector2(c.x - half.x, c.z - half.y), Vector2(c.x + half.x, c.z - half.y),
 		Vector2(c.x + half.x, c.z + half.y), Vector2(c.x - half.x, c.z + half.y)]))
-	# markings: centre-line dashes, threshold bars
+	# centre-line dashes
 	var white := Color(0.93, 0.93, 0.9)
 	var s := region.structures
 	var d := -length * 0.5 + 120.0
 	while d < length * 0.5 - 120.0:
 		s.add_part("airport", region.mats.painted, _box(Vector3(30.0, 0.04, 0.9), Vector3.ZERO, white), Transform3D(Basis(), c + Vector3(d, 0.02, 0)))
 		d += 60.0
-	for e in [-1.0, 1.0]:
-		for q in 8:
-			var off := -width * 0.5 + 4.0 + q * 5.2
-			s.add_part("airport", region.mats.painted, _box(Vector3(40.0, 0.04, 1.8), Vector3.ZERO, white), Transform3D(Basis(), c + Vector3(e * (length * 0.5 - 40.0), 0.02, off)))
-	# apron and terminal between the runway and the place
-	var place := _local3(region, Vector2(float(p["x"]), float(p["z"])), 0.0)
-	var to_place := Vector3(place.x - c.x, 0, place.z - c.z)
-	var side := signf(to_place.z) if absf(to_place.z) > 1.0 else 1.0
-	var ax := clampf(place.x - c.x, -length * 0.35, length * 0.35)
-	var apron := c + Vector3(ax, 0.0, side * (width * 0.5 + 160.0))
-	_pad(region, parent, apron, Vector3.RIGHT, Vector2(520.0, 200.0), region.mats.lot, "Apron")
-	var taxi := c + Vector3(ax, 0.0, side * (width * 0.5 + 30.0))
-	_pad(region, parent, taxi, Vector3.FORWARD, Vector2(60.0, 23.0), region.mats.lot, "Taxiway")
-	var term := apron + Vector3(0, 0, side * 135.0)
-	s.flat_building("airport", Vector3(term.x, h - 0.1, term.z), 0.0, Vector3(300.0, 40.0, 16.0), Color(0.78, 0.8, 0.82))
-	s.add_box_collider("airport", Vector3(300.0, 16.0, 40.0), Transform3D(Basis(), Vector3(term.x, h + 8.0, term.z)))
-	var tower := apron + Vector3(310.0, 0, side * 40.0)
-	s.add_part("airport", region.mats.concrete, PropMeshes.cylinder(3.5, 38.0, 12, Color.WHITE), Transform3D(Basis(), Vector3(tower.x, h - 0.1, tower.z)))
-	s.add_part("airport", region.mats.glass, PropMeshes.cylinder(7.0, 6.0, 12, Color.WHITE, Vector3(0, 38.0, 0)), Transform3D(Basis(), Vector3(tower.x, h - 0.1, tower.z)))
-	s.add_box_collider("airport", Vector3(7.0, 44.0, 7.0), Transform3D(Basis(), Vector3(tower.x, h + 22.0, tower.z)))
+	# taxiway, aprons, terminal, tower, hangars, cargo, car parks, markings, lights, aircraft
+	MasterAirport.build(region, parent, rc, length, width, h)
 	s.set_range("airport", 6000.0)
-	s.text_board(Vector3(apron.x - 280.0, h, apron.z + side * 110.0), Vector3(0, 0, -side), Vector2(5.0, 1.6), Color(0.1, 0.25, 0.55), Color.WHITE, "AEROPUERTO", 2, 2.2, 72)
-	report["airport"] = {"runway_m": length, "runway_width_m": width, "runway_h": h, "runway_centre_master": rc, "apron": Vector2(apron.x, apron.z)}
+	report["airport"] = {"runway_m": length, "runway_width_m": width, "runway_h": h, "runway_centre_master": rc}
+	report["airport"].merge(MasterAirport.report)
 
 
 ## Container yard at 3.5 m on the commercial port's location, with stacks of containers and

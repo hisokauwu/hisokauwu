@@ -75,6 +75,8 @@ func _setup_flats() -> void:
 				var hr := grid("land_h", rc.x, rc.y)
 				flats.append({"a": rc - half, "b": rc + half, "r": 650.0, "h": hr, "k": 1.0, "no_pit": true})
 				flats.append({"a": c, "b": c, "r": 900.0, "h": hr, "k": 1.0, "no_pit": true})
+				# the terminal area, cargo and the landside road between the runway and the place
+				flats.append({"a": Vector2(81500.0, 62420.0), "b": Vector2(84300.0, 62250.0), "r": 600.0, "h": hr, "k": 1.0, "no_pit": true})
 			"city":
 				flats.append({"a": c, "b": c, "r": 2600.0, "h": h0, "k": 0.7, "no_pit": true})
 			"town", "industrial", "rest_area":

@@ -25,10 +25,15 @@ func run(p: WorldDrive) -> void:
 		if a.begins_with("--mastershots="):
 			shots = a.substr(14)
 	var only := ""
+	var bshots := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mtonly="):
 			only = a.substr(9)
-	if shots != "":
+		if a.begins_with("--buildingshots="):
+			bshots = a.substr(16)
+	if bshots != "":
+		await building_shots(bshots)
+	elif shots != "":
 		await master_shots(shots)
 	elif only != "":
 		for m in only.split(","):
@@ -69,9 +74,12 @@ func checks_master() -> void:
 	await test_surface_loaded()
 	await test_drive_highway()
 	await test_drive_to("Aeropuerto", "S9")
+	test_airport()
+	await test_drive_airport_road()
 	await test_drive_to("Puerto Comercial", "S17")
 	test_sector_edges()
 	await test_surface_loaded()
+	test_buildings()
 	test_performance()
 
 
@@ -122,6 +130,117 @@ static func _dist_to_line(p: Vector2, pts: PackedVector2Array) -> float:
 	return best
 
 
+## Buildings of the loaded sectors: the user's models are the main source in the city and the
+## town centres, every type is present, nothing stands on a road, a paved area or water, no tree
+## grows inside a building, every building has collision, access roads lead to the roads.
+func test_buildings() -> void:
+	var counts := {}
+	var on_road := PackedStringArray()
+	var in_area := PackedStringArray()
+	var no_block := 0
+	var bodies := 0
+	var hulls := 0
+	var access := 0.0
+	var model_kinds := ["tower", "brick_mid", "brick_block"]
+	for sk in reg.tiles:
+		var tl: Dictionary = reg.tiles[sk]
+		var ter: MasterTileTerrain = tl["terrain"]
+		if not tl["ready"] or ter.buildings == null:
+			continue
+		var bs := ter.buildings
+		access += bs.access_m
+		hulls += bs.hulls.size()
+		for k in bs.counts:
+			counts[k] = int(counts.get(k, 0)) + int(bs.counts[k])
+		if tl["node"]:
+			for b in (tl["node"] as Node).get_children():
+				if str(b.name).begins_with("BuildingCollision_"):
+					bodies += b.get_child_count()
+		var paved := reg._areas_near(ter, 0.0)
+		for f in bs.footprints:
+			var c: Vector2 = f[0]
+			var half: Vector2 = f[1]
+			var bas := Basis(Vector3.UP, float(f[2]))
+			if str(f[3]).begins_with("control_tower") or str(f[3]) in ["terminal", "hangar"]:
+				continue
+			for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2.ZERO]:
+				var o := bas * Vector3(q.x * half.x * 0.9, 0, q.y * half.y * 0.9)
+				var pq := c + Vector2(o.x, o.z)
+				if ter.rect().has_point(pq) and ter.distance_to_road(pq.x, pq.y) < 1.0:
+					on_road.append("%s at %s" % [f[3], MasterSectorDefinition.to_master(_v3(pq))])
+			if reg._in_areas(paved, c, 0.0):
+				in_area.append(str(f[3]))
+			var i := clampi(int(round((c.x - ter.origin.x) / ter.spacing)), 0, ter.n - 1)
+			var j := clampi(int(round((c.y - ter.origin.y) / ter.spacing)), 0, ter.n - 1)
+			if ter.blocked[j * ter.n + i] == 0:
+				no_block += 1
+	var models := 0
+	var urban_kit := 0
+	for k in counts:
+		if k in model_kinds:
+			models += int(counts[k])
+		elif k in ["apartments", "shops", "office"]:
+			urban_kit += int(counts[k])
+	info("buildings in the loaded sectors: %s; access roads %.1f km; collision boxes %d of %d" % [counts, access / 1000.0, bodies, hulls])
+	check("buildings: the user's models are loaded (20 towers of \"Low-poly City Buildings\", \"Realistic building\", \"City_building\")",
+		BuildingModels.ids("tower").size() == 20 and BuildingModels.entries.has("brick_mid") and BuildingModels.entries.has("brick_block"), "%d models" % BuildingModels.entries.size())
+	check("buildings: the user's models are most of the city buildings, every type is built (towers, brick, apartments, shops, offices, houses, warehouses, farms)",
+		models > urban_kit and models > 0 and int(counts.get("house", 0)) > 0 and int(counts.get("warehouse", 0)) > 0 and int(counts.get("barn", 0)) > 0 and int(counts.get("shops", 0)) > 0,
+		"%d model copies, %d made city blocks" % [models, urban_kit])
+	check("buildings: none stands on a road, a paved area or a no-build area (airfield)", on_road.is_empty() and in_area.is_empty(),
+		"on a road: %s; in an area: %s" % [", ".join(on_road.slice(0, 5)), ", ".join(in_area.slice(0, 5))])
+	check("buildings: no tree inside a building (ground marked), every building has a collision box",
+		no_block == 0 and bodies == hulls and hulls > 0, "%d unmarked, %d boxes for %d buildings" % [no_block, bodies, hulls])
+	check("buildings: access roads lead from the buildings to the roads", access > 5000.0, "%.1f km" % (access / 1000.0))
+
+
+## The airport: every part is there, the landside road starts where S9 ends and reaches the
+## terminal's kerb.
+func test_airport() -> void:
+	var ap: Dictionary = MasterLandmarks.report.get("airport", {})
+	var b: Dictionary = ap.get("buildings", {})
+	var want := {"terminal": 1, "control_tower": 1, "hangar": 3, "cargo_terminal": 1, "fire_station": 1, "fuel_tank": 4, "jet_bridge": 6, "warehouse": 1, "office": 1}
+	var missing := PackedStringArray()
+	for k in want:
+		if int(b.get(k, 0)) < int(want[k]):
+			missing.append("%s %d/%d" % [k, int(b.get(k, 0)), int(want[k])])
+	info("airport: %s" % ap)
+	check("airport: terminal, control tower, 3 hangars, fire station, cargo terminal with truck docks, warehouse, fuel farm, 6 jet bridges",
+		missing.is_empty() and int(ap.get("cargo_docks", 0)) >= 20, ", ".join(missing))
+	check("airport: stands with parked aircraft (contact, remote, cargo), car parks with cars",
+		int(ap.get("aircraft", 0)) >= 11 and int(ap.get("parked_cars", 0)) > 300, "%d aircraft on %d stands, %d cars" % [int(ap.get("aircraft", 0)), int(ap.get("stands", 0)), int(ap.get("parked_cars", 0))])
+	var rd := sdef.airport_road
+	var place := Vector2.ZERO
+	for p in sdef.places_in_zone:
+		if str(p["kind"]) == "airport":
+			place = MasterSectorDefinition.to_local(Vector2(float(p["x"]), float(p["z"])))
+	var ok := rd != null
+	var d0 := INF
+	var d1 := INF
+	if ok:
+		var a := rd.frame_at(0.0).origin
+		var e := rd.frame_at(rd.length).origin
+		var kerb: Vector3 = ap.get("kerb", Vector3.ZERO)
+		d0 = Vector2(a.x, a.z).distance_to(place)
+		d1 = Vector2(e.x, e.z).distance_to(Vector2(kerb.x, kerb.z))
+	check("airport: the landside road starts at the end of S9 (Aeropuerto place) and runs past the cargo terminal to the terminal kerb",
+		ok and d0 < 30.0 and d1 < 400.0, "%.1f km, starts %.0f m from the place, ends %.0f m from the kerb's centre" % [rd.length / 1000.0 if ok else 0.0, d0, d1])
+
+
+## Drives the landside road from the end of S9 to the terminal.
+func test_drive_airport_road() -> void:
+	var rd := sdef.airport_road
+	if rd == null:
+		check("drive: airport landside road", false, "no road")
+		return
+	var lat := rd.profile.lane_offset(0, 1)
+	await _drive_run("%s to the terminal" % rd.id, rd, 20.0, rd.length - 20.0, lat, 50.0 / 3.6, "apt", 400.0, 1)
+	var end := truck.global_position
+	var kerb: Vector3 = MasterLandmarks.report["airport"].get("kerb", Vector3.ZERO)
+	check("drive: the truck reaches the terminal on the landside road", Vector2(end.x, end.z).distance_to(Vector2(kerb.x, kerb.z)) < 400.0,
+		"stops %.0f m from the kerb" % Vector2(end.x, end.z).distance_to(Vector2(kerb.x, kerb.z)))
+
+
 ## Every 3D road follows a road of the master graph (no invented roads): its centreline is never
 ## far from the graph's polyline of the same road.
 func test_roads_follow_graph() -> void:
@@ -131,6 +250,8 @@ func test_roads_follow_graph() -> void:
 	var total := 0.0
 	var parts := PackedStringArray()
 	for r in reg.roads:
+		if r == sdef.airport_road:
+			continue # the airport's landside road is not a road of the graph
 		var seg_ids := _segments_of(r)
 		var mine := lines.filter(func(l: Dictionary) -> bool: return str(l["id"]) in seg_ids)
 		var mx := 0.0
@@ -199,6 +320,8 @@ func test_graph_coverage() -> void:
 				if not near:
 					missing[l["id"]] = float(missing.get(l["id"], 0.0)) + seg / n
 	for r in reg.roads:
+		if r == sdef.airport_road:
+			continue # the airport's landside road is not a road of the graph
 		var cat := _category(r)
 		built_km[cat] = float(built_km.get(cat, 0.0)) + r.length / 1000.0
 	var gt := 0.0
@@ -739,3 +862,146 @@ func master_shots(dir: String) -> void:
 	await _frames(10)
 	await shot(dir, "m12_mapa_completo.jpg")
 	wd.full_map.close()
+
+
+# ------------------------------------------------------------------ building screenshots
+
+## The nearest built building of a kind to master point m (between min_d and max_d metres):
+## [centre local Vector2, half size Vector2, yaw, kind] or [].
+func _find_building(kind: String, m: Vector2, min_d := 0.0, max_d := 6000.0) -> Array:
+	var lc := MasterSectorDefinition.to_local(m)
+	var best := []
+	var bd := INF
+	for s in reg.tiles:
+		var ter: MasterTileTerrain = reg.tiles[s]["terrain"]
+		if ter.buildings == null or not reg.tiles[s]["ready"]:
+			continue
+		for f in ter.buildings.footprints:
+			if str(f[3]) != kind:
+				continue
+			var d := (f[0] as Vector2).distance_to(lc)
+			if d >= min_d and d <= max_d and d < bd:
+				bd = d
+				best = f
+	return best
+
+
+## A photo of the nearest building of a kind, from in front of it (front = +Z of its yaw).
+func _building_view(dir: String, file: String, kind: String, m: Vector2, min_d: float, max_d: float, dist: float, eye_h: float, side := 0.35) -> void:
+	md.streaming = false
+	reg.stream_now(_v3(MasterSectorDefinition.to_local(m)), 2200.0)
+	var f := _find_building(kind, m, min_d, max_d)
+	if f.is_empty():
+		info("building shot %s: no %s found" % [file, kind])
+		return
+	var c: Vector2 = f[0]
+	var half: Vector2 = f[1]
+	var yaw: float = f[2]
+	var front := Vector2(sin(yaw), cos(yaw))
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var e := c + front * (half.y + dist) + right * dist * side
+	reg.stream_now(_v3(e), 1500.0)
+	var ground_c := reg.ground(c.x, c.y)
+	var e3 := Vector3(e.x, reg.ground(e.x, e.y) + eye_h, e.y)
+	var l3 := Vector3(c.x, ground_c + clampf(eye_h * 0.6, 4.0, 60.0), c.y)
+	var cam := Camera3D.new()
+	cam.far = 9000.0
+	cam.fov = 62.0
+	main.add_child(cam)
+	cam.global_transform = Transform3D(Basis(), e3).looking_at(l3, Vector3.UP)
+	cam.current = true
+	await _ticks(8)
+	await shot(dir, file)
+	cam.queue_free()
+	main.camera.current = true
+
+
+## A photo from master point eye (absolute height eye_h) towards look (height look_h), sectors streamed.
+func _cam_shot(dir: String, file: String, eye: Vector2, eye_h: float, look: Vector2, look_h: float) -> void:
+	md.streaming = false
+	var e := MasterSectorDefinition.to_local(eye)
+	var l := MasterSectorDefinition.to_local(look)
+	reg.stream_now(_v3(l), 2000.0)
+	reg.stream_now(_v3(e), 1200.0)
+	var cam := Camera3D.new()
+	cam.far = 9000.0
+	cam.fov = 60.0
+	main.add_child(cam)
+	cam.global_transform = Transform3D(Basis(), Vector3(e.x, eye_h, e.y)).looking_at(Vector3(l.x, look_h, l.y), Vector3.UP)
+	cam.current = true
+	await _ticks(8)
+	await shot(dir, file)
+	cam.queue_free()
+	main.camera.current = true
+
+
+func building_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var cc := Vector2(89062.5, 53281.2)
+	var vv := Vector2(83437.5, 38125.0)
+	var port := Vector2(106250.0, 66953.1)
+	place(reg.spawn_xf)
+	await _seconds(1.0)
+	await _building_view(dir, "b01_torres_centro.jpg", "tower", cc, 0.0, 700.0, 160.0, 25.0)
+	await _view(dir, "b02_skyline_ciudad_central.jpg", cc + Vector2(-900, 1300), 180.0, cc, 40.0)
+	await _building_view(dir, "b03_oficinas.jpg", "office", cc, 0.0, 1600.0, 70.0, 10.0)
+	await _building_view(dir, "b04_pisos_calle.jpg", "apartments", cc, 650.0, 1600.0, 38.0, 1.8)
+	await _building_view(dir, "b05_comercios.jpg", "shops", cc, 300.0, 3000.0, 30.0, 1.8)
+	await _building_view(dir, "b06_ladrillo_modelo.jpg", "brick_mid", cc, 0.0, 3000.0, 28.0, 2.0)
+	await _building_view(dir, "b07_manzana_ladrillo.jpg", "brick_block", cc, 0.0, 3000.0, 45.0, 2.0)
+	await _building_view(dir, "b08_casas.jpg", "house", cc, 1600.0, 3000.0, 30.0, 3.0)
+	await _building_view(dir, "b09_naves_industriales.jpg", "warehouse", cc, 2500.0, 6000.0, 70.0, 8.0)
+	await _building_view(dir, "b10_puerto_logistica.jpg", "warehouse", port, 0.0, 3000.0, 80.0, 10.0)
+	await _building_view(dir, "b11_villa_verde.jpg", "house", vv, 0.0, 1500.0, 45.0, 12.0)
+	await _building_view(dir, "b12_granja.jpg", "barn", cc, 0.0, 9000.0, 45.0, 6.0)
+	await _building_view(dir, "b15_acceso_torre.jpg", "tower", cc, 0.0, 1600.0, 90.0, 30.0, 0.0)
+	await _building_view(dir, "b16_villa_verde_centro.jpg", "brick_mid", vv, 0.0, 800.0, 40.0, 3.0)
+	var gc := MasterSectorDefinition.to_local(cc + Vector2(-300, 400))
+	var g0 := reg.ground(gc.x, gc.y)
+	await _cam_shot(dir, "b17_accesos_ciudad.jpg", cc + Vector2(-700, 900), g0 + 140.0, cc + Vector2(-300, 400), g0)
+	# the airport
+	var h := float(MasterLandmarks.report["airport"]["runway_h"])
+	await _cam_shot(dir, "a01_aeropuerto_aereo.jpg", Vector2(84300, 61500), h + 420.0, Vector2(82700, 62500), h)
+	await _cam_shot(dir, "a02_terminal_acera.jpg", Vector2(83160, 62236), h + 3.0, Vector2(82850, 62290), h + 8.0)
+	await _cam_shot(dir, "a03_plataforma_aviones.jpg", Vector2(83230, 62600), h + 14.0, Vector2(82850, 62410), h + 6.0)
+	await _cam_shot(dir, "a04_torre_control.jpg", Vector2(83420, 62520), h + 6.0, Vector2(83330, 62345), h + 35.0)
+	await _cam_shot(dir, "a05_hangares.jpg", Vector2(82080, 62700), h + 10.0, Vector2(81925, 62470), h + 10.0)
+	await _cam_shot(dir, "a06_terminal_carga.jpg", Vector2(84000, 62200), h + 12.0, Vector2(83720, 62300), h + 5.0)
+	await _cam_shot(dir, "a07_pista_marcas.jpg", Vector2(80300, 62835), h + 40.0, Vector2(80600, 62810), h)
+	await _cam_shot(dir, "a08_acceso_desde_s9.jpg", Vector2(84700, 61650), h + 6.0, Vector2(84650, 62100), h)
+	wd.tod.hour = 22.0
+	wd.tod.apply()
+	await _cam_shot(dir, "a09_aeropuerto_noche.jpg", Vector2(80700, 62420), h + 60.0, Vector2(82300, 62700), h)
+	# Ciudad Central from above
+	var c := MasterSectorDefinition.to_local(cc)
+	md.streaming = false
+	reg.stream_now(_v3(c), 2500.0)
+	_open_ranges()
+	var cam := Camera3D.new()
+	cam.far = 12000.0
+	main.add_child(cam)
+	wd.tod.env.fog_enabled = false
+	cam.fov = 55.0
+	cam.global_transform = Transform3D(Basis(), Vector3(c.x - 900, 700, c.y + 1500)).looking_at(Vector3(c.x, 60, c.y), Vector3.UP)
+	cam.current = true
+	await _ticks(10)
+	await shot(dir, "b14_ciudad_central_aerea.jpg")
+	wd.tod.env.fog_enabled = true
+	_restore_ranges()
+	cam.queue_free()
+	main.camera.current = true
+	# night in the inner ring
+	wd.tod.hour = 22.0
+	wd.tod.apply()
+	await _building_view(dir, "b13_noche_pisos.jpg", "apartments", cc, 650.0, 1600.0, 60.0, 8.0)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var counts := {}
+	for s in reg.tiles:
+		var ter: MasterTileTerrain = reg.tiles[s]["terrain"]
+		if ter.buildings:
+			for k in ter.buildings.counts:
+				counts[k] = int(counts.get(k, 0)) + int(ter.buildings.counts[k])
+	info("buildings in the loaded sectors: %s, access roads %.1f km" % [counts, float(reg.stats.get("access_km", 0.0))])
