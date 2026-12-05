@@ -1780,23 +1780,34 @@ func _m_brake_in_curve() -> void:
 	var u := 0.0
 	var steady_r := 0.0
 	var steady_off := 0.0
-	while t < 14.0:
+	var d_i := 0.0
+	var r_lo := INF
+	var r_hi := -INF
+	while t < 20.0:
 		_m_hold(80.0)
 		var p := Vector2(truck.global_position.x - M_CIRCLE.x, truck.global_position.z - M_CIRCLE.z)
 		var off := p.length() - M_R
 		var v := maxf(truck.linear_velocity.length(), 1.0)
 		var k_act := truck.angular_velocity.y / v
-		var k_des := 1.0 / M_R + off * 0.004 # steer in when wide
-		u = clampf(u + (k_des - k_act) * 60.0 * dt, -1.0, 1.0)
+		var k_des := 1.0 / M_R + clampf(off, -5.0, 5.0) * 0.0005 # steer in when wide
+		# two loops: the road-wheel angle the path needs (geometric angle + an integral on the
+		# curvature error) and the input that gives that angle (the input → angle map is steep
+		# near the centre at speed, so the input is found on the angle, not on the yaw rate)
+		d_i += (k_des - k_act) * truck.wheelbase * 2.0 * dt
+		var d_des := atan(truck.wheelbase * k_des) + d_i
+		u = clampf(u + (d_des - truck.steer_angle) * 20.0 * dt, -1.0, 1.0)
 		truck.steer_input = u
 		await get_tree().physics_frame
 		t += dt
 		if t > 10.0:
 			steady_r = rad_to_deg(truck.angular_velocity.y)
 			steady_off = off
+			r_lo = minf(r_lo, steady_r)
+			r_hi = maxf(r_hi, steady_r)
 	var y0 := truck.global_rotation.y
 	_m("steady R %.0f m at %.0f km/h" % [M_R, truck.speed_kmh()], "steering input %.2f, road wheels %.1f°, yaw rate %.2f °/s, lateral %.2f g, off the circle %.2f m, body slip %.1f°" % [
-		u, rad_to_deg(truck.steer_angle), steady_r, deg_to_rad(steady_r) * truck.linear_velocity.length() / 9.8, steady_off, _m_beta_deg()])
+		u, rad_to_deg(truck.steer_angle), steady_r, deg_to_rad(steady_r) * truck.linear_velocity.length() / 9.8, steady_off, _m_beta_deg()]
+		+ ", yaw rate over the last 10 s %.2f…%.2f °/s (steady: v/R = %.2f °/s)" % [r_lo, r_hi, rad_to_deg(truck.linear_velocity.length() / M_R)])
 	truck.throttle_input = 0.0
 	truck.brake_input = 1.0
 	t = 0.0
