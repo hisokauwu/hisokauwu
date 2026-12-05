@@ -4,7 +4,12 @@
 ## those positions, and hands TruckVehicle the four wheel nodes to turn and spin.
 ##
 ## Models:
-##  * "scania_s730": "Scania S730 2-Axle 2016" by Asadawut.Kaewma (Sketchfab), CC BY 4.0.
+##  * "scania_interior" (default): "Scania Truck+Interior" by jsa201077 (Sketchfab), CC BY 4.0 -
+##    exterior AND driver's cab. res://assets/models/scania_interior/scene.gltf, regrouped from the
+##    unmodified original by tools/cabina/build_scania_interior.py (same triangles, UVs, textures):
+##    own nodes for the 4 wheels, the steering wheel, the 11 interior parts (INT_*) and the driver's
+##    eye (DriverEye, used for the cabin camera).
+##  * "scania_s730": "Scania S730 2-Axle 2016" by Asadawut.Kaewma (Sketchfab), CC BY 4.0 (backup).
 ##    res://assets/models/scania_s730/scene.gltf with scene.bin and textures/ next to it, unmodified.
 ##  * "tractor_unit": the original generic tractor unit (tractor-unit.glb, kept as the backup).
 ## Truck frame: +Z forward, +X left, +Y up, origin on the ground.
@@ -12,6 +17,15 @@ class_name TruckModel
 extends RefCounted
 
 const SCANIA_PATH := "res://assets/models/scania_s730/scene.gltf"
+const INTERIOR_PATH := "res://assets/models/scania_interior/scene.gltf"
+const INTERIOR_NODE := "ScaniaTruckInterior"
+## The 11 interior parts of the cab (phase-1 inspection, docs/cabina_scania_interior) + headliner/floor.
+const INTERIOR_PARTS := ["salpicadero", "cuadro_instrumentos", "consola_central", "puerta_conductor",
+	"puerta_acompanante", "pilares_a_marco_parabrisas", "pared_trasera", "paneles_interiores_otros",
+	"asiento_conductor", "asiento_acompanante", "litera_y_estante"]
+## Cabin camera pitch for the interior model (rad, negative = down): the road ahead, the top of the
+## dashboard and the top of the steering wheel rim are all in view from the driver's eye.
+const INTERIOR_CABIN_PITCH := -0.21
 const SCANIA_NODE := "ScaniaS730"
 ## Mesh LOD bias of the Scania's meshes (Godot default 1.0; lower = simpler LODs sooner). The model
 ## has 2.09 M triangles; at 1.0 a chase-view frame still drew 1.21 M of them.
@@ -22,6 +36,7 @@ const SCANIA_SHADOW_MIN_SIZE := 0.4
 const TRACTOR_NODE := "tractor-unit" ## instanced by scenes/driving.tscn (kept, hidden for the Scania)
 ## wheel node -> [front, left], per model
 const WHEELS := {
+	"scania_interior": {"WHEEL_LF": [true, true], "WHEEL_RF": [true, false], "WHEEL_LR": [false, true], "WHEEL_RR": [false, false]},
 	"scania_s730": {"WHEEL_LF": [true, true], "WHEEL_RF": [true, false], "WHEEL_LR": [false, true], "WHEEL_RR": [false, false]},
 	"tractor_unit": {"Wheel_1_Left": [true, true], "Wheel_1_Right": [true, false], "Wheel_2_Left": [false, true], "Wheel_2_Right": [false, false]},
 }
@@ -30,7 +45,11 @@ var model := "" ## model in use
 var root: Node3D ## the model's instance
 var wheel_nodes := {} ## node name -> Node3D (reparented to Visual, truck-local transform)
 var wheel_info := {} ## node name -> [front, left]
-var steering_wheel: Node3D ## null if the model has none (the Scania model has no cab interior)
+var steering_wheel: Node3D ## null if the model has none (the S730 model has no cab interior)
+var has_cabin_eye := false ## the model says where the driver's eye is (else the camera's default)
+var cabin_eye := Vector3.ZERO ## truck frame, metres
+var cabin_pitch := 0.0 ## rad
+var cab_light: CabFillLight ## soft daylight inside the cab (interior model only)
 var scale := 1.0 ## model units -> metres
 ## Fit report (metres, truck frame): visual tyre radius / centre of each wheel as modelled, before the
 ## wheel nodes are put on the physical wheel centres, and the largest correction that needed.
@@ -41,6 +60,17 @@ var fit := {}
 ## the original tractor unit) if the model cannot be loaded or has no four wheel nodes.
 func build(visual: Node3D, cfg: VehicleConfig, name: String) -> bool:
 	var tractor := visual.get_node_or_null(TRACTOR_NODE) as Node3D
+	if name == "scania_interior":
+		var packed := load(INTERIOR_PATH) as PackedScene
+		if packed == null:
+			push_error("TruckModel: %s could not be loaded; trying the S730" % INTERIOR_PATH)
+			name = "scania_s730"
+		else:
+			root = packed.instantiate() as Node3D
+			root.name = INTERIOR_NODE
+			visual.add_child(root)
+			if tractor:
+				tractor.visible = false # backup model stays in the scene, hidden
 	if name == "scania_s730":
 		var packed := load(SCANIA_PATH) as PackedScene
 		if packed == null:
@@ -76,7 +106,7 @@ func build(visual: Node3D, cfg: VehicleConfig, name: String) -> bool:
 		if wheel_info[n][0]:
 			front_r = maxf(front_r, _tyre_radius(node))
 	scale = 1.0
-	if name == "scania_s730":
+	if name == "scania_s730" or name == "scania_interior":
 		scale = cfg.wheel_radius / maxf(front_r, 1e-9)
 		root.scale = Vector3.ONE * scale
 		# 2. place: front axle centre on the physical front axle, centred left/right
@@ -104,7 +134,37 @@ func build(visual: Node3D, cfg: VehicleConfig, name: String) -> bool:
 		wheel_nodes[n] = node
 	fit["max_correction"] = worst
 	steering_wheel = root.find_child("Steering_Wheel", true, false) as Node3D
+	if name == "scania_interior":
+		# (named so: a glTF node called "..._Wheel" would be imported as a VehicleWheel3D)
+		steering_wheel = root.find_child("VolanteCabina", true, false) as Node3D
+		var truck_inv := (visual.get_parent() as Node3D).global_transform.affine_inverse()
+		var eye := root.find_child("DriverEye", true, false) as Node3D
+		if eye:
+			has_cabin_eye = true
+			cabin_eye = truck_inv * eye.global_position
+			cabin_pitch = INTERIOR_CABIN_PITCH
+		for m in root.find_children("*", "MeshInstance3D", true, false):
+			var mi := m as MeshInstance3D
+			var size := (mi.global_transform * mi.get_aabb()).size # metres (scaled)
+			if maxf(size.x, maxf(size.y, size.z)) < SCANIA_SHADOW_MIN_SIZE:
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if mi.name.begins_with("INT_") or mi.name == "SteeringColumn":
+				mi.layers |= CabFillLight.LAYER
+		if steering_wheel:
+			for m in steering_wheel.find_children("*", "MeshInstance3D", true, false) + [steering_wheel]:
+				if m is MeshInstance3D:
+					(m as MeshInstance3D).layers |= CabFillLight.LAYER
+		var marker := root.find_child("CabLight", true, false) as Node3D
+		if marker:
+			cab_light = CabFillLight.new()
+			cab_light.name = "CabFillLight"
+			marker.add_child(cab_light)
 	return true
+
+
+## The interior part node INT_<part> (see INTERIOR_PARTS, plus "techo" / "suelo"), or null.
+func interior_part(part: String) -> MeshInstance3D:
+	return root.find_child("INT_" + part, true, false) as MeshInstance3D if root else null
 
 
 ## Physical wheel centre (truck frame) from the configuration: the same numbers the physics uses.

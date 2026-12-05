@@ -2316,52 +2316,23 @@ func measure_steering() -> void:
 
 # ---- Scania S730 model and progressive steering (Scania phase) ----
 
-## The Scania S730 model: loaded from scene.gltf (with scene.bin and textures/), every wheel on its
-## physical wheel, tyres on the ground (no floating, no clipping), wheels spin at v / r and only the
-## front ones steer, all materials and the texture present, the original model kept as the backup.
+## The truck model: the "Scania Truck+Interior" cab model (default) or the S730 (backup), loaded
+## from scene.gltf (with scene.bin and textures/), every wheel on its physical wheel, tyres on the
+## ground (no floating, no clipping), wheels spin at v / r and only the front ones steer, all
+## materials and textures present, the previous models kept as backups.
 func test_scania_model() -> void:
 	var m := truck.model
-	check("Scania S730 model in use, original tractor unit kept (hidden) as backup",
-		m != null and m.model == "scania_s730" and m.root != null and m.root.visible
-		and truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) != null and not (truck.visual.get_node(TruckModel.TRACTOR_NODE) as Node3D).visible,
-		"model %s" % (m.model if m else "none"))
-	var files_ok := true
-	var missing := []
-	for f in ["scene.gltf", "scene.bin", "textures/carpaint_metallicRoughness.png", "license.txt"]:
-		if not FileAccess.file_exists("res://assets/models/scania_s730/" + f):
-			files_ok = false
-			missing.append(f)
-	check("model files in place: scene.gltf, scene.bin, textures/, license.txt", files_ok, "missing %s" % [missing])
-	# materials and texture
-	var meshes: Array = m.root.find_children("*", "MeshInstance3D", true, false)
-	for n in m.wheel_nodes:
-		meshes.append_array((m.wheel_nodes[n] as Node).find_children("*", "MeshInstance3D", true, false))
-	var names := {}
-	var no_mat := 0
-	var surfaces := 0
-	var textured := 0
-	for mi: MeshInstance3D in meshes:
-		for k in mi.mesh.get_surface_count():
-			surfaces += 1
-			var mat := mi.get_active_material(k) as BaseMaterial3D
-			if mat == null:
-				no_mat += 1
-				continue
-			names[mat.resource_name] = true
-			if mat.metallic_texture != null or mat.roughness_texture != null or mat.albedo_texture != null:
-				textured += 1
-	check("all %d meshes / %d surfaces have their material (16 in the GLTF), the carpaint texture is loaded" % [meshes.size(), surfaces],
-		meshes.size() == 204 and no_mat == 0 and names.size() == 16 and names.has("carpaint") and textured > 0,
-		"%d materials: %s; surfaces without material %d, textured %d" % [names.size(), ", ".join(names.keys()), no_mat, textured])
-	# dimensions (truck frame): fitted at the 0.52 m tyre radius
-	var bb := TruckModel.mesh_aabb(m.root)
-	for n in m.wheel_nodes:
-		bb = bb.merge(TruckModel.mesh_aabb(m.wheel_nodes[n]))
-	bb = truck.global_transform.affine_inverse() * bb
-	check("model size at the fitted scale (%.4f): length 6.15 m, height 4.08 m, front 1.60 m ahead of the front axle" % m.scale,
-		absf(bb.size.z - 6.155) < 0.05 and absf(bb.end.y - 4.08) < 0.05 and absf(bb.end.z - (truck.config.front_axle_z + 1.602)) < 0.05,
-		"length %.3f, height %.3f, width %.3f m (mirrors), front at z %.3f, rear at z %.3f" % [bb.size.z, bb.end.y, bb.size.x, bb.end.z, bb.position.z])
-	# wheels on the physical wheels
+	if m != null and m.model == "scania_interior":
+		await _interior_model_checks(m)
+	else:
+		_s730_model_checks(m)
+	# wheels on the physical wheels. The models are fitted at the tyre radius and the front axle;
+	# the interior model's own wheelbase is 7.5 cm longer and its tracks ~1.5 cm wider than the
+	# physics (the S730's numbers): its rear wheels are moved 7.5 cm forward, the tyres keep their
+	# modelled sideways place in the wheel arches (up to 3 cm off the physical track).
+	var interior := m != null and m.model == "scania_interior"
+	var max_dx := 0.03 if interior else 0.01
+	var max_move := 0.08 if interior else 0.03
 	var fit_ok := true
 	var fit_txt := ""
 	for w in truck.wheels:
@@ -2369,9 +2340,9 @@ func test_scania_model() -> void:
 		var c: Vector3 = f.centre
 		var dx := absf(absf(c.x) - absf(w.center.x))
 		var dr := absf(float(f.radius) - w.radius)
-		fit_ok = fit_ok and w.node != null and dx < 0.01 and dr < 0.01 and (f.error as Vector3).length() < 0.03
+		fit_ok = fit_ok and w.node != null and dx < max_dx and dr < 0.01 and (f.error as Vector3).length() < max_move
 		fit_txt += "%s: tyre centre x %.3f (physics %.3f), radius %.3f (physics %.2f), moved %.1f mm; " % [w.name, c.x, w.center.x, f.radius, w.radius, (f.error as Vector3).length() * 1000.0]
-	check("each 3D wheel sits on its physical wheel (centre < 1 cm, radius < 1 cm, correction < 3 cm)", fit_ok, fit_txt)
+	check("each 3D wheel sits on its physical wheel (sideways < %.0f cm, radius < 1 cm, correction < %.0f cm)" % [max_dx * 100.0, max_move * 100.0], fit_ok, fit_txt)
 	# tyres on the ground at rest and while braking hard (suspension compressed)
 	place(Vector3(0.0, 0.0, 0.0))
 	await _seconds(2.0)
@@ -2495,3 +2466,148 @@ func test_steering_progressive() -> void:
 	truck.throttle_input = 0.0
 	truck.brake_input = 0.0
 
+
+## The S730 backup model (visual_model = "scania_s730"): the checks of its integration.
+func _s730_model_checks(m: TruckModel) -> void:
+	check("Scania S730 model in use, original tractor unit kept (hidden) as backup",
+		m != null and m.model == "scania_s730" and m.root != null and m.root.visible
+		and truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) != null and not (truck.visual.get_node(TruckModel.TRACTOR_NODE) as Node3D).visible,
+		"model %s" % (m.model if m else "none"))
+	var files_ok := true
+	var missing := []
+	for f in ["scene.gltf", "scene.bin", "textures/carpaint_metallicRoughness.png", "license.txt"]:
+		if not FileAccess.file_exists("res://assets/models/scania_s730/" + f):
+			files_ok = false
+			missing.append(f)
+	check("model files in place: scene.gltf, scene.bin, textures/, license.txt", files_ok, "missing %s" % [missing])
+	# materials and texture
+	var meshes: Array = m.root.find_children("*", "MeshInstance3D", true, false)
+	for n in m.wheel_nodes:
+		meshes.append_array((m.wheel_nodes[n] as Node).find_children("*", "MeshInstance3D", true, false))
+	var names := {}
+	var no_mat := 0
+	var surfaces := 0
+	var textured := 0
+	for mi: MeshInstance3D in meshes:
+		for k in mi.mesh.get_surface_count():
+			surfaces += 1
+			var mat := mi.get_active_material(k) as BaseMaterial3D
+			if mat == null:
+				no_mat += 1
+				continue
+			names[mat.resource_name] = true
+			if mat.metallic_texture != null or mat.roughness_texture != null or mat.albedo_texture != null:
+				textured += 1
+	check("all %d meshes / %d surfaces have their material (16 in the GLTF), the carpaint texture is loaded" % [meshes.size(), surfaces],
+		meshes.size() == 204 and no_mat == 0 and names.size() == 16 and names.has("carpaint") and textured > 0,
+		"%d materials: %s; surfaces without material %d, textured %d" % [names.size(), ", ".join(names.keys()), no_mat, textured])
+	# dimensions (truck frame): fitted at the 0.52 m tyre radius
+	var bb := TruckModel.mesh_aabb(m.root)
+	for n in m.wheel_nodes:
+		bb = bb.merge(TruckModel.mesh_aabb(m.wheel_nodes[n]))
+	bb = truck.global_transform.affine_inverse() * bb
+	check("model size at the fitted scale (%.4f): length 6.15 m, height 4.08 m, front 1.60 m ahead of the front axle" % m.scale,
+		absf(bb.size.z - 6.155) < 0.05 and absf(bb.end.y - 4.08) < 0.05 and absf(bb.end.z - (truck.config.front_axle_z + 1.602)) < 0.05,
+		"length %.3f, height %.3f, width %.3f m (mirrors), front at z %.3f, rear at z %.3f" % [bb.size.z, bb.end.y, bb.size.x, bb.end.z, bb.position.z])
+
+
+## The "Scania Truck+Interior" model (default): files, materials of the exterior and of the 11
+## interior parts (original atlas texture and UVs), size, steering wheel, driver's eye, cab light;
+## and the S730 backup still loads.
+func _interior_model_checks(m: TruckModel) -> void:
+	var tractor := truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) as Node3D
+	check("Scania Truck+Interior model in use, original tractor unit kept (hidden) as backup",
+		m.root != null and m.root.visible and tractor != null and not tractor.visible, "model %s" % m.model)
+	var missing := []
+	for f in ["scene.gltf", "scene.bin", "license.txt", "textures/img0_0___Default.jpg", "textures/img1_3___Default.png",
+			"textures/img2_4___Default.png", "textures/img3_6___Default.png", "textures/img4_7___Default.png",
+			"textures/img5_9___Default.png", "textures/img6_New_Material01.png", "textures/img7_2___Default.png"]:
+		if not FileAccess.file_exists("res://assets/models/scania_interior/" + f):
+			missing.append(f)
+	check("model files in place: scene.gltf, scene.bin, license.txt, the 8 original textures", missing.is_empty(), "missing %s" % [missing])
+	# every surface has its material; exterior keeps the original materials
+	var meshes: Array = m.root.find_children("*", "MeshInstance3D", true, false)
+	for n in m.wheel_nodes:
+		meshes.append(m.wheel_nodes[n])
+	var names := {}
+	var no_mat := 0
+	var surfaces := 0
+	var tris := 0
+	for mi: MeshInstance3D in meshes:
+		for k in mi.mesh.get_surface_count():
+			surfaces += 1
+			var arr := mi.mesh.surface_get_arrays(k)
+			tris += (arr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			var mat := mi.get_active_material(k) as BaseMaterial3D
+			if mat == null:
+				no_mat += 1
+			else:
+				names[mat.resource_name] = true
+	var want := ["New_Material01", "2___Default", "3___Default", "4___Default", "5___Default", "6___Default",
+		"7___Default", "9___Default", "Chrome", "HL_Glass", "Material__01", "Material__02", "INT_volante", "INT_techo", "INT_suelo"]
+	for p in TruckModel.INTERIOR_PARTS:
+		want.append("INT_" + p)
+	var lacking := want.filter(func(x): return not names.has(x))
+	check("all %d meshes / %d surfaces have their material: 12 original + 14 interior materials" % [meshes.size(), surfaces],
+		no_mat == 0 and lacking.is_empty() and names.size() == want.size(),
+		"%d materials; missing %s; surfaces without material %d" % [names.size(), lacking, no_mat])
+	check("all 204 840 triangles of the original model are there", tris == 204840, "%d triangles" % tris)
+	# the 11 interior parts: own node, original atlas texture (original UVs), non-metallic, on the cab layer
+	var atlas_ok := true
+	var txt := ""
+	for p in TruckModel.INTERIOR_PARTS:
+		var mi := m.interior_part(p)
+		var mat := mi.get_active_material(0) as BaseMaterial3D if mi else null
+		var tex := mat.albedo_texture.resource_path if mat and mat.albedo_texture else ""
+		var ok := mi != null and mi.visible and mat != null and tex.ends_with("img6_New_Material01.png") \
+			and mat.metallic == 0.0 and (mi.layers & CabFillLight.LAYER) != 0
+		atlas_ok = atlas_ok and ok
+		if not ok:
+			txt += "%s: %s %s; " % [p, mi, tex]
+	var techo := m.interior_part("techo")
+	var suelo := m.interior_part("suelo")
+	check("11 interior parts: own node, original atlas texture + UVs, non-metallic, lit by the cab light; headliner and floor present",
+		atlas_ok and techo != null and suelo != null, txt if txt != "" else "ok")
+	# size (truck frame), predicted from the model file at the fitted scale (0.0746 m/unit: tyre
+	# 6.97 units -> 0.52 m): 82.4 units long, top 47.6 units above the front wheel centre (+0.52 m),
+	# front 20.6 units ahead of the front axle
+	var bb := TruckModel.mesh_aabb(m.root)
+	for n in m.wheel_nodes:
+		bb = bb.merge(TruckModel.mesh_aabb(m.wheel_nodes[n]))
+	bb = truck.global_transform.affine_inverse() * bb
+	check("model size at the fitted scale (%.4f): length 6.15 m, height 4.06 m, front 1.54 m ahead of the front axle" % m.scale,
+		absf(bb.size.z - 6.15) < 0.03 and absf(bb.end.y - 4.06) < 0.03 and absf(bb.end.z - (truck.config.front_axle_z + 1.54)) < 0.03,
+		"length %.3f, height %.3f, width %.3f m (mirrors), front at z %.3f, rear at z %.3f" % [bb.size.z, bb.end.y, bb.size.x, bb.end.z, bb.position.z])
+	# steering wheel: in front of the driver's seat, behind the dashboard
+	var inv := truck.global_transform.affine_inverse()
+	var sw := m.steering_wheel
+	var seat := inv * TruckModel.mesh_aabb(m.interior_part("asiento_conductor"))
+	var dash := inv * TruckModel.mesh_aabb(m.interior_part("salpicadero"))
+	var swp := inv * sw.global_position if sw else Vector3.ZERO
+	check("steering wheel node in front of the driver's seat, behind the dashboard, on the driver's side",
+		sw != null and swp.z > seat.end.z - 0.1 and swp.z < dash.end.z and swp.x > seat.position.x and swp.x < seat.end.x,
+		"wheel (%.2f, %.2f, %.2f); seat x %.2f…%.2f z …%.2f; dashboard z …%.2f" % [swp.x, swp.y, swp.z, seat.position.x, seat.end.x, seat.end.z, dash.end.z])
+	# driver's eye: over the seat, ~0.79 m above the cushion, under the headliner, ~0.2-0.25 m higher than before
+	var eye := m.cabin_eye
+	var roof := inv * TruckModel.mesh_aabb(techo)
+	var cushion := inv * TruckModel.mesh_aabb(m.root.find_child("INT_asiento_conductor", true, false))
+	check("driver's eye over the driver's seat, under the headliner, ~0.2-0.3 m higher than the old cabin camera",
+		m.has_cabin_eye and eye.x > seat.position.x and eye.x < seat.end.x and eye.y < roof.position.y - 0.2
+		and eye.y - DrivingCamera.CABIN_EYE.y > 0.15 and eye.y - DrivingCamera.CABIN_EYE.y < 0.35 and eye.z > seat.position.z and eye.z < swp.z,
+		"eye (%.2f, %.2f, %.2f), old (%.2f, %.2f, %.2f): +%.0f cm; headliner from y %.2f; seat top y %.2f" % [eye.x, eye.y, eye.z,
+			DrivingCamera.CABIN_EYE.x, DrivingCamera.CABIN_EYE.y, DrivingCamera.CABIN_EYE.z, (eye.y - DrivingCamera.CABIN_EYE.y) * 100.0, roof.position.y, cushion.end.y])
+	check("cabin camera uses the model's driver's eye", main.camera.cabin_eye.is_equal_approx(eye) and is_equal_approx(main.camera.cabin_pitch, m.cabin_pitch),
+		"camera eye %s pitch %.2f" % [main.camera.cabin_eye, main.camera.cabin_pitch])
+	check("cab fill light inside the cab, lighting only the cab layer, following the sun",
+		m.cab_light != null and m.cab_light.light_cull_mask == CabFillLight.LAYER and not m.cab_light.shadow_enabled
+		and m.cab_light.light_energy > 0.0 and (inv * m.cab_light.global_position).y < roof.position.y,
+		"energy %.2f" % (m.cab_light.light_energy if m.cab_light else -1.0))
+	# backups: the S730 still loads and fits (built on a scratch node, then freed)
+	var scratch := Node3D.new()
+	truck.add_child(scratch)
+	var backup := TruckModel.new()
+	var ok := backup.build(scratch, truck.config, "scania_s730")
+	check("backup model Scania S730 still loads and fits its 4 wheels", ok and backup.model == "scania_s730" and backup.wheel_nodes.size() == 4,
+		"model %s, %d wheels" % [backup.model, backup.wheel_nodes.size()])
+	scratch.queue_free()
+	await _ticks(2)

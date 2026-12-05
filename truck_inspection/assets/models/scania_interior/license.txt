@@ -1,0 +1,19 @@
+Model Information:
+* title:	Scania Truck+Interior
+* source:	https://sketchfab.com/3d-models/scania-truckinterior-61fb8e301ea34f92a0b7e8bfc38ed7b4
+* author:	jsa201077 (https://sketchfab.com/unityjsa7)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Scania Truck+Interior" (https://sketchfab.com/3d-models/scania-truckinterior-61fb8e301ea34f92a0b7e8bfc38ed7b4) by jsa201077 (https://sketchfab.com/unityjsa7) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+(Title, source, author and license as written in the original file's metadata, asset.extras.)
+
+Changes made for Truck Drive (CC BY 4.0 asks to indicate changes):
+the original GLB (source_originals/scania_truckinterior/scania_truckinterior.glb, unmodified) was
+regrouped by tools/cabina/build_scania_interior.py: same triangles, UVs and textures; the wheels,
+the steering wheel and 11 interior parts are separate nodes; the interior parts and the steering
+wheel use non-metallic copies of the original materials; headliner and floor use plain colours.

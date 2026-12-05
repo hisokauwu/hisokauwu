@@ -412,3 +412,14 @@ place at 80–90 km/h). The previous model stays as the backup.
 **Not changed**: map, roads, terrain, camera, interface, controls, weather, other vehicles,
 `truck_wheel.gd`, `driver_assists.gd`, brakes / ABS / gearbox / clutch / retarder / limiter /
 suspension / mass / centre of mass values.
+
+## Scania cab model in the game – phase 2 (2026-12-05)
+* Added `assets/models/scania_interior/` (game copy of "Scania Truck+Interior", jsa201077, CC BY 4.0:
+  scene.gltf/bin, the 8 original textures, license.txt), `tools/cabina/build_scania_interior.py`
+  (builds it from the untouched original in `source_originals/`), `scripts/driving/cab_fill_light.gd`.
+* `truck_model.gd`: model `"scania_interior"` (default), driver's eye, cab light, interior parts.
+  `vehicle_config.gd`: `visual_model` default `"scania_interior"` (S730 and tractor stay as backups).
+  `driving_main.gd`: credit line of the model; cabin camera on the model's driver's eye.
+* Tests: drive test checks the new model (files, materials, 11 interior parts, size, wheel fit,
+  steering wheel, eye, cab light, S730 backup); view test: cab screenshots, cockpit brightness,
+  steering wheel turning direction.

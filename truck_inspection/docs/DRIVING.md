@@ -1,9 +1,11 @@
 # Driving mode (`scenes/driving.tscn`)
 
-The driving truck is the **"Scania S730 2-Axle 2016"** model by Asadawut.Kaewma (Sketchfab,
-CC BY 4.0, see `docs/CREDITS.md`), fitted at run time to the physical wheels (`truck_model.gd`).
-The original generic tractor unit ("Tractor Unit" by vinish.dev, CC BY 4.0) stays in the scene,
-hidden, as the backup (`VehicleConfig.visual_model = "tractor_unit"`). The engine sounds and all
+The driving truck is the **"Scania Truck+Interior"** model by jsa201077 (Sketchfab, CC BY 4.0, see
+`docs/CREDITS.md`), with its driver's cab (dashboard, turning steering wheel, seats, doors), fitted
+at run time to the physical wheels (`truck_model.gd`); the cabin camera sits on the driver's eye
+worked out from the model's seat. Backups (`VehicleConfig.visual_model`): `"scania_s730"` ("Scania
+S730 2-Axle 2016" by Asadawut.Kaewma, CC BY 4.0) and `"tractor_unit"` (the original generic tractor
+unit by vinish.dev, CC BY 4.0, kept hidden in the scene). The engine sounds and all
 vehicle numbers below (mass, torque curve, gear ratios) are generic values for a 4x2 tractor unit,
 not Scania manufacturer data; the wheel geometry is measured on the model.
 
@@ -165,3 +167,20 @@ Exit code 0 = pass. Details and results in [`TESTING.md`](TESTING.md).
 * Screenshots: on Android they go to Pictures/TruckDrive when the system allows it, otherwise to
   the app's private storage (path shown on screen) – not checked on the phone.
 * Collision shapes are two boxes (cab, frame) – a simplified collision, no damage model.
+
+## Scania cab model, phase 2 (2026-12-05)
+* Visual model `"scania_interior"`: "Scania Truck+Interior" (jsa201077, CC BY 4.0), regrouped from the
+  untouched original by `tools/cabina/build_scania_interior.py` (same triangles / UVs / textures).
+  The physics is unchanged: wheel positions, collision, suspension, drivetrain and the F4 settings
+  come from `VehicleConfig`; the model is fitted to them (scale 0.0746 from the tyre radius; its
+  own wheelbase is 7.5 cm longer, so its rear wheels are drawn 7.5 cm forward of their arches).
+* Cab: 11 interior parts (`INT_*`, phase-1 templates in `docs/cabina_scania_interior/`) with the
+  original atlas texture and UVs, non-metallic; headliner and floor in plain colours; the steering
+  wheel (`VolanteCabina`) turns with the road wheels (18:1); column and stalks stay still.
+* Cabin camera: on the model's driver's eye (seat cushion + 0.79 m sitting eye height, 0.17 m in front
+  of the backrest): (0.62, 2.67, 1.28) m in the truck frame, 22 cm higher and 18 cm further forward
+  than before, pitch −12° (was −19.5°). The S730 / tractor keep the old camera.
+* `CabFillLight` (`scripts/driving/cab_fill_light.gd`): one soft, shadowless light in the cab that only
+  lights the interior parts (render layer 11) and follows the scene's sun (off at night): without
+  global illumination the interior was almost black.
+* Not yet (phase 3): working GPS screen, dashboard buttons, instruments, mirror reflections.

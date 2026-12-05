@@ -21,8 +21,11 @@ extends Resource
 @export var wheelbase := 3.642
 @export var front_track := 2.049
 @export var rear_track := 1.794
-## "scania_s730" (Scania S730 2-Axle 2016, CC BY 4.0) or "tractor_unit" (original model, backup).
-@export_enum("scania_s730", "tractor_unit") var visual_model := "scania_s730"
+## The physics geometry above is kept for every model (the visual model is fitted to it); the
+## "scania_interior" model as modelled: wheelbase ~3.72 m, front track ~2.07 m, rear ~1.81 m.
+## "scania_interior" (Scania Truck+Interior, with driver's cab, CC BY 4.0), "scania_s730" (Scania
+## S730 2-Axle 2016, CC BY 4.0, backup) or "tractor_unit" (original model, backup).
+@export_enum("scania_interior", "scania_s730", "tractor_unit") var visual_model := "scania_interior"
 
 @export_group("Suspension")
 @export var travel_up := 0.12 ## bump travel from the model's ride height

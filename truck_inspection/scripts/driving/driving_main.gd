@@ -1,5 +1,6 @@
-## Driving scene controller. Truck model: "Scania S730 2-Axle 2016" by Asadawut.Kaewma (Sketchfab,
-## CC BY 4.0, see docs/CREDITS.md); backup: generic tractor unit (vinish.dev, CC BY 4.0).
+## Driving scene controller. Truck model: "Scania Truck+Interior" by jsa201077 (Sketchfab, CC BY 4.0,
+## with the driver's cab); backups: "Scania S730 2-Axle 2016" by Asadawut.Kaewma (Sketchfab, CC BY
+## 4.0) and the generic tractor unit (vinish.dev, CC BY 4.0). See docs/CREDITS.md.
 ## Generic truck sounds – not authentic Scania audio.
 ##
 ## Frame rate: capped at 30 FPS while driving (steady pacing, less heat on the phone); the menu
@@ -15,6 +16,7 @@ extends Node3D
 
 const CREDIT := "Model: \"Tractor Unit\" by vinish.dev (vinish.dev/free-3d-models) - CC BY 4.0"
 const CREDIT_SCANIA := "Model: \"Scania S730 2-Axle 2016\" by Asadawut.Kaewma (Sketchfab) - CC BY 4.0"
+const CREDIT_INTERIOR := "Model: \"Scania Truck+Interior\" by jsa201077 (Sketchfab) - CC BY 4.0"
 const INSPECTION_SCENE := "res://scenes/inspection.tscn"
 const DEFAULT_FPS_CAP := 30
 
@@ -58,6 +60,9 @@ func _ready() -> void:
 	reset_physics_interpolation()
 	($Sun as DirectionalLight3D).rotation_degrees = Vector3(-50.0, 35.0, 0.0)
 	_spawn = truck.global_transform
+	if truck.model and truck.model.has_cabin_eye: # driver's eye of the cab model (seat + sitting height)
+		camera.cabin_eye = truck.model.cabin_eye
+		camera.cabin_pitch = truck.model.cabin_pitch
 	I18n.setup() # saved language, Latin American Spanish by default
 	_build_ui()
 	flash("Press ENGINE START/STOP, select D, then press the accelerator")
@@ -103,7 +108,11 @@ func _build_ui() -> void:
 	ui_layer.add_child(message_label)
 	var credit := Label.new()
 	credit.name = "Credit"
-	credit.text = CREDIT_SCANIA if truck.model and truck.model.model == "scania_s730" else CREDIT
+	credit.text = CREDIT
+	if truck.model and truck.model.model == "scania_s730":
+		credit.text = CREDIT_SCANIA
+	elif truck.model and truck.model.model == "scania_interior":
+		credit.text = CREDIT_INTERIOR
 	credit.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	credit.offset_left = -280.0
 	credit.offset_right = 280.0

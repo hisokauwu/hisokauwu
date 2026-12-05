@@ -27,6 +27,7 @@ func run(p_main: Node3D) -> void:
 	await _frames(10)
 	main.input.set_physics_process(false) # M4 part drives the truck's inputs directly
 	await test_cameras()
+	await test_cab_views()
 	main.input.set_physics_process(true)
 	ctl = main.controls
 	ctl.layout.file_path = "user://viewtest_controls_layout.cfg"
@@ -139,7 +140,8 @@ func test_cameras() -> void:
 	cam.set_mode(DrivingCamera.Mode.CABIN)
 	await _frames(4)
 	var local_eye := truck.global_transform.affine_inverse() * cam.global_position
-	check("cabin camera is inside the cab at the driver's seat", local_eye.distance_to(DrivingCamera.CABIN_EYE) < 0.08,
+	var eye_ref: Vector3 = truck.model.cabin_eye if truck.model and truck.model.has_cabin_eye else DrivingCamera.CABIN_EYE
+	check("cabin camera is inside the cab at the driver's seat", local_eye.distance_to(eye_ref) < 0.08,
 		"eye (%.2f, %.2f, %.2f)" % [local_eye.x, local_eye.y, local_eye.z])
 	var look := truck.global_transform.basis.inverse() * (-cam.global_transform.basis.z)
 	check("cabin camera looks forward and slightly down", look.z > 0.9 and look.y < 0.0 and look.y > -0.4,
@@ -995,7 +997,7 @@ func test_exit() -> void:
 func _model_cost() -> void:
 	var m: TruckModel = truck.model
 	var tractor := truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) as Node3D
-	if m == null or m.model != "scania_s730" or tractor == null:
+	if m == null or m.model == "tractor_unit" or tractor == null:
 		return
 	await _frames(3)
 	var prim_s := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
@@ -1012,7 +1014,106 @@ func _model_cost() -> void:
 	for n in m.wheel_nodes:
 		(m.wheel_nodes[n] as Node3D).visible = true
 	await _frames(3)
-	print("VIEWTEST: model cost (chase view, whole frame incl. shadows): Scania %d triangles / %d draw calls, tractor unit %d / %d" % [prim_s, dc_s, prim_t, dc_t])
-	check("Scania drawn with mesh LODs: chase-view frame < 1.0 M triangles (the file has 2.09 M)", prim_s > 0 and prim_s < 1000000,
+	print("VIEWTEST: model cost (chase view, whole frame incl. shadows): %s %d triangles / %d draw calls, tractor unit %d / %d" % [m.model, prim_s, dc_s, prim_t, dc_t])
+	check("%s drawn with mesh LODs: chase-view frame < 1.0 M triangles (S730 file 2.09 M, interior model 0.20 M)" % m.model, prim_s > 0 and prim_s < 1000000,
 		"Scania %d triangles / %d draw calls; tractor unit %d / %d" % [prim_s, dc_s, prim_t, dc_t])
 
+
+# ------------------------------------------------------------------ cab model (phase 2)
+
+## A camera of its own for the documentation shots, `eye` and `at` in the truck frame (metres).
+func _doc_cam(eye: Vector3, at: Vector3, fov: float) -> Camera3D:
+	var c := Camera3D.new()
+	c.fov = fov
+	c.near = 0.02
+	main.add_child(c)
+	var xf := truck.global_transform
+	c.global_transform = Transform3D(Basis.looking_at(xf * at - xf * eye, xf.basis.y), xf * eye)
+	c.make_current()
+	return c
+
+
+## Mean brightness (0..1) of a rectangle of the screen (fractions of width / height).
+func _luma(r: Rect2) -> float:
+	var img := get_viewport().get_texture().get_image()
+	var sz := img.get_size()
+	var sum := 0.0
+	var n := 0
+	for y in range(int(r.position.y * sz.y), int(r.end.y * sz.y), 4):
+		for x in range(int(r.position.x * sz.x), int(r.end.x * sz.x), 4):
+			sum += img.get_pixel(x, y).get_luminance()
+			n += 1
+	return sum / maxf(n, 1.0)
+
+
+## The "Scania Truck+Interior" cab: exterior, cockpit, dashboard, steering wheel (straight and turned),
+## driver's seat, mirrors and the interior materials, with the UI hidden (and the cockpit once with it).
+func test_cab_views() -> void:
+	var m: TruckModel = truck.model
+	if m == null or m.model != "scania_interior":
+		return
+	var inv := truck.global_transform.affine_inverse()
+	truck.handbrake = true
+	truck.steer_input = 0.0
+	await _seconds(1.5)
+	main.ui_layer.visible = false
+	var dash := inv * TruckModel.mesh_aabb(m.interior_part("salpicadero"))
+	var seat := inv * TruckModel.mesh_aabb(m.interior_part("asiento_conductor"))
+	var swp := inv * m.steering_wheel.global_position
+	var eye := m.cabin_eye
+	var shots_list := [
+		["p2_exterior_front", Vector3(-5.5, 2.6, 8.5), Vector3(0.0, 1.7, 0.6), 50.0],
+		["p2_exterior_side", Vector3(9.5, 2.0, -0.6), Vector3(0.0, 1.8, -0.6), 50.0],
+		["p2_exterior_rear", Vector3(6.0, 3.2, -8.0), Vector3(0.0, 1.6, -0.8), 50.0],
+		["p2_dashboard", Vector3(0.05, eye.y - 0.1, eye.z + 0.15), dash.get_center() + Vector3(0.0, 0.05, 0.0), 75.0],
+		["p2_steering_wheel", eye + Vector3(-0.05, 0.0, 0.05), swp, 45.0],
+		["p2_driver_seat", Vector3(-0.55, 2.55, 1.75), seat.get_center() + Vector3(0.0, 0.15, 0.0), 70.0],
+		["p2_interior_materials", Vector3(-0.2, 2.6, 0.45), Vector3(0.1, 2.0, 2.0), 85.0],
+	]
+	for sdef in shots_list:
+		var c := _doc_cam(sdef[1], sdef[2], sdef[3])
+		await shot(sdef[0])
+		c.queue_free()
+	cam.make_current()
+	# cockpit: the game's cabin camera
+	cam.set_mode(DrivingCamera.Mode.CABIN)
+	cam.look_yaw = 0.0
+	cam.look_pitch = 0.0
+	cam._idle = 0.0
+	await _frames(4)
+	await shot("p2_cockpit")
+	var lum := _luma(Rect2(0.3, 0.72, 0.6, 0.25))
+	var sky := _luma(Rect2(0.45, 0.25, 0.1, 0.1))
+	print("VIEWTEST: cockpit brightness: dashboard area %.3f, windscreen %.3f" % [lum, sky])
+	check("cockpit: the dashboard area is lit (not black) and darker than the view out of the windscreen", lum > 0.12 and lum < sky,
+		"dashboard area %.3f, windscreen %.3f" % [lum, sky])
+	m.cab_light.visible = false
+	await _frames(3)
+	var lum_off := _luma(Rect2(0.3, 0.72, 0.6, 0.25))
+	m.cab_light.visible = true
+	check("cab fill light brightens the interior (without it %.3f)" % lum_off, lum > lum_off + 0.02, "with %.3f, without %.3f" % [lum, lum_off])
+	for yaw_shot in [["p2_mirror_driver", 0.95], ["p2_mirror_passenger", -1.25]]:
+		cam.look_yaw = yaw_shot[1]
+		cam._idle = 0.0
+		await _frames(2)
+		await shot(yaw_shot[0])
+	cam.look_yaw = 0.0
+	# steering wheel turned left by ~90° (road wheels ~5°): the rim turns anticlockwise for the driver
+	var sw := m.steering_wheel
+	var top0 := inv * (sw.global_transform * Vector3(0.0, 0.3 / m.scale, 0.0))
+	truck.steer_input = 0.28
+	await _seconds(2.0)
+	var top1 := truck.global_transform.affine_inverse() * (sw.global_transform * Vector3(0.0, 0.3 / m.scale, 0.0))
+	check("steering left turns the steering wheel anticlockwise (top of the rim moves to the driver's left, +X)", top1.x > top0.x + 0.1,
+		"road wheels %.1f°, steering wheel %.0f°; top of rim x %.2f -> %.2f m" % [rad_to_deg(truck.steer_angle), rad_to_deg(truck.steer_angle) * truck.config.steering_ratio, top0.x, top1.x])
+	var c2 := _doc_cam(eye + Vector3(-0.05, 0.0, 0.05), swp, 45.0)
+	await shot("p2_steering_wheel_left")
+	c2.queue_free()
+	cam.make_current()
+	truck.steer_input = 0.0
+	await _seconds(2.0)
+	main.ui_layer.visible = true
+	await _frames(3)
+	await shot("p2_cockpit_ui")
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	await _frames(3)

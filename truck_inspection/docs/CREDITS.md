@@ -1,6 +1,27 @@
 # Credits and licence status
 
-## 3D model of the driving truck – licence known
+## 3D model of the driving truck (with the driver's cab) – licence known
+
+This work is based on **"Scania Truck+Interior"**
+(https://sketchfab.com/3d-models/scania-truckinterior-61fb8e301ea34f92a0b7e8bfc38ed7b4) by
+**jsa201077** (https://sketchfab.com/unityjsa7) licensed under **CC-BY-4.0**
+(http://creativecommons.org/licenses/by/4.0/). Title, author and licence as written in the original
+file's metadata (`asset.extras`).
+
+* Original file, unmodified: `source_originals/scania_truckinterior/scania_truckinterior.glb`
+  (SHA-256 `03c40dce…94bbcb7`, not exported to the APK).
+* Game copy: `assets/models/scania_interior/` – `scene.gltf`, `scene.bin`, `textures/` (the 8
+  original images, byte-identical) and `license.txt` (credit + list of changes).
+* Changes (CC BY asks to indicate them): regrouped by `tools/cabina/build_scania_interior.py` – the
+  same triangles, UVs and images; the 4 wheels, the steering wheel and 11 interior parts are separate
+  nodes; the interior parts and the steering wheel use non-metallic copies of the original materials
+  (same texture, same UVs); headliner and floor (UVs collapsed to one point in the original) use
+  plain colours. At run time the model is scaled (× 0.0746, tyre radius 0.52 m) and fitted to the
+  physical wheels like the S730.
+* The attribution is shown on screen in the driving scene (bottom centre).
+* Trademark note: as below – "Scania" names and logos are trademarks of Scania CV AB.
+
+## 3D model of the driving truck until 2026-12-05 (now the backup) – licence known
 
 This work is based on **"Scania S730 2-Axle 2016"**
 (https://sketchfab.com/3d-models/scania-s730-2-axle-2016-891ee120d3734b439a9a5e63eaa10a4c) by
