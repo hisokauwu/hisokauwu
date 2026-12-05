@@ -1708,6 +1708,7 @@ func _m_steer_step() -> void:
 			var lat := absf(truck.angular_velocity.y) * truck.linear_velocity.length()
 			lat_peak = maxf(lat_peak, lat)
 			lat_end = lat
+			_m_slip_track(st)
 			beta = maxf(beta, absf(_m_beta_deg()))
 			r_peak = maxf(r_peak, absf(rad_to_deg(truck.angular_velocity.y)))
 		_m("steering step %.0f %% at 80 km/h" % (u * 100.0), "road wheels %.1f° (rate up to %.1f °/s), lateral %.2f g peak / %.2f g after 4 s, yaw rate peak %.1f °/s, body slip up to %.1f°" % [
@@ -1719,6 +1720,26 @@ func _m_steer_step() -> void:
 
 ## Full braking from 80 km/h with a steering input at the same moment (half and full): does the
 ## truck rotate more than its path (body slip), how fast does it yaw, how far does the heading turn.
+## Body slip split by speed: a large slip angle near a stop with the wheel turned is the turning
+## geometry (and the steering limit opening as the speed falls), not a slide; above 30 km/h it is.
+func _m_slip_track(st: Dictionary) -> void:
+	var b := absf(_m_beta_deg())
+	var kmh := truck.speed_kmh()
+	if b > float(st.get("peak", -1.0)):
+		st["peak"] = b
+		st["peak_kmh"] = kmh
+	if kmh > 30.0:
+		st["fast"] = maxf(float(st.get("fast", 0.0)), b)
+	st["steer"] = maxf(float(st.get("steer", 0.0)), absf(rad_to_deg(truck.steer_angle)))
+	if not st.has("steer0"):
+		st["steer0"] = absf(rad_to_deg(truck.steer_angle))
+
+
+func _m_slip_text(st: Dictionary) -> String:
+	return "; slip peak at %.0f km/h, above 30 km/h up to %.1f°; road wheels %.1f° → up to %.1f° as the speed fell" % [
+		float(st.get("peak_kmh", 0.0)), float(st.get("fast", 0.0)), float(st.get("steer0", 0.0)), float(st.get("steer", 0.0))]
+
+
 func _m_brake_and_steer() -> void:
 	for u: float in [0.5, 1.0]:
 		_m_running(Transform3D(Basis(), Vector3(-200.0, 0.0, -900.0)), 80.0)
@@ -1730,19 +1751,21 @@ func _m_brake_and_steer() -> void:
 		var r_peak := 0.0
 		var lat_peak := 0.0
 		var abs_t := 0.0
+		var st := {}
 		truck.throttle_input = 0.0
 		truck.brake_input = 1.0
 		while truck.speed_kmh() > 3.0 and t < 20.0:
 			truck.steer_input = u
 			await get_tree().physics_frame
 			t += dt
+			_m_slip_track(st)
 			beta = maxf(beta, absf(_m_beta_deg()))
 			r_peak = maxf(r_peak, absf(rad_to_deg(truck.angular_velocity.y)))
 			lat_peak = maxf(lat_peak, absf(truck.angular_velocity.y) * truck.linear_velocity.length())
 			if truck.abs_active():
 				abs_t += dt
-		_m("full brake + steering %.0f %% at 80 km/h" % (u * 100.0), "stopped in %.1f s, heading turned %.0f°, yaw rate peak %.1f °/s, body slip up to %.1f°%s, lateral up to %.2f g, ABS %.1f s" % [
-			t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), r_peak, beta, " (SPIN)" if beta > 15.0 else "", lat_peak / 9.8, abs_t])
+		_m("full brake + steering %.0f %% at 80 km/h" % (u * 100.0), "stopped in %.1f s, heading turned %.0f°, yaw rate peak %.1f °/s, body slip up to %.1f°%s, lateral up to %.2f g, ABS %.1f s%s" % [
+			t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), r_peak, beta, " (SPIN)" if beta > 15.0 else "", lat_peak / 9.8, abs_t, _m_slip_text(st)])
 		truck.steer_input = 0.0
 		truck.brake_input = 0.0
 
@@ -1782,10 +1805,12 @@ func _m_brake_in_curve() -> void:
 	var r_ratio := 0.0
 	var wide := -INF
 	var inside := INF
+	var st := {}
 	while truck.speed_kmh() > 3.0 and t < 20.0:
 		truck.steer_input = u # the driver holds the wheel
 		await get_tree().physics_frame
 		t += dt
+		_m_slip_track(st)
 		beta = maxf(beta, absf(_m_beta_deg()))
 		var v := truck.linear_velocity.length()
 		if v > 5.0:
@@ -1794,7 +1819,7 @@ func _m_brake_in_curve() -> void:
 		var p := Vector2(truck.global_position.x - M_CIRCLE.x, truck.global_position.z - M_CIRCLE.z)
 		wide = maxf(wide, p.length() - M_R)
 		inside = minf(inside, p.length() - M_R)
-	_m("full braking in the R %.0f m curve from 80 km/h, wheel held" % M_R, "stopped in %.1f s, heading turned %.0f°, body slip up to %.1f°%s, yaw rate up to %.2f × v/R, left the circle %.2f m wide / %.2f m inside" % [
-		t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), beta, " (SPIN)" if beta > 15.0 else "", r_ratio, wide, -inside])
+	_m("full braking in the R %.0f m curve from 80 km/h, wheel held" % M_R, "stopped in %.1f s, heading turned %.0f°, body slip up to %.1f°%s, yaw rate up to %.2f × v/R, left the circle %.2f m wide / %.2f m inside%s" % [
+		t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), beta, " (SPIN)" if beta > 15.0 else "", r_ratio, wide, -inside, _m_slip_text(st)])
 	truck.brake_input = 0.0
 	truck.steer_input = 0.0
