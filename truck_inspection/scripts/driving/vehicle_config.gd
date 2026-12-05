@@ -89,7 +89,7 @@ extends Resource
 @export var reverse_ratio := 13.0
 @export var final_drive := 2.85
 @export var driveline_efficiency := 0.92
-@export var clutch_max_torque := 3500.0 ## at the gearbox input
+@export var clutch_max_torque := 2500.0 ## at the gearbox input; ~1.4 × the engine peak, as before (was 3500 with 2500 N·m); pulling away in 1st stays within the jerk limit
 @export var launch_rpm := 1200.0 ## engine speed the automatic clutch holds while pulling away at full throttle
 @export var shift_time := 0.7 ## torque interruption of an automated truck gearbox (was 0.45 s; 0.9 s nearly stopped the truck on an 8 % hill start)
 @export var auto_up_rpm_light := 1250.0 ## upshift point at light throttle

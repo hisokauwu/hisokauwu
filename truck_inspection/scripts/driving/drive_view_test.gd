@@ -691,6 +691,10 @@ func test_driving_multitouch() -> void:
 	await _seconds(1.0)
 	main.input.set_physics_process(true)
 	check("left signal cancels itself after turning left and back", not main.lights.left, "")
+	# back on the straight road at the current speed (after the turn the truck runs at an angle and,
+	# with the slower F4 acceleration, would reach the side of the test-track hill block during the
+	# cruise and pause checks)
+	truck.place(Transform3D(Basis(), Vector3(-2.0, 0.0, -40.0)), truck.speed_kmh() / 3.6)
 	# cruise control
 	while truck.speed_kmh() < 38.0:
 		await get_tree().process_frame
@@ -716,9 +720,19 @@ func test_driving_multitouch() -> void:
 	var still := paused_move < 0.001
 	await shot("ui_pause_menu")
 	await _tap_menu("resume")
-	await _seconds(0.5)
+	var diag := {"brake": 0.0, "brake_in": 0.0, "throttle": 1.0, "retarder": 0.0, "shift": false, "gears": []}
+	for i in int(0.5 * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		diag.brake = maxf(diag.brake, truck.brake_pressure)
+		diag.brake_in = maxf(diag.brake_in, truck.brake_input)
+		diag.throttle = minf(diag.throttle, truck.throttle_input)
+		diag.retarder = maxf(diag.retarder, truck.drivetrain.retarder)
+		diag.shift = diag.shift or truck.drivetrain.shifting
+		if (diag.gears as Array).is_empty() or diag.gears[-1] != truck.drivetrain.gear:
+			(diag.gears as Array).append(truck.drivetrain.gear)
 	check("pause freezes the truck; resume continues at speed", still and absf(truck.speed_kmh() - v0) < 3.0 and not get_tree().paused,
-		"moved %.4f m in 30 paused frames; %.1f -> %.1f km/h" % [paused_move, v0, truck.speed_kmh()])
+		"moved %.4f m in 30 paused frames; %.1f -> %.1f km/h; after resume: brake pressure ≤ %.2f (pedal %.2f), throttle ≥ %.2f, retarder ≤ %.2f, shifting %s, gears %s, cruise %s" % [
+			paused_move, v0, truck.speed_kmh(), diag.brake, diag.brake_in, diag.throttle, diag.retarder, diag.shift, diag.gears, main.assists.cruise_on])
 	# braking cancels cruise
 	_touch(3, br.get_center(), true)
 	await _seconds(0.3)

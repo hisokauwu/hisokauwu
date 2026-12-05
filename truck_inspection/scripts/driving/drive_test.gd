@@ -806,7 +806,11 @@ func direction_change_run(sel: String, thr: float, max_t: float) -> Dictionary:
 			if along > 0.3:
 				r.max_decel = maxf(r.max_decel, -a * start_dir)
 			if accels.size() > win:
-				r.max_jerk = maxf(r.max_jerk, absf(accels[-1] - accels[-1 - win]) / (win * dt))
+				var j := absf(accels[-1] - accels[-1 - win]) / (win * dt)
+				if j > r.max_jerk:
+					var dd := truck.drivetrain
+					r["jerk_at"] = "t %.2f s, %.1f km/h, gear %d, clutch %s %.2f, shifting %s, brake %.2f, throttle %.2f, rpm %.0f" % [t, v * 3.6, dd.gear, dd.clutch_locked, dd.clutch_engage, dd.shifting, truck.brake_pressure, truck.throttle_input, dd.rpm]
+				r.max_jerk = maxf(r.max_jerk, j)
 		var b := truck.global_transform.basis
 		r.max_pitch_rate = maxf(r.max_pitch_rate, rad_to_deg(absf(truck.angular_velocity.dot(b.x))))
 		r.max_yaw_rate = maxf(r.max_yaw_rate, rad_to_deg(absf(truck.angular_velocity.dot(b.y))))
@@ -885,7 +889,7 @@ func test_reverse_while_moving() -> void:
 	truck.throttle_input = 1.0
 	await _seconds(4.0)
 	r = await direction_change_run("D", 0.4, 20.0)
-	print("DRIVETEST: D at %.0f km/h  " % r.v0, _dc_detail(r))
+	print("DRIVETEST: D at %.0f km/h  " % r.v0, _dc_detail(r), "; largest jerk at ", r.get("jerk_at", ""))
 	check("D while rolling backwards: brakes, stops and drives forward in the start gear",
 		r.accepted and r.v0 < -5.0 and r.moving_t > 0.0 and r.v_end > 2.0 and d.gear >= 1 and not r.gear_wrong
 		and not r.torque_wrong and not r.lock and not r.stalled and r.max_jerk <= 25.0, _dc_detail(r))
