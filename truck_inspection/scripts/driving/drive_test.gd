@@ -39,6 +39,7 @@ func run(p_main: Node3D) -> void:
 
 
 func _run_all() -> void:
+	await test_scania_model()
 	await test_settle_flat()
 	await test_drop()
 	await test_coast_straight()
@@ -67,6 +68,7 @@ func _run_all() -> void:
 	await test_steering_modes_and_pedals()
 	await test_language()
 	await test_handling()
+	await test_steering_progressive()
 	await test_cost()
 
 
@@ -193,8 +195,14 @@ func test_steer_standstill() -> void:
 	check("Ackermann: inner (left) wheel turns more", rad_to_deg(fl.steer) > rad_to_deg(fr.steer) + 2.0,
 		"left %.1f°, right %.1f°" % [rad_to_deg(fl.steer), rad_to_deg(fr.steer)])
 	var expect := wrapf(-rad_to_deg(truck.steer_angle) * truck.config.steering_ratio, -180.0, 180.0)
-	check("steering wheel turns with the road wheels (18:1)", sw != null and absf(wrapf(sw_angle - expect, -180.0, 180.0)) < 1.0,
-		"steering wheel %.0f° (mod 360), expected %.0f° = -%.0f° x %.0f" % [sw_angle, expect, rad_to_deg(truck.steer_angle), truck.config.steering_ratio])
+	# Scania model: its steering wheel is part of the single cab-interior mesh (no node of its own),
+	# so there is nothing to turn; the check then confirms exactly that. Tractor unit: as before.
+	if _no_cab_wheel():
+		check("cabin steering wheel: the Scania model has no separate steering-wheel node (not animated)", truck.steering_wheel == null,
+			"model %s" % truck.model.model)
+	else:
+		check("steering wheel turns with the road wheels (18:1)", sw != null and absf(wrapf(sw_angle - expect, -180.0, 180.0)) < 1.0,
+			"steering wheel %.0f° (mod 360), expected %.0f° = -%.0f° x %.0f" % [sw_angle, expect, rad_to_deg(truck.steer_angle), truck.config.steering_ratio])
 	check("steering at standstill does not move the truck", truck.global_position.length() < 0.05,
 		"moved %.3f m" % truck.global_position.length())
 	truck.steer_input = 0.0
@@ -371,8 +379,14 @@ func test_steering_speeds() -> void:
 	# F4 (approved physics change): the road wheels now turn more slowly at speed, so full lock at
 	# 50 / 70 / 90 km/h is reached later in the coasting run and settles 0.02–0.04° lower; those three
 	# references are the new values (were 10.05° / 0.536, 5.09° / 0.369, 3.24° / 0.283), same tolerance.
-	var reference := {"20_1.00": [35.00, 0.771], "20_0.20": [7.00, 0.174], "50_1.00": [10.014, 0.5345], "50_0.20": [3.11, 0.189],
-		"70_1.00": [5.068, 0.3681], "90_1.00": [3.229, 0.2823], "90_0.20": [1.23, 0.122], "90_0.05": [0.34, 0.034]}
+	# Scania phase (approved steering rework + the Scania's measured geometry: wheelbase 3.642 m, front
+	# track 2.049 m, rear 1.794 m): new references from the same deterministic run, same tolerance.
+	# Full input: +0.03–0.14° (longer wheelbase, same lateral-g limit). Part inputs are lower by design
+	# (linear response at speed instead of the 2.5 curve, progressive centre at low speed).
+	# F4 values were: 35.00 / 0.771, 7.00 / 0.174, 10.014 / 0.5345, 3.11 / 0.189, 5.068 / 0.3681,
+	# 3.229 / 0.2823, 1.23 / 0.122, 0.34 / 0.034.
+	var reference := {"20_1.00": [35.00, 0.7600], "20_0.20": [3.640, 0.0895], "50_1.00": [10.156, 0.5318], "50_0.20": [1.206, 0.0733],
+		"70_1.00": [5.128, 0.3661], "90_1.00": [3.263, 0.2805], "90_0.20": [0.599, 0.0597], "90_0.05": [0.149, 0.0169]}
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
@@ -399,16 +413,21 @@ func test_steering_speeds() -> void:
 	check("70 km/h full steer: wheels turned (≥ 4°)", m70.steer_deg > 4.0 and m70.lat_g < 0.75, _fmt(m70))
 	var hi: Dictionary = res["90_1.00"]
 	check("90 km/h full steer: wheels turned (≥ 2.9°), firm turn, within grip", hi.steer_deg > 2.9 and hi.lat_g > 0.55 and hi.lat_g < 0.72, _fmt(hi))
+	# Scania phase: progressive steering. Input 0.2 is 54° of the 270° touch wheel (these bands were
+	# set for the old 450° wheel and the 2.5 response curve: ≥ 0.15 g and 0.2–0.5 g).
 	var mid_part: Dictionary = res["50_0.20"]
-	check("50 km/h quarter turn of the touch wheel: clear turn (≥ 0.15 g)", mid_part.lat_g > 0.15, _fmt(mid_part))
+	check("50 km/h, 54° of touch wheel (input 0.2): gentle but clear turn (0.06–0.15 g)", mid_part.lat_g > 0.06 and mid_part.lat_g < 0.15, _fmt(mid_part))
 	var hi_part: Dictionary = res["90_0.20"]
-	check("90 km/h quarter turn of the touch wheel: follows a highway curve, not twitchy (0.2–0.5 g)", hi_part.lat_g > 0.2 and hi_part.lat_g < 0.5 and hi_part.radius < 450.0, _fmt(hi_part))
+	check("90 km/h, 54° of touch wheel (input 0.2): follows a highway curve, not twitchy (0.08–0.2 g, R < 700 m)", hi_part.lat_g > 0.08 and hi_part.lat_g < 0.2 and hi_part.radius < 700.0, _fmt(hi_part))
 	var hi_tiny: Dictionary = res["90_0.05"]
 	check("90 km/h small correction (~22° of touch wheel): gentle (< 0.12 g)", hi_tiny.lat_g < 0.12 and hi_tiny.lat_g > 0.01, _fmt(hi_tiny))
 	var hi_270: Dictionary = res["90_0.33"]
 	check("90 km/h quarter turn of the 270° touch wheel (input 1/3): firm but not twitchy (< 0.5 g), stable", hi_270.lat_g > 0.2 and hi_270.lat_g < 0.5 and hi_270.rear_slip < 3.0, _fmt(hi_270))
 	var low_part: Dictionary = res["20_0.20"]
-	check("low speed: response stays linear (unchanged)", absf(low_part.steer_deg - 0.2 * truck.config.max_steer_deg) < 0.3, _fmt(low_part))
+	var e_low := truck.config.steer_expo_low
+	var expect_low := ((1.0 - e_low) * 0.2 + e_low * 0.008) * truck.config.max_steer_deg
+	check("low speed: progressive centre, input 0.2 gives %.2f° (linear would be %.1f°)" % [expect_low, 0.2 * truck.config.max_steer_deg],
+		absf(low_part.steer_deg - expect_low) < 0.3, _fmt(low_part))
 	check("steering still reduces with speed (stability)", mid.steer_deg < low.steer_deg and hi.steer_deg < mid.steer_deg,
 		"full-lock angle 20/50/90 km/h: %.1f° / %.1f° / %.1f°" % [low.steer_deg, mid.steer_deg, hi.steer_deg])
 
@@ -499,13 +518,19 @@ func test_visual_steering() -> void:
 			var d: Basis = truck._steering_wheel_base.basis.inverse() * truck.steering_wheel.transform.basis
 			sw_angle = rad_to_deg(d.get_euler().z)
 		var sw_expect := wrapf(-rad_to_deg(truck.steer_angle) * c.steering_ratio, -180.0, 180.0)
-		var ok := absf(ratio - expect_gain) < 0.03 and absf(wrapf(sw_angle - sw_expect, -180.0, 180.0)) < 0.5 \
+		var sw_ok := _no_cab_wheel() or absf(wrapf(sw_angle - sw_expect, -180.0, 180.0)) < 0.5
+		var ok := absf(ratio - expect_gain) < 0.03 and sw_ok \
 			and (v > 50.0 or absf(ratio - 1.0) < 0.001) and (v < 55.0 or ratio > 1.05)
 		all_ok = all_ok and ok
 		detail += "%.0f km/h: physics FL %.2f°, shown %.2f° (x%.2f, expected x%.2f), cabin wheel %.1f° (expected %.1f°); " % [
 			v, rad_to_deg(fl.steer), rad_to_deg(shown), ratio, expect_gain, sw_angle, sw_expect]
 		truck.steer_input = 0.0
-	check("3D front wheels exaggerated only above 50 km/h; cabin steering wheel shows the physical angle", all_ok, detail)
+	check("3D front wheels exaggerated only above 50 km/h; cabin steering wheel shows the physical angle%s" % (" (Scania: no cabin wheel node)" if _no_cab_wheel() else ""), all_ok, detail)
+
+
+## The Scania model has no steering-wheel node of its own (see test_steer_standstill).
+func _no_cab_wheel() -> bool:
+	return truck.steering_wheel == null and truck.model != null and truck.model.model == "scania_s730"
 
 
 ## The touch steering wheel reaches full input at 270° of rotation and springs back smoothly.
@@ -1033,9 +1058,18 @@ func test_audio() -> void:
 	check("under load the running loop takes over and rises in pitch", run.volume_db > _player("engine_idle").volume_db and max_pitch > 1.4 and max_run_db > -6.0,
 		"max pitch x%.2f, max %.1f dB, now %s, rpm %.0f" % [max_pitch, max_run_db, s.describe(), d.rpm])
 	check("launch from standstill at full throttle stays below the governor (ASR)", max_rpm <= truck.config.max_rpm + 60.0, "max %.0f rpm" % max_rpm)
+	# An upshift during the run can already have played the blow-off; it then waits 4 s (cooldown)
+	# and a lift-off inside that time is silent by design. Keep full throttle until the cooldown is
+	# over and the load has been high for > 1 s again, so the lift-off is tested every time (which
+	# of the two happened depended on the gearshift timing: a sub-second change in acceleration
+	# turned this check from OK to FAIL; the audio logic is unchanged).
+	var extra := 0.0
+	while (s._turbo_cooldown > 0.0 or s._high_load_time <= 1.0) and extra < 8.0:
+		await get_tree().physics_frame
+		extra += 1.0 / Engine.physics_ticks_per_second
 	truck.throttle_input = 0.0
 	await _seconds(0.3)
-	check("lifting off after high load plays the turbo blow-off", _playing("turbo_blowoff"), s.describe())
+	check("lifting off after high load plays the turbo blow-off", _playing("turbo_blowoff"), "%s (full throttle held %.1f s longer for the cooldown)" % [s.describe(), extra])
 	s.horn(true)
 	await _seconds(0.2)
 	check("HORN plays the horn", _playing("horn"), s.describe())
@@ -2105,8 +2139,10 @@ func test_handling() -> void:
 	var r10: float = _mres["steer_rate_10"]
 	var r50: float = _mres["steer_rate_50"]
 	var r80: float = _mres["steer_rate_80"]
-	check("steering gets slower with speed: 10 km/h ≥ 35 °/s, 80 km/h ≤ 10.5 °/s, in order",
-		r10 >= 35.0 and r80 <= 10.5 and r80 >= 6.0 and r10 > r50 and r50 > r80, "10 km/h %.1f, 50 km/h %.1f, 80 km/h %.1f °/s (was 40 at every speed)" % [r10, r50, r80])
+	# Scania phase: the parking-speed rate is 30 °/s (was 40, "too quick at low speed"), so the band
+	# for 10 km/h is now 25–31 °/s (was ≥ 35); the 80 km/h band is unchanged.
+	check("steering gets slower with speed: 10 km/h 25–31 °/s, 80 km/h ≤ 10.5 °/s, in order",
+		r10 >= 25.0 and r10 <= 31.0 and r80 <= 10.5 and r80 >= 6.0 and r10 > r50 and r50 > r80, "10 km/h %.1f, 50 km/h %.1f, 80 km/h %.1f °/s (F2: 40 at every speed; F4: 40 / – / 10)" % [r10, r50, r80])
 	await _m_rollover()
 	var upright := true
 	for ro: Array in _mresp("rollover"):
@@ -2146,3 +2182,316 @@ func trace_gearbox() -> void:
 			line.append("%.1fs %.0fkm/h g%d %s %.0frpm%s%s" % [i * 0.25, truck.speed_kmh(), d.gear, "L" if d.clutch_locked else "s", d.rpm, " SH" if d.shifting else "", (" R%.2f" % d.retarder) if d.retarder > 0.0 else ""])
 		print("TRACE %.0f km/h thr %.2f: %s" % [sc[0], sc[1], " | ".join(line)])
 		truck.throttle_input = 0.0
+
+
+# ---- Steering study (Scania phase): `--dtonly=measure_steering`. Measures only, changes nothing.
+
+const M_TOUCH_DEG := 270.0 ## touch-wheel rotation for full input at 100 % sensitivity
+
+
+## Steady state per speed and input: road-wheel angle, lateral acceleration and radius after 4 s at
+## constant speed; plus the touch-wheel rotation each input is.
+func _m_steer_map() -> void:
+	for kmh: float in [10.0, 30.0, 50.0, 80.0, 90.0]:
+		var row := []
+		for u: float in [0.1, 0.25, 0.5, 0.75, 1.0]:
+			_m_running(Transform3D(Basis(), Vector3(M_STRIP_X, 0.0, -900.0)), kmh)
+			await _ticks(10)
+			var t := 0.0
+			var dt := 1.0 / Engine.physics_ticks_per_second
+			while t < 4.0:
+				_m_hold(kmh)
+				truck.steer_input = u
+				await get_tree().physics_frame
+				t += dt
+			var v := truck.linear_velocity.length()
+			var r := absf(truck.angular_velocity.y)
+			row.append("%.0f°touch→%.2f° %.2fg R%.0f" % [u * M_TOUCH_DEG, rad_to_deg(truck.steer_angle), v * r / 9.8, v / maxf(r, 1e-4)])
+			_mres["map_%d_%.2f" % [int(kmh), u]] = [rad_to_deg(truck.steer_angle), v * r / 9.8, v / maxf(r, 1e-4)]
+			truck.steer_input = 0.0
+		_m("steering map %.0f km/h" % kmh, " | ".join(row))
+	truck.throttle_input = 0.0
+	truck.brake_input = 0.0
+
+
+## Lane change by a sine of steering input (one full period of `period` s, amplitude A): the
+## amplitude that moves the truck 3.5 m sideways (bisection), with its touch-wheel rotation, peak
+## lateral acceleration, body slip and the heading left at the end.
+func _m_lane_change(kmh: float, period := 3.0) -> void:
+	var lo := 0.0
+	var hi := 1.0
+	var best := {}
+	for it in 9:
+		var a := (lo + hi) * 0.5 if it > 0 else 1.0
+		var r: Dictionary = await _m_sine_run(kmh, a, period)
+		if it == 0:
+			if r.offset < 3.5:
+				best = r
+				best["amp"] = a
+				break
+			continue
+		best = r
+		best["amp"] = a
+		if r.offset > 3.5:
+			hi = a
+		else:
+			lo = a
+	_m("lane change 3.5 m at %.0f km/h in %.1f s" % [kmh, period], "input %.2f (touch %.0f°), road wheels ≤ %.2f°, offset %.2f m, lateral ≤ %.2f g, body slip ≤ %.2f°, heading error at the end %.1f°" % [
+		best.amp, best.amp * M_TOUCH_DEG, best.steer, best.offset, best.lat, best.beta, best.heading])
+	_mres["lane_%d" % int(kmh)] = best
+
+
+func _m_sine_run(kmh: float, amp: float, period: float) -> Dictionary:
+	_m_running(Transform3D(Basis(), Vector3(M_STRIP_X, 0.0, -900.0)), kmh)
+	await _ticks(10)
+	var x0 := truck.global_position.x
+	var t := 0.0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var res := {"steer": 0.0, "lat": 0.0, "beta": 0.0}
+	while t < period + 1.0:
+		_m_hold(kmh)
+		truck.steer_input = amp * sin(TAU * t / period) if t < period else 0.0
+		await get_tree().physics_frame
+		t += dt
+		var v := truck.linear_velocity.length()
+		res.steer = maxf(res.steer, absf(rad_to_deg(truck.steer_angle)))
+		res.lat = maxf(res.lat, v * absf(truck.angular_velocity.y) / 9.8)
+		res.beta = maxf(res.beta, absf(_m_beta_deg()))
+	res["offset"] = absf(truck.global_position.x - x0)
+	var f := truck.global_transform.basis.z
+	res["heading"] = rad_to_deg(atan2(f.x, f.z))
+	truck.steer_input = 0.0
+	return res
+
+
+## Step of steering input at constant speed: time to 90 % of the final yaw rate, and the time the
+## yaw rate needs to change sign when the input is reversed (a quick left-right correction).
+func _m_steer_response(kmh: float, u: float) -> void:
+	_m_running(Transform3D(Basis(), Vector3(M_STRIP_X, 0.0, -900.0)), kmh)
+	await _ticks(10)
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var t := 0.0
+	var yaw := []
+	while t < 3.0:
+		_m_hold(kmh)
+		truck.steer_input = u
+		await get_tree().physics_frame
+		t += dt
+		yaw.append(truck.angular_velocity.y)
+	var final_r: float = yaw[yaw.size() - 1]
+	var t90 := 0.0
+	for k in yaw.size():
+		if absf(yaw[k]) >= 0.9 * absf(final_r):
+			t90 = (k + 1) * dt
+			break
+	t = 0.0
+	var t_rev := -1.0
+	while t < 3.0:
+		_m_hold(kmh)
+		truck.steer_input = -u
+		await get_tree().physics_frame
+		t += dt
+		if t_rev < 0.0 and signf(truck.angular_velocity.y) == -signf(final_r):
+			t_rev = t
+	truck.steer_input = 0.0
+	_m("steering step %.2f (touch %.0f°) at %.0f km/h" % [u, u * M_TOUCH_DEG, kmh], "yaw rate %.1f °/s (lat %.2f g), 90 %% after %.2f s; reversed: yaw rate changes sign after %.2f s" % [
+		rad_to_deg(final_r), absf(final_r) * kmh / 3.6 / 9.8, t90, t_rev])
+	_mres["resp_%d" % int(kmh)] = [t90, t_rev]
+
+
+func measure_steering() -> void:
+	await _m_setup()
+	var c := truck.config
+	_m("steering setup", "max %.0f°, max lateral %.2f g, high-speed curve %.1f, expo %.2f / %.2f, rate %.0f → %.0f °/s, wheelbase %.3f m, track %.3f m" % [
+		c.max_steer_deg, c.max_lateral_g, c.high_speed_response, c.steer_expo_low, c.steer_expo_high, c.steer_rate_deg, c.steer_rate_high_deg, truck.wheelbase, truck.track])
+	await _m_steer_map()
+	for kmh: float in [50.0, 80.0, 90.0]:
+		await _m_lane_change(kmh)
+	for kmh: float in [10.0, 30.0, 50.0, 90.0]:
+		await _m_steer_response(kmh, 0.3)
+	print("MEASURE: ---- summary ----")
+	for l in _mlines:
+		print("MEASURE| ", l)
+
+
+# ---- Scania S730 model and progressive steering (Scania phase) ----
+
+## The Scania S730 model: loaded from scene.gltf (with scene.bin and textures/), every wheel on its
+## physical wheel, tyres on the ground (no floating, no clipping), wheels spin at v / r and only the
+## front ones steer, all materials and the texture present, the original model kept as the backup.
+func test_scania_model() -> void:
+	var m := truck.model
+	check("Scania S730 model in use, original tractor unit kept (hidden) as backup",
+		m != null and m.model == "scania_s730" and m.root != null and m.root.visible
+		and truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) != null and not (truck.visual.get_node(TruckModel.TRACTOR_NODE) as Node3D).visible,
+		"model %s" % (m.model if m else "none"))
+	var files_ok := true
+	var missing := []
+	for f in ["scene.gltf", "scene.bin", "textures/carpaint_metallicRoughness.png", "license.txt"]:
+		if not FileAccess.file_exists("res://assets/models/scania_s730/" + f):
+			files_ok = false
+			missing.append(f)
+	check("model files in place: scene.gltf, scene.bin, textures/, license.txt", files_ok, "missing %s" % [missing])
+	# materials and texture
+	var meshes: Array = m.root.find_children("*", "MeshInstance3D", true, false)
+	for n in m.wheel_nodes:
+		meshes.append_array((m.wheel_nodes[n] as Node).find_children("*", "MeshInstance3D", true, false))
+	var names := {}
+	var no_mat := 0
+	var surfaces := 0
+	var textured := 0
+	for mi: MeshInstance3D in meshes:
+		for k in mi.mesh.get_surface_count():
+			surfaces += 1
+			var mat := mi.get_active_material(k) as BaseMaterial3D
+			if mat == null:
+				no_mat += 1
+				continue
+			names[mat.resource_name] = true
+			if mat.metallic_texture != null or mat.roughness_texture != null or mat.albedo_texture != null:
+				textured += 1
+	check("all %d meshes / %d surfaces have their material (16 in the GLTF), the carpaint texture is loaded" % [meshes.size(), surfaces],
+		meshes.size() == 204 and no_mat == 0 and names.size() == 16 and names.has("carpaint") and textured > 0,
+		"%d materials: %s; surfaces without material %d, textured %d" % [names.size(), ", ".join(names.keys()), no_mat, textured])
+	# dimensions (truck frame): fitted at the 0.52 m tyre radius
+	var bb := TruckModel.mesh_aabb(m.root)
+	for n in m.wheel_nodes:
+		bb = bb.merge(TruckModel.mesh_aabb(m.wheel_nodes[n]))
+	bb = truck.global_transform.affine_inverse() * bb
+	check("model size at the fitted scale (%.4f): length 6.15 m, height 4.08 m, front 1.60 m ahead of the front axle" % m.scale,
+		absf(bb.size.z - 6.155) < 0.05 and absf(bb.end.y - 4.08) < 0.05 and absf(bb.end.z - (truck.config.front_axle_z + 1.602)) < 0.05,
+		"length %.3f, height %.3f, width %.3f m (mirrors), front at z %.3f, rear at z %.3f" % [bb.size.z, bb.end.y, bb.size.x, bb.end.z, bb.position.z])
+	# wheels on the physical wheels
+	var fit_ok := true
+	var fit_txt := ""
+	for w in truck.wheels:
+		var f: Dictionary = m.fit[w.name]
+		var c: Vector3 = f.centre
+		var dx := absf(absf(c.x) - absf(w.center.x))
+		var dr := absf(float(f.radius) - w.radius)
+		fit_ok = fit_ok and w.node != null and dx < 0.01 and dr < 0.01 and (f.error as Vector3).length() < 0.03
+		fit_txt += "%s: tyre centre x %.3f (physics %.3f), radius %.3f (physics %.2f), moved %.1f mm; " % [w.name, c.x, w.center.x, f.radius, w.radius, (f.error as Vector3).length() * 1000.0]
+	check("each 3D wheel sits on its physical wheel (centre < 1 cm, radius < 1 cm, correction < 3 cm)", fit_ok, fit_txt)
+	# tyres on the ground at rest and while braking hard (suspension compressed)
+	place(Vector3(0.0, 0.0, 0.0))
+	await _seconds(2.0)
+	var gap := _tyre_gaps()
+	check("at rest: every tyre touches the ground (bottom within ±2 cm: no floating, no clipping)", gap.x > -0.02 and gap.y < 0.02,
+		"tyre bottoms %.1f … %.1f mm" % [gap.x * 1000.0, gap.y * 1000.0])
+	_m_running(Transform3D(Basis(), Vector3(-400.0, 0.0, -600.0)), 60.0)
+	await _ticks(10)
+	truck.brake_input = 1.0
+	var worst := Vector2(INF, -INF)
+	for k in 90:
+		await get_tree().physics_frame
+		var g2 := _tyre_gaps()
+		worst = Vector2(minf(worst.x, g2.x), maxf(worst.y, g2.y))
+	truck.brake_input = 0.0
+	check("hard braking from 60 km/h: tyres stay on the ground (±3 cm) while the suspension works", worst.x > -0.03 and worst.y < 0.03,
+		"tyre bottoms %.1f … %.1f mm" % [worst.x * 1000.0, worst.y * 1000.0])
+	# spin and steer of the 3D wheels
+	_m_running(Transform3D(Basis(), Vector3(-400.0, 0.0, -600.0)), 30.0)
+	await _ticks(30)
+	var rl: TruckWheel = truck.wheels[2]
+	var a0 := _wheel_roll(rl)
+	var t := 0.0
+	var turned := 0.0
+	var dist := 0.0
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	while t < 1.0:
+		_m_hold(30.0)
+		await get_tree().physics_frame
+		t += dt
+		var a1 := _wheel_roll(rl)
+		turned += wrapf(a1 - a0, -PI, PI)
+		a0 = a1
+		dist += truck.linear_velocity.length() * dt
+	check("3D wheels roll with the road: rotation = distance / radius (±2 %)", absf(turned * truck.config.wheel_radius / dist - 1.0) < 0.02,
+		"%.2f rad for %.2f m (expected %.2f rad)" % [turned, dist, dist / truck.config.wheel_radius])
+	place(Vector3(0.0, 0.0, 0.0))
+	truck.steer_input = 1.0
+	await _seconds(2.0)
+	var fl: TruckWheel = truck.wheels[0]
+	var fr: TruckWheel = truck.wheels[1]
+	var steer_ok := absf(visual_steer(fl) - fl.steer) < 0.002 and absf(visual_steer(fr) - fr.steer) < 0.002 \
+		and absf(visual_steer(truck.wheels[2])) < 0.001 and absf(visual_steer(truck.wheels[3])) < 0.001
+	check("front 3D wheels steer about their own centre (left %.1f°, right %.1f°), rear wheels do not" % [rad_to_deg(fl.steer), rad_to_deg(fr.steer)],
+		steer_ok and (fl.node.transform.origin - fl.base.origin).length() < 0.05,
+		"shown FL %.2f° FR %.2f° RL %.2f° RR %.2f°" % [rad_to_deg(visual_steer(fl)), rad_to_deg(visual_steer(fr)), rad_to_deg(visual_steer(truck.wheels[2])), rad_to_deg(visual_steer(truck.wheels[3]))])
+	truck.steer_input = 0.0
+	await _seconds(1.0)
+
+
+## Lowest point of each 3D tyre relative to the ground under it (flat test ground at y = 0):
+## (most negative, most positive) in metres.
+func _tyre_gaps() -> Vector2:
+	var lo := INF
+	var hi := -INF
+	for w in truck.wheels:
+		# lowest point of the 3D tyre: its axle centre minus its modelled radius (the AABB of a
+		# rolling wheel grows with the roll angle, up to r·(√2 − 1) = 21 cm, so it is not used)
+		var bottom := w.node.global_position.y - float(truck.model.fit[w.name].radius)
+		lo = minf(lo, bottom)
+		hi = maxf(hi, bottom)
+	return Vector2(lo, hi)
+
+
+## Roll angle of a (rear) 3D wheel about its axle, read back from the node.
+func _wheel_roll(w: TruckWheel) -> float:
+	var d := w.base.basis.inverse() * w.node.transform.basis
+	var up := d * Vector3.UP
+	return atan2(up.z, up.y)
+
+
+## Progressive steering at 10 / 30 / 50 / 80 / 90 km/h (steady state, constant speed), lane change
+## at 80 and 90 km/h, response to a step and to a reversal, tight turn for parking.
+func test_steering_progressive() -> void:
+	await _m_setup()
+	_mlines.clear()
+	await _m_steer_map()
+	var mono := true
+	var prog := true
+	var txt := ""
+	for kmh in [10, 30, 50, 80, 90]:
+		var prev := 0.0
+		for u in [0.1, 0.25, 0.5, 0.75, 1.0]:
+			var a: Array = _mres["map_%d_%.2f" % [kmh, u]]
+			mono = mono and a[0] > prev
+			prev = a[0]
+		var full: float = _mres["map_%d_1.00" % kmh][0]
+		var q: float = _mres["map_%d_0.25" % kmh][0] / full
+		var h: float = _mres["map_%d_0.50" % kmh][0] / full
+		prog = prog and q <= 0.27 and h <= 0.52
+		txt += "%d km/h: ¼ input %.0f %%, ½ input %.0f %% of full (%.2f°); " % [kmh, q * 100.0, h * 100.0, full]
+	check("steering angle grows with the input at every speed", mono, txt)
+	check("progressive at every speed: ¼ of the touch wheel ≤ 27 %, ½ ≤ 52 % of the full angle (before: up to 49 % / 80 % at 90 km/h)", prog, txt)
+	var park: Array = _mres["map_10_1.00"]
+	var park_q: Array = _mres["map_10_0.25"]
+	check("parking (10 km/h): full lock 35°, turn radius ≤ 6.5 m; a quarter turn of the touch wheel stays gentle (≤ 5°)",
+		absf(park[0] - truck.config.max_steer_deg) < 0.1 and park[2] <= 6.5 and park_q[0] <= 5.0,
+		"full %.1f° R %.1f m; quarter %.1f° R %.0f m" % [park[0], park[2], park_q[0], park_q[2]])
+	var hw_ok := true
+	var hw := ""
+	for kmh in [80, 90]:
+		var f: Array = _mres["map_%d_1.00" % kmh]
+		var small: Array = _mres["map_%d_0.10" % kmh]
+		hw_ok = hw_ok and f[1] >= 0.55 and f[1] <= 0.7 and small[1] <= 0.08
+		hw += "%d km/h: full %.2f g, 27° of touch %.2f g; " % [kmh, f[1], small[1]]
+	check("80–90 km/h: full input still turns firmly (0.55–0.7 g, stability limit), small corrections stay small (≤ 0.08 g)", hw_ok, hw)
+	for kmh: float in [80.0, 90.0]:
+		await _m_lane_change(kmh)
+		var lc: Dictionary = _mres["lane_%d" % int(kmh)]
+		check("lane change 3.5 m in 3 s at %.0f km/h: needs 0.25–0.5 of input (70–135° of touch), stable" % kmh,
+			lc.amp >= 0.25 and lc.amp <= 0.5 and lc.beta < 1.0 and absf(lc.heading) < 1.0 and lc.lat < 0.35,
+			"input %.2f (%.0f°), road wheels ≤ %.2f°, lateral ≤ %.2f g, body slip ≤ %.2f°, heading %.1f° (before: 0.17 / 45°)" % [lc.amp, lc.amp * M_TOUCH_DEG, lc.steer, lc.lat, lc.beta, lc.heading])
+	var resp_ok := true
+	var resp := ""
+	for kmh: float in [10.0, 30.0, 50.0, 90.0]:
+		await _m_steer_response(kmh, 0.3)
+		var r: Array = _mres["resp_%d" % int(kmh)]
+		resp_ok = resp_ok and r[0] > 0.0 and r[0] <= 0.45 and r[1] > 0.0 and r[1] <= 0.35
+		resp += "%.0f km/h: 90 %% yaw after %.2f s, reversal %.2f s; " % [kmh, r[0], r[1]]
+	check("steering answers without lag at every speed (90 % of the yaw rate ≤ 0.45 s, reversal ≤ 0.35 s)", resp_ok, resp)
+	truck.throttle_input = 0.0
+	truck.brake_input = 0.0
+

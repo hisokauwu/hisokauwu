@@ -1,5 +1,6 @@
-## Driving scene controller. Generic tractor unit (vinish.dev, CC BY 4.0) – not an authentic
-## Scania S 770; generic truck sounds – not authentic Scania audio.
+## Driving scene controller. Truck model: "Scania S730 2-Axle 2016" by Asadawut.Kaewma (Sketchfab,
+## CC BY 4.0, see docs/CREDITS.md); backup: generic tractor unit (vinish.dev, CC BY 4.0).
+## Generic truck sounds – not authentic Scania audio.
 ##
 ## Frame rate: capped at 30 FPS while driving (steady pacing, less heat on the phone); the menu
 ## switches to 60. Physics runs at 60 Hz with interpolation either way.
@@ -13,6 +14,7 @@
 extends Node3D
 
 const CREDIT := "Model: \"Tractor Unit\" by vinish.dev (vinish.dev/free-3d-models) - CC BY 4.0"
+const CREDIT_SCANIA := "Model: \"Scania S730 2-Axle 2016\" by Asadawut.Kaewma (Sketchfab) - CC BY 4.0"
 const INSPECTION_SCENE := "res://scenes/inspection.tscn"
 const DEFAULT_FPS_CAP := 30
 
@@ -101,7 +103,7 @@ func _build_ui() -> void:
 	ui_layer.add_child(message_label)
 	var credit := Label.new()
 	credit.name = "Credit"
-	credit.text = CREDIT
+	credit.text = CREDIT_SCANIA if truck.model and truck.model.model == "scania_s730" else CREDIT
 	credit.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	credit.offset_left = -280.0
 	credit.offset_right = 280.0

@@ -374,3 +374,37 @@ extended with the first two; the guard is unchanged otherwise). `truck_wheel.gd`
   `drive_view_test.gd`: before the cruise and pause checks the truck is put back on the straight
   road at its current speed (with the slower acceleration it reached the side of the test-track hill
   block there); the pause and hill-hold checks print more state on failure. Same limits.
+
+## Scania S730 model and progressive steering (2026-12-05)
+
+Owner's request: replace the truck's visual model with "Scania S730 2-Axle 2016" (Asadawut.Kaewma,
+CC BY 4.0) and fix the steering (too quick at low speed, not progressive at medium speed, hard to
+place at 80–90 km/h). The previous model stays as the backup.
+
+**Added**
+- `assets/models/scania_s730/` – `scene.gltf`, `scene.bin`, `textures/carpaint_metallicRoughness.png`,
+  `license.txt`, byte-identical to the ZIP (plus Godot's `.import` files).
+- `scripts/driving/truck_model.gd` – loads the chosen model under `Truck/Visual`, scales it so its
+  tyres have the physical 0.52 m radius (× 1.2287), puts its front axle on the physical one, and
+  moves the four wheel nodes onto the physical wheel centres (front 0.2 mm, rear 7 mm correction).
+  The tractor unit stays in `scenes/driving.tscn` (unchanged), hidden.
+
+**Changed (all in the CI allow-list)**
+- `vehicle_config.gd` – new group Geometry: the physical wheels no longer come from the 3D model
+  (front_axle_z 0.95, wheelbase 3.642, front_track 2.049, rear_track 1.794 measured on the Scania;
+  were 3.60 / 2.19 / 2.19 read from the tractor unit's nodes) and `visual_model`. Steering:
+  `high_speed_response` 2.5 → 1.0 (linear at speed), new `steer_expo_low` 0.5 / `steer_expo_high`
+  0.0 (progressive centre at low speed), `steer_rate_deg` 40 → 30 °/s.
+- `truck_vehicle.gd` – wheels from the config, the model from TruckModel; progressive input curve.
+- `driving_main.gd` – on-screen CC BY credit of the model in use.
+- `drive_test.gd` – new `test_scania_model` (9 checks) and `test_steering_progressive` (8 checks),
+  steering study `--dtonly=measure_steering`; steering references and three bands updated (reasons
+  in the code); the cabin steering-wheel checks confirm instead that the Scania has no separate
+  steering-wheel node; the turbo blow-off check waits for the sound's 4 s cooldown (it failed on its
+  own at the previous commit too when run alone: gearshift timing).
+- `drive_view_test.gd` – rendering cost of the model (triangles / draw calls, Scania vs backup).
+- `docs/CREDITS.md`, `docs/DRIVING.md`.
+
+**Not changed**: map, roads, terrain, camera, interface, controls, weather, other vehicles,
+`truck_wheel.gd`, `driver_assists.gd`, brakes / ABS / gearbox / clutch / retarder / limiter /
+suspension / mass / centre of mass values.

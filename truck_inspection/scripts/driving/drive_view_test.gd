@@ -285,6 +285,7 @@ func test_layout() -> void:
 	var credit: Control = main.get_node("UI/Credit")
 	check("CC BY credit visible and not covered", credit.visible and get_viewport().get_visible_rect().encloses(credit.get_global_rect()) and not credit.get_global_rect().intersects(_el("dashboard").get_global_rect()),
 		str(credit.get_global_rect()))
+	await _model_cost()
 	var ui_on := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 	ctl.visible = false
 	await _frames(3)
@@ -985,3 +986,33 @@ func test_exit() -> void:
 	check("physics interpolation is off again in the inspection scene", not tree.physics_interpolation, str(tree.physics_interpolation))
 	check("inspection scene gets back its frame-rate and back-button settings", tree.quit_on_go_back and Engine.max_fps == fps_before,
 		"quit_on_go_back %s, max_fps %d (was %d before driving)" % [tree.quit_on_go_back, Engine.max_fps, fps_before])
+
+
+## Rendering cost of the truck model in the chase view: the Scania S730 (2.09 M triangles in the
+## file, drawn with Godot's automatic mesh LODs) against the original tractor unit (backup, 0.11 M),
+## by switching which one is visible for a few frames. Desktop renderer: the numbers are triangles
+## and draw calls, not phone frame times.
+func _model_cost() -> void:
+	var m: TruckModel = truck.model
+	var tractor := truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) as Node3D
+	if m == null or m.model != "scania_s730" or tractor == null:
+		return
+	await _frames(3)
+	var prim_s := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	var dc_s := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	m.root.visible = false
+	for n in m.wheel_nodes:
+		(m.wheel_nodes[n] as Node3D).visible = false
+	tractor.visible = true
+	await _frames(3)
+	var prim_t := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	var dc_t := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	tractor.visible = false
+	m.root.visible = true
+	for n in m.wheel_nodes:
+		(m.wheel_nodes[n] as Node3D).visible = true
+	await _frames(3)
+	print("VIEWTEST: model cost (chase view, whole frame incl. shadows): Scania %d triangles / %d draw calls, tractor unit %d / %d" % [prim_s, dc_s, prim_t, dc_t])
+	check("Scania drawn with mesh LODs: chase-view frame < 1.0 M triangles (the file has 2.09 M)", prim_s > 0 and prim_s < 1000000,
+		"Scania %d triangles / %d draw calls; tractor unit %d / %d" % [prim_s, dc_s, prim_t, dc_t])
+

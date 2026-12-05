@@ -1,6 +1,23 @@
 # Credits and licence status
 
-## 3D model – licence known
+## 3D model of the driving truck – licence known
+
+This work is based on **"Scania S730 2-Axle 2016"**
+(https://sketchfab.com/3d-models/scania-s730-2-axle-2016-891ee120d3734b439a9a5e63eaa10a4c) by
+**Asadawut.Kaewma** (https://sketchfab.com/Asadawut.Kaewma) licensed under **CC-BY-4.0**
+(http://creativecommons.org/licenses/by/4.0/).
+
+* Files: `assets/models/scania_s730/` – `scene.gltf`, `scene.bin`, `textures/` and the original
+  `license.txt`, byte-identical to the supplied ZIP (SHA-256 checked).
+* Changes: none to the files. At run time the driving scene scales the model (× 1.2287, so its
+  tyres have the 0.52 m radius of the physics), places it on the physical wheels and moves the
+  four wheel nodes (steering, rolling, suspension). Materials are the model's own.
+* The attribution is shown on screen in the driving scene (bottom centre).
+* Trademark note: the CC BY licence covers the 3D model only. "Scania" and the Scania logos on the
+  model are trademarks of Scania CV AB; the licence gives no right to them. Before any public or
+  commercial release, check whether the badges have to be removed or permission obtained.
+
+## 3D model of the inspection scene (and backup of the driving truck) – licence known
 
 **"Tractor Unit" by vinish.dev** (https://vinish.dev/free-3d-models/), licensed under
 **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/). Stored in the GLB's `asset.copyright`
@@ -9,7 +26,8 @@ and `asset.extras` fields, which are kept intact. The attribution is shown perma
 overridden at runtime in "Enhanced" mode (indicated in the UI).
 
 This model is a generic tractor unit. It is **not** a Scania product, and nothing in this project
-should present it as a Scania S 770.
+should present it as a Scania S 770. It is still used by the inspection scene and kept, hidden, in
+the driving scene as the backup model (`VehicleConfig.visual_model = "tractor_unit"`).
 
 ## Textures – licence NOT supplied
 

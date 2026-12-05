@@ -1,9 +1,11 @@
 # Driving mode (`scenes/driving.tscn`)
 
-The driving mode uses the same **generic tractor unit** model ("Tractor Unit" by vinish.dev,
-CC BY 4.0) and the supplied generic engine recordings. It is **not** an authentic Scania S 770 V8:
-the model, the engine sounds and all vehicle numbers below (mass, torque curve, gear ratios) are
-generic values for a 4x2 tractor unit, not manufacturer data.
+The driving truck is the **"Scania S730 2-Axle 2016"** model by Asadawut.Kaewma (Sketchfab,
+CC BY 4.0, see `docs/CREDITS.md`), fitted at run time to the physical wheels (`truck_model.gd`).
+The original generic tractor unit ("Tractor Unit" by vinish.dev, CC BY 4.0) stays in the scene,
+hidden, as the backup (`VehicleConfig.visual_model = "tractor_unit"`). The engine sounds and all
+vehicle numbers below (mass, torque curve, gear ratios) are generic values for a 4x2 tractor unit,
+not Scania manufacturer data; the wheel geometry is measured on the model.
 
 ![Driving interface](screenshots/71_ui_driving.jpg)
 
@@ -108,9 +110,13 @@ Pacejka curve inside a friction circle; combined grip keeps up to 60 % of a tyre
 side force while it drives or brakes – `lateral_reserve` – so a braked or driven rear axle no
 longer lets go). ABS also caps each wheel's brake torque at what its tyre can pass on after the
 side force it is using in a turn (friction circle). Brakes balanced for the unladen tractor (front
-10,500 / rear 5,000 N·m per wheel). Steering is Ackermann and rate-limited (40 °/s up to 20 km/h,
+10,500 / rear 5,000 N·m per wheel). Steering is Ackermann and rate-limited (30 °/s up to 20 km/h,
 easing to 10 °/s at 80 km/h); the maximum angle shrinks with speed to keep below ~0.66 g lateral,
-and while braking that limit does not open above 30 km/h (a held wheel keeps its angle).
+and while braking that limit does not open above 30 km/h (a held wheel keeps its angle). The input
+is progressive: at low speed an exponential curve (centre gain 0.5, full lock unchanged for
+parking), at speed a linear share of the allowed angle (a 3.5 m lane change at 80–90 km/h takes
+about 100° of the touch wheel; full input ≈ 0.6 g). Wheel geometry (from the Scania model at the
+0.52 m tyre radius): wheelbase 3.642 m, front track 2.049 m, rear 1.794 m (twin-tyre centres).
 Engine peak 1,800 N·m (~240 kW), automated gearbox with 0.7 s shifts, pulling away in 1st. A transmission retarder
 (2,500 N·m on the gearbox output) holds the speed limit downhill with the accelerator released.
 

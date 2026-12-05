@@ -1,16 +1,11 @@
-## Custom vehicle physics for the generic tractor unit (not an authentic Scania S 770).
-## A RigidBody3D with four ray-cast wheels read from the GLB's wheel nodes. The visual model
-## (with its TruckInspector materials) is the child "Visual"; this script moves its wheel nodes.
+## Custom vehicle physics of the 4x2 tractor unit.
+## A RigidBody3D with four ray-cast wheels at the positions given by VehicleConfig (Geometry). The
+## 3D model under the child "Visual" is fitted to those wheels by TruckModel (Scania S730 by
+## default; the original tractor unit is kept as the backup); this script moves its wheel nodes.
 ## Truck frame: +Z forward, +X left, +Y up. Origin at ground level under the model's origin.
 class_name TruckVehicle
 extends RigidBody3D
 
-const WHEEL_NODES := {
-	"Wheel_1_Left": [true, true], # [front, left]
-	"Wheel_1_Right": [true, false],
-	"Wheel_2_Left": [false, true],
-	"Wheel_2_Right": [false, false],
-}
 const GROUND_MASK := 1 ## wheels only see collision layer 1 (drivable ground)
 const MAX_VISUAL_STEER_GAIN := 2.5
 const TIPPED_NORMAL_MIN := 0.34 ## cos 70°: ground steeper than this to the wheel axis gives no tyre contact
@@ -33,11 +28,12 @@ var _steer_limit := PI ## speed limit on the steering angle as last applied (rad
 var brake_pressure := 0.0 ## 0..1, follows brake_input with the air-brake lag
 var asr_active := false ## anti-slip regulation is cutting engine torque
 var drivetrain: TruckDrivetrain
-var wheelbase := 3.6
-var track := 2.19
+var wheelbase := 3.642 ## from VehicleConfig (set in _setup_wheels)
+var track := 2.049 ## front track, used for the Ackermann angles
 
 var wheels: Array[TruckWheel] = []
 var visual: Node3D
+var model: TruckModel ## the 3D model in use and how it was fitted to the wheels
 var steering_wheel: Node3D
 var _steering_wheel_base: Transform3D
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -71,32 +67,30 @@ func _ready() -> void:
 
 func _setup_wheels() -> void:
 	var c := config
-	var z_front := 0.0
-	var z_rear := 0.0
-	for n in WHEEL_NODES:
-		var node := visual.find_child(n, true, false) as Node3D
-		if node == null:
-			push_error("TruckVehicle: wheel node %s not found in the model" % n)
-			continue
+	# physical wheels from the configuration; the 3D model is fitted to them
+	model = TruckModel.new()
+	if not model.build(visual, c, c.visual_model):
+		push_error("TruckVehicle: no usable 3D model; the truck has no visual wheels")
+	var order := [[true, true], [true, false], [false, true], [false, false]] # FL, FR, RL, RR
+	for fl in order:
 		var w := TruckWheel.new()
-		w.name = n
-		w.node = node
-		w.base = node.transform
-		w.center = global_transform.affine_inverse() * node.global_position
-		w.is_front = WHEEL_NODES[n][0]
-		w.is_left = WHEEL_NODES[n][1]
+		w.is_front = fl[0]
+		w.is_left = fl[1]
+		w.center = TruckModel.physical_centre(c, w.is_front, w.is_left)
+		for n in model.wheel_nodes:
+			if model.wheel_info[n] == fl:
+				w.name = n
+				w.node = model.wheel_nodes[n]
+				w.base = w.node.transform
 		w.driven = not w.is_front # 4x2: rear axle driven
 		w.radius = c.wheel_radius
 		w.inertia = c.front_wheel_inertia if w.is_front else c.rear_wheel_inertia
 		wheels.append(w)
-		if w.is_front:
-			z_front = w.center.z
-			if w.is_left:
-				track = w.center.x * 2.0
-		else:
-			z_rear = w.center.z
+	var z_front := c.front_axle_z
+	var z_rear := c.front_axle_z - c.wheelbase
+	track = c.front_track
 	# Static axle loads from the centre-of-mass position -> spring preload, rate and damping.
-	wheelbase = z_front - z_rear
+	wheelbase = c.wheelbase
 	var front_share := clampf((c.center_of_mass.z - z_rear) / maxf(z_front - z_rear, 0.1), 0.1, 0.9)
 	var g: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 	for w in wheels:
@@ -107,7 +101,7 @@ func _setup_wheels() -> void:
 		w.spring_rate = corner_mass * pow(TAU * f, 2.0)
 		w.damper_rate = 2.0 * c.damping_ratio * sqrt(w.spring_rate * corner_mass)
 	_add_tyre_side_shapes()
-	steering_wheel = visual.find_child("Steering_Wheel", true, false) as Node3D
+	steering_wheel = model.steering_wheel
 	if steering_wheel:
 		_steering_wheel_base = steering_wheel.transform
 
@@ -303,6 +297,8 @@ func _update_steering(dt: float) -> void:
 		max_rad = minf(max_rad, _steer_limit + deg_to_rad(open_rate) * dt)
 	_steer_limit = max_rad
 	var u := clampf(steer_input, -1.0, 1.0)
+	var e := lerpf(c.steer_expo_low, c.steer_expo_high, smoothstep(c.steer_rate_low_kmh, c.steer_rate_high_kmh, kmh))
+	u = signf(u) * ((1.0 - e) * absf(u) + e * pow(absf(u), 3.0))
 	# 0 while the speed limit is off (low speed: linear, unchanged), towards 1 on the highway
 	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
 	var curved := signf(u) * (1.0 - pow(1.0 - absf(u), c.high_speed_response))

@@ -12,6 +12,18 @@ extends Resource
 @export var drag_area := 5.4 ## Cd · A (m²)
 @export var rolling_resistance := 0.007
 
+@export_group("Geometry")
+## Physical wheel positions, independent of the 3D model (TruckModel fits the model to these).
+## Values measured on the Scania S730 model scaled to the 0.52 m tyre radius (scale 1.2287):
+## wheelbase 3.642 m, front track 2.049 m, rear track 1.794 m between the centres of the twin tyres.
+## (The original tractor unit: wheelbase 3.60 m, track 2.19 m on both axles.)
+@export var front_axle_z := 0.95 ## front axle, metres ahead of the truck origin
+@export var wheelbase := 3.642
+@export var front_track := 2.049
+@export var rear_track := 1.794
+## "scania_s730" (Scania S730 2-Axle 2016, CC BY 4.0) or "tractor_unit" (original model, backup).
+@export_enum("scania_s730", "tractor_unit") var visual_model := "scania_s730"
+
 @export_group("Suspension")
 @export var travel_up := 0.12 ## bump travel from the model's ride height
 @export var travel_down := 0.16 ## rebound travel
@@ -43,11 +55,21 @@ extends Resource
 ## angle reached 0.8 g and failed the lane-change and braking-in-a-turn tests, so 0.66.
 @export var max_lateral_g := 0.66
 ## Response curve at speed: while the speed limit above is active, steering input u gives
-## 1 - (1 - |u|)^this of the limited angle instead of |u| (1 = linear). Full lock is unchanged;
-## a part turn of the touch wheel gives a usable angle on the highway (with the linear
-## mapping a quarter turn gave only 0.4° at 90 km/h). Not used at low speed, where the limit is off.
-@export_range(1.0, 4.0) var high_speed_response := 2.5
-@export var steer_rate_deg := 40.0 ## road-wheel degrees per second, up to steer_rate_low_kmh
+## 1 - (1 - |u|)^this of the limited angle instead of |u| (1 = linear).
+## Scania phase: 1.0 (was 2.5). Measured with 2.5: at 80–90 km/h 27° of touch-wheel rotation already
+## gave 0.16 g and 68° gave 0.34 g, while the second half of the wheel added only 0.52 → 0.61 g (a
+## twitchy centre and a dead end: not progressive). Linear: 68° → 0.18 g, 135° → 0.34 g, 202° →
+## 0.49 g, full → 0.61 g; a 3.5 m lane change at 90 km/h takes about 100° of touch rotation.
+@export_range(1.0, 4.0) var high_speed_response := 1.0
+## Progressive input (exponential curve, as on game wheels and RC radios): steering input u gives
+## (1 - e)·|u| + e·|u|³ of the allowed angle, e from steer_expo_low (up to steer_rate_low_kmh) to
+## steer_expo_high (from steer_rate_high_kmh). Centre gain 1 - e; full lock is unchanged (parking).
+## 0.5 at low speed: a quarter of the touch wheel (68°) gives 4.7° of road wheel instead of 8.8°.
+@export_range(0.0, 0.9) var steer_expo_low := 0.5
+@export_range(0.0, 0.9) var steer_expo_high := 0.0
+## Road-wheel degrees per second, up to steer_rate_low_kmh. Scania phase: 30 (was 40; heavy-truck
+## power steering at parking speed is about 25–30 °/s: full lock from the centre in 1.2 s).
+@export var steer_rate_deg := 30.0
 ## Steering gets slower with speed (power steering on a heavy truck): the road-wheel rate falls from
 ## steer_rate_deg at steer_rate_low_kmh to steer_rate_high_deg at steer_rate_high_kmh (smoothstep).
 ## At 80 km/h full lock is about 3.4°, so 10 °/s still reaches it in about a third of a second.
