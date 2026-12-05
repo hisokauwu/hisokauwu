@@ -2122,3 +2122,23 @@ func test_handling() -> void:
 func _mresp(key: String) -> Array:
 	return _mres.get(key, []) as Array
 
+
+
+## Development trace (not in the checks): gear, rpm, clutch and retarder while cruising at a part
+## throttle and while pulling away at full throttle.
+func trace_gearbox() -> void:
+	var d := truck.drivetrain
+	for sc: Array in [[38.0, 0.25], [14.0, 0.25], [0.0, 1.0], [0.0, 0.5]]:
+		if sc[0] > 0.0:
+			_m_running(Transform3D(Basis(), Vector3(0.0, 0.0, -950.0)), sc[0])
+		else:
+			place(Vector3(0.0, 0.0, -950.0))
+			drive_off()
+			await _seconds(0.5)
+		var line := PackedStringArray()
+		for i in 40:
+			truck.throttle_input = sc[1]
+			await _seconds(0.25)
+			line.append("%.1fs %.0fkm/h g%d %s %.0frpm%s%s" % [i * 0.25, truck.speed_kmh(), d.gear, "L" if d.clutch_locked else "s", d.rpm, " SH" if d.shifting else "", (" R%.2f" % d.retarder) if d.retarder > 0.0 else ""])
+		print("TRACE %.0f km/h thr %.2f: %s" % [sc[0], sc[1], " | ".join(line)])
+		truck.throttle_input = 0.0

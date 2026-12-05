@@ -95,7 +95,7 @@ extends Resource
 @export var auto_up_rpm_light := 1250.0 ## upshift point at light throttle
 @export var auto_up_rpm_full := 1850.0 ## upshift point at full throttle
 @export var auto_down_rpm := 950.0
-@export var auto_start_gear := 2
+@export var auto_start_gear := 1 ## was 2; with the lower F4 torque 2nd lugged after the clutch locked and the gearbox fell back to 1st (2-1-2 hunting), and hill starts were slow
 ## Direction change while rolling: R selected while moving forward (or D while rolling back).
 ## The gearbox goes to neutral at once, the service brakes are applied gradually with this
 ## demand (0..1, through the normal air-brake lag and ABS) until the truck is below

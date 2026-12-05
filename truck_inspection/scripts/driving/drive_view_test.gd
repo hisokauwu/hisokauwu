@@ -705,7 +705,7 @@ func test_driving_multitouch() -> void:
 			lo = minf(lo, truck.speed_kmh())
 			hi = maxf(hi, truck.speed_kmh())
 	check("cruise control holds the set speed without the accelerator (±2 km/h after 3 s)", main.assists.cruise_on and lo > set_kmh - 2.0 and hi < set_kmh + 2.0,
-		"set %.0f, held %.1f..%.1f km/h" % [set_kmh, lo, hi])
+		"set %.0f, held %.1f..%.1f km/h; at %s, gear %s, %.0f rpm, throttle %.2f, brake %.2f, retarder %.2f" % [set_kmh, lo, hi, truck.global_position, truck.drivetrain.gear_label(), truck.drivetrain.rpm, truck.throttle_input, truck.brake_pressure, truck.drivetrain.retarder])
 	await shot("ui_cruise_dashboard")
 	# pause stops the physics
 	var v0 := truck.speed_kmh()
@@ -758,7 +758,7 @@ func test_hill_hold() -> void:
 		min_z = minf(min_z, truck.global_position.z)
 	_touch(1, gr.get_center(), false)
 	check("accelerator releases hill-hold; climbs without rolling back", truck.global_position.z > z0 + 2.0 and z0 - min_z < 0.3,
-		"climbed %.1f m, roll-back %.2f m" % [truck.global_position.z - z0, z0 - min_z])
+		"climbed %.1f m, roll-back %.2f m; gear %s, %.0f rpm, %.1f km/h" % [truck.global_position.z - z0, z0 - min_z, truck.drivetrain.gear_label(), truck.drivetrain.rpm, truck.speed_kmh()])
 
 
 # ------------------------------------------------------------------ layout editor
