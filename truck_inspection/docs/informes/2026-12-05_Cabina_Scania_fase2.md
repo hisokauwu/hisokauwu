@@ -145,3 +145,12 @@ Carpeta: `docs/screenshots/cabina_fase2_2026-12-05/` (renderer Mobile, 1280×720
 2. Conduce y cambia a la cámara de cabina.
 3. Mira: ¿la altura de los ojos está bien? ¿se ve bien el salpicadero? ¿el volante gira hacia el lado correcto? ¿va fluido?
 4. Dime qué ajustar. Cuando apruebes, empezamos la fase 3.
+
+## 9. CI y APK de Android
+
+- Ejecución: https://github.com/hisokauwu/hisokauwu/actions/runs/47537949181 → **success**.
+- Guard de archivos protegidos: **OK** (no se tocó nada protegido).
+- En el CI también pasan: **DRIVETEST 185/185** y **WORLDTEST 122/122**.
+- Artefacto: `truck_drive_debug-arm64-edfff5c…` (APK arm64, zip de 118.1 MB; antes 107.6 MB). Los +10.4 MB son el modelo nuevo y sus texturas: confirma que el camión nuevo va dentro del APK.
+- Descarga: en la página de la ejecución, apartado **Artifacts**.
+- Desde aquí no se puede descargar el APK (la red del contenedor lo bloquea), así que no he abierto el paquete por dentro; la prueba en el Infinix GT30 Pro queda pendiente.
