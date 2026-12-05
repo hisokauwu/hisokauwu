@@ -341,3 +341,31 @@ repository root (`scripts/`, `shaders/`) is untouched.
   without the limiter, 7 % downhill, straight braking, steering steps, braking with steering and
   braking in an R 250 m curve. They print values only; no pass/fail, the 150 drive checks are
   unchanged. No physics value was changed.
+
+## Truck handling (F4)
+
+Approved by the owner: `vehicle_config.gd`, `truck_drivetrain.gd`, `truck_vehicle.gd` (CI allowlist
+extended with the first two; the guard is unchanged otherwise). `truck_wheel.gd` and
+`driver_assists.gd` untouched.
+
+* Brakes: rear 13,000 → 5,000 N·m per wheel, front 11,000 → 10,500 (balance for the unladen
+  tractor; the rear tyres no longer use all their grip to brake). ABS caps each wheel's brake torque
+  at the grip left after its side force (friction circle; `abs_grip_factor` 1.05 as before).
+* Steering: road-wheel rate 40 °/s up to 20 km/h, easing to 10 °/s at 80 km/h
+  (`steer_rate_high_deg`); while braking, the speed limit on the steering angle opens at most
+  0.5 °/s above 30 km/h (`steer_open_rate_braking_deg`), so a held wheel keeps its angle instead of
+  turning in as the speed falls. Steady-state angles at speed unchanged (`max_lateral_g` 0.66).
+* Engine and gearbox: torque curve peak 2,500 → 1,800 N·m (cut mostly above 1,400 rpm), shift time
+  0.45 → 0.7 s.
+* Retarder (`truck_drivetrain.gd`): 2,500 N·m on the gearbox output, automatic with the accelerator
+  released from speed limit + 0.5 km/h, full 2.5 km/h higher, 0.6 s response; `retarder` (0..1).
+* Measured (`--measure`, before → after): 0–80 km/h 12.9 → 21.0 s; 7 % downhill coast 121 →
+  91 km/h; straight stop 6.93 → 6.39 m/s²; R 250 m curve braking 52° (spin) → 2.7° side slip;
+  full brake + steering at 80 km/h 37° → 2.0° side slip above 30 km/h; steering rate at 80 km/h
+  40 → 10 °/s. Unchanged: limiter (≈ 89 km/h), brake pressure build-up (0.40 s), steady cornering,
+  rollover (kerb trip at 50 km/h tips the truck over before and after).
+* Tests (`drive_test.gd`): `test_handling` – 12 new checks on these targets; `test_wheels` samples
+  the drive torque on every tick for 3 s (one sample fell inside the longer gear change); three
+  reference steering values of `test_steering_speeds` updated (0.02–0.04° lower at full lock,
+  same tolerance). Measurement mode: steering rates, rollover manoeuvres, side slopes, kerb trip;
+  `--dtonly=` runs single checks, `--whatif=` works with the checks too.

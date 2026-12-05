@@ -14,6 +14,7 @@ func run(p_main: Node3D) -> void:
 	truck = main.truck
 	main.input.set_physics_process(false) # the tests drive the truck's inputs directly
 	await _ticks(2)
+	_apply_whatif()
 	if "--measure" in OS.get_cmdline_user_args():
 		await measure_physics()
 		main.sound._exit_tree()
@@ -21,6 +22,23 @@ func run(p_main: Node3D) -> void:
 		await _ticks(2)
 		get_tree().quit(0)
 		return
+	var only := ""
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--dtonly="):
+			only = a.trim_prefix("--dtonly=") # development: run just these checks
+	if only != "":
+		for m in only.split(","):
+			await call(m)
+	else:
+		await _run_all()
+	print("DRIVETEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
+	main.sound._exit_tree()
+	OS.delay_msec(300) # let the (real-time) audio thread release the stopped playbacks
+	await _ticks(2)
+	get_tree().quit(0 if fails == 0 else 1)
+
+
+func _run_all() -> void:
 	await test_settle_flat()
 	await test_drop()
 	await test_coast_straight()
@@ -48,12 +66,8 @@ func run(p_main: Node3D) -> void:
 	await test_steering_sensitivity()
 	await test_steering_modes_and_pedals()
 	await test_language()
+	await test_handling()
 	await test_cost()
-	print("DRIVETEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
-	main.sound._exit_tree()
-	OS.delay_msec(300) # let the (real-time) audio thread release the stopped playbacks
-	await _ticks(2)
-	get_tree().quit(0 if fails == 0 else 1)
 
 
 # ------------------------------------------------------------------ helpers
@@ -353,9 +367,12 @@ func _fmt(r: Dictionary) -> String:
 func test_steering_speeds() -> void:
 	var cases := [[20.0, 1.0], [20.0, 0.2], [50.0, 1.0], [50.0, 0.2], [70.0, 1.0], [90.0, 1.0], [90.0, 0.2], [90.0, 0.05], [90.0, 1.0 / 3.0]]
 	# physical steering angle (°) and yaw rate (rad/s) of each case before the display-only
-	# visual gain and the 270° touch wheel (commit bafeb03, same deterministic run): must not change
-	var reference := {"20_1.00": [35.00, 0.771], "20_0.20": [7.00, 0.174], "50_1.00": [10.05, 0.536], "50_0.20": [3.11, 0.189],
-		"70_1.00": [5.09, 0.369], "90_1.00": [3.24, 0.283], "90_0.20": [1.23, 0.122], "90_0.05": [0.34, 0.034]}
+	# visual gain and the 270° touch wheel (commit bafeb03, same deterministic run): must not change.
+	# F4 (approved physics change): the road wheels now turn more slowly at speed, so full lock at
+	# 50 / 70 / 90 km/h is reached later in the coasting run and settles 0.02–0.04° lower; those three
+	# references are the new values (were 10.05° / 0.536, 5.09° / 0.369, 3.24° / 0.283), same tolerance.
+	var reference := {"20_1.00": [35.00, 0.771], "20_0.20": [7.00, 0.174], "50_1.00": [10.014, 0.5345], "50_0.20": [3.11, 0.189],
+		"70_1.00": [5.068, 0.3681], "90_1.00": [3.229, 0.2823], "90_0.20": [1.23, 0.122], "90_0.05": [0.34, 0.034]}
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
@@ -540,16 +557,22 @@ func test_wheels() -> void:
 	var spin0 := {}
 	for w in truck.wheels:
 		spin0[w.name] = w.spin
-	await _seconds(3.0)
+	# drive torque over the whole 3 s (any front torque fails; the rear must pull at some point:
+	# a single sample can fall inside a gear change, when the clutch passes no torque)
 	var front_drive := 0.0
 	var rear_drive := 0.0
+	for i in int(3.0 * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		var rear_now := 0.0
+		for w in truck.wheels:
+			if w.is_front:
+				front_drive = maxf(front_drive, absf(w.drive_torque))
+			else:
+				rear_now += w.drive_torque
+		rear_drive = maxf(rear_drive, rear_now)
 	var rolling := true
 	var detail := ""
 	for w in truck.wheels:
-		if w.is_front:
-			front_drive += absf(w.drive_torque)
-		else:
-			rear_drive += w.drive_torque
 		var ground := w.long_speed
 		rolling = rolling and absf(w.omega * w.radius - ground) < maxf(0.08 * absf(ground), 0.15) and absf(w.spin - spin0[w.name]) > 0.0
 		detail += "%s %.2f/%.2f m/s  " % [w.name, w.omega * w.radius, ground]
@@ -1469,6 +1492,7 @@ const M_DOWN_GRADE := 0.07
 const M_CIRCLE := Vector3(-500.0, 0.0, 300.0) ## centre of the R 250 m circle
 const M_R := 250.0
 var _mlines: Array[String] = []
+var _mres := {} ## measured values by name, for the F4 checks
 
 
 func _m(label: String, value: String) -> void:
@@ -1518,17 +1542,19 @@ func _m_beta_deg() -> float:
 	return rad_to_deg(atan2(v.x, maxf(absf(v.y), 0.5))) if v.length() > 1.0 else 0.0
 
 
-func measure_physics() -> void:
+## `--whatif=name=value,...`: try a proposal. The values are set on the loaded config in memory
+## for this run only (nothing is saved). torque_scale=k multiplies the torque curve. Works with
+## --measure and with the normal checks.
+func _apply_whatif() -> void:
 	var c := truck.config
-	# `--whatif=name=value,...`: measure a proposal. The values are set on the loaded config in
-	# memory for this run only (nothing is saved; the protected files keep their values).
-	# torque_scale=k multiplies the torque curve.
 	for a: String in OS.get_cmdline_user_args():
 		if not a.begins_with("--whatif="):
 			continue
 		for kv: String in a.trim_prefix("--whatif=").split(",", false):
 			var parts := kv.split("=")
-			if parts[0] == "torque_scale":
+			if parts[0] == "torque_curve": # values separated by ';'
+				c.torque_nm = PackedFloat32Array(Array(parts[1].split(";")).map(func(x): return float(x)))
+			elif parts[0] == "torque_scale":
 				var tq := c.torque_nm.duplicate()
 				for k in tq.size():
 					tq[k] *= float(parts[1])
@@ -1539,6 +1565,32 @@ func measure_physics() -> void:
 				push_error("whatif: no config value %s" % parts[0])
 				continue
 			_m("what-if", "%s = %s" % [parts[0], parts[1]])
+
+
+## Development: only the flat strip and the acceleration measurement (`--dtonly=measure_accel_only`).
+func measure_accel_only() -> void:
+	_m_strip(Vector3(M_STRIP_X, -1.0, 4000.0), Vector3(30.0, 2.0, 10000.0))
+	await _ticks(2)
+	await _m_accel()
+
+
+var _m_ready := false
+
+
+## The flat 10 km strip and the 7 % downhill strip (test geometry, added once).
+func _m_setup() -> void:
+	if _m_ready:
+		return
+	_m_ready = true
+	_m_strip(Vector3(M_STRIP_X, -1.0, 4000.0), Vector3(30.0, 2.0, 10000.0))
+	var th := atan(M_DOWN_GRADE)
+	var bas := Basis(Vector3.RIGHT, th)
+	_m_strip(Vector3(M_DOWN_X, _m_down_y(1000.0), 1000.0) - bas.y * 1.0, Vector3(30.0, 2.0, 4000.0 / cos(th) + 20.0), bas)
+	await _ticks(2)
+
+
+func measure_physics() -> void:
+	var c := truck.config
 	_m("truck", "mass %.0f kg, peak torque %.0f N·m, gears %d, final drive %.2f, wheel radius %.2f m, speed limit %.0f km/h" % [
 		c.mass, Array(c.torque_nm).max(), c.gear_ratios.size(), c.final_drive, c.wheel_radius, c.speed_limit_kmh])
 	var pk := 0.0
@@ -1549,18 +1601,18 @@ func measure_physics() -> void:
 	_m("brake capacity", "%.0f kN = %.2f g at the unladen mass (grip %.2f)" % [bf / 1000.0, bf / (c.mass * 9.8), c.grip])
 	var top_theory := c.max_rpm / 60.0 * TAU / (c.gear_ratios[c.gear_ratios.size() - 1] * c.final_drive) * c.wheel_radius * 3.6
 	_m("top gear at the governor", "%.0f km/h (without the limiter)" % top_theory)
-	_m_strip(Vector3(M_STRIP_X, -1.0, 4000.0), Vector3(30.0, 2.0, 10000.0))
-	var th := atan(M_DOWN_GRADE)
-	var bas := Basis(Vector3.RIGHT, th)
-	_m_strip(Vector3(M_DOWN_X, _m_down_y(1000.0), 1000.0) - bas.y * 1.0, Vector3(30.0, 2.0, 4000.0 / cos(th) + 20.0), bas)
-	await _ticks(2)
+	await _m_setup()
 	await _m_accel()
 	await _m_top_speed()
 	await _m_downhill()
 	await _m_brake_straight()
 	await _m_steer_step()
+	await _m_steer_rates()
 	await _m_brake_and_steer()
 	await _m_brake_in_curve()
+	await _m_rollover()
+	await _m_banks()
+	await _m_trip()
 	print("MEASURE: ---- summary ----")
 	for l in _mlines:
 		print("MEASURE| ", l)
@@ -1590,15 +1642,16 @@ func _m_accel() -> void:
 	for m: float in marks:
 		parts.append("0–%.0f %s" % [m, ("%.1f s" % times[m]) if times.has(m) else "not reached"])
 	_m("acceleration, flat, full throttle", ", ".join(parts) + ", %.0f m to 80 km/h" % d80)
+	_mres["t80"] = times.get(80.0, INF)
 	truck.throttle_input = 0.0
 
 
 ## Top speed on the flat with the limiter (as it is) and, for the measurement only, with the
 ## limiter raised (the config value is restored afterwards).
-func _m_top_speed() -> void:
+func _m_top_speed(limited_only := false) -> void:
 	var c := truck.config
 	var keep := c.speed_limit_kmh
-	for lim: float in [keep, 250.0]:
+	for lim: float in ([keep] if limited_only else [keep, 250.0]):
 		c.speed_limit_kmh = lim
 		_m_running(Transform3D(Basis(), Vector3(M_STRIP_X, 0.0, -950.0)), 80.0)
 		truck.throttle_input = 1.0
@@ -1609,6 +1662,8 @@ func _m_top_speed() -> void:
 			t += 1.0 / Engine.physics_ticks_per_second
 			vmax = maxf(vmax, truck.speed_kmh())
 		_m("top speed, flat, limiter %s" % ("%.0f km/h" % lim if lim < 200.0 else "off"), "%.1f km/h (after %.0f s, %.1f km)" % [vmax, t, (truck.global_position.z + 950.0) / 1000.0])
+		if lim < 200.0:
+			_mres["top_limited"] = vmax
 		truck.throttle_input = 0.0
 	c.speed_limit_kmh = keep
 
@@ -1624,6 +1679,7 @@ func _m_downhill() -> void:
 		var next := 500.0
 		var vmax := 0.0
 		var brake_sum := 0.0
+		var ret_max := 0.0
 		var n := 0
 		var t := 0.0
 		while truck.global_position.z < 2550.0 and t < 400.0:
@@ -1635,11 +1691,16 @@ func _m_downhill() -> void:
 				brake_sum += truck.brake_input
 				n += 1
 			vmax = maxf(vmax, truck.speed_kmh())
+			ret_max = maxf(ret_max, truck.drivetrain.retarder)
 			if truck.global_position.z - z >= next:
 				marks.append("%.0f m %.0f" % [next, truck.speed_kmh()])
 				next += 500.0
-		_m("downhill 7 %%, %s" % mode, "km/h at %s; max %.1f km/h; gear %s, %.0f rpm%s" % [", ".join(marks), vmax, truck.drivetrain.gear_label(), truck.drivetrain.rpm,
-			(", mean brake %.0f %%" % (100.0 * brake_sum / maxf(n, 1))) if n > 0 else ""])
+		_m("downhill 7 %%, %s" % mode, "km/h at %s; max %.1f km/h; gear %s, %.0f rpm%s; retarder up to %.0f %%" % [", ".join(marks), vmax, truck.drivetrain.gear_label(), truck.drivetrain.rpm,
+			(", mean brake %.0f %%" % (100.0 * brake_sum / maxf(n, 1))) if n > 0 else "", 100.0 * ret_max])
+		if mode == "coast":
+			_mres["down_max"] = vmax
+			_mres["down_retarder"] = ret_max
+			_mres["down_dist"] = truck.global_position.z - z
 		truck.brake_input = 0.0
 
 
@@ -1681,6 +1742,7 @@ func _m_brake_straight() -> void:
 	_m("brake pressure 0 → 90 %", "%.2f s (brake_lag %.2f s)" % [t90, truck.config.brake_lag])
 	_m("full braking 80 → 0 km/h, straight", "%.1f m, %.1f s, mean %.2f m/s² (%.2f g), peak %.2f m/s², ABS active %.1f s, locked wheel-ticks %d, drift %.2f m, yaw %.2f°" % [
 		dist, t, v0 * v0 / (2.0 * dist), v0 * v0 / (2.0 * dist) / 9.8, peak, abs_ticks / 60.0, locked, truck.global_position.x - M_STRIP_X, rad_to_deg(truck.global_rotation.y)])
+	_mres["brake"] = {"decel": v0 * v0 / (2.0 * dist), "dist": dist, "locked": locked, "drift": absf(truck.global_position.x - M_STRIP_X), "yaw": absf(rad_to_deg(truck.global_rotation.y)), "t90": t90}
 	truck.brake_input = 0.0
 
 
@@ -1729,6 +1791,7 @@ func _m_slip_track(st: Dictionary) -> void:
 		st["peak_kmh"] = kmh
 	if kmh > 30.0:
 		st["fast"] = maxf(float(st.get("fast", 0.0)), b)
+		st["steer_fast"] = maxf(float(st.get("steer_fast", 0.0)), absf(rad_to_deg(truck.steer_angle)))
 	st["steer"] = maxf(float(st.get("steer", 0.0)), absf(rad_to_deg(truck.steer_angle)))
 	if not st.has("steer0"):
 		st["steer0"] = absf(rad_to_deg(truck.steer_angle))
@@ -1763,6 +1826,8 @@ func _m_brake_and_steer() -> void:
 			lat_peak = maxf(lat_peak, absf(truck.angular_velocity.y) * truck.linear_velocity.length())
 			if truck.abs_active():
 				abs_t += dt
+		st["heading"] = rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI)))
+		_mres["brake_steer_%d" % roundi(u * 100.0)] = st
 		_m("full brake + steering %.0f %% at 80 km/h" % (u * 100.0), "stopped in %.1f s, heading turned %.0f°, yaw rate peak %.1f °/s, body slip up to %.1f°%s, lateral up to %.2f g, ABS %.1f s%s" % [
 			t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), r_peak, beta, " (SPIN)" if beta > 15.0 else "", lat_peak / 9.8, abs_t, _m_slip_text(st)])
 		truck.steer_input = 0.0
@@ -1829,7 +1894,231 @@ func _m_brake_in_curve() -> void:
 		var p := Vector2(truck.global_position.x - M_CIRCLE.x, truck.global_position.z - M_CIRCLE.z)
 		wide = maxf(wide, p.length() - M_R)
 		inside = minf(inside, p.length() - M_R)
+	st["beta"] = beta
+	st["r_ratio"] = r_ratio
+	st["wide"] = wide
+	st["inside"] = -inside
+	st["heading"] = rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI)))
+	_mres["curve"] = st
 	_m("full braking in the R %.0f m curve from 80 km/h, wheel held" % M_R, "stopped in %.1f s, heading turned %.0f°, body slip up to %.1f°%s, yaw rate up to %.2f × v/R, left the circle %.2f m wide / %.2f m inside%s" % [
 		t, rad_to_deg(absf(wrapf(truck.global_rotation.y - y0, -PI, PI))), beta, " (SPIN)" if beta > 15.0 else "", r_ratio, wide, -inside, _m_slip_text(st)])
 	truck.brake_input = 0.0
 	truck.steer_input = 0.0
+
+
+## Rollover: hard steering manoeuvres on the flat (accelerator held at the speed), the largest roll
+## angle, the lowest wheel load and whether the truck tipped over (up vector < 0.3). Steps: full
+## lock; fishhook (full lock one way for 1 s, then full the other way).
+func _m_rollover() -> void:
+	_mres["rollover"] = []
+	for sc: Array in [[50.0, "step"], [70.0, "step"], [90.0, "step"], [60.0, "fishhook"], [80.0, "fishhook"], [90.0, "fishhook"]]:
+		var kmh: float = sc[0]
+		_m_running(Transform3D(Basis(), Vector3(-200.0, 0.0, -900.0)), kmh)
+		await _ticks(20)
+		var t := 0.0
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		var roll := 0.0
+		var min_load := INF
+		var tipped := false
+		while t < 6.0:
+			var u := 1.0
+			if sc[1] == "fishhook":
+				u = 1.0 if t < 1.0 else -1.0
+			truck.steer_input = u
+			truck.throttle_input = 0.6 if truck.speed_kmh() < kmh else 0.0
+			await get_tree().physics_frame
+			t += dt
+			var up := truck.global_transform.basis.y
+			roll = maxf(roll, rad_to_deg(acos(clampf(up.y, -1.0, 1.0))))
+			for w in truck.wheels:
+				min_load = minf(min_load, w.load_n)
+			if up.y < 0.3:
+				tipped = true
+				break
+		_m("rollover, %s at %.0f km/h" % [sc[1], kmh], "max roll %.1f°, lowest wheel load %.0f N%s" % [roll, min_load, " — TIPPED OVER" if tipped else ""])
+		(_mres["rollover"] as Array).append([kmh, sc[1], roll, tipped])
+		truck.steer_input = 0.0
+		truck.throttle_input = 0.0
+
+
+const M_BANKS := [15.0, 20.0, 30.0, 40.0, 45.0, 50.0, 55.0, 60.0] ## side slopes (°), one 600 m strip each
+
+
+## Surface frame of side-slope strip k: heading +z, the truck's left (+x) uphill.
+func _m_bank_xf(k: int) -> Transform3D:
+	return Transform3D(Basis(Vector3.BACK, deg_to_rad(M_BANKS[k])), Vector3(3000.0 + 400.0 * k, 0.0, 0.0))
+
+
+func _m_make_banks() -> void:
+	for k in M_BANKS.size():
+		var xf := _m_bank_xf(k)
+		_m_strip(xf.origin - xf.basis.y * 1.0, Vector3(200.0, 2.0, 600.0), xf.basis)
+
+
+## Rollover on side slopes (the steering limit keeps the truck upright on the flat, so this is
+## where it can tip, as on a road edge or an embankment): (a) tilt table: parked across the slope,
+## the steepest angle it stands on; (b) turning uphill across a slope with full lock, where the
+## cornering force and the slope add up.
+func _m_banks() -> void:
+	_m_make_banks()
+	await _ticks(2)
+	var stands := -1.0
+	var tips_at := -1.0
+	for k in M_BANKS.size():
+		var xf := _m_bank_xf(k)
+		place(Vector3(0.0, 0.0, -900.0))
+		truck.place(Transform3D(xf.basis, xf.origin + xf.basis.y * 0.05))
+		truck.handbrake = true
+		var tipped := false
+		for i in int(4.0 * Engine.physics_ticks_per_second):
+			await get_tree().physics_frame
+			if truck.global_transform.basis.y.y < 0.3:
+				tipped = true
+				break
+		if tipped and tips_at < 0.0:
+			tips_at = M_BANKS[k]
+		if not tipped and tips_at < 0.0:
+			stands = M_BANKS[k]
+	_m("tilt table (parked across a side slope)", "stands on %.0f°, tips over at %s" % [stands, ("%.0f°" % tips_at) if tips_at > 0.0 else "none up to %.0f°" % M_BANKS[M_BANKS.size() - 1]])
+	_mres["tilt_stands"] = stands
+	_mres["tilt_tips"] = tips_at
+	_mres["bank_turn"] = []
+	for sc: Array in [[0, 40.0], [0, 60.0], [1, 40.0], [1, 60.0]]:
+		var xf := _m_bank_xf(sc[0])
+		var kmh: float = sc[1]
+		_m_running(Transform3D(xf.basis, xf.origin + xf.basis.z * -250.0 + xf.basis.y * 0.05), kmh)
+		await _ticks(20)
+		var t := 0.0
+		var roll := 0.0
+		var tipped := false
+		while t < 5.0:
+			truck.steer_input = 1.0 # uphill
+			truck.throttle_input = 0.6 if truck.speed_kmh() < kmh else 0.0
+			await get_tree().physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+			var up := truck.global_transform.basis.y
+			roll = maxf(roll, rad_to_deg(acos(clampf(up.dot(xf.basis.y), -1.0, 1.0))))
+			if up.y < 0.3:
+				tipped = true
+				break
+		_m("full lock uphill across a %.0f° side slope at %.0f km/h" % [M_BANKS[sc[0]], kmh], "max roll against the slope %.1f°%s, %.0f km/h at the end" % [roll, " — TIPPED OVER" if tipped else ", upright", truck.speed_kmh()])
+		(_mres["bank_turn"] as Array).append([M_BANKS[sc[0]], kmh, roll, tipped])
+		truck.steer_input = 0.0
+		truck.throttle_input = 0.0
+
+
+const M_KERB := Vector3(0.0, 0.0, 2500.0) ## kerb test area (flat floor + a kerb along z)
+
+
+## Tripped rollover: the truck slides sideways (as after losing it in a corner) into a kerb along
+## its side. Kerb 0.25 m and 0.5 m high, side speed 20 / 35 / 50 km/h.
+func _m_trip() -> void:
+	_m_strip(M_KERB + Vector3(0.0, -1.0, 0.0), Vector3(200.0, 2.0, 200.0))
+	_mres["trip"] = []
+	var heights := [0.25, 0.5]
+	for k in heights.size():
+		var hk: float = heights[k]
+		var at := M_KERB + Vector3(-60.0 + 60.0 * k, 0.0, 0.0)
+		_m_strip(at + Vector3(-4.0, hk * 0.5, 0.0), Vector3(0.6, hk, 40.0)) # kerb 4 m to the truck's right (-x)
+	await _ticks(2)
+	for k in heights.size():
+		for side_kmh: float in [20.0, 35.0, 50.0]:
+			var at := M_KERB + Vector3(-60.0 + 60.0 * k, 0.0, 0.0)
+			place(at)
+			truck.place(Transform3D(Basis(), at), 0.0)
+			truck.handbrake = false
+			truck.linear_velocity = Vector3(-side_kmh / 3.6, 0.0, 0.0)
+			var roll := 0.0
+			var tipped := false
+			for i in int(5.0 * Engine.physics_ticks_per_second):
+				await get_tree().physics_frame
+				var up := truck.global_transform.basis.y
+				roll = maxf(roll, rad_to_deg(acos(clampf(up.y, -1.0, 1.0))))
+				if up.y < 0.3:
+					tipped = true
+			_m("sliding sideways into a %.2f m kerb at %.0f km/h" % [heights[k], side_kmh], "max roll %.0f°%s" % [roll, " — TIPPED OVER" if tipped else ", stays on its wheels"])
+			(_mres["trip"] as Array).append([heights[k], side_kmh, roll, tipped])
+
+
+## Road-wheel steering rate at 10 / 50 / 80 km/h: full input from straight ahead, coasting.
+func _m_steer_rates() -> void:
+	var parts := PackedStringArray()
+	for kmh: float in [10.0, 50.0, 80.0]:
+		_m_running(Transform3D(Basis(), Vector3(-200.0, 0.0, -900.0)), kmh)
+		await _ticks(10)
+		var prev := truck.steer_angle
+		var rate := 0.0
+		for i in 30:
+			truck.steer_input = 1.0
+			await get_tree().physics_frame
+			rate = maxf(rate, absf(truck.steer_angle - prev) * Engine.physics_ticks_per_second)
+			prev = truck.steer_angle
+		truck.steer_input = 0.0
+		_mres["steer_rate_%d" % roundi(kmh)] = rad_to_deg(rate)
+		parts.append("%.0f km/h %.1f °/s" % [kmh, rad_to_deg(rate)])
+	_m("road-wheel steering rate", ", ".join(parts))
+
+
+# ------------------------------------------------------------------ handling (F4)
+
+## Regression checks for the handling targets of phase F4 (tractor alone, 8.2 t), with the same
+## measurements as `--measure`: acceleration, top speed, the retarder on a long 7 % downhill,
+## straight emergency braking, braking in a R 250 m curve and with the wheel turned at 80 km/h,
+## steering rate by speed, the steering angle while braking, and rollover (still possible).
+func test_handling() -> void:
+	await _m_setup()
+	await _m_accel()
+	var t80: float = _mres["t80"]
+	check("0–80 km/h, tractor alone: 18–25 s", t80 >= 18.0 and t80 <= 25.0, "%.1f s (was 12.9 s)" % t80)
+	await _m_top_speed(true)
+	var top: float = _mres["top_limited"]
+	check("speed limiter: top speed on the flat 90 ± 2 km/h", top > 88.0 and top < 92.0, "%.1f km/h" % top)
+	await _m_downhill()
+	check("long 7 % downhill (3.5 km) without the pedals: the retarder holds ≤ 92 km/h",
+		float(_mres["down_max"]) <= 92.0 and float(_mres["down_retarder"]) > 0.1 and float(_mres["down_dist"]) > 3400.0,
+		"max %.1f km/h (was 121), retarder up to %.0f %%, %.0f m" % [_mres["down_max"], 100.0 * float(_mres["down_retarder"]), _mres["down_dist"]])
+	await _m_brake_straight()
+	var b: Dictionary = _mres["brake"]
+	check("emergency braking 80 → 0 km/h straight: 5.5–6.5 m/s², no locked wheel, straight",
+		b.decel >= 5.5 and b.decel <= 6.5 and b.locked == 0 and b.drift < 0.3 and b.yaw < 1.0,
+		"mean %.2f m/s² (was 6.93), %.1f m, locked wheel-ticks %d, drift %.2f m, yaw %.2f°" % [b.decel, b.dist, b.locked, b.drift, b.yaw])
+	check("air-brake pressure: 90 % in 0.35–0.5 s", b.t90 >= 0.35 and b.t90 <= 0.5, "%.2f s" % b.t90)
+	await _m_brake_in_curve()
+	var cv: Dictionary = _mres["curve"]
+	check("hard braking in a R 250 m curve from 80 km/h, wheel held: side slip < 3°, no spin",
+		cv.beta < 3.0 and cv.r_ratio < 6.0 and cv.heading < 30.0,
+		"side slip up to %.1f° (was 52°), yaw rate up to %.1f × v/R, heading turned %.0f° (was 68°)" % [cv.beta, cv.r_ratio, cv.heading])
+	check("braking in the curve: the road-wheel angle does not open while the truck is still fast",
+		float(cv.get("steer_fast", 0.0)) < float(cv.steer0) + 1.0 and cv.inside < 3.5 and cv.wide < 1.0,
+		"%.1f° at the start, up to %.1f° above 30 km/h; %.1f m inside / %.1f m wide of the curve" % [cv.steer0, cv.get("steer_fast", 0.0), cv.inside, cv.wide])
+	await _m_brake_and_steer()
+	for u: int in [50, 100]:
+		var bs: Dictionary = _mres["brake_steer_%d" % u]
+		check("full braking with %d %% steering at 80 km/h: no spin (side slip above 30 km/h < 5°)" % u,
+			float(bs.get("fast", 0.0)) < 5.0,
+			"side slip above 30 km/h %.1f° (was 37°), heading turned %.0f° until the stop" % [bs.get("fast", 0.0), bs.heading])
+	await _m_steer_rates()
+	var r10: float = _mres["steer_rate_10"]
+	var r50: float = _mres["steer_rate_50"]
+	var r80: float = _mres["steer_rate_80"]
+	check("steering gets slower with speed: 10 km/h ≥ 35 °/s, 80 km/h ≤ 10.5 °/s, in order",
+		r10 >= 35.0 and r80 <= 10.5 and r80 >= 6.0 and r10 > r50 and r50 > r80, "10 km/h %.1f, 50 km/h %.1f, 80 km/h %.1f °/s (was 40 at every speed)" % [r10, r50, r80])
+	await _m_rollover()
+	var upright := true
+	for ro: Array in _mresp("rollover"):
+		upright = upright and not ro[3]
+	check("hard steering on the flat (steps and fishhooks 50–90 km/h): stays on its wheels", upright, str(_mresp("rollover")))
+	await _m_trip()
+	var tips := false
+	var low_ok := true
+	for tr: Array in _mresp("trip"):
+		if tr[1] >= 50.0 and tr[3]:
+			tips = true
+		if tr[1] <= 20.0 and tr[3]:
+			low_ok = false
+	check("rollover still possible: sliding sideways into a kerb at 50 km/h tips the truck over, not at 20 km/h", tips and low_ok, str(_mresp("trip")))
+
+
+func _mresp(key: String) -> Array:
+	return _mres.get(key, []) as Array
+

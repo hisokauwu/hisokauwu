@@ -29,6 +29,7 @@ var handbrake := true ## parking brake (rear axle)
 
 # --- state
 var steer_angle := 0.0 ## centre road-wheel angle (rad), + = left
+var _steer_limit := PI ## speed limit on the steering angle as last applied (rad), see _update_steering
 var brake_pressure := 0.0 ## 0..1, follows brake_input with the air-brake lag
 var asr_active := false ## anti-slip regulation is cutting engine torque
 var drivetrain: TruckDrivetrain
@@ -216,8 +217,11 @@ func _update_drive_and_brakes(dt: float) -> void:
 			w.abs_factor = 1.0
 		var b := brake_pressure * w.abs_factor * (c.brake_torque_front if w.is_front else c.brake_torque_rear)
 		if c.abs_enabled and absf(w.long_speed) > 1.5 and w.contact:
-			# pressure modulation: about the torque the tyre can transmit at its current load
-			b = minf(b, c.grip * (1.0 if w.is_front else c.rear_grip_factor) * w.load_n * w.radius * 1.05)
+			# pressure modulation: about the torque the tyre can transmit at its current load,
+			# less the side force it is using in a turn (friction circle, last tick's side force)
+			var f_max := c.grip * (1.0 if w.is_front else c.rear_grip_factor) * w.load_n
+			var side := clampf(absf(w.force_lat) / maxf(f_max, 1.0), 0.0, 1.0)
+			b = minf(b, f_max * sqrt(1.0 - side * side) * w.radius * c.abs_grip_factor)
 		if parked and not w.is_front:
 			b += c.parking_brake_torque
 		w.brake_torque = b
@@ -292,12 +296,19 @@ func _update_steering(dt: float) -> void:
 	if v > 1.0:
 		var a := c.max_lateral_g * _gravity.length()
 		max_rad = minf(static_max, atan(wheelbase * a / (v * v)) + _understeer_angle(c.max_lateral_g))
+	# while braking the limit opens only slowly as the speed falls (a held wheel keeps its angle)
+	var kmh := v * 3.6
+	if brake_pressure > 0.1 and max_rad > _steer_limit:
+		var open_rate := lerpf(c.steer_rate_deg, c.steer_open_rate_braking_deg, smoothstep(10.0, 30.0, kmh))
+		max_rad = minf(max_rad, _steer_limit + deg_to_rad(open_rate) * dt)
+	_steer_limit = max_rad
 	var u := clampf(steer_input, -1.0, 1.0)
 	# 0 while the speed limit is off (low speed: linear, unchanged), towards 1 on the highway
 	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
 	var curved := signf(u) * (1.0 - pow(1.0 - absf(u), c.high_speed_response))
 	var target := lerpf(u, curved, blend) * max_rad
-	steer_angle = move_toward(steer_angle, target, deg_to_rad(c.steer_rate_deg) * dt)
+	var rate := lerpf(c.steer_rate_deg, c.steer_rate_high_deg, smoothstep(c.steer_rate_low_kmh, c.steer_rate_high_kmh, kmh))
+	steer_angle = move_toward(steer_angle, target, deg_to_rad(rate) * dt)
 	for w in wheels:
 		if not w.is_front:
 			continue
@@ -518,6 +529,7 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	linear_velocity = at.basis.z * speed
 	angular_velocity = Vector3.ZERO
 	steer_angle = 0.0
+	_steer_limit = PI
 	steer_input = 0.0
 	throttle_input = 0.0
 	brake_input = 0.0

@@ -31,6 +31,11 @@ var engine_torque := 0.0 ## last net engine torque (N·m), for sound / HUD
 var load := 0.0 ## 0..1 engine load, for sound / HUD
 var limiter_active := false
 var traction_factor := 1.0 ## ASR (anti-slip regulation): 1 = full torque, set by the vehicle
+## Transmission retarder, 0..1 of retarder_torque. It works on the gearbox output shaft, so it brakes
+## the driven wheels through the final drive whatever the clutch does, without wearing the service
+## brakes. Automatic downhill speed control: with the accelerator released in a forward gear it comes
+## in from speed_limit_kmh + retarder_start_kmh and is full retarder_band_kmh above that.
+var retarder := 0.0
 ## Direction change in progress: -1 = R selected while rolling forward, +1 = D selected while
 ## rolling backward, 0 = none. Neutral is held and the service brakes are applied
 ## (transition_brake, read by the vehicle) until the truck nearly stops; then the gear engages.
@@ -269,9 +274,10 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 			rpm = in_rpm
 
 	var eff := c.driveline_efficiency
+	var t_ret := _retarder_wheel_torque(dt, speed_ms)
 	if clutch_locked:
 		clutch_engage = 1.0
-		return [t_engine * ratio * eff / _n_driven, c.engine_inertia * ratio * ratio / _n_driven, 0.0, 0.0]
+		return [t_engine * ratio * eff / _n_driven + t_ret, c.engine_inertia * ratio * ratio / _n_driven, 0.0, 0.0]
 
 	# slipping or open clutch: the clutch is a torque-limited link solved with the wheels
 	# (TruckVehicle._solve_tyres pulls the driven wheels towards the engine speed with at most
@@ -299,7 +305,19 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 	elif engine_state == EngineState.CRANKING:
 		_free_engine = false
 	_dt = dt
-	return [0.0, 0.0, cap_wheel, omega_sync]
+	return [t_ret, 0.0, cap_wheel, omega_sync]
+
+
+## Retarder torque per driven wheel (N·m, against forward rolling); updates `retarder`.
+func _retarder_wheel_torque(dt: float, speed_ms: float) -> float:
+	var want := 0.0
+	if c.retarder_torque > 0.0 and gear > 0 and selector == "D" and throttle < 0.05 and speed_ms > 1.0:
+		var over := speed_ms * 3.6 - (c.speed_limit_kmh + c.retarder_start_kmh)
+		want = clampf(over / maxf(c.retarder_band_kmh, 0.1), 0.0, 1.0)
+	retarder = move_toward(retarder, want, dt / maxf(c.retarder_response, 0.01))
+	if retarder <= 0.0:
+		return 0.0
+	return -retarder * c.retarder_torque * c.final_drive * c.driveline_efficiency / _n_driven
 
 
 ## After the wheels were solved. Clutch locked: the engine turns with the wheels. Otherwise the

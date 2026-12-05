@@ -106,11 +106,20 @@ a whole-body sequential-impulse tyre solve (6 iterations; exact brake-hold so th
 the 8 % hill; slipping clutch solved as a torque-limited link; lateral force capped by a simple
 Pacejka curve inside a friction circle; combined grip keeps up to 60 % of a tyre's grip for its
 side force while it drives or brakes – `lateral_reserve` – so a braked or driven rear axle no
-longer lets go). ABS also caps each wheel's brake torque at what its tyre can pass on. Steering is Ackermann and rate-limited; the maximum
-angle shrinks with speed to keep below ~0.6 g lateral.
+longer lets go). ABS also caps each wheel's brake torque at what its tyre can pass on after the
+side force it is using in a turn (friction circle). Brakes balanced for the unladen tractor (front
+10,500 / rear 5,000 N·m per wheel). Steering is Ackermann and rate-limited (40 °/s up to 20 km/h,
+easing to 10 °/s at 80 km/h); the maximum angle shrinks with speed to keep below ~0.66 g lateral,
+and while braking that limit does not open above 30 km/h (a held wheel keeps its angle).
+Engine peak 1,800 N·m (~240 kW), automated gearbox with 0.7 s shifts. A transmission retarder
+(2,500 N·m on the gearbox output) holds the speed limit downhill with the accelerator released.
 
-Measured in the tests (generic values, flat road, unladen tractor): 0–50 km/h ≈ 7.6 s; braking
-from 50 km/h ≈ 14.5 m; limiter holds ≈ 89 km/h; parked on 8 % moves < 2 cm.
+Measured in the tests (generic values, flat road, unladen tractor, phase F4): 0–80 km/h ≈ 21 s;
+limiter ≈ 89 km/h; 7 % downhill without pedals ≤ 91 km/h (retarder); emergency stop 80 → 0 km/h
+≈ 38 m (6.4 m/s², no lock); hard braking in a R 250 m curve at 80 km/h ≈ 2.7° side slip, no spin;
+parked on 8 % moves < 2 cm. `-- --drivetest --measure` prints all handling measurements.
+Rollover: hard steering on the flat stays on its wheels (the steering limit keeps it below the
+tipping point); sliding sideways into a kerb at 50 km/h tips the truck over.
 
 ## Performance (target: stable 30 FPS on the Infinix GT30 Pro)
 

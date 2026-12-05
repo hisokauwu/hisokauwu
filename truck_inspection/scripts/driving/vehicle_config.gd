@@ -47,7 +47,19 @@ extends Resource
 ## a part turn of the touch wheel gives a usable angle on the highway (with the linear
 ## mapping a quarter turn gave only 0.4° at 90 km/h). Not used at low speed, where the limit is off.
 @export_range(1.0, 4.0) var high_speed_response := 2.5
-@export var steer_rate_deg := 40.0 ## road-wheel degrees per second
+@export var steer_rate_deg := 40.0 ## road-wheel degrees per second, up to steer_rate_low_kmh
+## Steering gets slower with speed (power steering on a heavy truck): the road-wheel rate falls from
+## steer_rate_deg at steer_rate_low_kmh to steer_rate_high_deg at steer_rate_high_kmh (smoothstep).
+## At 80 km/h full lock is about 3.4°, so 10 °/s still reaches it in about a third of a second.
+@export var steer_rate_high_deg := 10.0
+@export var steer_rate_low_kmh := 20.0
+@export var steer_rate_high_kmh := 80.0
+## While braking, the speed limit on the steering angle (max_lateral_g) may open only this fast
+## (°/s of road wheel) above 30 km/h, rising to steer_rate_deg at 10 km/h (so a junction can still
+## be taken right after braking). Without it, a steering wheel held still in a curve turned the
+## road wheels further as the speed fell (3.4° → 35° from 80 km/h to a stop) and the truck swung
+## into the curve.
+@export var steer_open_rate_braking_deg := 0.5
 @export var steering_ratio := 18.0 ## steering-wheel / road-wheel angle
 
 @export_group("Visual steering")
@@ -61,7 +73,10 @@ extends Resource
 @export_group("Engine")
 ## rpm -> full-load torque (N·m). Generic heavy diesel curve.
 @export var torque_rpm := PackedFloat32Array([500.0, 800.0, 1000.0, 1400.0, 1700.0, 2000.0, 2200.0])
-@export var torque_nm := PackedFloat32Array([1200.0, 2100.0, 2500.0, 2500.0, 2250.0, 1800.0, 0.0])
+## Peak 1800 N·m at 1000 rpm, about 240 kW: 0–80 km/h in about 21 s for the tractor alone (F2
+## measured 12.9 s with 2500 N·m / 400 kW; target 18–25 s). Most of the cut is above 1400 rpm, so
+## pulling away and hill starts keep their low-speed torque.
+@export var torque_nm := PackedFloat32Array([960.0, 1650.0, 1800.0, 1650.0, 1350.0, 1000.0, 0.0])
 @export var idle_rpm := 600.0
 @export var max_rpm := 2100.0 ## governor cut-off
 @export var stall_rpm := 350.0
@@ -76,7 +91,7 @@ extends Resource
 @export var driveline_efficiency := 0.92
 @export var clutch_max_torque := 3500.0 ## at the gearbox input
 @export var launch_rpm := 1200.0 ## engine speed the automatic clutch holds while pulling away at full throttle
-@export var shift_time := 0.45
+@export var shift_time := 0.7 ## torque interruption of an automated truck gearbox (was 0.45 s; 0.9 s nearly stopped the truck on an 8 % hill start)
 @export var auto_up_rpm_light := 1250.0 ## upshift point at light throttle
 @export var auto_up_rpm_full := 1850.0 ## upshift point at full throttle
 @export var auto_down_rpm := 950.0
@@ -92,11 +107,27 @@ extends Resource
 @export var direction_change_brake_rate := 1.0 ## demand change per second (ramp in and out)
 
 @export_group("Brakes")
-@export var brake_torque_front := 11000.0 ## per wheel, N·m
-@export var brake_torque_rear := 13000.0
+## Balanced for the unladen tractor (60 % of the weight on the front axle; more of it under
+## braking): with 13000 N·m the rear tyres used all their grip on a straight stop and the truck
+## spun when braking in a curve (F2: 52° of side slip in a R 250 m curve).
+@export var brake_torque_front := 10500.0 ## per wheel, N·m (was 11000)
+@export var brake_torque_rear := 5000.0 ## per wheel, N·m (was 13000)
 @export var brake_lag := 0.18 ## air-brake pressure time constant, s
 @export var parking_brake_torque := 16000.0 ## rear wheels
 @export var abs_enabled := true
+## ABS keeps the side grip a tyre is using in a turn: the brake torque is limited to the grip left
+## in the friction circle after the side force of the last tick, times this factor (1.05 = the
+## earlier straight-line cap).
+@export var abs_grip_factor := 1.05
+
+@export_group("Retarder")
+## Hydraulic transmission retarder on the gearbox output (N·m there; × final drive at the axle).
+## Automatic downhill speed control with the accelerator released: comes in at
+## speed_limit_kmh + retarder_start_kmh, full retarder_band_kmh higher. 0 = no retarder.
+@export var retarder_torque := 2500.0
+@export var retarder_start_kmh := 0.5
+@export var retarder_band_kmh := 2.5
+@export var retarder_response := 0.6 ## s from off to full
 
 @export_group("Limits")
 @export var speed_limit_kmh := 90.0
