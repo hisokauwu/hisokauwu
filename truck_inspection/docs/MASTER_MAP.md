@@ -69,17 +69,17 @@ Represa del Norte. Code in `scripts/world/master_sector/`:
 | `master_sector_region.gd` | static build (layout, profiles, junctions, pieces, landmarks) + streaming of 2 × 2 km sectors |
 | `master_tile_terrain.gd` | one sector: 8 m grid (model sampled every 16 m), collision, meshes, water |
 | `master_landmarks.gd` | runway pad (3 200 × 45 m), port (yard, 161 containers, 3 cranes), dam (540 × 50 m), barriers at the zone edge |
-| `master_airport.gd` | the complete airport: taxiway A + 4 connectors, apron with 6 contact stands (jet bridges), 3 remote and 2 cargo stands, 12 parked aircraft, terminal with drop-off kerb and canopy, 2 car parks, control tower, 3 hangars, fire station, cargo terminal (truck docks, yard), warehouse, fuel farm; runway markings (piano keys, 09/27, touchdown zone, aiming point, edge lines), taxiway lines and holding positions, edge / threshold / taxiway / approach lights, signs, windsocks; the landside road from the end of S9 (`M_AEROPUERTO_ACCESO`, 2.6 km, not a graph road) |
-| `building_models.gd` | the user's building models (CC BY 4.0, `assets/models/buildings/`): 20 towers, "Realistic building", "City_building"; tints per copy |
-| `building_kit.gd`, `materials/world/facade.gdshader` | the types the models do not cover (houses, farms, warehouses, shops, offices, apartment blocks): boxes with one facade shader (windows, brick, cladding … drawn in the shader) |
-| `master_town_planner.gd` | where and what (zones around the places), pavements, access roads (a network joined to the map's roads) |
-| `building_set.gd` | one sector's buildings as data (worker thread) → nodes: facades, details, model MultiMeshes, far boxes, access roads, collision |
+| `master_airport.gd` | the complete airport: taxiway A + 4 connectors, apron with 6 contact stands, 3 remote and 2 cargo stands, 12 parked aircraft, drop-off kerb, 2 car parks, cargo yard (no buildings since 2026-12-06); runway markings (piano keys, 09/27, touchdown zone, aiming point, edge lines), taxiway lines and holding positions, edge / threshold / taxiway / approach lights, signs, windsocks; the landside road from the end of S9 (`M_AEROPUERTO_ACCESO`, 2.6 km, not a graph road) |
+| `master_town_planner.gd` | the plots of the urban zones (no buildings), pavements, town streets and access roads (a network joined to the map's roads) |
+| `town_layout.gd` | one sector's town streets and access roads as data (worker thread) → draped asphalt strips |
+| `veg_library.gd`, `veg_sector.gd`, `master_vegetation.gd` | the vegetation (below) |
+| `materials/world/foliage_*.gdshader`, `veg_impostor.gdshader` | the vegetation's materials (distance bands, far pictures) |
 | `master_sector_drive.gd/.tscn` | playable scene: same truck, controls, HUD, minimap, full map, dust, recovery as the current world |
 | `master_sector_test.gd` | 21 checks (`--mastertest`), also run in CI |
 
 Roads reuse `RoadBuilder` (same profiles, markings, guardrails, bridges, tunnels as the current world).
 Streaming: sectors within ~3 km are computed on worker threads; their nodes (collision, meshes, roads,
-furniture, trees, buildings) are built on the main thread in jobs of ≤ 6 ms per frame; sectors behind
+furniture, streets, vegetation) are built on the main thread in jobs of ≤ 6 ms per frame; sectors behind
 the truck are freed.
 
 Open: full map → "Probar sector del mapa maestro" (back: "Volver al mundo actual").
@@ -100,7 +100,7 @@ Limits: no device test; thin rivers of the image are not in the land cover; high
 at-grade T junctions; the A4 tunnel is shorter than on the graph (trimmed to rock cover); the port's
 road node is 667 m from the port symbol; the rest of the map (≈ 12 000 km²) is not built in 3D.
 
-## Buildings and airport (2026-12-05)
+## Buildings and airport (2026-12-05; the buildings were removed on 2026-12-06, see below)
 The user's models are the main source in the city and the town centres: Ciudad Central's core is
 towers (scale 0.8–1.2), the rings and Villa Verde's centre brick buildings and the brick block, all
 turned to their street with one of a few realistic tints. Houses, farms, warehouses, shops, offices
@@ -118,3 +118,32 @@ Recorded for the next phase (NOT done yet, waiting for the building review):
 ## Not done yet (phases 6–8)
 3D for the other sectors, LOD for distant sectors, origin shifting (float32), traffic, economy/cargo,
 regional weather, in-game GPS screen.
+
+## No buildings, vegetation (2026-12-06)
+Every building was removed from the master map: the city and town buildings (the user's three packs
+and the made types), the farms, and the airport's terminal, jet bridges, tower, hangars, fire
+station, cargo terminal, warehouse and fuel tanks; the packs and the building scripts are deleted.
+Kept: roads, bridges, tunnels, rivers, the dam, terrain, the town streets, the access roads (to the
+empty plots), the runway, taxiway, aprons, stands, markings, lights, aircraft and car parks.
+
+The vegetation uses only the user's three packs (`assets/models/vegetation/`, CC BY 4.0), prepared
+by `tools/build_vegetation.gd` (16 species, `data/vegetation/`). Per sector, on the worker thread,
+`MasterVegetation.plan` visits every 8 m terrain vertex and decides from the master map's land
+cover, height, slope, water and roads:
+- region (biome noise, several km across, + height): pine forests (≈96 % pines, all above 620 m),
+  leafy forests (≈96 % leafy), mixed forests; riverside trees and bushes (rivers and lakes, not
+  the sea); open parks in the urban zones; hedgerows of bushes and a few trees along the rural
+  roads; copses, bushes and plants on open land; few on fields; small plants under the trees;
+- nothing on roads (trees ≥ 7 m, bushes ≥ 4 m from the paved edge), paved areas, the airfield,
+  water, beaches, quarries, slopes over ~44°, above 920 m; only grass within 35 m of paved areas
+  and junction fillets and within 50 m of a junction's centre (sight lines).
+Drawing (main thread): one MultiMeshInstance3D per species and level of detail; the shaders draw
+each instance only in its distance band from the truck (models up to 70 m for pines / 22 m for
+leafy trees, the lighter copies up to 200 / 80 m, then the far pictures up to 3.2 km in one
+MultiMesh per 1 km chunk, every second one left out beyond 1.6 km); the rings are cut again when
+the truck has moved 12 m (≈ 3 ms); grass in 16 m cells within 55 m of the truck; trunk collision
+from a pool of 160 cylinders (layer 2) within 45 m. Freed with the sectors.
+
+Measured (desktop, `--mastertest` run, 56 sectors): ~0.74 million trees, 1 km regions 25 pine / 54
+leafy / 133 mixed; plan ~0.3 s per sector (worker thread), memory 476 MB (peak 659 MB); in the
+screenshots 160–380 draw calls and 0.3–1.9 million triangles per frame (the densest leafy forest).

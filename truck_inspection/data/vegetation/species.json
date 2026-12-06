@@ -1,0 +1,256 @@
+{
+  "bush_1_bush006": {
+    "impostor": {
+      "centre": 0.0225493152625859,
+      "height": 0.947071241028607,
+      "uv": [
+        0.515625,
+        0.461588541666667,
+        0.22607421875,
+        0.205078125
+      ],
+      "width": 1.39204439554364
+    },
+    "kind": "bush",
+    "native_height": 21.9809532165527,
+    "source": "realistic_trees_collection.glb: Tree EZTree1_Bush006",
+    "surfaces": 2,
+    "tris_lod0": 15972,
+    "tris_lod1": 8296,
+    "width": 1.50918292999268
+  },
+  "grass_a": {
+    "kind": "grass",
+    "native_height": 0.278277575969696,
+    "source": "plantas.glb: Grass_Jumbled_Low_Dense",
+    "surfaces": 1,
+    "tris_lod0": 40,
+    "tris_lod1": 40,
+    "width": 1.35872495174408
+  },
+  "grass_b": {
+    "kind": "grass",
+    "native_height": 0.370032399892807,
+    "source": "plantas.glb: Grass_jumbled_Low_Spread_1",
+    "surfaces": 1,
+    "tris_lod0": 24,
+    "tris_lod1": 24,
+    "width": 0.969107449054718
+  },
+  "grass_c": {
+    "kind": "grass",
+    "native_height": 0.317708879709244,
+    "source": "plantas.glb: Grass_jumbled_Low_Dense_1",
+    "surfaces": 1,
+    "tris_lod0": 30,
+    "tris_lod1": 30,
+    "width": 1.50760817527771
+  },
+  "grass_d": {
+    "kind": "grass",
+    "native_height": 0.317708879709244,
+    "source": "plantas.glb: Grass_jumbled_Low_Spread",
+    "surfaces": 1,
+    "tris_lod0": 30,
+    "tris_lod1": 30,
+    "width": 1.53359949588776
+  },
+  "leafy_0_large": {
+    "impostor": {
+      "centre": 0.0059765625,
+      "height": 0.96421875,
+      "uv": [
+        0.7705078125,
+        0.0182291666666667,
+        0.2119140625,
+        0.315104166666667
+      ],
+      "width": 0.864609375
+    },
+    "kind": "leafy",
+    "native_height": 106.191848754883,
+    "source": "realistic_trees_collection.glb: Tree EZTree0_Large",
+    "surfaces": 2,
+    "tris_lod0": 15352,
+    "tris_lod1": 2536,
+    "width": 0.960537731647491
+  },
+  "leafy_0_medium010": {
+    "impostor": {
+      "centre": 0.01294921875,
+      "height": 0.976171875,
+      "uv": [
+        0.02978515625,
+        0.34765625,
+        0.19677734375,
+        0.319010416666667
+      ],
+      "width": 0.8028515625
+    },
+    "kind": "leafy",
+    "native_height": 68.566047668457,
+    "source": "realistic_trees_collection.glb: Tree EZTree0_Medium010",
+    "surfaces": 2,
+    "tris_lod0": 13806,
+    "tris_lod1": 2227,
+    "width": 0.873874068260193
+  },
+  "leafy_0_medium011": {
+    "impostor": {
+      "centre": 0.0059765625,
+      "height": 0.952265625,
+      "uv": [
+        0.275390625,
+        0.35546875,
+        0.2021484375,
+        0.311197916666667
+      ],
+      "width": 0.824765625
+    },
+    "kind": "leafy",
+    "native_height": 48.5498733520508,
+    "source": "realistic_trees_collection.glb: Tree EZTree0_Medium011",
+    "surfaces": 2,
+    "tris_lod0": 6806,
+    "tris_lod1": 1046,
+    "width": 0.910575151443481
+  },
+  "leafy_1_large001": {
+    "impostor": {
+      "centre": -0.00099609375,
+      "height": 0.976171875,
+      "uv": [
+        0.77490234375,
+        0.34765625,
+        0.19970703125,
+        0.319010416666667
+      ],
+      "width": 0.8148046875
+    },
+    "kind": "leafy",
+    "native_height": 83.9444961547852,
+    "source": "realistic_trees_collection.glb: Tree EZTree1_Large001",
+    "surfaces": 3,
+    "tris_lod0": 41888,
+    "tris_lod1": 5801,
+    "width": 0.852567136287689
+  },
+  "leafy_1_large009": {
+    "impostor": {
+      "centre": 0.00101492031477392,
+      "height": 0.970263820923865,
+      "uv": [
+        0.0107421875,
+        0.688802083333333,
+        0.22900390625,
+        0.311197916666667
+      ],
+      "width": 0.951995255257934
+    },
+    "kind": "leafy",
+    "native_height": 110.356842041016,
+    "source": "realistic_trees_collection.glb: Tree EZTree1_Large009",
+    "surfaces": 2,
+    "tris_lod0": 22566,
+    "tris_lod1": 3306,
+    "width": 1.0189003944397
+  },
+  "leafy_1_medium002": {
+    "impostor": {
+      "centre": -0.00099609375,
+      "height": 0.9662109375,
+      "uv": [
+        0.27001953125,
+        0.684244791666667,
+        0.20947265625,
+        0.315755208333333
+      ],
+      "width": 0.8546484375
+    },
+    "kind": "leafy",
+    "native_height": 50.1507415771484,
+    "source": "realistic_trees_collection.glb: Tree EZTree1_Medium002",
+    "surfaces": 2,
+    "tris_lod0": 11072,
+    "tris_lod1": 1592,
+    "width": 0.87016773223877
+  },
+  "pine_a": {
+    "impostor": {
+      "centre": 0.0059765625,
+      "height": 0.984140625,
+      "uv": [
+        0.07470703125,
+        0.01171875,
+        0.103515625,
+        0.321614583333333
+      ],
+      "width": 0.42234375
+    },
+    "kind": "pine",
+    "native_height": 1.69944214820862,
+    "source": "pinos.glb: Tree-1_1",
+    "surfaces": 2,
+    "tris_lod0": 594,
+    "tris_lod1": 292,
+    "width": 0.481378227472305
+  },
+  "pine_b": {
+    "impostor": {
+      "centre": -0.01693359375,
+      "height": 0.9861328125,
+      "uv": [
+        0.31884765625,
+        0.0110677083333333,
+        0.10400390625,
+        0.322265625
+      ],
+      "width": 0.4243359375
+    },
+    "kind": "pine",
+    "native_height": 1.68082678318024,
+    "source": "pinos.glb: Tree-2_2",
+    "surfaces": 2,
+    "tris_lod0": 570,
+    "tris_lod1": 262,
+    "width": 0.492422133684158
+  },
+  "pine_c": {
+    "impostor": {
+      "centre": 0.00298828125,
+      "height": 0.984140625,
+      "uv": [
+        0.572265625,
+        0.01171875,
+        0.10693359375,
+        0.321614583333333
+      ],
+      "width": 0.4362890625
+    },
+    "kind": "pine",
+    "native_height": 1.64259839057922,
+    "source": "pinos.glb: Tree_0",
+    "surfaces": 2,
+    "tris_lod0": 452,
+    "tris_lod1": 180,
+    "width": 0.512743711471558
+  },
+  "small_plant": {
+    "kind": "plant",
+    "native_height": 1.38874530792236,
+    "source": "plantas.glb: SmallPlantStem + Leaves",
+    "surfaces": 2,
+    "tris_lod0": 1106,
+    "tris_lod1": 266,
+    "width": 1.0628467798233
+  },
+  "yellow_plant": {
+    "kind": "plant",
+    "native_height": 4.04989576339722,
+    "source": "plantas.glb: YellowPlantStem + Leaves_Yellow",
+    "surfaces": 2,
+    "tris_lod0": 3030,
+    "tris_lod1": 752,
+    "width": 0.991158008575439
+  }
+}

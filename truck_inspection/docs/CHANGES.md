@@ -3,6 +3,20 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-06 – Master map: buildings removed, vegetation from the user's models
+* Removed every building of the master map (city, towns, farms, airport buildings), the three
+  building packs, `building_models.gd`, `building_kit.gd`, `building_set.gd`, `facade.gdshader`
+  and `tools/building_showcase.*`. Kept: town streets, access roads, all roads, bridges, tunnels,
+  water, terrain and the airport's runway, aprons, markings, lights, aircraft and car parks.
+* `assets/models/vegetation/`: the three supplied packs (CC BY 4.0, credits in `docs/CREDITS.md`).
+* `tools/build_vegetation.gd` → `data/vegetation/`: 16 species, lighter copies, far pictures.
+* `veg_library.gd`, `veg_sector.gd`, `master_vegetation.gd`, foliage / impostor shaders: pine,
+  leafy and mixed forests, riverside, parks, roadside hedgerows, open land, grass near the truck;
+  MultiMesh per species and level, distance bands in the shaders, streamed with the sectors.
+* `town_layout.gd` replaces `building_set.gd` (streets and access roads only).
+* Tests: no buildings, streets and access kept, vegetation (models, variety, regions, clearances,
+  junction sight lines, trunk collision, cost); `--vegshots=<dir>` screenshots.
+
 ## 2026-12-05 – Master map: buildings from the user's models, access roads, complete airport
 * `assets/models/buildings/`: the three supplied packs (CC BY 4.0, byte-identical, credits in
   `docs/CREDITS.md`); textures imported with VRAM compression.

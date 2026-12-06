@@ -25,18 +25,15 @@ var piece_touch := {} ## piece id -> Array[Vector2i] sectors it reads
 var tiles := {} ## Vector2i sector -> {"terrain", "node", "task", "computed", "ready", "ms"}
 var zone_sectors: Array[Vector2i] = []
 var stats_stream := {"built": 0, "freed": 0, "max_job_ms": 0.0, "last_ms": 0.0, "compute_ms": 0.0}
-var stats := {"trees": 0, "buildings": 0}
+var stats := {"trees": 0}
+var veg_chunks := [] ## every 1 km vegetation chunk built in this run: [local centre, trees, pines, its sector's trees and bushes by place] (tests, screenshots)
 var _focus := Vector2.ZERO
 var _last_tile: MasterTileTerrain
 var _jobs := [] ## main-thread jobs of the sector being built
 var _jobs_for := Vector2i(-9999, -9999)
 var _junction_node := Node3D.new()
-var _tree_meshes := {}
-var _box_mesh: ArrayMesh
-var facade_mat: ShaderMaterial ## every procedural building (facade.gdshader)
-var far_box: ArrayMesh ## unit box centred on the origin, vertex colours (far buildings)
-var town_centres: Array = [] ## the map's places, for the zoning of the buildings
-var stats_buildings := {} ## building type -> number built (streamed sectors)
+var town_centres: Array = [] ## the map's places, for the zoning of the town plots
+var veg_stream: MasterVegetation ## the user's trees and plants (streamed with the sectors)
 
 
 func setup_master(p_def: MasterSectorDefinition) -> void:
@@ -60,14 +57,14 @@ func static_steps() -> Array:
 		["roads", _step_profiles],
 		["roads", _step_junctions],
 		["roads", _step_pieces],
-		["buildings", _step_landmarks],
+		["landmarks", _step_landmarks],
 	]
 
 
 func _step_landmarks() -> void:
-	BuildingModels.load_all()
-	facade_mat = BuildingKit.facade_material(mats)
-	_ensure_props()
+	veg_stream = MasterVegetation.new()
+	veg_stream.name = "Vegetation"
+	add_child(veg_stream)
 	town_centres = MasterTownPlanner.centres(sdef.world.places)
 	MasterLandmarks.build_static(self)
 	structures.flush()
@@ -212,6 +209,8 @@ func stream(local: Vector3) -> void:
 			if _jobs.is_empty():
 				break
 		(_jobs.pop_front() as Callable).call()
+	if veg_stream:
+		veg_stream.update(local)
 
 
 ## Builds every wanted sector now (blocking): the start, and the tests.
@@ -224,6 +223,8 @@ func stream_now(local: Vector3, radius := LOAD_RADIUS) -> void:
 	for s in wanted:
 		if not tiles[s]["ready"]:
 			_finish_tile(s)
+	if veg_stream:
+		veg_stream.update(local, true)
 
 
 func _distance(s: Vector2i, m: Vector2) -> float:
@@ -294,12 +295,48 @@ func _start_tile(s: Vector2i) -> void:
 	var rs: Array = roads.duplicate()
 	var paved := _areas_near(t, 60.0)
 	var centres := town_centres
+	var jpts := PackedVector2Array()
+	for j in junctions:
+		var o := (j["main"] as RoadPath).frame_at(j["s"]).origin
+		jpts.append(Vector2(o.x, o.z))
 	var task := WorkerThreadPool.add_task(func() -> void:
 		t.compute(model, rs, areas)
 		var b0 := Time.get_ticks_usec()
-		t.buildings = MasterTownPlanner.plan(t, paved, centres, rs)
-		t.buildings_ms = (Time.get_ticks_usec() - b0) / 1000.0, false, "master sector %s" % s)
+		t.town = MasterTownPlanner.plan(t, paved, centres, rs)
+		t.town_ms = (Time.get_ticks_usec() - b0) / 1000.0
+		var v0 := Time.get_ticks_usec()
+		t.veg = MasterVegetation.plan(t, paved, jpts)
+		t.veg_ms = (Time.get_ticks_usec() - v0) / 1000.0, false, "master sector %s" % s)
 	tiles[s] = {"terrain": t, "node": null, "task": task, "computed": false, "ready": false, "ms": 0.0}
+
+
+## The closest tree of the sector to a junction (stats veg_junction_min, every sector built in
+## this run; the junctions keep their sight lines).
+func _junction_clearance(ter: MasterTileTerrain) -> void:
+	var r := ter.rect().grow(60.0)
+	for j in junctions:
+		var o := (j["main"] as RoadPath).frame_at(j["s"]).origin
+		var q := Vector2(o.x, o.z)
+		if not r.has_point(q):
+			continue
+		stats["veg_junctions"] = int(stats.get("veg_junctions", 0)) + 1
+		var best := float(stats.get("veg_junction_min", INF))
+		for id in ter.veg.xf:
+			var kind: String = VegLibrary.SPECIES[id]["kind"]
+			if kind != "pine" and kind != "leafy":
+				continue
+			var buf: PackedFloat32Array = ter.veg.xf[id]
+			for k in range(0, buf.size(), 12):
+				best = minf(best, q.distance_to(Vector2(buf[k + 3], buf[k + 11])))
+		stats["veg_junction_min"] = best
+
+
+## Adds the numbers of d to the totals stats[key] (every sector built in this run).
+func _add_counts(key: String, d: Dictionary) -> void:
+	var tot: Dictionary = stats.get(key, {})
+	for k in d:
+		tot[k] = int(tot.get(k, 0)) + int(d[k])
+	stats[key] = tot
 
 
 ## Builds a computed sector at once (stream_now and the tests).
@@ -311,7 +348,7 @@ func _finish_tile(s: Vector2i) -> void:
 
 ## The main-thread work of one sector, in small jobs (stream() runs them under a time budget per
 ## frame, so driving never waits for a whole sector): terrain meshes and collision, water, each
-## road chunk, each piece's bridges / tunnels / guardrails, trees, buildings.
+## road chunk, each piece's bridges / tunnels / guardrails, town streets, vegetation.
 func _tile_jobs(s: Vector2i) -> Array:
 	var t: Dictionary = tiles[s]
 	var ter: MasterTileTerrain = t["terrain"]
@@ -348,24 +385,37 @@ func _tile_jobs(s: Vector2i) -> Array:
 			road_builder.build_bridges(piece, node, ter)
 			road_builder.build_tunnels(piece, node)))
 		jobs.append(_timed.bind(s, "furniture", road_builder.build_furniture.bind(piece, node)))
-	jobs.append(_timed.bind(s, "trees", _trees.bind(ter, node)))
-	var bs: BuildingSet = ter.buildings
-	if bs and bs.total() > 0:
-		jobs.append(_timed.bind(s, "buildings", bs.build_facade.bind(node, facade_mat)))
-		jobs.append(_timed.bind(s, "buildings", bs.build_detail.bind(node, mats.painted)))
-		jobs.append(_timed.bind(s, "buildings", bs.build_streets.bind(node, mats.lot)))
-		jobs.append(_timed.bind(s, "buildings", func() -> void:
-			bs.build_models(node)
-			bs.build_far(node, far_box)
-			for k in bs.counts:
-				stats_buildings[k] = int(stats_buildings.get(k, 0)) + int(bs.counts[k])
-			stats["buildings"] = int(stats.get("buildings", 0)) + bs.hulls.size()
-			stats["access_km"] = float(stats.get("access_km", 0.0)) + bs.access_m / 1000.0
-			stats["streets_km"] = float(stats.get("streets_km", 0.0)) + bs.streets_m / 1000.0
-			stats["access_joined"] = int(stats.get("access_joined", 0)) + bs.access_count
-			stats["access_missing"] = int(stats.get("access_missing", 0)) + bs.access_missing))
-		for c0 in range(0, bs.hulls.size(), 120):
-			jobs.append(_timed.bind(s, "buildings", bs.build_collision.bind(node, c0, c0 + 120)))
+	var town: TownLayout = ter.town
+	if town:
+		jobs.append(_timed.bind(s, "town", func() -> void:
+			town.build_streets(node, mats.lot)
+			stats["access_km"] = float(stats.get("access_km", 0.0)) + town.access_m / 1000.0
+			stats["streets_km"] = float(stats.get("streets_km", 0.0)) + town.streets_m / 1000.0
+			stats["access_joined"] = int(stats.get("access_joined", 0)) + town.access_count
+			stats["access_missing"] = int(stats.get("access_missing", 0)) + town.access_missing))
+	if ter.veg:
+		for c0 in range(0, MasterVegetation.FAR_CHUNKS, 4):
+			jobs.append(_timed.bind(s, "vegetation", veg_stream.build_far.bind(ter.veg, node, c0, c0 + 4)))
+		jobs.append(_timed.bind(s, "vegetation", func() -> void:
+			veg_stream.add_sector(s, ter.veg)
+			stats["trees"] = int(stats.get("trees", 0)) + ter.veg.tree_count()
+			_add_counts("veg_places", ter.veg.biomes)
+			_add_counts("veg_species", ter.veg.counts)
+			stats["veg_sectors"] = int(stats.get("veg_sectors", 0)) + 1
+			_junction_clearance(ter)
+			# 1 km chunks with at least 150 trees: pine forest (>= 90 % pines), leafy (<= 10 %), mixed
+			var reg_kind: Dictionary = stats.get("veg_regions", {"pine": 0, "leafy": 0, "mixed": 0})
+			for c in ter.veg.chunk_trees.size():
+				var n := ter.veg.chunk_trees[c]
+				if n >= 150:
+					var share := float(ter.veg.chunk_pines[c]) / n
+					var key := "pine" if share >= 0.9 else ("leafy" if share <= 0.1 else "mixed")
+					reg_kind[key] = int(reg_kind[key]) + 1
+				var cc := ter.veg.origin + (Vector2(c % VegSector.CHUNKS, c / VegSector.CHUNKS) + Vector2(0.5, 0.5)) * 1000.0
+				veg_chunks.append([cc, n, ter.veg.chunk_pines[c], ter.veg.biomes])
+			stats["veg_regions"] = reg_kind
+			stats["veg_ms_sum"] = float(stats.get("veg_ms_sum", 0.0)) + ter.veg_ms
+			stats["veg_ms_max"] = maxf(float(stats.get("veg_ms_max", 0.0)), ter.veg_ms)))
 	jobs.append(func() -> void:
 		t["ready"] = true
 		stats_stream["built"] += 1
@@ -398,6 +448,12 @@ func _free_tile(s: Vector2i) -> void:
 		_wait(s)
 	if _last_tile == t["terrain"]:
 		_last_tile = null
+	if veg_stream:
+		veg_stream.remove_sector(s)
+	var ter: MasterTileTerrain = t["terrain"]
+	if ter.veg:
+		ter.veg.terrain = null # no reference cycle: the sector's data is freed with it
+		ter.veg = null
 	if t["node"]:
 		var nd: Node = t["node"]
 		if nd.is_inside_tree():
@@ -460,31 +516,7 @@ func _river_crossings(r: RoadPath) -> Array[Vector3]:
 	return out
 
 
-# ------------------------------------------------------------------ trees and buildings
-
-func _ensure_props() -> void:
-	if not _tree_meshes.is_empty():
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5150
-	_tree_meshes = {
-		"conifer": PropMeshes.conifer(rng).to_mesh(mats.foliage),
-		"broad": PropMeshes.broadleaf(rng).to_mesh(mats.foliage),
-		"conifer_far": PropMeshes.conifer(rng, 1).to_mesh(mats.foliage),
-		"broad_far": PropMeshes.broadleaf(rng, 1).to_mesh(mats.foliage),
-	}
-	var bm := StandardMaterial3D.new()
-	bm.vertex_color_use_as_albedo = true
-	bm.roughness = 0.85
-	var box := PropMeshes.box(Vector3.ONE, Vector3(0, 0.5, 0))
-	for k in box.colors.size():
-		box.colors[k] = Color.WHITE # the roof's code colour would tint it: the instance colour is the colour
-	_box_mesh = box.to_mesh(bm)
-	var fb := PropMeshes.box(Vector3.ONE, Vector3.ZERO)
-	for k in fb.colors.size():
-		fb.colors[k] = Color.WHITE
-	far_box = fb.to_mesh(bm)
-
+# ------------------------------------------------------------------ areas
 
 ## Paved areas (junction fillets, runway, apron, port yard) near a sector, grown by `margin`, as
 ## [bounding rect, polygon] pairs; and the runway's own strip.
@@ -512,58 +544,3 @@ func _in_areas(near: Array, p: Vector2, margin: float) -> bool:
 					if Geometry2D.get_closest_point_to_segment(p, poly[k], poly[(k + 1) % poly.size()]).distance_to(p) < margin:
 						return true
 	return false
-
-
-## Forests: trees where the model's forest density says, never on roads, water or steep rock.
-func _trees(t: MasterTileTerrain, node: Node3D) -> void:
-	_ensure_props()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(t.sector)
-	var near := {"conifer": [], "broad": []}
-	var paved := _areas_near(t, 12.0)
-	var step := 3 # vertices (24 m)
-	for j in range(1, t.n - 1, step):
-		for i in range(1, t.n - 1, step):
-			var k := j * t.n + i
-			var f := t.forest[k]
-			if f < 0.15 or rng.randf() > f * 0.9:
-				continue
-			if t.road_dist[k] < 6.0 or t.hole[k] or t.sdf[k] < 15.0 or t.heights[k] > def.treeline:
-				continue
-			if not t.blocked.is_empty() and t.blocked[k] != 0:
-				continue
-			if t._normal(i, j).y < 0.8:
-				continue
-			for _q in 2:
-				var x := t.origin.x + (i + rng.randf_range(-1.4, 1.4)) * t.spacing
-				var z := t.origin.y + (j + rng.randf_range(-1.4, 1.4)) * t.spacing
-				if t.distance_to_road(x, z) < 6.0 or _in_areas(paved, Vector2(x, z), 12.0):
-					continue
-				var y := t.height_at(x, z) - 0.15
-				var sc := rng.randf_range(0.75, 1.3)
-				var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc, sc * rng.randf_range(0.9, 1.15), sc)), Vector3(x, y, z))
-				var kind := "conifer" if t.heights[k] > 160.0 or rng.randf() < 0.45 else "broad"
-				near[kind].append(xf)
-	for kind in near:
-		var arr: Array = near[kind]
-		if arr.is_empty():
-			continue
-		for lod in [0, 1]:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = _tree_meshes[kind if lod == 0 else kind + "_far"]
-			mm.instance_count = arr.size()
-			for q in arr.size():
-				mm.set_instance_transform(q, arr[q])
-			var mi := MultiMeshInstance3D.new()
-			mi.name = "Trees_%s_%d" % [kind, lod]
-			mi.multimesh = mm
-			if lod == 0:
-				mi.visibility_range_end = 420.0
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			else:
-				mi.visibility_range_begin = 420.0
-				mi.visibility_range_end = 2400.0
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(mi)
-		stats["trees"] = int(stats.get("trees", 0)) + arr.size()

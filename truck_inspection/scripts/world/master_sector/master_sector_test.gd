@@ -29,10 +29,10 @@ func run(p: WorldDrive) -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mtonly="):
 			only = a.substr(9)
-		if a.begins_with("--buildingshots="):
-			bshots = a.substr(16)
+		if a.begins_with("--vegshots="):
+			bshots = a.substr(11)
 	if bshots != "":
-		await building_shots(bshots)
+		await veg_shots(bshots)
 	elif shots != "":
 		await master_shots(shots)
 	elif only != "":
@@ -79,7 +79,8 @@ func checks_master() -> void:
 	await test_drive_to("Puerto Comercial", "S17")
 	test_sector_edges()
 	await test_surface_loaded()
-	test_buildings()
+	test_no_buildings()
+	test_vegetation()
 	test_performance()
 
 
@@ -130,114 +131,166 @@ static func _dist_to_line(p: Vector2, pts: PackedVector2Array) -> float:
 	return best
 
 
-## Buildings of the loaded sectors: the user's models are the main source in the city and the
-## town centres, every type is present, nothing stands on a road, a paved area or water, no tree
-## grows inside a building, every building has collision, access roads lead to the roads.
-func test_buildings() -> void:
-	var counts := {}
-	var on_road := PackedStringArray()
-	var in_area := PackedStringArray()
-	var no_block := 0
-	var bodies := 0
-	var hulls := 0
-	var access := 0.0
-	var joined := 0
-	var streets := 0.0
-	var unjoined := 0
-	var why := {}
-	var model_kinds := ["tower", "brick_mid", "brick_block"]
-	for sk in reg.tiles:
-		var tl: Dictionary = reg.tiles[sk]
+## No building is left on the master map: no building node or collision in any loaded sector,
+## the building scripts and the three building packs are gone, the airport has none. The town
+## streets and the access roads to the plots stay.
+func test_no_buildings() -> void:
+	var found := PackedStringArray()
+	for nd in reg.find_children("*", "Node", true, false):
+		var nm := str(nd.name).to_lower()
+		if nm.contains("building") or nm.contains("facade") or nm.contains("house") or nm.contains("tower_") or nm.contains("hangar") or nm.contains("terminal_b"):
+			found.append(str(nd.name))
+	var gone := PackedStringArray()
+	for f in ["res://scripts/world/master_sector/building_set.gd", "res://scripts/world/master_sector/building_models.gd", "res://scripts/world/master_sector/building_kit.gd", "res://materials/world/facade.gdshader"]:
+		if FileAccess.file_exists(f):
+			gone.append(f)
+	if DirAccess.dir_exists_absolute("res://assets/models/buildings"):
+		gone.append("assets/models/buildings/")
+	var ap: Dictionary = MasterLandmarks.report.get("airport", {})
+	var ab: Dictionary = ap.get("buildings", {})
+	check("no buildings: no building node or collision in the loaded sectors, the building scripts and model packs are removed, the airport has none",
+		found.is_empty() and gone.is_empty() and ab.is_empty(), "nodes %s; files still there %s; airport %s" % [", ".join(found.slice(0, 6)), ", ".join(gone), ab])
+	check("town streets (128 m grid in the urban areas, joined to the map's roads) and the access roads to the plots stay",
+		float(reg.stats.get("streets_km", 0.0)) > 5.0 and float(reg.stats.get("access_km", 0.0)) > 5.0,
+		"every sector built in this run: streets %.1f km, access %.1f km (%d plots joined, %d not)" % [float(reg.stats.get("streets_km", 0.0)), float(reg.stats.get("access_km", 0.0)), int(reg.stats.get("access_joined", 0)), int(reg.stats.get("access_missing", 0))])
+
+
+## The vegetation: only the user's three packs; pine, leafy and mixed forests, riverside, park,
+## roadside and open-land vegetation; nothing on a road, a paved area, water or a junction's
+## sight lines; trunks collide near the truck; the rings and the far pictures stay light.
+func test_vegetation() -> void:
+	# 1. the models
+	var bad := PackedStringArray()
+	var packs := ["pinos.glb", "realistic_trees_collection.glb", "plantas.glb"]
+	for id in VegLibrary.SPECIES:
+		var src := str(VegLibrary.info.get(id, {}).get("source", ""))
+		var lods: Array = VegLibrary.meshes.get(id, [null, null])
+		if lods[0] == null or not packs.any(func(pk: String) -> bool: return src.begins_with(pk)):
+			bad.append("%s (%s)" % [id, src])
+	var srcs := {}
+	for id in VegLibrary.SPECIES:
+		var pk := str(VegLibrary.info.get(id, {}).get("source", "")).get_slice(":", 0)
+		srcs[pk] = int(srcs.get(pk, 0)) + 1
+	check("vegetation: the user's models only (pinos.glb, realistic_trees_collection.glb, plantas.glb), every species loaded with its lighter copy and far picture",
+		bad.is_empty() and VegLibrary.SPECIES.size() == 16 and srcs.size() == 3 and VegLibrary.impostor_rect.size() == 10,
+		"%d species by pack %s; far pictures %d; problems %s" % [VegLibrary.SPECIES.size(), srcs, VegLibrary.impostor_rect.size(), ", ".join(bad)])
+	# 2. variety over every sector built in this run
+	var places: Dictionary = reg.stats.get("veg_places", {})
+	var species: Dictionary = reg.stats.get("veg_species", {})
+	var regions: Dictionary = reg.stats.get("veg_regions", {})
+	var missing := PackedStringArray()
+	for k in ["pine", "leafy", "mixed", "riparian", "park", "roadside", "open"]:
+		if int(places.get(k, 0)) == 0:
+			missing.append(k)
+	for id in VegLibrary.TREES_AND_BUSHES:
+		if int(species.get(id, 0)) == 0:
+			missing.append(id)
+	info("vegetation in every sector built in this run (%d sectors): trees %d; by place %s; by species %s; 1 km regions %s" % [int(reg.stats.get("veg_sectors", 0)), int(reg.stats.get("trees", 0)), places, species, regions])
+	check("vegetation: pine forests, leafy forests, mixed forests, riverside, parks, roadside hedges and open land, every tree and bush species used",
+		missing.is_empty(), "missing: %s" % ", ".join(missing))
+	check("vegetation: whole 1 km regions of pines only (>= 90 %), of leafy trees only (<= 10 % pines) and mixed ones",
+		int(regions.get("pine", 0)) >= 3 and int(regions.get("leafy", 0)) >= 3 and int(regions.get("mixed", 0)) >= 3, "%s" % regions)
+	# 3. where it grows (every instance of the loaded sectors)
+	var on_road := 0
+	var on_water := 0
+	var on_paved := 0
+	var total := 0
+	var worst := INF
+	var worst_at := Vector2.ZERO
+	var junction_min := INF
+	var jpts := []
+	for j in reg.junctions:
+		var o := (j["main"] as RoadPath).frame_at(j["s"]).origin
+		jpts.append(Vector2(o.x, o.z))
+	for s in reg.tiles:
+		var tl: Dictionary = reg.tiles[s]
 		var ter: MasterTileTerrain = tl["terrain"]
-		if not tl["ready"] or ter.buildings == null:
+		if not tl["ready"] or ter.veg == null:
 			continue
-		var bs := ter.buildings
-		access += bs.access_m
-		streets += bs.streets_m
-		joined += bs.access_count
-		unjoined += bs.access_missing
-		for k in bs.access_fail:
-			why[k] = int(why.get(k, 0)) + int(bs.access_fail[k])
-		hulls += bs.hulls.size()
-		for k in bs.counts:
-			counts[k] = int(counts.get(k, 0)) + int(bs.counts[k])
-		if tl["node"]:
-			for b in (tl["node"] as Node).get_children():
-				if str(b.name).begins_with("BuildingCollision_"):
-					bodies += b.get_child_count()
+		var v := ter.veg
 		var paved := reg._areas_near(ter, 0.0)
-		for f in bs.footprints:
-			var c: Vector2 = f[0]
-			var half: Vector2 = f[1]
-			var bas := Basis(Vector3.UP, float(f[2]))
-			if str(f[3]).begins_with("control_tower") or str(f[3]) in ["terminal", "hangar"]:
-				continue
-			for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2.ZERO]:
-				var o := bas * Vector3(q.x * half.x * 0.9, 0, q.y * half.y * 0.9)
-				var pq := c + Vector2(o.x, o.z)
-				if ter.rect().has_point(pq) and ter.distance_to_road(pq.x, pq.y) < 1.0:
-					on_road.append("%s at %s" % [f[3], MasterSectorDefinition.to_master(_v3(pq))])
-			if reg._in_areas(paved, c, 0.0):
-				in_area.append(str(f[3]))
-			var i := clampi(int(round((c.x - ter.origin.x) / ter.spacing)), 0, ter.n - 1)
-			var j := clampi(int(round((c.y - ter.origin.y) / ter.spacing)), 0, ter.n - 1)
-			if ter.blocked[j * ter.n + i] == 0:
-				no_block += 1
-	var models := 0
-	var urban_kit := 0
-	for k in counts:
-		if k in model_kinds:
-			models += int(counts[k])
-		elif k in ["apartments", "shops", "office"]:
-			urban_kit += int(counts[k])
-	info("town streets %.1f km" % (streets / 1000.0))
-	info("buildings in the loaded sectors: %s; access roads %.1f km joining %d buildings (%d without: no road within reach, water or a building in the way); collision boxes %d of %d; access failures %s" % [counts, access / 1000.0, joined, unjoined, bodies, hulls, why])
-	check("buildings: the user's models are loaded (20 towers of \"Low-poly City Buildings\", \"Realistic building\", \"City_building\")",
-		BuildingModels.ids("tower").size() == 20 and BuildingModels.entries.has("brick_mid") and BuildingModels.entries.has("brick_block"), "%d models" % BuildingModels.entries.size())
-	check("buildings: the user's models are most of the city buildings, every type is built (towers, brick, apartments, shops, offices, houses, warehouses, farms)",
-		_models_most(reg.stats_buildings) and _all_types(reg.stats_buildings),
-		"every sector built in this run: %s (loaded now: %d model copies, %d made city blocks)" % [reg.stats_buildings, models, urban_kit])
-	check("buildings: none stands on a road, a paved area or a no-build area (airfield)", on_road.is_empty() and in_area.is_empty(),
-		"on a road: %s; in an area: %s" % [", ".join(on_road.slice(0, 5)), ", ".join(in_area.slice(0, 5))])
-	check("buildings: no tree inside a building (ground marked), every building has a collision box",
-		no_block == 0 and bodies == hulls and hulls > 0, "%d unmarked, %d boxes for %d buildings" % [no_block, bodies, hulls])
-	check("buildings: town streets (128 m grid in the urban areas, joined to the map's roads) and access roads from the buildings to a street or road, at least 80 % of the buildings joined",
-		float(reg.stats.get("streets_km", 0.0)) > 5.0 and float(reg.stats.get("access_km", 0.0)) > 5.0 and _joined_share() >= 0.8,
-		"every sector built in this run: streets %.1f km, access %.1f km, %d joined, %d not (%.0f %%); loaded now: %d joined, %d not" % [float(reg.stats.get("streets_km", 0.0)), float(reg.stats.get("access_km", 0.0)), int(reg.stats.get("access_joined", 0)), int(reg.stats.get("access_missing", 0)), _joined_share() * 100.0, joined, unjoined])
-
-
-func _joined_share() -> float:
-	var j := int(reg.stats.get("access_joined", 0))
-	var n := j + int(reg.stats.get("access_missing", 0))
-	return float(j) / float(maxi(n, 1))
-
-
-func _models_most(c: Dictionary) -> bool:
-	var m := int(c.get("tower", 0)) + int(c.get("brick_mid", 0)) + int(c.get("brick_block", 0))
-	var kit := int(c.get("apartments", 0)) + int(c.get("shops", 0)) + int(c.get("office", 0))
-	return m > kit
-
-
-func _all_types(c: Dictionary) -> bool:
-	for k in ["tower", "brick_mid", "brick_block", "apartments", "shops", "office", "house", "warehouse", "barn"]:
-		if int(c.get(k, 0)) == 0:
-			return false
-	return true
+		var jnear := []
+		for q in jpts:
+			if ter.rect().grow(60.0).has_point(q):
+				jnear.append(q)
+		for id in v.xf:
+			var kind: String = VegLibrary.SPECIES[id]["kind"]
+			var clear := MasterVegetation.TREE_CLEAR if kind in ["pine", "leafy"] else MasterVegetation.BUSH_CLEAR
+			var buf: PackedFloat32Array = v.xf[id]
+			for o in range(0, buf.size(), 12):
+				var p := Vector2(buf[o + 3], buf[o + 11])
+				total += 1
+				var d := ter.distance_to_road(p.x, p.y)
+				if d < clear - 0.05:
+					on_road += 1
+				if d < worst:
+					worst = d
+					worst_at = p
+				var k := MasterVegetation._vertex(ter, p)
+				if k >= 0 and (ter.sdf[k] < 2.0 or ter.hole[k]):
+					on_water += 1
+				if reg._in_areas(paved, p, 0.0):
+					on_paved += 1
+				if kind in ["pine", "leafy"]:
+					for q in jnear:
+						junction_min = minf(junction_min, p.distance_to(q))
+	check("vegetation: no tree within 7 m of a road, no bush within 4 m, nothing on water or a paved area (loaded sectors)",
+		total > 1000 and on_road == 0 and on_water == 0 and on_paved == 0,
+		"%d instances: %d too close to a road (closest %.1f m at %s), %d on water, %d on a paved area" % [total, on_road, worst, MasterSectorDefinition.to_master(_v3(worst_at)), on_water, on_paved])
+	var jrun := float(reg.stats.get("veg_junction_min", INF))
+	check("vegetation: the junctions keep their sight lines (no tree within 45 m of a junction's centre, every sector built in this run)",
+		int(reg.stats.get("veg_junctions", 0)) >= 2 and jrun >= 45.0 and junction_min >= 45.0,
+		"closest tree %.0f m from a junction (%d junction checks in the run; loaded now: %.0f m)" % [jrun, int(reg.stats.get("veg_junctions", 0)), junction_min])
+	# 4. trunk collision near the truck, in a forest
+	var vs := reg.veg_stream
+	var spot := Vector3.INF
+	for s in vs.sectors:
+		var v: VegSector = vs.sectors[s]
+		for id in VegLibrary.PINES + VegLibrary.LEAFY:
+			var buf: PackedFloat32Array = v.xf.get(id, PackedFloat32Array())
+			if buf.size() >= 12 * 40:
+				spot = Vector3(buf[3], buf[7], buf[11])
+				break
+		if spot != Vector3.INF:
+			break
+	var enabled := 0
+	var far_shapes := 0
+	if spot != Vector3.INF:
+		vs.update(spot, true)
+		for cs in vs._trunks:
+			if not (cs as CollisionShape3D).disabled:
+				enabled += 1
+				var q: Vector3 = (cs as CollisionShape3D).global_position
+				if Vector2(q.x, q.z).distance_to(Vector2(spot.x, spot.z)) > MasterVegetation.COLLIDE_R + 1.0:
+					far_shapes += 1
+		vs.update(truck.global_position, true)
+	check("vegetation: tree trunks collide near the truck (pool of %d cylinders on layer 2, only within %.0f m)" % [MasterVegetation.MAX_TRUNKS, MasterVegetation.COLLIDE_R],
+		enabled > 0 and far_shapes == 0 and vs._body.collision_layer == 2, "%d trunks at a forest spot, %d too far" % [enabled, far_shapes])
+	# 5. cost
+	var far_nodes := 0
+	var far_inst := 0
+	for nd in reg.find_children("FarTrees_*", "MultiMeshInstance3D", true, false):
+		far_nodes += 1
+		far_inst += (nd as MultiMeshInstance3D).multimesh.instance_count
+	var mm_nodes := 0
+	for c in vs.get_children():
+		if c is MultiMeshInstance3D and (c as MultiMeshInstance3D).multimesh.instance_count > 0:
+			mm_nodes += 1
+	var vsec := maxi(int(reg.stats.get("veg_sectors", 0)), 1)
+	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds), near models %d, middle %d, grass %d in %d cells, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
+		float(reg.stats.get("veg_ms_sum", 0.0)) / vsec, float(reg.stats.get("veg_ms_max", 0.0)), float(vs.stats["rebuild_ms_max"]), int(vs.stats["rebuilds"]), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["grass"]), int(vs.stats["grass_cells"]), int(vs.stats["trunks"]), mm_nodes, far_nodes, far_inst])
+	check("vegetation: streamed with the sectors in a few dozen nodes (one per species and level, far pictures per 1 km chunk), ring rebuild under 12 ms",
+		mm_nodes <= 30 and far_nodes <= reg.tiles.size() * MasterVegetation.FAR_CHUNKS and float(vs.stats["rebuild_ms_max"]) < 12.0,
+		"%d species meshes, %d far nodes for %d sectors, rebuild max %.1f ms" % [mm_nodes, far_nodes, reg.tiles.size(), float(vs.stats["rebuild_ms_max"])])
 
 
 ## The airport: every part is there, the landside road starts where S9 ends and reaches the
 ## terminal's kerb.
 func test_airport() -> void:
 	var ap: Dictionary = MasterLandmarks.report.get("airport", {})
-	var b: Dictionary = ap.get("buildings", {})
-	var want := {"terminal": 1, "control_tower": 1, "hangar": 3, "cargo_terminal": 1, "fire_station": 1, "fuel_tank": 4, "jet_bridge": 6, "warehouse": 1, "office": 1}
-	var missing := PackedStringArray()
-	for k in want:
-		if int(b.get(k, 0)) < int(want[k]):
-			missing.append("%s %d/%d" % [k, int(b.get(k, 0)), int(want[k])])
 	info("airport: %s" % ap)
-	check("airport: terminal, control tower, 3 hangars, fire station, cargo terminal with truck docks, warehouse, fuel farm, 6 jet bridges",
-		missing.is_empty() and int(ap.get("cargo_docks", 0)) >= 20, ", ".join(missing))
+	check("airport: no buildings (removed); runway, taxiway, aprons and stands stay",
+		(ap.get("buildings", {}) as Dictionary).is_empty() and ap.has("runway_h") and int(ap.get("stands", 0)) >= 11, "%d stands" % int(ap.get("stands", 0)))
 	check("airport: stands with parked aircraft (contact, remote, cargo), car parks with cars",
 		int(ap.get("aircraft", 0)) >= 11 and int(ap.get("parked_cars", 0)) > 300, "%d aircraft on %d stands, %d cars" % [int(ap.get("aircraft", 0)), int(ap.get("stands", 0)), int(ap.get("parked_cars", 0))])
 	var rd := sdef.airport_road
@@ -732,8 +785,8 @@ func test_performance() -> void:
 	var mx := 0.0
 	for f in fr:
 		mx = maxf(mx, f)
-	info("performance: static build %.0f ms, start sectors %.0f ms, sectors loaded %d (mean compute %.0f ms on a worker thread), built %d, freed %d, largest main-thread job %.1f ms, stream() max %.1f ms, memory %.0f MB (peak %.0f MB), nodes %d, trees %d, buildings %d" % [
-		md.build_ms, md.start_ms, tiles, comp / maxi(tiles, 1), reg.stats_stream["built"], reg.stats_stream["freed"], maxjob, mx, mem, peak, nodes, reg.stats["trees"], reg.stats["buildings"]])
+	info("performance: static build %.0f ms, start sectors %.0f ms, sectors loaded %d (mean compute %.0f ms on a worker thread), built %d, freed %d, largest main-thread job %.1f ms, stream() max %.1f ms, memory %.0f MB (peak %.0f MB), nodes %d, trees %d" % [
+		md.build_ms, md.start_ms, tiles, comp / maxi(tiles, 1), reg.stats_stream["built"], reg.stats_stream["freed"], maxjob, mx, mem, peak, nodes, reg.stats["trees"]])
 	check("streaming: sectors are freed behind the truck (memory stays bounded)", int(reg.stats_stream["freed"]) > 0 and reg.tiles.size() < 40,
 		"%d sectors held now, %d freed so far" % [reg.tiles.size(), reg.stats_stream["freed"]])
 
@@ -895,58 +948,6 @@ func master_shots(dir: String) -> void:
 	wd.full_map.close()
 
 
-# ------------------------------------------------------------------ building screenshots
-
-## The nearest built building of a kind to master point m (between min_d and max_d metres):
-## [centre local Vector2, half size Vector2, yaw, kind] or [].
-func _find_building(kind: String, m: Vector2, min_d := 0.0, max_d := 6000.0) -> Array:
-	var lc := MasterSectorDefinition.to_local(m)
-	var best := []
-	var bd := INF
-	for s in reg.tiles:
-		var ter: MasterTileTerrain = reg.tiles[s]["terrain"]
-		if ter.buildings == null or not reg.tiles[s]["ready"]:
-			continue
-		for f in ter.buildings.footprints:
-			if str(f[3]) != kind:
-				continue
-			var d := (f[0] as Vector2).distance_to(lc)
-			if d >= min_d and d <= max_d and d < bd:
-				bd = d
-				best = f
-	return best
-
-
-## A photo of the nearest building of a kind, from in front of it (front = +Z of its yaw).
-func _building_view(dir: String, file: String, kind: String, m: Vector2, min_d: float, max_d: float, dist: float, eye_h: float, side := 0.35) -> void:
-	md.streaming = false
-	reg.stream_now(_v3(MasterSectorDefinition.to_local(m)), 2200.0)
-	var f := _find_building(kind, m, min_d, max_d)
-	if f.is_empty():
-		info("building shot %s: no %s found" % [file, kind])
-		return
-	var c: Vector2 = f[0]
-	var half: Vector2 = f[1]
-	var yaw: float = f[2]
-	var front := Vector2(sin(yaw), cos(yaw))
-	var right := Vector2(cos(yaw), -sin(yaw))
-	var e := c + front * (half.y + dist) + right * dist * side
-	reg.stream_now(_v3(e), 1500.0)
-	var ground_c := reg.ground(c.x, c.y)
-	var e3 := Vector3(e.x, reg.ground(e.x, e.y) + eye_h, e.y)
-	var l3 := Vector3(c.x, ground_c + clampf(eye_h * 0.6, 4.0, 60.0), c.y)
-	var cam := Camera3D.new()
-	cam.far = 9000.0
-	cam.fov = 62.0
-	main.add_child(cam)
-	cam.global_transform = Transform3D(Basis(), e3).looking_at(l3, Vector3.UP)
-	cam.current = true
-	await _ticks(8)
-	await shot(dir, file)
-	cam.queue_free()
-	main.camera.current = true
-
-
 ## A photo from master point eye (absolute height eye_h) towards look (height look_h), sectors streamed.
 func _cam_shot(dir: String, file: String, eye: Vector2, eye_h: float, look: Vector2, look_h: float) -> void:
 	md.streaming = false
@@ -966,73 +967,173 @@ func _cam_shot(dir: String, file: String, eye: Vector2, eye_h: float, look: Vect
 	main.camera.current = true
 
 
-func building_shots(dir: String) -> void:
+# ------------------------------------------------------------------ vegetation screenshots
+
+## Loads the sectors around many places of the map (one at a time, freeing the rest) so the
+## vegetation chunks of every kind are known, then photographs the best example of each.
+func veg_shots(dir: String) -> void:
 	DirAccess.make_dir_recursive_absolute(dir)
 	wd.tod.hour = 11.0
 	wd.tod.apply()
-	var cc := Vector2(89062.5, 53281.2)
-	var vv := Vector2(83437.5, 38125.0)
-	var port := Vector2(106250.0, 66953.1)
-	place(reg.spawn_xf)
-	await _seconds(1.0)
-	await _building_view(dir, "b01_torres_centro.jpg", "tower", cc, 0.0, 700.0, 160.0, 25.0)
-	await _view(dir, "b02_skyline_ciudad_central.jpg", cc + Vector2(-900, 1300), 180.0, cc, 40.0)
-	await _building_view(dir, "b03_oficinas.jpg", "office", cc, 0.0, 1600.0, 70.0, 10.0)
-	await _building_view(dir, "b04_pisos_calle.jpg", "apartments", cc, 650.0, 1600.0, 38.0, 1.8)
-	await _building_view(dir, "b05_comercios.jpg", "shops", cc, 300.0, 3000.0, 30.0, 1.8)
-	await _building_view(dir, "b06_ladrillo_modelo.jpg", "brick_mid", cc, 0.0, 3000.0, 28.0, 2.0)
-	await _building_view(dir, "b07_manzana_ladrillo.jpg", "brick_block", cc, 0.0, 3000.0, 45.0, 2.0)
-	await _building_view(dir, "b08_casas.jpg", "house", cc, 1600.0, 3000.0, 30.0, 3.0)
-	await _building_view(dir, "b09_naves_industriales.jpg", "warehouse", cc, 2500.0, 6000.0, 70.0, 8.0)
-	await _building_view(dir, "b10_puerto_logistica.jpg", "warehouse", port, 0.0, 3000.0, 80.0, 10.0)
-	await _building_view(dir, "b11_villa_verde.jpg", "house", vv, 0.0, 1500.0, 45.0, 12.0)
-	await _building_view(dir, "b12_granja.jpg", "barn", cc, 0.0, 9000.0, 45.0, 6.0)
-	await _building_view(dir, "b15_acceso_torre.jpg", "tower", cc, 0.0, 1600.0, 90.0, 30.0, 0.0)
-	await _building_view(dir, "b16_villa_verde_centro.jpg", "brick_mid", vv, 0.0, 800.0, 40.0, 3.0)
-	var gc := MasterSectorDefinition.to_local(cc + Vector2(-300, 400))
-	var g0 := reg.ground(gc.x, gc.y)
-	await _cam_shot(dir, "b17_accesos_ciudad.jpg", cc + Vector2(-700, 900), g0 + 140.0, cc + Vector2(-300, 400), g0)
-	# the airport
-	var h := float(MasterLandmarks.report["airport"]["runway_h"])
-	await _cam_shot(dir, "a01_aeropuerto_aereo.jpg", Vector2(84300, 61500), h + 420.0, Vector2(82700, 62500), h)
-	await _cam_shot(dir, "a02_terminal_acera.jpg", Vector2(83160, 62236), h + 3.0, Vector2(82850, 62290), h + 8.0)
-	await _cam_shot(dir, "a03_plataforma_aviones.jpg", Vector2(83230, 62600), h + 14.0, Vector2(82850, 62410), h + 6.0)
-	await _cam_shot(dir, "a04_torre_control.jpg", Vector2(83420, 62520), h + 6.0, Vector2(83330, 62345), h + 35.0)
-	await _cam_shot(dir, "a05_hangares.jpg", Vector2(82080, 62700), h + 10.0, Vector2(81925, 62470), h + 10.0)
-	await _cam_shot(dir, "a06_terminal_carga.jpg", Vector2(84000, 62200), h + 12.0, Vector2(83720, 62300), h + 5.0)
-	await _cam_shot(dir, "a07_pista_marcas.jpg", Vector2(80300, 62835), h + 40.0, Vector2(80600, 62810), h)
-	await _cam_shot(dir, "a08_acceso_desde_s9.jpg", Vector2(84700, 61650), h + 6.0, Vector2(84650, 62100), h)
-	wd.tod.hour = 22.0
-	wd.tod.apply()
-	await _cam_shot(dir, "a09_aeropuerto_noche.jpg", Vector2(80700, 62420), h + 60.0, Vector2(82300, 62700), h)
-	# Ciudad Central from above
-	var c := MasterSectorDefinition.to_local(cc)
 	md.streaming = false
-	reg.stream_now(_v3(c), 2500.0)
-	_open_ranges()
+	var seeds: Array[Vector2] = []
+	for p in sdef.places_in_zone:
+		seeds.append(Vector2(float(p["x"]), float(p["z"])))
+	var step := maxi(1, seeds.size() / 14)
+	var visited := 0
+	for k in range(0, seeds.size(), step):
+		var lc := MasterSectorDefinition.to_local(seeds[k])
+		for s in reg.tiles.keys():
+			if reg._distance(s, seeds[k]) > 3000.0:
+				reg._free_tile(s)
+		place(_road_xf_near(lc))
+		reg.stream_now(_v3(lc), 2000.0)
+		await _ticks(2)
+		visited += 1
+	info("vegetation shots: %d places visited, %d chunks known; regions %s" % [visited, reg.veg_chunks.size(), reg.stats.get("veg_regions", {})])
+	var pine := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) >= 0.9 else -1.0)
+	var leafy := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) <= 0.1 else -1.0)
+	var mixed := _best_chunk(func(e: Array) -> float: return float(e[1]) if absf(float(e[2]) / float(e[1]) - 0.5) < 0.2 else -1.0)
+	var river := _best_chunk(func(e: Array) -> float: return float((e[3] as Dictionary).get("riparian", 0)))
+	var park := _best_chunk(func(e: Array) -> float: return float((e[3] as Dictionary).get("park", 0)))
+	var road := _best_chunk(func(e: Array) -> float: return float((e[3] as Dictionary).get("roadside", 0)))
+	var spots := [["v01_pinar", pine, VegLibrary.PINES], ["v02_bosque_frondoso", leafy, VegLibrary.LEAFY], ["v03_bosque_mixto", mixed, VegLibrary.PINES + VegLibrary.LEAFY],
+		["v04_ribera", river, VegLibrary.LEAFY], ["v05_parque_urbano", park, VegLibrary.LEAFY + VegLibrary.BUSHES], ["v06_cuneta_rural", road, VegLibrary.BUSHES]]
+	for sp in spots:
+		var c: Vector2 = sp[1]
+		if c == Vector2.INF:
+			info("vegetation shot %s: no such place found" % sp[0])
+			continue
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(_v3(c))) > 3000.0:
+				reg._free_tile(s)
+		place(_road_xf_near(c))
+		reg.stream_now(_v3(c), 1500.0)
+		var t := _nearest_instance(c, sp[2])
+		info("vegetation shot %s at master %s" % [sp[0], MasterSectorDefinition.to_master(_v3(t))])
+		# from the ground, a few metres from the plant, looking past it
+		var d := Vector2(0.8, 0.6)
+		var eye := t + d * (30.0 if sp[0] in ["v05_parque_urbano", "v06_cuneta_rural"] else 18.0)
+		await _veg_cam(dir, sp[0] + "_suelo.jpg", eye, 1.8, t - d * 30.0, 4.0)
+		# from above
+		await _veg_cam(dir, sp[0] + "_aerea.jpg", t + Vector2(-380, 460), 220.0, t, 0.0)
+	# the truck on a road through the pines, chase camera
+	if pine != Vector2.INF:
+		place(_road_xf_near(pine))
+		reg.stream_now(_v3(pine), 1500.0)
+		var xf := _road_among(VegLibrary.PINES, pine, 4000.0)
+		place(xf)
+		reg.stream_now(xf.origin, 1500.0)
+		main.camera.current = true
+		md.streaming = true
+		await _seconds(2.0)
+		await shot(dir, "v07_camion_entre_pinos.jpg")
+		main.camera.set_mode(DrivingCamera.Mode.CABIN)
+		await _seconds(1.0)
+		await shot(dir, "v08_cabina_entre_pinos.jpg")
+		main.camera.set_mode(DrivingCamera.Mode.CHASE)
+		md.streaming = false
+	# grass and plants close up, on open land
+	var open := _best_chunk(func(e: Array) -> float: return float((e[3] as Dictionary).get("open", 0)))
+	if open != Vector2.INF:
+		place(_road_xf_near(open))
+		reg.stream_now(_v3(open), 1500.0)
+		var t := _nearest_instance(open, VegLibrary.BUSHES)
+		await _veg_cam(dir, "v09_hierba_y_plantas.jpg", t + Vector2(9, 7), 1.3, t, 0.6)
+	# the airport without buildings and the whole forested landscape far away
+	var h := float(MasterLandmarks.report["airport"]["runway_h"])
+	await _cam_shot(dir, "v10_aeropuerto_sin_edificios.jpg", Vector2(84300, 61500), h + 420.0, Vector2(82700, 62500), h)
+	if pine != Vector2.INF:
+		await _veg_cam(dir, "v11_paisaje_lejano.jpg", pine + Vector2(-2200, 2600), 650.0, pine, 0.0, 60.0)
+	md.streaming = true
+	var mem := OS.get_static_memory_usage() / 1048576.0
+	info("vegetation shots: memory %.0f MB, rebuild max %.1f ms, near %d, middle %d, grass %d" % [mem, float(reg.veg_stream.stats["rebuild_ms_max"]), int(reg.veg_stream.stats["near"]), int(reg.veg_stream.stats["middle"]), int(reg.veg_stream.stats["grass"])])
+
+
+## The chunk (local centre) of the run's vegetation chunks with the highest score (< 0: not one).
+func _best_chunk(score: Callable) -> Vector2:
+	var best := Vector2.INF
+	var bs := 0.0
+	for e in reg.veg_chunks:
+		if int(e[1]) <= 0:
+			continue
+		var sc: float = score.call(e)
+		if sc > bs:
+			bs = sc
+			best = e[0]
+	return best
+
+
+## The instance of one of the species nearest to local point p (p itself when none is loaded).
+func _nearest_instance(p: Vector2, ids: Array) -> Vector2:
+	var best := p
+	var bd := INF
+	for s in reg.veg_stream.sectors:
+		var v: VegSector = reg.veg_stream.sectors[s]
+		for id in ids:
+			var buf: PackedFloat32Array = v.xf.get(id, PackedFloat32Array())
+			for o in range(0, buf.size(), 12):
+				var q := Vector2(buf[o + 3], buf[o + 11])
+				var d := q.distance_squared_to(p)
+				if d < bd:
+					bd = d
+					best = q
+	return best
+
+
+## The road frame within r of local point p with the most trees of the species within 60 m.
+func _road_among(ids: Array, p: Vector2, r: float) -> Transform3D:
+	var best := _road_xf_near(p)
+	var bn := -1
+	for rd in reg.roads:
+		var s := 0.0
+		while s < rd.length:
+			var o := rd.frame_at(s).origin
+			if Vector2(o.x, o.z).distance_to(p) < r:
+				var n := 0
+				for sk in reg.veg_stream.sectors:
+					var v: VegSector = reg.veg_stream.sectors[sk]
+					for id in ids:
+						var buf := PackedFloat32Array()
+						v.gather(id, Vector2(o.x, o.z), 0.0, 60.0, buf)
+						n += buf.size() / 12
+				if n > bn:
+					bn = n
+					var xf := rd.frame_at(s, rd.profile.lane_offset(rd.profile.lanes_per_side - 1, 1))
+					best = Transform3D(xf.basis, xf.origin + Vector3(0, 0.6, 0))
+			s += 40.0
+	info("road among %s: %d trees within 60 m" % [ids[0], bn])
+	return best
+
+
+## A frame on the road nearest to local point p.
+func _road_xf_near(p: Vector2) -> Transform3D:
+	var best: RoadPath = reg.roads[0]
+	var bd := INF
+	for rd in reg.roads:
+		var o := rd.frame_at(rd.nearest(_v3(p)).x).origin
+		var d := Vector2(o.x, o.z).distance_to(p)
+		if d < bd:
+			bd = d
+			best = rd
+	var xf := best.frame_at(best.nearest(_v3(p)).x)
+	return Transform3D(xf.basis, xf.origin + Vector3(0, 0.6, 0))
+
+
+## A photo from local point eye (eye_h above the ground) towards look (look_h above the ground);
+## the vegetation rings are centred on the camera.
+func _veg_cam(dir: String, file: String, eye: Vector2, eye_h: float, look: Vector2, look_h: float, fov := 65.0) -> void:
+	reg.stream_now(_v3(look), 1500.0)
+	reg.stream_now(_v3(eye), 1500.0)
 	var cam := Camera3D.new()
-	cam.far = 12000.0
+	cam.far = 9000.0
+	cam.fov = fov
 	main.add_child(cam)
-	wd.tod.env.fog_enabled = false
-	cam.fov = 55.0
-	cam.global_transform = Transform3D(Basis(), Vector3(c.x - 900, 700, c.y + 1500)).looking_at(Vector3(c.x, 60, c.y), Vector3.UP)
+	var e3 := Vector3(eye.x, reg.ground(eye.x, eye.y) + eye_h, eye.y)
+	var l3 := Vector3(look.x, reg.ground(look.x, look.y) + look_h, look.y)
+	cam.global_transform = Transform3D(Basis(), e3).looking_at(l3, Vector3.UP)
 	cam.current = true
-	await _ticks(10)
-	await shot(dir, "b14_ciudad_central_aerea.jpg")
-	wd.tod.env.fog_enabled = true
-	_restore_ranges()
+	await _ticks(8)
+	await shot(dir, file)
 	cam.queue_free()
 	main.camera.current = true
-	# night in the inner ring
-	wd.tod.hour = 22.0
-	wd.tod.apply()
-	await _building_view(dir, "b13_noche_pisos.jpg", "apartments", cc, 650.0, 1600.0, 60.0, 8.0)
-	wd.tod.hour = 11.0
-	wd.tod.apply()
-	var counts := {}
-	for s in reg.tiles:
-		var ter: MasterTileTerrain = reg.tiles[s]["terrain"]
-		if ter.buildings:
-			for k in ter.buildings.counts:
-				counts[k] = int(counts.get(k, 0)) + int(ter.buildings.counts[k])
-	info("buildings in the loaded sectors: %s, access roads %.1f km" % [counts, float(reg.stats.get("access_km", 0.0))])

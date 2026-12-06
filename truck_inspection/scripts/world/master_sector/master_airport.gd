@@ -1,11 +1,10 @@
-## The airport of the master map, complete: the runway drawn on the map (3 200 × 45 m, east–west)
-## gets a parallel taxiway with four connectors, an apron with six contact stands (jet bridges)
-## and remote stands, the passenger terminal with its drop-off kerb and canopy, car parks, the
-## control tower, three maintenance hangars and a fire station, the cargo terminal with truck
-## docks and its yard, an airport warehouse and a fuel farm; runway, taxiway and apron
-## markings, edge / threshold / taxiway / approach lights, taxiway and direction signs,
-## windsocks and parked aircraft. A landside road (MasterAirport.add_access_road, built with the
-## graph's roads) runs from the end of S9 at the Aeropuerto place to the terminal.
+## The airport of the master map: the runway drawn on the map (3 200 × 45 m, east–west) gets a
+## parallel taxiway with four connectors, an apron with contact, remote and cargo stands, a
+## drop-off kerb, car parks and yards; runway, taxiway and apron markings, edge / threshold /
+## taxiway / approach lights, taxiway and direction signs, windsocks, parked aircraft and cars.
+## There are NO buildings (the terminal, tower, hangars and cargo sheds were taken out with every
+## other building of the map). A landside road (MasterAirport.add_access_road, built with the
+## graph's roads) runs from the end of S9 at the Aeropuerto place past the cargo yard to the kerb.
 ##
 ## Every position is in master metres (x east, z south): the runway and the place come from the
 ## map; the rest is laid out around them on the north side, between the runway and the place.
@@ -20,15 +19,13 @@ const CONNECTORS := [80070.0, 81100.0, 82150.0, 83210.0] ## x of the runway–ta
 const APRON := Rect2(82250.0, 62385.0, 1650.0, 223.5) ## x, z, width, depth (to the taxiway)
 const HANGAR_APRON := Rect2(81600.0, 62515.0, 650.0, 93.5)
 const FIRE_APRON := Rect2(81455.0, 62580.0, 50.0, 28.5)
-const TERMINAL := Rect2(82600.0, 62315.0, 500.0, 70.0)
+const TERMINAL := Rect2(82600.0, 62315.0, 500.0, 70.0) ## the terminal's site (open ground, no building)
 const KERB := Rect2(82610.0, 62245.0, 480.0, 68.0) ## drop-off, between the road and the terminal
 const LOTS := [Rect2(82600.0, 62100.0, 500.0, 130.0), Rect2(83140.0, 62100.0, 360.0, 130.0)]
 const CARGO := Rect2(83560.0, 62300.0, 320.0, 85.0)
 const CARGO_YARD := Rect2(83540.0, 62245.0, 360.0, 53.0)
-const WAREHOUSE := Rect2(83960.0, 62292.0, 190.0, 80.0)
 const WAREHOUSE_YARD := Rect2(83950.0, 62245.0, 250.0, 45.0)
 const TOWER := Vector2(83330.0, 62345.0)
-const FUEL := Vector2(84290.0, 62335.0)
 const ROAD_Z := 62238.0 ## landside road along the airport
 const ROAD_WEST_X := 82480.0
 const TURN := Rect2(82398.0, 62200.0, 80.0, 76.0) ## turning area at the road's west end
@@ -121,13 +118,13 @@ static func build(region: MasterSectorRegion, parent: Node3D, rc: Vector2, lengt
 	for k in CONNECTORS.size():
 		_rect_pad(region, parent, Rect2(CONNECTORS[k] - TAXI_W * 0.5, tx_s, TAXI_W, rw_n - tx_s), h, mats.lot, "Connector%d" % k)
 	_rect_pad(region, parent, APRON, h, mats.concrete, "Apron")
-	_rect_pad(region, parent, HANGAR_APRON, h, mats.concrete, "HangarApron")
+	_rect_pad(region, parent, HANGAR_APRON, h, mats.concrete, "WestApron")
 	_rect_pad(region, parent, FIRE_APRON, h, mats.lot, "FireApron")
 	_rect_pad(region, parent, KERB, h, mats.lot, "Kerb")
 	for k in LOTS.size():
 		_rect_pad(region, parent, LOTS[k], h, mats.lot, "CarPark%d" % k)
 	_rect_pad(region, parent, CARGO_YARD, h, mats.lot, "CargoYard")
-	_rect_pad(region, parent, WAREHOUSE_YARD, h, mats.lot, "WarehouseYard")
+	_rect_pad(region, parent, WAREHOUSE_YARD, h, mats.lot, "ServiceYard")
 	_rect_pad(region, parent, TURN, h, mats.lot, "TurningArea")
 	# no buildings or trees of the towns on the airport
 	var a0 := _l(Vector2(81350.0, 62060.0))
@@ -135,28 +132,18 @@ static func build(region: MasterSectorRegion, parent: Node3D, rc: Vector2, lengt
 	region.no_build.append(PackedVector2Array([a0, Vector2(a1.x, a0.y), a1, Vector2(a0.x, a1.y)]))
 	_markings(s, rc, length, width, h)
 	_lights(region, s, rc, length, width, h)
-	var aset := BuildingSet.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
-	_terminal(region, aset, s, h)
-	_tower(aset, h)
-	_hangars(aset, s, h)
-	_cargo(aset, s, rng, h)
 	var aircraft := _aircraft_all(s, h)
 	var cars := _car_parks(s, rng, h)
 	_signs(s, rc, h)
-	var node := Node3D.new()
-	node.name = "AirportBuildings"
-	parent.add_child(node)
-	aset.build(node, region.facade_mat, mats.painted, region.far_box, true)
 	s.set_range("airport_marks", 2500.0)
 	s.set_range("airport_lights", 3000.0)
 	s.set_range("airport_aircraft", 2500.0)
 	s.set_range("airport_cars", 900.0)
 	s.set_range("airport_props", 1200.0)
-	report.merge({"buildings": aset.counts.duplicate(), "aircraft": aircraft, "parked_cars": cars, "stands": STANDS.size() + REMOTE.size() + CARGO_STANDS.size(),
-		"terminal": _v(TERMINAL.get_center(), h), "kerb": _v(KERB.get_center(), h), "tower": _v(TOWER, h), "cargo": _v(CARGO.get_center(), h),
-		"facade_vertices": aset.facade.vertex_count(), "detail_vertices": aset.detail.vertex_count()})
+	report.merge({"buildings": {}, "aircraft": aircraft, "parked_cars": cars, "stands": STANDS.size() + REMOTE.size() + CARGO_STANDS.size(),
+		"terminal": _v(TERMINAL.get_center(), h), "kerb": _v(KERB.get_center(), h), "tower": _v(TOWER, h), "cargo": _v(CARGO.get_center(), h)})
 
 
 # ------------------------------------------------------------------ markings
@@ -303,122 +290,6 @@ static func _lights(region: MasterSectorRegion, s: StructureBuilder, rc: Vector2
 			lx += 60.0
 	for q in 6:
 		s.night_light(_v(Vector2(KERB.position.x + 40.0 + q * 80.0, KERB.position.y + 40.0), h + 7.0), 30.0, Color(1.0, 0.88, 0.7), 1.5)
-
-
-# ------------------------------------------------------------------ buildings
-
-## Passenger terminal: a long glazed hall (two levels) with a higher central hall, a canopy over
-## the drop-off kerb, six jet bridges to the contact stands.
-static func _terminal(region: MasterSectorRegion, aset: BuildingSet, s: StructureBuilder, h: float) -> void:
-	var c := TERMINAL.get_center()
-	var xf := Transform3D(Basis(), _v(c, h - 0.05))
-	var wall := Color(0.86, 0.88, 0.89)
-	var roof := Color(0.62, 0.65, 0.68)
-	BuildingKit.block(aset.facade, xf, Vector3.ZERO, TERMINAL.size.x, TERMINAL.size.y, 17.0, BuildingKit.S_TERMINAL, wall, 0, BuildingKit.S_ROOF_METAL, roof)
-	BuildingKit.block(aset.facade, xf, Vector3(0, 0, -4.0), 190.0, 60.0, 26.0, BuildingKit.S_TERMINAL, wall, 1, BuildingKit.S_ROOF_METAL, roof * Color(0.92, 0.92, 0.92))
-	# canopy over the kerb, on columns
-	BuildingKit.block(aset.facade, xf, Vector3(0, 9.0, -TERMINAL.size.y * 0.5 - 12.0), TERMINAL.size.x - 40.0, 24.0, 1.4, BuildingKit.S_CONCRETE, Color(0.9, 0.9, 0.9), 0, BuildingKit.S_ROOF_METAL, roof, 0.0)
-	for q in 12:
-		BuildingKit.dbox(aset.detail, xf, Vector3(0.6, 9.0, 0.6), Vector3(-TERMINAL.size.x * 0.5 + 40.0 + q * 38.0, 4.5, -TERMINAL.size.y * 0.5 - 22.0), Color(0.75, 0.76, 0.78))
-	BuildingKit.roof_units(aset, xf, 400.0, 50.0, 17.0, RandomNumberGenerator.new(), false)
-	aset.add_hull(xf, Vector3(TERMINAL.size.x, 26.0, TERMINAL.size.y), wall, "terminal")
-	aset.count("terminal")
-	# jet bridges: from the front wall to the front door of the aircraft at each stand
-	for sx in STANDS:
-		var a := _v(Vector2(sx - 12.0, TERMINAL.end.y), h)
-		var b := _v(Vector2(sx - 2.6, APRON.position.y + 19.0), h)
-		var d := Vector3(b.x - a.x, 0, b.z - a.z)
-		var mid := (a + b) * 0.5
-		var bxf := Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), mid)
-		BuildingKit.dbox(aset.detail, bxf, Vector3(3.2, 3.0, d.length()), Vector3(0, 4.6, 0), Color(0.78, 0.8, 0.82))
-		BuildingKit.dcyl(aset.detail, Transform3D(Basis(), b), 2.2, 3.2, Vector3(0, 3.1, 0), Color(0.7, 0.72, 0.74), 10)
-		BuildingKit.dbox(aset.detail, Transform3D(Basis(), b), Vector3(0.5, 3.1, 0.5), Vector3(0, 1.55, 0), Color(0.4, 0.4, 0.42))
-		aset.count("jet_bridge")
-	# the terminal's names (landside and airside)
-	var front := _v(Vector2(c.x, TERMINAL.position.y - 0.5), h)
-	s.text_board(front + Vector3(0, 12.0, 0), Vector3(0, 0, -1), Vector2(36.0, 4.0), Color(0.1, 0.25, 0.55), Color.WHITE, "AEROPUERTO  ·  TERMINAL 1", 0, 0.0, 96)
-	s.text_board(front + Vector3(-120.0, 4.0, -24.5), Vector3(0, 0, -1), Vector2(10.0, 1.6), Color(0.1, 0.1, 0.12), Color(1.0, 0.85, 0.2), "SALIDAS", 0, 0.0, 72)
-	s.text_board(front + Vector3(120.0, 4.0, -24.5), Vector3(0, 0, -1), Vector2(10.0, 1.6), Color(0.1, 0.1, 0.12), Color(1.0, 0.85, 0.2), "LLEGADAS", 0, 0.0, 72)
-
-
-## Control tower: a base building, a concrete shaft, the glazed cab with its roof and antenna.
-static func _tower(aset: BuildingSet, h: float) -> void:
-	var xf := Transform3D(Basis(), _v(TOWER, h - 0.05))
-	BuildingKit.block(aset.facade, xf, Vector3.ZERO, 32.0, 20.0, 9.0, BuildingKit.S_OFFICE, Color(0.75, 0.77, 0.79), 2)
-	BuildingKit.block(aset.facade, xf, Vector3(0, 9.0, 0), 9.0, 9.0, 40.0, BuildingKit.S_CONCRETE, Color(0.86, 0.85, 0.82), 0, BuildingKit.S_CONCRETE, Color(0.8, 0.8, 0.78), 0.0)
-	BuildingKit.block(aset.facade, xf, Vector3(0, 46.0, 0), 13.0, 13.0, 3.0, BuildingKit.S_CONCRETE, Color(0.86, 0.85, 0.82), 0, BuildingKit.S_CONCRETE, Color(0.8, 0.8, 0.78), 0.0)
-	BuildingKit.block(aset.facade, xf, Vector3(0, 49.0, 0), 15.0, 15.0, 5.5, BuildingKit.S_TOWER_GLASS, Color(0.3, 0.3, 0.32), 0, BuildingKit.S_CONCRETE, Color(0.8, 0.8, 0.78), 0.0)
-	BuildingKit.block(aset.facade, xf, Vector3(0, 54.5, 0), 17.0, 17.0, 1.4, BuildingKit.S_CONCRETE, Color(0.9, 0.9, 0.88), 0, BuildingKit.S_ROOF_FLAT, Color(0.4, 0.4, 0.4), 0.0)
-	BuildingKit.dcyl(aset.detail, xf, 0.25, 9.0, Vector3(3.0, 55.9, 3.0), Color(0.85, 0.2, 0.15), 6)
-	BuildingKit.dbox(aset.detail, xf, Vector3(3.0, 1.2, 3.0), Vector3(-4.0, 56.5, -4.0), Color(0.9, 0.9, 0.9))
-	aset.add_hull(xf, Vector3(32.0, 9.0, 20.0), Color(0.75, 0.77, 0.79), "control_tower")
-	aset.add_hull(xf, Vector3(17.0, 56.0, 17.0), Color(0.86, 0.85, 0.82), "control_tower_shaft")
-	aset.count("control_tower")
-
-
-## Three maintenance hangars facing the taxiway (big doors), and the fire station.
-static func _hangars(aset: BuildingSet, s: StructureBuilder, h: float) -> void:
-	var w := 195.0
-	var d := 85.0
-	for q in 3:
-		var c := Vector2(HANGAR_APRON.position.x + 10.0 + w * 0.5 + q * (w + 10.0), HANGAR_APRON.position.y - d * 0.5)
-		var xf := Transform3D(Basis(), _v(c, h - 0.05))
-		var clad: Color = BuildingKit.IND_CLAD[q % BuildingKit.IND_CLAD.size()]
-		BuildingKit.block(aset.facade, xf, Vector3.ZERO, w, d, 22.0, BuildingKit.S_INDUSTRIAL, clad, q, BuildingKit.S_ROOF_METAL, BuildingKit.IND_ROOF[q % 3], BuildingKit.SINK, 0.0, false)
-		BuildingKit.pitched_roof(aset.facade, xf, Vector3(0, 22.0, 0), w, d, 5.0, BuildingKit.S_ROOF_METAL, BuildingKit.IND_ROOF[q % 3], BuildingKit.S_INDUSTRIAL, clad, q, 22.0, 0.6)
-		# the hangar door (sliding panels) across most of the front
-		BuildingKit.block(aset.facade, xf, Vector3(0, 0, d * 0.5 + 0.4), w - 14.0, 0.8, 19.0, BuildingKit.S_DOOR, Color(0.78, 0.8, 0.82), 0, BuildingKit.S_ROOF_FLAT, Color(0.5, 0.5, 0.5), 0.2)
-		aset.add_hull(xf, Vector3(w, 25.0, d), clad, "hangar")
-		aset.count("hangar")
-		s.text_board(_v(c + Vector2(0, d * 0.5 + 1.2), h + 20.5), Vector3(0, 0, 1), Vector2(14.0, 2.2), Color(0.1, 0.25, 0.55), Color.WHITE, "HANGAR %d" % (q + 1), 0, 0.0, 80)
-	# fire station: red doors to the taxiway
-	var fc := Vector2(FIRE_APRON.get_center().x, FIRE_APRON.position.y - 13.0)
-	var fxf := Transform3D(Basis(), _v(fc, h - 0.05))
-	BuildingKit.block(aset.facade, fxf, Vector3.ZERO, 46.0, 24.0, 9.0, BuildingKit.S_BRICK, BuildingKit.BRICK[0], 1)
-	BuildingKit.parapet(aset.facade, fxf, Vector3.ZERO, 46.0, 24.0, 9.0, Color(0.8, 0.8, 0.78))
-	for q in 4:
-		BuildingKit.block(aset.facade, fxf, Vector3(-16.5 + q * 11.0, 0, 12.3), 8.0, 0.6, 5.5, BuildingKit.S_DOOR, Color(0.72, 0.1, 0.08), 0, BuildingKit.S_ROOF_FLAT, Color(0.5, 0.5, 0.5), 0.2)
-	aset.add_hull(fxf, Vector3(46.0, 9.0, 24.0), BuildingKit.BRICK[0], "fire_station")
-	aset.count("fire_station")
-	s.text_board(_v(fc + Vector2(0, 12.7), h + 7.4), Vector3(0, 0, 1), Vector2(12.0, 1.4), Color(0.75, 0.08, 0.06), Color.WHITE, "BOMBEROS AEROPUERTO", 0, 0.0, 64)
-
-
-## Cargo terminal (airside front, truck docks on the landside), its office, an airport
-## warehouse with docks to its yard, the fuel farm.
-static func _cargo(aset: BuildingSet, s: StructureBuilder, rng: RandomNumberGenerator, h: float) -> void:
-	var c := CARGO.get_center()
-	var xf := Transform3D(Basis(), _v(c, h - 0.05))
-	var clad := Color(0.62, 0.68, 0.74)
-	BuildingKit.block(aset.facade, xf, Vector3.ZERO, CARGO.size.x, CARGO.size.y, 15.0, BuildingKit.S_INDUSTRIAL, clad, 1, BuildingKit.S_ROOF_METAL, BuildingKit.IND_ROOF[1])
-	# airside doors
-	for q in 6:
-		BuildingKit.block(aset.facade, xf, Vector3(-125.0 + q * 50.0, 0, CARGO.size.y * 0.5 + 0.3), 14.0, 0.6, 9.0, BuildingKit.S_DOOR, Color(0.8, 0.8, 0.8), 0, BuildingKit.S_ROOF_FLAT, Color(0.5, 0.5, 0.5), 0.2)
-	# landside truck docks: doors, dock levellers, buffers
-	var back := -CARGO.size.y * 0.5
-	var k := 0
-	var x := -CARGO.size.x * 0.5 + 14.0
-	while x < CARGO.size.x * 0.5 - 70.0:
-		BuildingKit.dbox(aset.detail, xf, Vector3(3.2, 3.6, 0.15), Vector3(x, 2.9, back - 0.1), BuildingKit.IND_DOOR[0])
-		BuildingKit.dbox(aset.detail, xf, Vector3(3.6, 1.2, 2.0), Vector3(x, 0.6, back - 1.0), Color(0.45, 0.46, 0.48))
-		BuildingKit.dbox(aset.detail, xf, Vector3(4.0, 0.6, 0.5), Vector3(x, 4.95, back - 0.3), Color(0.15, 0.15, 0.16))
-		x += 6.5
-		k += 1
-	# the office at the east end of the landside
-	BuildingKit.office(aset, Transform3D(Basis(Vector3.UP, PI), _v(Vector2(CARGO.end.x - 35.0, CARGO.position.y - 11.0), h - 0.05)), rng, 60.0, 20.0, 12.0)
-	aset.add_hull(xf, Vector3(CARGO.size.x, 15.0, CARGO.size.y), clad, "cargo_terminal")
-	aset.count("cargo_terminal")
-	report["cargo_docks"] = k
-	s.text_board(_v(Vector2(c.x - 60.0, CARGO.position.y - 0.5), h + 12.0), Vector3(0, 0, -1), Vector2(26.0, 2.6), Color(0.1, 0.25, 0.55), Color.WHITE, "TERMINAL DE CARGA", 0, 0.0, 88)
-	# airport warehouse: front (docks) to its yard on the road
-	BuildingKit.warehouse(aset, Transform3D(Basis(Vector3.UP, PI), _v(WAREHOUSE.get_center(), h - 0.05)), rng, WAREHOUSE.size.x - 16.0, WAREHOUSE.size.y)
-	# fuel farm: four tanks in a bund
-	for q in 4:
-		var tc := FUEL + Vector2((q % 2) * 34.0 - 17.0, (q / 2) * 34.0 - 17.0)
-		var txf := Transform3D(Basis(), _v(tc, h - 0.05))
-		BuildingKit.dcyl(aset.detail, txf, 12.0, 13.0, Vector3.ZERO, Color(0.9, 0.9, 0.88), 16, 11.0)
-		aset.add_hull(txf, Vector3(24.0, 13.0, 24.0), Color(0.9, 0.9, 0.88), "fuel_tank")
-		aset.count("fuel_tank")
-	BuildingKit.block(aset.facade, Transform3D(Basis(), _v(FUEL, h - 0.05)), Vector3.ZERO, 80.0, 80.0, 0.0, BuildingKit.S_CONCRETE, Color(0.7, 0.7, 0.68), 0, BuildingKit.S_CONCRETE, Color(0.62, 0.62, 0.6), 0.5)
 
 
 # ------------------------------------------------------------------ aircraft, cars, signs

@@ -57,23 +57,31 @@ This model is a generic tractor unit. It is **not** a Scania product, and nothin
 should present it as a Scania S 770. It is still used by the inspection scene and kept, hidden, in
 the driving scene as the backup model (`VehicleConfig.visual_model = "tractor_unit"`).
 
-## 3D building models of the master map (2026-12-05) – licence known
+## Vegetation models of the master map (2026-12-06) – licence known
 
-All three are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The files
-in `assets/models/buildings/` are byte-identical to the supplied ZIPs (SHA-256 checked); each folder
-keeps a `creditos.txt` with the original credit line.
+All three are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The GLB
+files in `assets/models/vegetation/` are the files of the supplied archives, unchanged (SHA-256
+checked); their textures were extracted next to them; each folder keeps a `creditos.txt` with the
+original credit line. They are the only models used for the trees, bushes, plants and grass of the
+master map.
 
-* **"Realistic building"** (https://skfb.ly/pEHYE) by **Katydid** – `realistic_building/`
-  (SHA-256 `47f36e13…`). Used as `brick_mid`.
-* **"Low-poly City Buildings"** (https://skfb.ly/oMrLu) by **smooth998** – `low_poly_city/`
-  (SHA-256 `65bac40b…`). Each tower is used on its own (`tower_00…`).
-* **"City_building"** (https://skfb.ly/pzGon) by **Blender Studio™** as stated in the supplied
-  credit (the GLB metadata names BlenderMaster) – `city_building/` (SHA-256 `0e533cd5…`). Used as
-  `brick_block`.
-* Changes (made at load time by `scripts/world/master_sector/building_models.gd`, files untouched):
-  scaled to metres, split into separate buildings (low-poly set), centred, ground floor at y = 0,
-  the ground plate / slab posts / helper faces left out, "City_building" turned 180°, alpha
-  blending changed to alpha scissor. Texture imports use VRAM compression (smaller APK).
+* **"Low Poly Trees Free"** (https://skfb.ly/oJPDy) by **Nicholas-3D** – `pinos/pinos.glb`
+  (SHA-256 `1e6993157736…`). Its three conifers are `pine_a`, `pine_b`, `pine_c`.
+* **"Realistic Trees Collection"** (https://skfb.ly/pDzJR) by **Jungle Jim** –
+  `arboles/realistic_trees_collection.glb` (SHA-256 `773324d3894d…`). Six leafy trees and one bush
+  (`leafy_0_large`, `leafy_0_medium010`, `leafy_0_medium011`, `leafy_1_large001`,
+  `leafy_1_large009`, `leafy_1_medium002`, `bush_1_bush006`).
+* **"Plants Scene Free!"** (https://skfb.ly/oCXru) by **Nicholas-3D** – `plantas/plantas.glb`
+  (SHA-256 `aba3b613c93c…`). Four grass clumps (`grass_a`…`grass_d`) and two plants
+  (`small_plant`, `yellow_plant`); its rocks and ground are not used.
+* Changes (made by `tools/build_vegetation.gd` into `data/vegetation/`, the GLB files untouched):
+  each species baked on its own (base at the origin, 1 m tall), alpha blending changed to a
+  cut-out, a lighter copy for middle distances (part of the model's own leaf cards, simplified
+  branches) and a picture of each tree and the bush rendered from the model for far distances
+  (`impostors.png`). Texture imports use VRAM compression with mipmaps.
+
+The three building packs credited here before (2026-12-05) were removed from the project with the
+buildings on 2026-12-06.
 
 ## Textures – licence NOT supplied
 

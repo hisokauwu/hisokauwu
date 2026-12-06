@@ -1,21 +1,10 @@
-## Where the buildings of one master sector go and what they are (runs on a worker thread, right
-## after the sector's terrain): the urban land cover decides WHERE, the distance to the places of
-## the map decides WHAT. The user's building models (BuildingModels) are the main source in the
-## city and in the town centres; the types those packs do not have (houses, warehouses, farms)
-## are made by BuildingKit:
-##   city core (Ciudad Central, < 650 m)   towers (models, scale 0.8–1.2) and the brick block
-##   city inner (< 1 600 m)                 brick block, brick building, mid-rise towers (models),
-##                                           some apartment blocks with shops
-##   city outer (< 3 000 m)                 brick building and low towers (models), houses, shops
-##   city edge / urban sprawl               industrial estate: warehouses, big stores, houses
-##   town centre (Villa Verde …)            brick building and brick block (models), shops
-##   town                                    houses, some brick buildings (models), shops
-##   port / airport surroundings             logistics: warehouses, offices
-##   farmland (fields, grass)                scattered farmsteads
-## Every copy of a model gets its own turn to the street, a small scale change and one of a few
-## realistic tints. Every building faces the nearest road, keeps off roads, paved areas, water,
-## steep ground and the other buildings, gets an asphalt access road to the nearest road, and
-## marks its ground so no tree grows on it.
+## The town layout of one master sector (runs on a worker thread, right after the sector's
+## terrain): the town streets (a 128 m grid in the urban zones, joined to the map's roads) and the
+## plots between them, each with an asphalt access road to the nearest road or street. There are
+## NO buildings: the plots are open ground (the vegetation plants bushes and grass on them, no
+## trees). The urban land cover decides WHERE, the distance to the places of the map decides the
+## size of the plots (narrow in the centres, large in the industrial estates, farmyards on the
+## farmland). Plot ground is marked 2 in MasterTileTerrain.blocked, streets and access roads 1.
 class_name MasterTownPlanner
 extends RefCounted
 
@@ -28,13 +17,13 @@ const STREET_W := 7.0
 const STREET_STEP := 4.0
 
 var t: MasterTileTerrain
-var set: BuildingSet
+var set: TownLayout
 var paved: Array
 var places: Array
 var rng := RandomNumberGenerator.new()
-var placed := [] ## [centre Vector2, radius]
+var placed := [] ## [centre Vector2, radius] of the plots
 var road_grid := {} ## Vector2i -> [[Vector2 centre, half paved width]] (roads, then the access roads)
-var street_grid := {} ## Vector2i -> [[Vector2, half width]]: the town streets (buildings keep off)
+var street_grid := {} ## Vector2i -> [[Vector2, half width]]: the town streets (plots keep off)
 var requests := [] ## access roads to lay: [p, yaw, footprint, width, index in placed]
 
 
@@ -46,12 +35,12 @@ static func centres(p_places: Array) -> Array:
 	return out
 
 
-static func plan(p_t: MasterTileTerrain, p_paved: Array, p_places: Array, roads: Array = []) -> BuildingSet:
+static func plan(p_t: MasterTileTerrain, p_paved: Array, p_places: Array, roads: Array = []) -> TownLayout:
 	var pl := MasterTownPlanner.new()
 	pl.t = p_t
 	pl.paved = p_paved
 	pl.places = p_places
-	pl.set = BuildingSet.new()
+	pl.set = TownLayout.new()
 	pl.rng.seed = hash(p_t.sector) + 17
 	pl._sample_roads(roads)
 	pl._run()
@@ -75,11 +64,11 @@ func _run() -> void:
 			var z := t.origin.y + (j + rng.randf_range(-2.0, 2.0)) * t.spacing
 			var zone := _zone(Vector2(x, z) + t.master_origin)
 			_site(Vector2(x, z), zone)
-			# denser blocks in the city: more buildings around the site
+			# denser blocks in the city: more plots around the site
 			var extra := int({"core": 3, "inner": 2, "outer": 1, "town_centre": 1}.get(zone, 0))
 			for q in extra:
 				_site(Vector2(x, z) + Vector2(rng.randf_range(-26.0, 26.0), rng.randf_range(-26.0, 26.0)), zone)
-	# farmsteads on open farmland
+	# farmyards on open farmland
 	for j in range(FARM_CELL / 2, t.n - 8, FARM_CELL):
 		for i in range(FARM_CELL / 2, t.n - 8, FARM_CELL):
 			var k := j * t.n + i
@@ -88,7 +77,7 @@ func _run() -> void:
 			var p := Vector2(t.origin.x + (i + rng.randf_range(-6.0, 6.0)) * t.spacing, t.origin.y + (j + rng.randf_range(-6.0, 6.0)) * t.spacing)
 			if t.distance_to_road(p.x, p.y) < 30.0: # (road_dist is only known up to ~60 m from a road)
 				continue
-			_place(p, Vector2(80.0, 56.0), 26.0, func(xf: Transform3D) -> void: BuildingKit.farm(set, xf, rng), false, 4.0)
+			_place(p, Vector2(80.0, 56.0), 26.0, 4.0, "farm")
 	_lay_access()
 
 
@@ -142,87 +131,54 @@ func _pick(table: Array) -> String:
 	return str(table[-1][0])
 
 
-## One urban site: picks a building for the zone, orients it to the road, checks the ground.
+## One urban site: the zone picks the kind of plot (its size), turned to the road.
 func _site(p: Vector2, zone: String) -> void:
 	var kind := "houses"
 	match zone:
 		"core":
-			kind = _pick([["tower", 0.62], ["brick_block", 0.14], ["office", 0.12], ["apartments_shops", 0.12]])
+			kind = _pick([["tower", 0.62], ["brick_block", 0.14], ["office", 0.12], ["apartments", 0.12]])
 		"inner":
-			kind = _pick([["brick_block", 0.22], ["brick_mid", 0.26], ["tower_mid", 0.24], ["apartments_shops", 0.14], ["shops", 0.08], ["office", 0.06]])
+			kind = _pick([["brick_block", 0.22], ["brick_mid", 0.26], ["tower", 0.24], ["apartments", 0.14], ["shops", 0.08], ["office", 0.06]])
 		"outer":
-			kind = _pick([["brick_mid", 0.3], ["tower_low", 0.12], ["brick_block", 0.06], ["houses", 0.3], ["apartments_low", 0.1], ["shops", 0.07], ["warehouse", 0.05]])
+			kind = _pick([["brick_mid", 0.3], ["tower", 0.12], ["brick_block", 0.06], ["houses", 0.3], ["apartments", 0.1], ["shops", 0.07], ["warehouse", 0.05]])
 		"edge", "sprawl":
 			kind = _pick([["warehouse", 0.45], ["big_store", 0.15], ["houses", 0.3], ["brick_mid", 0.1]])
 		"town_centre":
-			kind = _pick([["brick_mid", 0.45], ["brick_block", 0.15], ["shops", 0.2], ["apartments_low", 0.1], ["houses", 0.1]])
+			kind = _pick([["brick_mid", 0.45], ["brick_block", 0.15], ["shops", 0.2], ["apartments", 0.1], ["houses", 0.1]])
 		"town":
 			kind = _pick([["houses", 0.72], ["brick_mid", 0.14], ["shops", 0.09], ["warehouse", 0.05]])
 		"logistics":
-			kind = _pick([["warehouse", 0.75], ["office_low", 0.13], ["big_store", 0.12]])
-	var near_road := t.distance_to_road(p.x, p.y) < 60.0
-	var pave := zone in ["core", "inner", "town_centre"] or (zone == "outer" and kind != "houses")
+			kind = _pick([["warehouse", 0.75], ["office", 0.13], ["big_store", 0.12]])
 	match kind:
 		"houses":
-			# a short row of houses along the street
+			# a short row of house plots along the street
 			var yaw := _face_road(p)
 			var along := Vector2(cos(yaw), -sin(yaw))
 			var n := rng.randi_range(2, 3)
 			for q in n:
-				var hp := p + along * (q - (n - 1) * 0.5) * 17.0
-				_place(hp, Vector2(12.0, 10.0), 6.0, func(xf: Transform3D) -> void: BuildingKit.house(set, xf, rng), false, 3.5)
-		"tower", "tower_mid", "tower_low":
-			var ids := BuildingModels.ids("tower") if kind == "tower" else BuildingModels.towers_up_to(70.0 if kind == "tower_mid" else 36.0)
-			if ids.is_empty():
-				return
-			var id := ids[rng.randi() % ids.size()]
-			var sc := rng.randf_range(0.8, 1.2) if kind == "tower" else rng.randf_range(0.75, 1.05)
-			_model(p, id, sc, 10.0, pave, 6.0, "tower")
-		"brick_mid", "brick_block":
-			_model(p, kind, rng.randf_range(0.95, 1.05), 3.0, pave, 6.0, kind)
-		"office", "office_low":
-			var w := rng.randf_range(24.0, 40.0)
-			var d := rng.randf_range(20.0, 30.0)
-			var h := rng.randf_range(30.0, 90.0) if kind == "office" else rng.randf_range(10.0, 18.0)
-			_place(p, Vector2(w, d), 8.0, func(xf: Transform3D) -> void: BuildingKit.office(set, xf, rng, w, d, h), pave, 6.0)
-		"apartments", "apartments_shops", "apartments_low":
-			var w := rng.randf_range(24.0, 42.0)
-			var d := rng.randf_range(12.0, 16.0)
-			var floors := rng.randi_range(5, 9) if kind != "apartments_low" else rng.randi_range(2, 4)
-			var shops := kind == "apartments_shops" or (kind == "apartments_low" and near_road and rng.randf() < 0.4)
-			_place(p, Vector2(w, d), 5.0, func(xf: Transform3D) -> void: BuildingKit.apartments(set, xf, rng, w, d, floors, shops), pave, 5.0)
+				_place(p + along * (q - (n - 1) * 0.5) * 17.0, Vector2(12.0, 10.0), 6.0, 3.5, "house")
+		"tower":
+			var w := rng.randf_range(28.0, 45.0)
+			_place(p, Vector2(w, w * rng.randf_range(0.8, 1.1)), 10.0, 6.0, "city")
+		"brick_mid":
+			_place(p, Vector2(16.0, 17.0), 3.0, 6.0, "city")
+		"brick_block":
+			_place(p, Vector2(30.0, 24.0), 3.0, 6.0, "city")
+		"office":
+			_place(p, Vector2(rng.randf_range(24.0, 40.0), rng.randf_range(20.0, 30.0)), 8.0, 6.0, "city")
+		"apartments":
+			_place(p, Vector2(rng.randf_range(24.0, 42.0), rng.randf_range(12.0, 16.0)), 5.0, 5.0, "city")
 		"shops":
-			var w := rng.randf_range(16.0, 30.0)
-			var d := rng.randf_range(12.0, 18.0)
-			var floors := rng.randi_range(1, 3)
-			_place(p, Vector2(w, d), 6.0, func(xf: Transform3D) -> void: BuildingKit.shops(set, xf, rng, w, d, floors), pave, 5.0)
+			_place(p, Vector2(rng.randf_range(16.0, 30.0), rng.randf_range(12.0, 18.0)), 6.0, 5.0, "city")
 		"big_store":
-			var w := rng.randf_range(36.0, 55.0)
-			var d := rng.randf_range(28.0, 40.0)
-			_place(p, Vector2(w, d), 18.0, func(xf: Transform3D) -> void: BuildingKit.shops(set, xf, rng, w, d, 1), false, 7.0)
+			_place(p, Vector2(rng.randf_range(36.0, 55.0), rng.randf_range(28.0, 40.0)), 18.0, 7.0, "yard")
 		"warehouse":
-			var w := rng.randf_range(36.0, 70.0)
-			var d := rng.randf_range(24.0, 40.0)
-			_place(p, Vector2(w + 14.0, d), 14.0, func(xf: Transform3D) -> void: BuildingKit.warehouse(set, xf, rng, w, d), false, 8.0)
+			_place(p, Vector2(rng.randf_range(50.0, 84.0), rng.randf_range(24.0, 40.0)), 14.0, 8.0, "yard")
 
 
-## A copy of one of the user's models: scale sc, the building's own tint, collision / far box.
-func _model(p: Vector2, id: String, sc: float, setback: float, pave: bool, access_w: float, kind: String) -> void:
-	if not BuildingModels.entries.has(id):
-		return
-	var sz := BuildingModels.size_of(id) * sc
-	var col := Color(0.5, 0.58, 0.66) if kind == "tower" else Color(0.58, 0.34, 0.27)
-	var tint := BuildingModels.tint(id, rng)
-	_place(p, Vector2(sz.x, sz.z), setback, func(xf: Transform3D) -> void:
-		set.add_model(id, Transform3D(xf.basis.scaled_local(Vector3.ONE * sc), xf.origin), tint)
-		set.add_hull(xf, sz, col * tint, kind, Vector3.ZERO, kind != "tower")
-		set.count(kind), pave, access_w)
-
-
-## Puts a building of footprint fp (w, d) at p facing the road, setback metres from the road
-## edge; calls make(xf) when the ground is fit and the place is free, then lays the pavement
-## (urban) and the access road (access_w m wide, 0 = none).
-func _place(p: Vector2, fp: Vector2, setback: float, make: Callable, pave := false, access_w := 0.0) -> void:
+## A plot of footprint fp (w, d) at p facing the road, setback metres from the road edge, when the
+## ground is fit and the place is free; its access road (access_w m wide) is laid later.
+func _place(p: Vector2, fp: Vector2, setback: float, access_w: float, kind: String) -> void:
 	var yaw := _face_road(p)
 	var front := Vector2(sin(yaw), cos(yaw))
 	# keep the front `setback` metres from the road edge (push the site back from the road)
@@ -252,12 +208,7 @@ func _place(p: Vector2, fp: Vector2, setback: float, make: Callable, pave := fal
 		var q := p + Vector2(q3.x, q3.z)
 		if t.distance_to_road(q.x, q.y) < 3.0 or _sdf_at(q) < 12.0:
 			return
-	make.call(xf)
-	if pave:
-		# pavement round the building, out to the street in front (concrete slabs)
-		var dep := fp.y + 4.0 + setback * 0.8
-		BuildingKit.block(set.facade, xf, Vector3(0, rng.randf_range(0.1, 0.18), setback * 0.4), fp.x + 5.0, dep, 0.0,
-			BuildingKit.S_CONCRETE, Color(0.6, 0.6, 0.58), 0, BuildingKit.S_CONCRETE, Color(0.64, 0.63, 0.6), 0.8)
+	set.add_lot(p, fp, yaw, kind)
 	placed.append([p, radius])
 	_block(p, yaw, fp)
 	if access_w > 0.0:
@@ -322,8 +273,8 @@ func _nearest_in(grid: Dictionary, p: Vector2, max_d: float) -> Array:
 	return best
 
 
-## The access roads as a network: the buildings nearest to a road are joined first, each new
-## access road becomes something the next ones can join (a building far from the roads of the
+## The access roads as a network: the plots nearest to a road are joined first, each new
+## access road becomes something the next ones can join (a plot far from the roads of the
 ## map joins its neighbour's access road); two passes.
 func _why(reason: String) -> void:
 	set.access_fail[reason] = int(set.access_fail.get(reason, 0)) + 1
@@ -345,9 +296,9 @@ func _lay_access() -> void:
 	set.access_missing = todo.size()
 
 
-## An asphalt access road from the building's side that faces the nearest road to that road's
+## An asphalt access road from the plot's side that faces the nearest road to that road's
 ## edge, draped on the terrain (a few centimetres above it), when it is short, dry and crosses no
-## other building. The trees stay off it.
+## other plot. The trees stay off it.
 func _access(p: Vector2, yaw: float, fp: Vector2, w: float, own: int) -> bool:
 	var nr := _nearest_road(p, ACCESS_MAX + fp.length() * 0.5)
 	if nr.is_empty():
@@ -371,14 +322,14 @@ func _access(p: Vector2, yaw: float, fp: Vector2, w: float, own: int) -> bool:
 			_why("too long" if ln > ACCESS_MAX else "road behind the wall")
 		return ln < 2.0 # already touching
 	var dir := (b - a) / ln
-	# no other building in the way, dry ground
+	# no other plot in the way, dry ground
 	for q in placed.size():
 		if q == own:
 			continue
 		var c2: Vector2 = placed[q][0]
 		var cp := Geometry2D.get_closest_point_to_segment(c2, a, b)
 		if cp.distance_to(c2) < float(placed[q][1]) * 0.75 + w * 0.5:
-			_why("a building in the way")
+			_why("another plot in the way")
 			return false
 	var n := maxi(int(ceilf(ln / 4.0)), 1)
 	for q in n + 1:
@@ -388,7 +339,7 @@ func _access(p: Vector2, yaw: float, fp: Vector2, w: float, own: int) -> bool:
 	_strip(a, b, w, 0.12 + float(set.access_count % 3) * 0.008) # where two meet, one is on top (no flicker)
 	set.access_m += ln
 	set.access_count += 1
-	_add_samples(road_grid, a, b, w * 0.5, 6.0) # the next buildings can join this access road
+	_add_samples(road_grid, a, b, w * 0.5, 6.0) # the next plots can join this access road
 	return true
 
 
@@ -430,7 +381,7 @@ func _add_samples(grid: Dictionary, a: Vector2, b: Vector2, hw: float, step: flo
 
 ## Streets of the towns and the city: lines of a 128 m grid aligned to the master map (so they go
 ## on across sector borders), laid where the ground is urban and dry, off the paved areas and the
-## airfield; a street stops at the edge of a road of the map (it joins it there). Buildings are
+## airfield; a street stops at the edge of a road of the map (it joins it there). Plots are
 ## placed between them, facing them, and their access roads join them.
 func _streets() -> void:
 	var r := t.rect()
@@ -532,7 +483,7 @@ func _free(p: Vector2, radius: float, gap: float) -> bool:
 	return not in_areas(paved, p, radius + 30.0)
 
 
-## Marks the grid vertices under a footprint (+3 m) so the trees stay out.
+## Marks the grid vertices of a plot (+3 m) with 2: no trees there (bushes and grass only).
 func _block(p: Vector2, yaw: float, fp: Vector2) -> void:
 	var r := fp.length() * 0.5 + 3.0
 	var i0 := clampi(int((p.x - r - t.origin.x) / t.spacing), 0, t.n - 1)
@@ -544,8 +495,8 @@ func _block(p: Vector2, yaw: float, fp: Vector2) -> void:
 		for i in range(i0, i1 + 1):
 			var q := Vector3(t.origin.x + i * t.spacing - p.x, 0, t.origin.y + j * t.spacing - p.y)
 			var l := inv * q
-			if absf(l.x) < fp.x * 0.5 + 3.0 and absf(l.z) < fp.y * 0.5 + 3.0:
-				t.blocked[j * t.n + i] = 1
+			if absf(l.x) < fp.x * 0.5 + 3.0 and absf(l.z) < fp.y * 0.5 + 3.0 and t.blocked[j * t.n + i] == 0:
+				t.blocked[j * t.n + i] = 2
 
 
 ## The region's paved areas test, static (worker threads): p inside a polygon or within margin.
