@@ -3,6 +3,17 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-06 b – Vegetation flicker, distances, streaming; median barrier openings
+* Vegetation: dithered cross-fade between levels (`veg_dither.gdshaderinc`), longer bands (pines
+  90 / 260 m, leafy 22 / 90 m, pictures to 2.4 km dissolving out before the sector loading edge),
+  dissolving instead of popping thin-out of far pictures, crown lighting of tree leaves (models and
+  pictures the same colour), mip-aware leaf alpha, mirrored / varied pictures, 4 quadrant
+  MultiMeshes per species and level (culled behind the camera), ring cutting on a worker thread,
+  sectors loaded further ahead in the direction of travel.
+* Median barrier: U-turn crossovers on long highway stretches (straight, flat, away from bridges and
+  tunnels), sloped barrier ends at every opening; no barrier on non-highway roads (unchanged).
+* Tests: `test_median_barrier`, `test_vegetation_lod`; `--medianshots=<dir>`.
+
 ## 2026-12-06 – Master map: buildings removed, vegetation from the user's models
 * Removed every building of the master map (city, towns, farms, airport buildings), the three
   building packs, `building_models.gd`, `building_kit.gd`, `building_set.gd`, `facade.gdshader`

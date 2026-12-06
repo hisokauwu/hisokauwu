@@ -137,13 +137,54 @@ cover, height, slope, water and roads:
 - nothing on roads (trees ≥ 7 m, bushes ≥ 4 m from the paved edge), paved areas, the airfield,
   water, beaches, quarries, slopes over ~44°, above 920 m; only grass within 35 m of paved areas
   and junction fillets and within 50 m of a junction's centre (sight lines).
-Drawing (main thread): one MultiMeshInstance3D per species and level of detail; the shaders draw
-each instance only in its distance band from the truck (models up to 70 m for pines / 22 m for
-leafy trees, the lighter copies up to 200 / 80 m, then the far pictures up to 3.2 km in one
-MultiMesh per 1 km chunk, every second one left out beyond 1.6 km); the rings are cut again when
-the truck has moved 12 m (≈ 3 ms); grass in 16 m cells within 55 m of the truck; trunk collision
-from a pool of 160 cylinders (layer 2) within 45 m. Freed with the sectors.
+Drawing: per species and level of detail one MultiMeshInstance3D per quadrant around the truck
+(so the renderer leaves out the quadrants behind the camera); the shaders draw each instance in
+its distance band from the truck (since 2026-12-06 b, see below). Grass in 16 m cells within 55 m
+of the truck; trunk collision from a pool of 160 cylinders (layer 2) within 45 m. Freed with the
+sectors.
 
 Measured (desktop, `--mastertest` run, 56 sectors): ~0.74 million trees, 1 km regions 25 pine / 54
 leafy / 133 mixed; plan ~0.3 s per sector (worker thread), memory 476 MB (peak 659 MB); in the
 screenshots 160–380 draw calls and 0.3–1.9 million triangles per frame (the densest leafy forest).
+
+## Vegetation levels, flicker, distances; median barrier (2026-12-06 b)
+Causes of the flicker and pop-in seen on the phone: every level of detail was cut hard at its band
+edge (a tree changed shape in one frame); the far pictures were about twice as bright as the
+models (the leaf cards' own normals lit the crowns almost black-green), so each change of level
+also changed colour; every second far picture vanished at once at 1.6 km; the pictures were drawn
+to 3.2 km but sectors load only to 2.6 km, so trees appeared at the loading edge; leaf cards
+thinned out and shimmered far away (small mip levels cut at a fixed alpha); grass ended hard at 55 m.
+
+Now (`veg_library.gd`, `foliage.gdshaderinc`, `veg_dither.gdshaderinc`, `foliage_cut.gdshader`,
+`veg_impostor.gdshader`, `master_vegetation.gd`, `veg_sector.gd`, `master_sector_region.gd`):
+- cross-fade at every band end over 15 % of its distance (4–300 m): the level ending there
+  dissolves out pixel by pixel (4×4 ordered dither, also in the shadow pass) while the next one
+  dissolves in with the complementary pattern; the levels always add up to one whole tree;
+- bands: pines model 0–90 m, lighter copy 90–260 m, picture 260–2400 m; leafy trees 0–22 / 22–90 /
+  90–2400 m; bush 0–26 / 26–80 / 80–700 m; plants 45/120 and 40/100 m; grass 48 m (fade 7 m);
+- the far pictures dissolve out 2.25–2.55 km (inside the 2.6 km of loaded sectors); beyond 1.3 km
+  half of them dissolve out over 600 m; each picture mirrored or not and ±8 % brightness by
+  position; per-kind tint (`IMPOSTOR_TINT`); normal mostly up (lit alike from every side);
+- tree and bush leaves lit as a crown (normal bent to the sky, `CROWN_LIGHT` 0.8): models and
+  pictures within ~10 % of each other; grass and plants keep their own normals;
+- leaf alpha sharpened with the texture's mip level (no thinning or shimmer far away);
+- rings: 4 quadrant MultiMeshes per species and level; cut out on a worker thread
+  (WorkerThreadPool) when the truck has moved 9 m, put in place on the main thread (≤ 3 ms); the
+  trunk-collision candidates are found on the thread too; empty quadrants hidden;
+- streaming: sectors are also loaded ahead of the truck (direction of travel over 25 m; around a
+  point 1.5 km ahead, 500 m further than around the truck).
+
+Median barrier (`world_region.gd`, `road_builder.gd`): only the highways have one. Its openings are
+the junctions' mouths and designated U-turn crossovers (`_add_crossovers`): on highways ≥ 6 km,
+one per 6 km stretch between openings, 40 m long, placed where the road is straight (radius ≥ 1.5
+km) and flat (≤ 4 %) for ±150 m and ≥ 300 m from bridges, tunnels and the road ends. At every
+opening the barrier slopes down from 0.8 m to 0.12 m over 8 m (lower collision boxes there) instead
+of ending in a flat wall; sector borders do not count as ends. Master map: A2–A3 45.4 km (4
+junction openings, 4 crossovers), A4 19.6 km (2 crossovers); N, S and R roads have no barrier.
+
+Measured (desktop, Mobile renderer, 1280×720, `--vegshots`; triangles per frame, before → after):
+pine-forest ground 1.56 → 2.31 M, leafy 1.87 → 1.63 M, mixed 1.65 → 2.14 M, riverside 0.87 → 0.71
+M, park 0.94 → 0.86 M, roadside 0.92 → 0.79 M, truck between pines 1.14 → 1.13 M, cabin 1.05 →
+1.04 M; draw calls 160–380 → 170–350. Ring rebuild: worker thread ≤ 6 ms, main thread ≤ 3 ms.
+Tests: `test_median_barrier`, `test_vegetation_lod` (levels, sector corner, 36/90/144 km/h);
+screenshots `--medianshots=<dir>` and `--vegshots=<dir>` (docs/screenshots/optimizacion_2026-12-06/).

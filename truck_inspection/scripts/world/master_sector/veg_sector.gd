@@ -74,8 +74,11 @@ func finish(rows: Dictionary) -> void:
 
 ## The rows of species `id` between r_in and r_out (m) from p, appended to out: whole cells
 ## that lie inside the ring are copied at once, the cells on its edges instance by instance (the
-## shaders then cut each instance exactly at the band, which moves with the truck).
-func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat32Array) -> void:
+## shaders then cut each instance exactly at the band, which moves with the truck). quad 0..3:
+## only the cells whose centre lies in that quadrant around p (x >= p.x: +1, z >= p.y: +2), so
+## each quadrant's MultiMesh has a small box and the renderer leaves out the ones behind the
+## camera; -1: all. Read-only: safe on a worker thread.
+func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat32Array, quad := -1) -> void:
 	if not xf.has(id):
 		return
 	var st: PackedInt32Array = start[id]
@@ -88,11 +91,16 @@ func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat3
 	for cz in range(lo.y, hi.y + 1):
 		var row0 := cz * CELLS
 		var zc := origin.y + (cz + 0.5) * CELL_M
+		if quad >= 0 and ((quad & 2) != 0) != (zc >= p.y):
+			continue
 		var run_a := -1
 		var run_b := -1
 		for cx in range(lo.x, hi.x + 1):
 			var c := row0 + cx
-			var d := Vector2(origin.x + (cx + 0.5) * CELL_M, zc).distance_to(p)
+			var xc := origin.x + (cx + 0.5) * CELL_M
+			if quad >= 0 and ((quad & 1) != 0) != (xc >= p.x):
+				continue
+			var d := Vector2(xc, zc).distance_to(p)
 			var whole := d + diag < r_out and d - diag >= r_in and st[c + 1] > st[c]
 			if whole:
 				if run_a < 0:
@@ -104,8 +112,8 @@ func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat3
 				run_a = -1
 			if d - diag >= r_out or d + diag < r_in:
 				continue
-			for q in range(st[c], st[c + 1]):
-				var o := q * 12
+			for k in range(st[c], st[c + 1]):
+				var o := k * 12
 				var dx := buf[o + 3] - p.x
 				var dz := buf[o + 11] - p.y
 				var d2 := dx * dx + dz * dz

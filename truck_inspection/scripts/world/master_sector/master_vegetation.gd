@@ -10,18 +10,21 @@
 ## (no buildings any more) are open parkland; the town plots get bushes and grass, no trees.
 ## Nothing grows on roads, bridges, tunnels, paved areas, the airfield, water or cliffs.
 ##
-## HOW it is drawn (Android): every species is one MultiMesh per level of detail. Around the truck
+## HOW it is drawn (Android): every species and level of detail is one MultiMesh per quadrant
+## around the truck (the renderer leaves out the quadrants behind the camera). Around the truck
 ## the model itself (lod0), then the lighter copy (lod1), then a picture of the model (far chunks
-## of 1 km, one draw call each for every species); the foliage shaders cut each instance exactly
-## at the band edges (no tree drawn twice, none missing). The near and middle rings are cut out of
-## the sectors' cell-sorted buffers when the truck has moved 12 m. Grass clumps are made only in
-## 16 m cells within 55 m of the truck. The trunks within 45 m of the truck get collision
-## cylinders (layer 2, like the buildings had: the truck body hits them, the wheel rays do not).
+## of 1 km, one draw call each for every species); at each band end the two levels cross-fade
+## (dither, VegLibrary.fade_width), so a tree never pops and is never missing. The near and middle
+## rings are cut out of the sectors' cell-sorted buffers on a worker thread when the truck has
+## moved 9 m and put in place on the main thread. Grass clumps are made only in 16 m cells within
+## 55 m of the truck. The trunks within 45 m of the truck get collision cylinders (layer 2, like
+## the buildings had: the truck body hits them, the wheel rays do not).
 class_name MasterVegetation
 extends Node3D
 
 const FAR_CHUNKS := VegSector.CHUNKS * VegSector.CHUNKS
 const SLACK := 12.0 ## the rings are cut out again when the truck has moved this far
+const QUADS := 4 ## ring nodes per species and level: one per quadrant around the truck
 const GRASS_CELL := 16.0
 const GRASS_R := 55.0
 const COLLIDE_R := 45.0
@@ -34,36 +37,45 @@ const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved a
 const JUNCTION_SIGHT := 50.0 ## only grass this close to a junction's centre
 
 var sectors := {} ## Vector2i -> VegSector
-var stats := {"rebuilds": 0, "rebuild_ms_max": 0.0, "grass_cells": 0, "near": 0, "middle": 0, "grass": 0, "trunks": 0}
-var _mmi := {} ## species id -> [lod0 MultiMeshInstance3D or null, lod1 or null]
+var stats := {"rebuilds": 0, "rebuild_ms_max": 0.0, "gather_ms_max": 0.0, "apply_ms_max": 0.0, "grass_cells": 0, "near": 0, "middle": 0, "grass": 0, "trunks": 0}
+var _mmi := {} ## species id -> [lod0 quadrant MultiMeshInstance3Ds (QUADS) or null, lod1 or null]
 var _grass_mmi := {} ## species id -> MultiMeshInstance3D
 var _grass_cells := {} ## Vector2i -> {species id: PackedFloat32Array}
 var _grass_dirty := false
 var _last := Vector2(INF, INF)
 var _body := StaticBody3D.new()
 var _trunks := [] ## CollisionShape3D pool
+var _task := -1 ## WorkerThreadPool task cutting the rings out (-1: none)
+var _task_out := {} ## its result
+var ring_p := Vector2(INF, INF) ## centre of the rings now in the MultiMeshes
 
 
 func _init() -> void:
 	VegLibrary.load_all()
 	for id in VegLibrary.SPECIES:
 		var lods: Array = VegLibrary.meshes.get(id, [null, null])
+		var kind: String = VegLibrary.SPECIES[id]["kind"]
 		var pair := [null, null]
 		for lod in 2:
 			if lods[lod] == null:
 				continue
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = lods[lod]
-			var mi := MultiMeshInstance3D.new()
-			mi.name = "%s_lod%d" % [id, lod]
-			mi.multimesh = mm
-			var kind: String = VegLibrary.SPECIES[id]["kind"]
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod == 0 and kind in ["pine", "leafy"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi)
-			pair[lod] = mi
-		if VegLibrary.SPECIES[id]["kind"] == "grass":
-			_grass_mmi[id] = pair[0]
+			# grass: one node (55 m); the rings: one per quadrant around the truck
+			var quads := []
+			for q in (1 if kind == "grass" else QUADS):
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = lods[lod]
+				var mi := MultiMeshInstance3D.new()
+				mi.name = "%s_lod%d" % [id, lod] if kind == "grass" else "%s_lod%d_q%d" % [id, lod, q]
+				mi.multimesh = mm
+				mi.visible = false # until it has instances
+				# shadows: only the trees' models (the lighter copies and the pictures cast none)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod == 0 and kind in ["pine", "leafy"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(mi)
+				quads.append(mi)
+			pair[lod] = quads
+		if kind == "grass":
+			_grass_mmi[id] = pair[0][0] if pair[0] != null else null
 		else:
 			_mmi[id] = pair
 	_body.name = "TrunkCollision"
@@ -122,50 +134,122 @@ func build_far(v: VegSector, node: Node3D, c0: int, c1: int) -> void:
 
 
 ## Every frame with the truck's position: the shaders' focus; the near and middle rings when the
-## truck has moved SLACK m (or force); the grass cells near the truck (a few per frame).
+## truck has moved SLACK m (cut out on a worker thread, put in the MultiMeshes on a later frame;
+## the rings reach SLACK m beyond their bands, so the shaders' bands stay covered meanwhile; with
+## force at once, on this thread); the grass cells near the truck (a few per frame).
 func update(local: Vector3, force := false) -> void:
 	VegLibrary.set_focus(local)
 	var p := Vector2(local.x, local.z)
-	if force or p.distance_to(_last) > SLACK:
-		_rebuild(p)
+	if _task >= 0 and (force or WorkerThreadPool.is_task_completed(_task)):
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		if not force:
+			_apply(_task_out)
+		_task_out = {}
+	if force:
+		_last = p
+		_apply(_gather_all(p, sectors.values()), true)
+	elif _task < 0 and p.distance_to(_last) > SLACK * 0.75:
+		_last = p
+		_task = WorkerThreadPool.add_task(_gather_task.bind(p, sectors.values()), false, "vegetation rings")
 	_update_grass(p, 64 if force else 3)
 
 
-func _rebuild(p: Vector2) -> void:
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+func _gather_task(p: Vector2, secs: Array) -> void:
+	_task_out = _gather_all(p, secs)
+
+
+## The rings of every species and level around p, per quadrant: {"p", "ms", id: [[lod0 bufs] or
+## null, [lod1 bufs] or null]}. Each level reaches from its band start minus half the fade zone
+## to its band end plus half the fade zone (VegLibrary.reach), SLACK m more on both sides.
+## Reads only the sectors' data: runs on a worker thread.
+func _gather_all(p: Vector2, secs: Array) -> Dictionary:
 	var t0 := Time.get_ticks_usec()
-	_last = p
-	var near := 0
-	var mid := 0
-	var trunk_rows := []
+	var res := {"p": p}
 	for id in _mmi:
 		var bands: Array = VegLibrary.SPECIES[id]["bands"]
+		var pair := [null, null]
 		for lod in 2:
-			var mi: MultiMeshInstance3D = _mmi[id][lod]
-			if mi == null:
+			if _mmi[id][lod] == null:
 				continue
-			var r_in := 0.0 if lod == 0 else float(bands[0])
-			var r_out := float(bands[lod])
-			var buf := PackedFloat32Array()
-			for s in sectors:
-				var v: VegSector = sectors[s]
-				if _rect_distance(v, p) > r_out + SLACK:
+			var b0 := 0.0 if lod == 0 else float(bands[0])
+			var r_in := 0.0 if lod == 0 else b0 - VegLibrary.fade_width(b0) * 0.5
+			var r_out := VegLibrary.reach(float(bands[lod]))
+			var bufs := []
+			for q in QUADS:
+				var buf := PackedFloat32Array()
+				for v: VegSector in secs:
+					if _rect_distance(v, p) > r_out + SLACK:
+						continue
+					v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf, q)
+				bufs.append(buf)
+			pair[lod] = bufs
+		res[id] = pair
+	# the trunks for collision: candidates found here, off the main thread
+	var cand := []
+	for id in _mmi:
+		var k: float = VegLibrary.SPECIES[id]["trunk"]
+		if k <= 0.0 or res[id][0] == null:
+			continue
+		for buf: PackedFloat32Array in res[id][0]:
+			for o in range(0, buf.size(), 12):
+				var q := Vector2(buf[o + 3], buf[o + 11])
+				var d := q.distance_to(p)
+				if d < COLLIDE_R:
+					var h := Vector3(buf[o + 1], buf[o + 5], buf[o + 9]).length()
+					cand.append([d, Vector3(q.x, buf[o + 7], q.y), maxf(k * h, 0.12)])
+	cand.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	res["trunks"] = cand
+	res["ms"] = (Time.get_ticks_usec() - t0) / 1000.0
+	return res
+
+
+## Puts the rings into the quadrant MultiMeshes (main thread); trunks near the truck.
+func _apply(res: Dictionary, timed_with_gather := false) -> void:
+	if res.is_empty():
+		return
+	var t0 := Time.get_ticks_usec()
+	var p: Vector2 = res["p"]
+	ring_p = p
+	var near := 0
+	var mid := 0
+	for id in _mmi:
+		if not res.has(id):
+			continue
+		for lod in 2:
+			var quads = _mmi[id][lod]
+			var bufs = res[id][lod]
+			if quads == null or bufs == null:
+				continue
+			for q in QUADS:
+				var mi: MultiMeshInstance3D = quads[q]
+				var buf: PackedFloat32Array = bufs[q]
+				var n := buf.size() / 12
+				if n == 0 and mi.multimesh.instance_count == 0:
 					continue
-				v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf)
-			var n := buf.size() / 12
-			mi.multimesh.instance_count = n
-			if n > 0:
-				mi.multimesh.buffer = buf
-			if lod == 0:
-				near += n
-				if float(VegLibrary.SPECIES[id]["trunk"]) > 0.0:
-					trunk_rows.append([id, buf])
-			else:
-				mid += n
-	_place_trunks(p, trunk_rows)
+				mi.multimesh.instance_count = n
+				if n > 0:
+					mi.multimesh.buffer = buf
+				mi.visible = n > 0 # empty quadrants are not submitted at all
+				if lod == 0:
+					near += n
+				else:
+					mid += n
+	_place_trunks(res.get("trunks", []))
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	stats["rebuilds"] += 1
 	stats["near"] = near
 	stats["middle"] = mid
-	stats["rebuild_ms_max"] = maxf(float(stats["rebuild_ms_max"]), (Time.get_ticks_usec() - t0) / 1000.0)
+	stats["gather_ms_max"] = maxf(float(stats["gather_ms_max"]), float(res.get("ms", 0.0)))
+	stats["apply_ms_max"] = maxf(float(stats["apply_ms_max"]), ms)
+	# main-thread time of a rebuild (with force the cutting ran on the main thread too)
+	stats["rebuild_ms_max"] = maxf(float(stats["rebuild_ms_max"]), ms + (float(res.get("ms", 0.0)) if timed_with_gather else 0.0))
 
 
 func _rect_distance(v: VegSector, p: Vector2) -> float:
@@ -173,19 +257,9 @@ func _rect_distance(v: VegSector, p: Vector2) -> float:
 	return Vector2(clampf(p.x, r.position.x, r.end.x) - p.x, clampf(p.y, r.position.y, r.end.y) - p.y).length()
 
 
-## Collision cylinders on the nearest trunks (within COLLIDE_R, at most MAX_TRUNKS).
-func _place_trunks(p: Vector2, rows: Array) -> void:
-	var cand := []
-	for e in rows:
-		var k: float = VegLibrary.SPECIES[e[0]]["trunk"]
-		var buf: PackedFloat32Array = e[1]
-		for o in range(0, buf.size(), 12):
-			var q := Vector2(buf[o + 3], buf[o + 11])
-			var d := q.distance_to(p)
-			if d < COLLIDE_R:
-				var h := Vector3(buf[o + 1], buf[o + 5], buf[o + 9]).length()
-				cand.append([d, Vector3(q.x, buf[o + 7], q.y), maxf(k * h, 0.12)])
-	cand.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+## Collision cylinders on the nearest trunks (candidates within COLLIDE_R, nearest first, from
+## _gather_all; at most MAX_TRUNKS).
+func _place_trunks(cand: Array) -> void:
 	var n := mini(cand.size(), MAX_TRUNKS)
 	for q in MAX_TRUNKS:
 		var cs: CollisionShape3D = _trunks[q]
@@ -244,6 +318,7 @@ func _update_grass(p: Vector2, budget: int) -> void:
 			mi.multimesh.instance_count = buf.size() / 12
 			if buf.size() > 0:
 				mi.multimesh.buffer = buf
+			mi.visible = buf.size() > 0
 			total += buf.size() / 12
 		stats["grass"] = total
 		stats["grass_cells"] = _grass_cells.size()
@@ -504,7 +579,8 @@ static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows:
 	var r: Color = imp[0]
 	var b0 := float(sp["bands"][1]) / 10000.0 # drawn from where the lighter model ends (veg_impostor.gdshader)
 	var b1 := float(sp["bands"][2]) / 10000.0
-	buf.append_array(PackedFloat32Array([w, b0, 0.0, px, 0.0, hh, 0.0, y, 0.0, b1, w, pz, r.r, r.g, r.b, r.a]))
+	var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) # free basis entries: the picture's tint
+	buf.append_array(PackedFloat32Array([w, b0, tn.b, px, tn.r, hh, 0.0, y, tn.g, b1, w, pz, r.r, r.g, r.b, r.a]))
 
 
 ## Grass only within JUNCTION_SIGHT of a junction's centre (mask 2 where not already 1).

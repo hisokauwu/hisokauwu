@@ -15,6 +15,9 @@ const LOAD_RADIUS := 2600.0 ## sectors closer than this (to the truck) are built
 const KEEP_RADIUS := 3800.0 ## and freed beyond this
 const OVERVIEW_SPACING := 160.0
 const FRAME_BUDGET_US := 6000 ## main-thread time per frame for building sectors
+const AHEAD_DIST := 1500.0 ## look-ahead point in the direction of travel
+const AHEAD_EXTRA := 500.0 ## sectors are loaded this much further out ahead of the truck
+const AHEAD_STEP := 25.0 ## the direction of travel is taken over this distance
 
 var sdef: MasterSectorDefinition
 var model: MasterTerrainModel
@@ -28,6 +31,8 @@ var stats_stream := {"built": 0, "freed": 0, "max_job_ms": 0.0, "last_ms": 0.0, 
 var stats := {"trees": 0}
 var veg_chunks := [] ## every 1 km vegetation chunk built in this run: [local centre, trees, pines, its sector's trees and bushes by place] (tests, screenshots)
 var _focus := Vector2.ZERO
+var _ahead_from := Vector2(INF, INF)
+var _ahead_dir := Vector2.ZERO
 var _last_tile: MasterTileTerrain
 var _jobs := [] ## main-thread jobs of the sector being built
 var _jobs_for := Vector2i(-9999, -9999)
@@ -187,6 +192,17 @@ func wanted_sectors(local: Vector3, radius := LOAD_RADIUS) -> Array[Vector2i]:
 func stream(local: Vector3) -> void:
 	_focus = Vector2(local.x, local.z)
 	var wanted := wanted_sectors(local)
+	# ahead of the truck (direction of travel over the last AHEAD_STEP m) the sectors are loaded
+	# further out, after the ones around it: the far trees and the land ahead are there before
+	# they come into view
+	if _focus.distance_to(_ahead_from) > AHEAD_STEP:
+		_ahead_dir = (_focus - _ahead_from).normalized() if _ahead_from.x < INF else Vector2.ZERO
+		_ahead_from = _focus
+	if _ahead_dir != Vector2.ZERO:
+		var ahead := local + Vector3(_ahead_dir.x, 0.0, _ahead_dir.y) * AHEAD_DIST
+		for s in wanted_sectors(ahead, LOAD_RADIUS - AHEAD_DIST + AHEAD_EXTRA):
+			if not wanted.has(s):
+				wanted.append(s)
 	var needed := {}
 	for s in wanted:
 		_need(s, needed)

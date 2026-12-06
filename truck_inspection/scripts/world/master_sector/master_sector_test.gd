@@ -26,12 +26,17 @@ func run(p: WorldDrive) -> void:
 			shots = a.substr(14)
 	var only := ""
 	var bshots := ""
+	var mshots := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--mtonly="):
 			only = a.substr(9)
 		if a.begins_with("--vegshots="):
 			bshots = a.substr(11)
-	if bshots != "":
+		if a.begins_with("--medianshots="):
+			mshots = a.substr(14)
+	if mshots != "":
+		await median_shots(mshots)
+	elif bshots != "":
 		await veg_shots(bshots)
 	elif shots != "":
 		await master_shots(shots)
@@ -80,7 +85,9 @@ func checks_master() -> void:
 	test_sector_edges()
 	await test_surface_loaded()
 	test_no_buildings()
+	test_median_barrier()
 	test_vegetation()
+	await test_vegetation_lod()
 	test_performance()
 
 
@@ -277,11 +284,128 @@ func test_vegetation() -> void:
 		if c is MultiMeshInstance3D and (c as MultiMeshInstance3D).multimesh.instance_count > 0:
 			mm_nodes += 1
 	var vsec := maxi(int(reg.stats.get("veg_sectors", 0)), 1)
-	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds), near models %d, middle %d, grass %d in %d cells, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
-		float(reg.stats.get("veg_ms_sum", 0.0)) / vsec, float(reg.stats.get("veg_ms_max", 0.0)), float(vs.stats["rebuild_ms_max"]), int(vs.stats["rebuilds"]), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["grass"]), int(vs.stats["grass_cells"]), int(vs.stats["trunks"]), mm_nodes, far_nodes, far_inst])
-	check("vegetation: streamed with the sectors in a few dozen nodes (one per species and level, far pictures per 1 km chunk), ring rebuild under 12 ms",
-		mm_nodes <= 30 and far_nodes <= reg.tiles.size() * MasterVegetation.FAR_CHUNKS and float(vs.stats["rebuild_ms_max"]) < 12.0,
+	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds; on the worker thread max %.1f ms, put in place max %.1f ms), near models %d, middle %d, grass %d in %d cells, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
+		float(reg.stats.get("veg_ms_sum", 0.0)) / vsec, float(reg.stats.get("veg_ms_max", 0.0)), float(vs.stats["rebuild_ms_max"]), int(vs.stats["rebuilds"]), float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"]), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["grass"]), int(vs.stats["grass_cells"]), int(vs.stats["trunks"]), mm_nodes, far_nodes, far_inst])
+	check("vegetation: streamed with the sectors in few nodes (per species and level one per quadrant around the truck, far pictures per 1 km chunk), ring rebuild under 12 ms on the main thread",
+		mm_nodes <= 30 * MasterVegetation.QUADS and far_nodes <= reg.tiles.size() * MasterVegetation.FAR_CHUNKS and float(vs.stats["rebuild_ms_max"]) < 12.0,
 		"%d species meshes, %d far nodes for %d sectors, rebuild max %.1f ms" % [mm_nodes, far_nodes, reg.tiles.size(), float(vs.stats["rebuild_ms_max"])])
+
+
+## The levels of detail of the vegetation: (1) at every distance the levels of a species add up
+## to one whole tree (the cross-fade zones overlap exactly: never a gap, never two whole trees) and
+## the rings cut out of the sectors reach over the fade zones; (2) at a sector corner the rings
+## hold every instance of the ring once (none missing at the border, none twice); (3) driving at
+## 36, 90 and 144 km/h the rings are cut out on the worker thread and are never more than SLACK
+## m behind the truck, and the main thread only puts them in place.
+func test_vegetation_lod() -> void:
+	var vs := reg.veg_stream
+	reg.stream_now(truck.global_position)
+	# 1. bands
+	var worst := 0.0
+	var reach_bad := PackedStringArray()
+	var bands_txt := PackedStringArray()
+	for id in VegLibrary.SPECIES:
+		var lv: Array = VegLibrary.levels(id)
+		var last: Vector2 = lv[lv.size() - 1][0]
+		var lastf: Vector2 = lv[lv.size() - 1][1]
+		var d := 0.0
+		while d < last.y - lastf.y * 0.5:
+			var sum := 0.0
+			for e in lv:
+				sum += VegLibrary.band_keep(d, e[0], e[1])
+			worst = maxf(worst, absf(sum - 1.0))
+			d += 0.25
+		# rings (models, lighter copy): what _gather_all cuts out covers the shader's band
+		for k in mini(lv.size(), 2):
+			var b: Vector2 = lv[k][0]
+			var f: Vector2 = lv[k][1]
+			var r_in := 0.0 if k == 0 else b.x - VegLibrary.fade_width(b.x) * 0.5
+			var r_out := VegLibrary.reach(b.y)
+			if r_in > b.x - f.x * 0.5 + 0.01 or r_out < b.y + f.y * 0.5 - 0.01:
+				reach_bad.append(id)
+		if id in ["pine_a", "leafy_0_large", "bush_1_bush006", "grass_a"]:
+			var parts := PackedStringArray()
+			for e in lv:
+				parts.append("%.0f–%.0f m (fade %.0f/%.0f)" % [e[0].x, e[0].y, e[1].x, e[1].y])
+			bands_txt.append("%s: %s" % [id, ", ".join(parts)])
+	info("vegetation levels: " + "; ".join(bands_txt))
+	check("vegetation levels: at every distance the levels of each species make exactly one tree (cross-fade, no gap, no double); the rings cover the fade zones",
+		worst < 0.001 and reach_bad.is_empty(), "worst sum error %.4f; rings short: %s" % [worst, ", ".join(reach_bad)])
+	# 2. a sector corner
+	var tp := Vector2(truck.global_position.x, truck.global_position.z)
+	var corner := Vector2.INF
+	for s in vs.sectors:
+		var v: VegSector = vs.sectors[s]
+		for c in [v.origin, v.origin + Vector2(VegSector.CELL_M * VegSector.CELLS, 0), v.origin + Vector2(0, VegSector.CELL_M * VegSector.CELLS), v.origin + Vector2.ONE * VegSector.CELL_M * VegSector.CELLS]:
+			var n := 0
+			for s2 in vs.sectors:
+				if vs._rect_distance(vs.sectors[s2], c) < 1.0:
+					n += 1
+			if n == 4 and (corner == Vector2.INF or c.distance_to(tp) < corner.distance_to(tp)):
+				corner = c
+	var miss := 0
+	var dup := 0
+	var total := 0
+	if corner != Vector2.INF:
+		var res := vs._gather_all(corner, vs.sectors.values())
+		for id in ["pine_a", "leafy_0_large", "bush_1_bush006"]:
+			var lv: Array = VegLibrary.levels(id)
+			for k in 2:
+				var b: Vector2 = lv[k][0]
+				var f: Vector2 = lv[k][1]
+				var lo := 0.0 if k == 0 else b.x - f.x * 0.5
+				var hi := b.y + f.y * 0.5
+				var got := {}
+				for buf: PackedFloat32Array in res[id][k]:
+					for o in range(0, buf.size(), 12):
+						var q := Vector2(buf[o + 3], buf[o + 11])
+						var dd := q.distance_to(corner)
+						if dd >= lo and dd < hi:
+							if got.has(q):
+								dup += 1
+							got[q] = true
+				for s in vs.sectors:
+					var v: VegSector = vs.sectors[s]
+					if not v.xf.has(id):
+						continue
+					var xb: PackedFloat32Array = v.xf[id]
+					for o in range(0, xb.size(), 12):
+						var q := Vector2(xb[o + 3], xb[o + 11])
+						var dd := q.distance_to(corner)
+						if dd >= lo and dd < hi:
+							total += 1
+							if not got.has(q):
+								miss += 1
+	check("vegetation at a corner of 4 sectors: the rings (4 quadrants) hold every instance of their band once",
+		corner != Vector2.INF and total > 0 and miss == 0 and dup == 0, "corner %s, %d instances, %d missing, %d twice" % [corner, total, miss, dup])
+	# 3. driving at different speeds (the focus moves; frames go on)
+	var lag := 0.0
+	var parts := PackedStringArray()
+	vs.stats["apply_ms_max"] = 0.0
+	vs.stats["gather_ms_max"] = 0.0
+	var dir := Vector2(1, 0.4).normalized()
+	var was_streaming := md.streaming
+	md.streaming = false # only this loop moves the vegetation's focus
+	for kmh in [36.0, 90.0, 144.0]:
+		var v: float = kmh / 3.6
+		vs.update(Vector3(tp.x, truck.global_position.y, tp.y), true) # back at the start
+		var r0 := int(vs.stats["rebuilds"])
+		var p := tp
+		var d := 0.0
+		var lag_s := 0.0
+		while d < 500.0:
+			d += v / 60.0
+			p = tp + dir * d
+			vs.update(Vector3(p.x, truck.global_position.y, p.y))
+			await get_tree().process_frame
+			lag_s = maxf(lag_s, p.distance_to(vs.ring_p))
+		lag = maxf(lag, lag_s)
+		parts.append("%.0f km/h: %d rebuilds, rings at most %.1f m behind" % [kmh, int(vs.stats["rebuilds"]) - r0, lag_s])
+	md.streaming = was_streaming
+	vs.update(truck.global_position, true)
+	info("vegetation while driving: " + "; ".join(parts) + "; worker thread max %.1f ms, main thread max %.2f ms per rebuild" % [float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"])])
+	check("vegetation while driving (36/90/144 km/h): rings cut out on the worker thread, never more than %.0f m behind the truck, under 4 ms on the main thread" % (MasterVegetation.SLACK + 4.0),
+		lag <= MasterVegetation.SLACK + 4.0 and float(vs.stats["apply_ms_max"]) < 4.0, ", ".join(parts))
 
 
 ## The airport: every part is there, the landside road starts where S9 ends and reaches the
@@ -472,6 +596,78 @@ func test_junctions() -> void:
 		t_count += str(nr.get("kind", "")).count("T ")
 	check("junctions: %d (one per T of the graph's nodes: %d), each branch ends on the main road's paved edge, at its height" % [reg.junctions.size(), t_count],
 		reg.junctions.size() == t_count and t_count >= 8 and worst_gap < 1.0 and worst_h < 0.35, "worst edge gap %.2f m, worst height step %.2f m" % [worst_gap, worst_h])
+
+
+## Median barrier over the whole network: only the highways (A) have one; national, secondary and
+## rural roads none. Every opening in it is a junction's (the branch's mouth) or a designated
+## U-turn crossover (straight, flat, away from bridges and tunnels); never another hole. The
+## barrier slopes down at every opening instead of ending in a flat wall.
+func test_median_barrier() -> void:
+	var walls := PackedStringArray()
+	var random := PackedStringArray()
+	var bad_site := PackedStringArray()
+	var parts := PackedStringArray()
+	var km := 0.0
+	var n_junction := 0
+	var n_cross := 0
+	var longest := 0.0
+	for r: RoadPath in reg.roads:
+		var ranges := RoadBuilder.median_ranges(r)
+		if not r.profile.median_barrier:
+			if not ranges.is_empty():
+				walls.append(r.id)
+			continue
+		var m := 0.0
+		for rng in ranges:
+			m += r.row_s[rng.y] - r.row_s[rng.x]
+		km += m / 1000.0
+		# the openings: runs of NO_MEDIAN rows
+		var opens: Array[Vector2] = []
+		var i := 0
+		while i < r.rows():
+			if r.row_flags[i] & RoadPath.NO_MEDIAN:
+				var j := i
+				while j + 1 < r.rows() and r.row_flags[j + 1] & RoadPath.NO_MEDIAN:
+					j += 1
+				opens.append(Vector2(r.row_s[i], r.row_s[j]))
+				i = j + 1
+			else:
+				i += 1
+		var nj := 0
+		var nc := 0
+		var last := 0.0
+		for o in opens:
+			var mid := (o.x + o.y) * 0.5
+			longest = maxf(longest, o.x - last)
+			last = o.y
+			var kind := ""
+			for jn in reg.junctions:
+				if jn["main"] == r and absf(float(jn["s"]) - mid) < 80.0:
+					kind = "junction"
+			for c in reg.crossovers:
+				if c["road"] == r and absf(float(c["s"]) - mid) < 5.0:
+					kind = "crossover" if kind == "" else kind
+					if not reg._crossover_ok(r, float(c["s"])) or o.y - o.x > WorldRegion.CROSSOVER_LENGTH + 5.0:
+						bad_site.append("%s @%.0f" % [r.id, mid])
+			if kind == "junction":
+				nj += 1
+			elif kind == "crossover":
+				nc += 1
+			else:
+				random.append("%s %.0f-%.0f m" % [r.id, o.x, o.y])
+		longest = maxf(longest, r.length - last)
+		n_junction += nj
+		n_cross += nc
+		parts.append("%s %.1f km: barrier %.1f km, %d junction openings, %d U-turn crossovers" % [r.id, r.length / 1000.0, m / 1000.0, nj, nc])
+	info("median barrier: " + "; ".join(parts))
+	check("median barrier: only on the highways (none on N, S, R roads)", walls.is_empty(), ", ".join(walls))
+	check("median barrier: every opening is a junction or a designated U-turn crossover (no random holes)",
+		random.is_empty() and n_junction > 0, "%d junction openings, %d crossovers; other: %s" % [n_junction, n_cross, ", ".join(random)])
+	var low := RoadBuilder._median_scale(0.0, 0.0, 100.0) * RoadBuilder.MEDIAN_HEIGHT
+	var mid_h := RoadBuilder._median_scale(50.0, 0.0, 100.0) * RoadBuilder.MEDIAN_HEIGHT
+	check("median barrier: U-turn crossovers on straight, flat stretches away from bridges/tunnels; sloped ends (%.2f m at the opening, %.2f m after %.0f m)" % [low, mid_h, RoadBuilder.MEDIAN_TAPER],
+		n_cross > 0 and bad_site.is_empty() and low < 0.2 and is_equal_approx(mid_h, RoadBuilder.MEDIAN_HEIGHT),
+		"%d crossovers, %.1f km of barrier, longest closed stretch %.1f km; bad sites: %s" % [n_cross, km, longest / 1000.0, ", ".join(bad_site)])
 
 
 ## Roads that leave the test zone: the graph goes on into the neighbouring sectors; here they end
@@ -1107,6 +1303,60 @@ func _road_among(ids: Array, p: Vector2, r: float) -> Transform3D:
 
 
 ## A frame on the road nearest to local point p.
+## Photos of the median barrier (--medianshots=dir): a U-turn crossover from the road and from
+## above, its sloped barrier end close up, the opening at a highway junction, and a national
+## and a secondary road without any barrier.
+func median_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	md.streaming = false
+	info("median shots: %d crossovers, %d junctions" % [reg.crossovers.size(), reg.junctions.size()])
+	if not reg.crossovers.is_empty():
+		var c: Dictionary = reg.crossovers[0]
+		var r: RoadPath = c["road"]
+		var sc: float = c["s"]
+		var half := WorldRegion.CROSSOVER_LENGTH * 0.5
+		await _road_cam(dir, "m01_cambio_de_sentido.jpg", r, sc + 700.0, r.frame_at(sc - 75.0, 5.5).origin + Vector3(0, 4.5, 0), r.frame_at(sc + 10.0).origin)
+		await _road_cam(dir, "m02_cambio_de_sentido_aerea.jpg", r, sc + 700.0, r.frame_at(sc - 40.0, 40.0).origin + Vector3(0, 70.0, 0), r.frame_at(sc).origin)
+		await _road_cam(dir, "m03_extremo_en_rampa.jpg", r, sc + 700.0, r.frame_at(sc - half - 14.0, 2.6).origin + Vector3(0, 1.4, 0), r.frame_at(sc - half + 1.0).origin + Vector3(0, 0.2, 0))
+	for j in reg.junctions:
+		var main_r: RoadPath = j["main"]
+		if main_r.profile.median_barrier:
+			var sj: float = j["s"]
+			await _road_cam(dir, "m04_cruce_de_autopista.jpg", main_r, sj + 700.0, main_r.frame_at(sj - 90.0, 7.0).origin + Vector3(0, 7.0, 0), main_r.frame_at(sj + 5.0).origin)
+			break
+	var done := {}
+	for r: RoadPath in reg.roads:
+		var pname: String = r.profile.name
+		if r.profile.median_barrier or done.has(pname) or r.length < 1500.0 or pname not in ["main", "secondary"]:
+			continue
+		done[pname] = true
+		var sm := r.length * 0.5
+		await _road_cam(dir, "m05_carretera_%s_sin_muro.jpg" % ("nacional" if pname == "main" else "secundaria"), r, sm + 500.0, r.frame_at(sm - 60.0, 1.5).origin + Vector3(0, 3.5, 0), r.frame_at(sm + 40.0).origin + Vector3(0, 1.0, 0))
+	md.streaming = true
+
+
+## A photo from eye towards look (local 3D points); the truck is parked on road at s_truck.
+func _road_cam(dir: String, file: String, road: RoadPath, s_truck: float, eye: Vector3, look: Vector3) -> void:
+	for s in reg.tiles.keys():
+		if reg._distance(s, MasterSectorDefinition.to_master(eye)) > 3000.0:
+			reg._free_tile(s)
+	var xf := road.frame_at(clampf(s_truck, 0.0, road.length))
+	place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.6, 0)))
+	reg.stream_now(eye, 1500.0)
+	var cam := Camera3D.new()
+	cam.far = 9000.0
+	cam.fov = 60.0
+	main.add_child(cam)
+	cam.global_transform = Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
+	cam.current = true
+	await _ticks(8)
+	await shot(dir, file)
+	cam.queue_free()
+	main.camera.current = true
+
+
 func _road_xf_near(p: Vector2) -> Transform3D:
 	var best: RoadPath = reg.roads[0]
 	var bd := INF

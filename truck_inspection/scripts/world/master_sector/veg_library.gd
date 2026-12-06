@@ -11,26 +11,41 @@ extends RefCounted
 const DIR := "res://data/vegetation/"
 
 ## kind: pine / leafy / bush / plant / grass. h: height range (m). bands: [lod0 end, lod1 end,
-## impostor end] (m from the truck; 0 = that level is not drawn). trunk: collision radius per
-## metre of height (0 = no collision).
+## impostor end] (m from the truck; 0 = that level is not drawn). At each band end the two
+## levels cross-fade over fade_width(end) m centred on it. trunk: collision radius per metre of
+## height (0 = no collision).
+## Distances (measured, docs/informes/2026-12-06_optimizacion_vegetacion_mediana.md): the pines
+## are light (450–600 triangles) and keep their model to 90 m, the lighter copy to 260 m; the
+## leafy trees weigh 7 000–42 000 triangles (lighter copy 1 000–5 800), model to 22 m, copy to
+## 90 m. The pictures end at 2.4 km and are gone (dissolved) by 2.55 km, inside the 2.6 km of
+## loaded sectors, so no tree appears at the edge of a sector being loaded.
 const SPECIES := {
-	"pine_a": {"kind": "pine", "h": [13.0, 22.0], "bands": [70.0, 200.0, 3200.0], "trunk": 0.018},
-	"pine_b": {"kind": "pine", "h": [12.0, 21.0], "bands": [70.0, 200.0, 3200.0], "trunk": 0.018},
-	"pine_c": {"kind": "pine", "h": [11.0, 19.0], "bands": [70.0, 200.0, 3200.0], "trunk": 0.018},
-	"leafy_0_large": {"kind": "leafy", "h": [16.0, 23.0], "bands": [22.0, 80.0, 3200.0], "trunk": 0.022},
-	"leafy_1_large001": {"kind": "leafy", "h": [15.0, 22.0], "bands": [22.0, 80.0, 3200.0], "trunk": 0.022},
-	"leafy_1_large009": {"kind": "leafy", "h": [15.0, 21.0], "bands": [22.0, 80.0, 3200.0], "trunk": 0.024},
-	"leafy_0_medium010": {"kind": "leafy", "h": [10.0, 15.0], "bands": [22.0, 80.0, 3200.0], "trunk": 0.022},
-	"leafy_0_medium011": {"kind": "leafy", "h": [8.0, 13.0], "bands": [22.0, 80.0, 3200.0], "trunk": 0.022},
-	"leafy_1_medium002": {"kind": "leafy", "h": [9.0, 14.0], "bands": [22.0, 80.0, 3200.0], "trunk": 0.02},
-	"bush_1_bush006": {"kind": "bush", "h": [1.6, 3.2], "bands": [24.0, 70.0, 700.0], "trunk": 0.0},
-	"yellow_plant": {"kind": "plant", "h": [1.0, 2.0], "bands": [40.0, 110.0, 0.0], "trunk": 0.0},
-	"small_plant": {"kind": "plant", "h": [0.6, 1.3], "bands": [40.0, 90.0, 0.0], "trunk": 0.0},
-	"grass_a": {"kind": "grass", "h": [0.35, 0.75], "bands": [55.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_b": {"kind": "grass", "h": [0.35, 0.8], "bands": [55.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_c": {"kind": "grass", "h": [0.3, 0.7], "bands": [55.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_d": {"kind": "grass", "h": [0.3, 0.7], "bands": [55.0, 0.0, 0.0], "trunk": 0.0},
+	"pine_a": {"kind": "pine", "h": [13.0, 22.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
+	"pine_b": {"kind": "pine", "h": [12.0, 21.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
+	"pine_c": {"kind": "pine", "h": [11.0, 19.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
+	"leafy_0_large": {"kind": "leafy", "h": [16.0, 23.0], "bands": [22.0, 90.0, 2400.0], "trunk": 0.022},
+	"leafy_1_large001": {"kind": "leafy", "h": [15.0, 22.0], "bands": [22.0, 90.0, 2400.0], "trunk": 0.022},
+	"leafy_1_large009": {"kind": "leafy", "h": [15.0, 21.0], "bands": [22.0, 90.0, 2400.0], "trunk": 0.024},
+	"leafy_0_medium010": {"kind": "leafy", "h": [10.0, 15.0], "bands": [22.0, 90.0, 2400.0], "trunk": 0.022},
+	"leafy_0_medium011": {"kind": "leafy", "h": [8.0, 13.0], "bands": [22.0, 90.0, 2400.0], "trunk": 0.022},
+	"leafy_1_medium002": {"kind": "leafy", "h": [9.0, 14.0], "bands": [22.0, 90.0, 2400.0], "trunk": 0.02},
+	"bush_1_bush006": {"kind": "bush", "h": [1.6, 3.2], "bands": [26.0, 80.0, 700.0], "trunk": 0.0},
+	"yellow_plant": {"kind": "plant", "h": [1.0, 2.0], "bands": [45.0, 120.0, 0.0], "trunk": 0.0},
+	"small_plant": {"kind": "plant", "h": [0.6, 1.3], "bands": [40.0, 100.0, 0.0], "trunk": 0.0},
+	"grass_a": {"kind": "grass", "h": [0.35, 0.75], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_b": {"kind": "grass", "h": [0.35, 0.8], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_c": {"kind": "grass", "h": [0.3, 0.7], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_d": {"kind": "grass", "h": [0.3, 0.7], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
 }
+## Colour factor of the far pictures per kind (1 = the picture as rendered). Measured under the
+## game's sun and sky (four sun directions, 150 m): with the leaves lit along their own card
+## normals the models came out at half the brightness of the pictures, so every change of level
+## changed colour; the leaves are now lit more like a crown (foliage_cut.gdshader). The pines
+## then match their pictures; the leafy pictures are still a little lighter (about 0.8–0.9 of
+## the model's brightness), corrected here.
+const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.85, 0.87, 0.92), "bush": Color(0.86, 0.86, 0.95)}
+## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; grass and plants: 0).
+const CROWN_LIGHT := 0.8
 const PINES := ["pine_a", "pine_b", "pine_c"]
 const LEAFY := ["leafy_0_large", "leafy_1_large001", "leafy_1_large009", "leafy_0_medium010", "leafy_0_medium011", "leafy_1_medium002"]
 const BUSHES := ["bush_1_bush006", "yellow_plant", "small_plant"]
@@ -67,7 +82,9 @@ static func load_all() -> void:
 			if src == null or b1 <= b0:
 				lods.append(null)
 				continue
-			lods.append(_with_band(src, Vector2(b0, b1), cut, opaque))
+			var fd := Vector2(fade_width(b0) if b0 > 0.0 else 0.0, fade_width(b1))
+			var crown := CROWN_LIGHT if SPECIES[id]["kind"] in ["pine", "leafy", "bush"] else 0.0
+			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown))
 		meshes[id] = lods
 		var imp: Dictionary = info.get(id, {}).get("impostor", {})
 		if not imp.is_empty():
@@ -82,7 +99,7 @@ static func load_all() -> void:
 
 ## A copy of the mesh whose materials draw only in the band (m from the truck): the model's own
 ## textures and colours on the foliage shaders.
-static func _with_band(src: ArrayMesh, band: Vector2, cut: Shader, opaque: Shader) -> ArrayMesh:
+static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader, opaque: Shader, crown := 0.0) -> ArrayMesh:
 	var out := src.duplicate() as ArrayMesh
 	for s in out.get_surface_count():
 		var m := src.surface_get_material(s)
@@ -101,7 +118,9 @@ static func _with_band(src: ArrayMesh, band: Vector2, cut: Shader, opaque: Shade
 			sm.set_shader_parameter("roughness", clampf(bm.roughness, 0.5, 1.0))
 			if leaf:
 				sm.set_shader_parameter("alpha_cut", bm.alpha_scissor_threshold)
+				sm.set_shader_parameter("crown_light", crown)
 		sm.set_shader_parameter("band", band)
+		sm.set_shader_parameter("fade", fade)
 		out.surface_set_material(s, sm)
 		materials.append(sm)
 	return out
@@ -121,6 +140,42 @@ static func _quad() -> ArrayMesh:
 	# the shader turns the quad: a big box so it is never culled while it faces another way
 	m.custom_aabb = AABB(Vector3(-0.6, 0, -0.6), Vector3(1.2, 1.0, 1.2))
 	return m
+
+
+## Width (m) of the cross-fade zone centred on a band end at distance d: 15 % of it, 4–300 m
+## (the same formula is in veg_impostor.gdshader). In the zone both levels are drawn (each a
+## part of the pixels), so it is kept narrow.
+static func fade_width(d: float) -> float:
+	return clampf(d * 0.15, 4.0, 300.0)
+
+
+## How much of an instance at distance d a level with band b and fade widths f draws (0..1): the
+## same rule as veg_band_keep in materials/world/veg_dither.gdshaderinc (used by the tests).
+static func band_keep(d: float, b: Vector2, f: Vector2) -> float:
+	var k_in := 1.0
+	if b.x > 0.0:
+		k_in = clampf((d - (b.x - 0.5 * f.x)) / f.x, 0.0, 1.0) if f.x > 0.0 else (1.0 if d >= b.x else 0.0)
+	var k_out := clampf(((b.y + 0.5 * f.y) - d) / f.y, 0.0, 1.0) if f.y > 0.0 else (1.0 if d < b.y else 0.0)
+	return minf(k_in, k_out)
+
+
+## The levels of a species: [band, fade] per level drawn (models, lighter copy, picture).
+static func levels(id: String) -> Array:
+	var bands: Array = SPECIES[id]["bands"]
+	var out := []
+	var start := 0.0
+	for k in 3:
+		var e := float(bands[k])
+		if e <= start:
+			break
+		out.append([Vector2(start, e), Vector2(fade_width(start) if start > 0.0 else 0.0, fade_width(e))])
+		start = e
+	return out
+
+
+## Outer reach of a band ending at d (the fade zone's far half included).
+static func reach(d: float) -> float:
+	return d + fade_width(d) * 0.5
 
 
 static func set_focus(p: Vector3) -> void:

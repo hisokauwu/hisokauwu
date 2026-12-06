@@ -18,6 +18,7 @@ var junctions: Array[Dictionary] = []
 var lay_bys: Array[Dictionary] = []
 var pads: Array[Dictionary] = []
 var flat_sections := {} ## road id -> Array[Vector2(s0, s1)]
+var crossovers: Array[Dictionary] = [] ## {"road", "s"}: designated U-turn openings in the median barrier
 var tunnels: Array[Dictionary] = [] ## {"road", "s0", "s1"} as requested; the built span is trimmed to real rock cover
 const TUNNEL_COVER := 9.0 ## a portal sits where at least this much ground lies above the road
 const RIVER_CLEARANCE := 10.5 ## road surface above the water where a road crosses a river
@@ -289,6 +290,68 @@ func add_junction(main: RoadPath, s: float, side: int, branch: RoadPath, at_star
 	junctions.append({"main": main, "s": s, "side": side, "branch": branch, "at_start": at_start, "radius": radius})
 
 
+## Designated U-turn openings in the median barrier of divided roads: the barrier already opens at
+## every junction; between them, where the barrier would run on for more than CROSSOVER_EVERY m,
+## one opening (CROSSOVER_LENGTH m of paved median) at the safest place of the stretch: straight
+## (radius over CROSSOVER_MIN_RADIUS within ±150 m), level (grade under 4 %), away from bridges,
+## tunnels and junctions (sight distance both ways). Never at random: none where no place is safe.
+const CROSSOVER_EVERY := 6000.0
+const CROSSOVER_SEARCH := 2500.0 ## the opening is looked for this far around the stretch's middle
+const CROSSOVER_LENGTH := 40.0
+const CROSSOVER_MIN_RADIUS := 1500.0
+const CROSSOVER_CLEAR := 300.0 ## from a bridge, a tunnel or the road's ends
+
+
+func _add_crossovers(r: RoadPath) -> void:
+	if not r.profile.median_barrier or r.length < CROSSOVER_EVERY:
+		return
+	# the openings there are already (junctions), in order
+	var open: Array[float] = [0.0]
+	for sp in r.spans:
+		if sp["kind"] == "median_gap":
+			open.append((float(sp["from"]) + float(sp["to"])) * 0.5)
+	open.append(r.length)
+	open.sort()
+	for k in open.size() - 1:
+		var a: float = open[k]
+		var b: float = open[k + 1]
+		var n := int(floor((b - a) / CROSSOVER_EVERY))
+		for q in n:
+			# one opening near each of n evenly spaced targets in the stretch
+			var target := a + (b - a) * (q + 1) / (n + 1)
+			var best := -1.0
+			var best_score := INF
+			var s := maxf(target - CROSSOVER_SEARCH * 0.5, a + 1500.0)
+			while s <= minf(target + CROSSOVER_SEARCH * 0.5, b - 1500.0):
+				if _crossover_ok(r, s):
+					var score := absf(s - target)
+					if score < best_score:
+						best_score = score
+						best = s
+				s += 50.0
+			if best >= 0.0:
+				r.add_span("median_gap", best - CROSSOVER_LENGTH * 0.5, best + CROSSOVER_LENGTH * 0.5)
+				crossovers.append({"road": r, "s": best})
+
+
+func _crossover_ok(r: RoadPath, s: float) -> bool:
+	if s < CROSSOVER_CLEAR or s > r.length - CROSSOVER_CLEAR:
+		return false
+	var t := -150.0
+	while t <= 150.0:
+		var ev := r.eval_xz(clampf(s + t, 0.0, r.length))
+		if absf(float(ev[2])) > 1.0 / CROSSOVER_MIN_RADIUS:
+			return false
+		if absf(r.grade_at(clampf(s + t, 0.0, r.length))) > 0.04:
+			return false
+		t += 25.0
+	for sp in r.spans:
+		var kind: String = sp["kind"]
+		if kind in ["bridge", "tunnel"] and float(sp["to"]) > s - CROSSOVER_CLEAR and float(sp["from"]) < s + CROSSOVER_CLEAR:
+			return false
+	return true
+
+
 ## The road keeps one height from s0 to s1 (lay-bys, junction approaches).
 func add_flat_section(r: RoadPath, s0: float, s1: float) -> void:
 	if r.id not in flat_sections:
@@ -502,6 +565,7 @@ func _profile(r: RoadPath) -> void:
 	r.set_profile(sk)
 	_auto_bridges(r)
 	_trim_tunnels(r)
+	_add_crossovers(r)
 	r.build_rows()
 	r.row_ground.resize(r.rows())
 	for i in r.rows():

@@ -626,31 +626,129 @@ static func median_ranges(road: RoadPath) -> Array[Vector2i]:
 	return out
 
 
-## Median barrier rows start..stop (one furniture chunk) into md, with end caps at the gaps, and
-## its collision boxes into body (barrier layer). Part of the furniture chunk meshes: no extra nodes.
+## Median barrier rows start..stop (one furniture chunk) into md, and its collision boxes into body
+## (barrier layer). At each opening (junctions, U-turn crossovers) the barrier does not stop with
+## a flat wall: it slopes down to MEDIAN_END_HEIGHT over MEDIAN_TAPER m (a ramped end, as on real
+## concrete barriers), then a low end face. Part of the furniture chunk meshes: no extra nodes.
+const MEDIAN_TAPER := 8.0
+const MEDIAN_END_HEIGHT := 0.12
+
+
 func _median_chunk(md: MeshData, body: StaticBody3D, road: RoadPath, ranges: Array[Vector2i], start: int, stop: int) -> void:
 	for rng in ranges:
 		var a := maxi(rng.x, start)
 		var b := mini(rng.y, stop)
 		if b <= a:
 			continue
-		_extrude(md, road, a, b, MEDIAN_PROFILE, 1, 0.0)
-		if a == rng.x:
-			_median_cap(md, road, a, -1)
-		if b == rng.y:
-			_median_cap(md, road, b, 1)
-		_barrier_boxes(body, road, a, b, 0.0, 0.5, MEDIAN_HEIGHT)
+		# the barrier's whole run (beyond this piece if the road is a sector piece): only its real
+		# ends at an opening or the road's end slope down, never a sector border
+		var run := _median_run(road, rng)
+		var s0 := run.x
+		var s1 := run.y
+		var hf := PackedFloat32Array()
+		for i in range(a, b + 1):
+			hf.append(_median_scale(road.row_s[i], s0, s1))
+		_extrude_scaled(md, road, a, b, MEDIAN_PROFILE, hf)
+		if a == rng.x and road.row_s[a] - s0 < 0.5:
+			_median_cap(md, road, a, -1, hf[0])
+		if b == rng.y and s1 - road.row_s[b] < 0.5:
+			_median_cap(md, road, b, 1, hf[hf.size() - 1])
+		# collision: full height, lower boxes on the sloped ends
+		var i := a
+		while i < b:
+			var j := mini(i + 4, b)
+			var h := MEDIAN_HEIGHT * minf(hf[i - a], hf[j - a])
+			_barrier_boxes(body, road, i, j, 0.0, 0.5, maxf(h, 0.25))
+			i = j
 		stats["median_m"] += road.row_s[b] - road.row_s[a]
 
 
-## Flat end of the median barrier at row i, facing dir (-1 back, +1 forward along the road).
-func _median_cap(md: MeshData, road: RoadPath, i: int, dir: int) -> void:
+## s range (in road's own s) of the whole barrier run that rows rng belong to. For a RoadPiece the
+## run is followed into the parent road's rows; on a closed road it wraps around.
+static func _median_run(road: RoadPath, rng: Vector2i) -> Vector2:
+	var src: RoadPath = road
+	var off := 0
+	var s_off := 0.0
+	if road is RoadPiece:
+		src = road.parent_road
+		off = road.first_row
+		s_off = road.s_offset
+	var n := src.rows()
+	var i0 := rng.x + off
+	var i1 := rng.y + off
+	var back := 0.0
+	var k := i0
+	for _step in n:
+		var p := k - 1
+		if p < 0:
+			if not src.closed:
+				break
+			p = n - 1
+		if src.row_flags[p] & RoadPath.NO_MEDIAN:
+			break
+		var d := src.row_s[k] - src.row_s[p]
+		back += d if d > 0.0 else 0.0
+		k = p
+		if back > MEDIAN_TAPER * 2.0:
+			break
+	var fwd := 0.0
+	k = i1
+	for _step in n:
+		var q := k + 1
+		if q >= n:
+			if not src.closed:
+				break
+			q = 0
+		if src.row_flags[q] & RoadPath.NO_MEDIAN:
+			break
+		var d := src.row_s[q] - src.row_s[k]
+		fwd += d if d > 0.0 else 0.0
+		k = q
+		if fwd > MEDIAN_TAPER * 2.0:
+			break
+	return Vector2(src.row_s[i0] - s_off - back, src.row_s[i1] - s_off + fwd)
+
+
+## Height factor of the barrier at s in a run s0..s1 (1 in the middle, sloping at the ends).
+static func _median_scale(s: float, s0: float, s1: float) -> float:
+	var e := minf(s - s0, s1 - s)
+	var lo := MEDIAN_END_HEIGHT / MEDIAN_HEIGHT
+	return lerpf(lo, 1.0, clampf(e / MEDIAN_TAPER, 0.0, 1.0))
+
+
+## Like _extrude (side 1, no offset), the profile's heights scaled per row by hf.
+func _extrude_scaled(md: MeshData, road: RoadPath, r0: int, r1: int, profile: Array, hf: PackedFloat32Array) -> void:
+	for k in profile.size() - 1:
+		var base := md.verts.size()
+		for i in range(r0, r1 + 1):
+			var f := hf[i - r0]
+			var pa: Vector2 = profile[k]
+			var pb: Vector2 = profile[k + 1]
+			pa.y = pa.y * f if pa.y > 0.0 else pa.y
+			pb.y = pb.y * f if pb.y > 0.0 else pb.y
+			var d := pb - pa
+			var n2 := Vector2(-d.y, d.x).normalized()
+			var rt := road.row_right[i]
+			var up := road.row_up[i]
+			var c := road.row_pos[i]
+			var nrm := (rt * n2.x + up * n2.y).normalized()
+			md.add_vertex(c + rt * pa.x + up * pa.y, nrm)
+			md.add_vertex(c + rt * pb.x + up * pb.y, nrm)
+		for i in range(r1 - r0):
+			var q := base + i * 2
+			var nrm := md.normals[q]
+			PropMeshes.tri_facing(md, q, q + 1, q + 3, nrm)
+			PropMeshes.tri_facing(md, q, q + 3, q + 2, nrm)
+
+
+## End face of the median barrier at row i (height factor f), facing dir (-1 back, +1 forward).
+func _median_cap(md: MeshData, road: RoadPath, i: int, dir: int, f := 1.0) -> void:
 	var rt := road.row_right[i]
 	var up := road.row_up[i]
 	var nrm := road.row_tan[i] * dir
 	var base := md.verts.size()
 	for p: Vector2 in MEDIAN_PROFILE:
-		md.add_vertex(road.row_pos[i] + rt * p.x + up * p.y, nrm)
+		md.add_vertex(road.row_pos[i] + rt * p.x + up * (p.y * f if p.y > 0.0 else p.y), nrm)
 	for t in MEDIAN_PROFILE.size() - 2:
 		PropMeshes.tri_facing(md, base, base + t + 1, base + t + 2, nrm)
 

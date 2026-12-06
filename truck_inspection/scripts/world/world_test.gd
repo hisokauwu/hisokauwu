@@ -1447,7 +1447,7 @@ func test_median_barrier() -> void:
 			s += 10.0
 		check("road '%s': median barrier continuous, on the axis, open at the junctions" % r.id,
 			missed == 0 and off_axis == 0 and gap_hits == 0,
-			"%d rays, %d missing, %d off the axis, %d gaps blocked %s; %.0f m of barrier" % [rays, missed, off_axis, gap_hits, first, wd.region.road_builder.stats["median_m"]])
+			"%d rays, %d missing, %d off the axis, %d gaps blocked %s; %.0f m of barrier, %d U-turn crossovers, road %.0f m" % [rays, missed, off_axis, gap_hits, first, wd.region.road_builder.stats["median_m"], wd.region.crossovers.filter(func(c: Dictionary) -> bool: return c["road"] == r).size(), r.length])
 		# every junction on this road has a gap at least the branch width plus both corner radii
 		var short := ""
 		for jn in wd.region.junctions:
