@@ -407,8 +407,8 @@ func _strip(a: Vector2, b: Vector2, w: float, lift: float) -> void:
 			md.add_vertex(Vector3(v.x, t.height_at(v.x, v.y) + lift, v.y), Vector3.UP, Vector2(sg * w * 0.5, ln * q / n), Color.WHITE)
 		if q > 0:
 			var i := base + (q - 1) * 2
-			md.add_tri(i, i + 1, i + 3)
-			md.add_tri(i, i + 3, i + 2)
+			md.add_tri(i, i + 3, i + 1) # clockwise seen from above (front face)
+			md.add_tri(i, i + 2, i + 3)
 	_block_strip(a, b, w * 0.5 + 2.0)
 
 
