@@ -121,3 +121,7 @@ Están en `docs/screenshots/edificios_2026-12-06/`:
 
 ## Mensaje para copiar
 > Fase 1 de edificios lista. Ya uso mis 3 paquetes como base: 818 torres, 1552 edificios de ladrillo y 99 manzanas en el recorrido de prueba. He puesto una cuadrícula de calles en las zonas urbanas y accesos asfaltados al 94 % de los edificios. El aeropuerto está completo: terminal, torre, hangares, carga, aviones, aparcamientos, luces y marcas. Pruebas: mastertest 31/31, drivetest 197/197 y worldtest 122/122. Pendiente: probar en el Infinix y arreglar las líneas de borde (A) y las aperturas de la mediana (B) cuando dé el visto bueno a los edificios.
+
+## CI (compilación en línea)
+- Commit d6aa13d: **éxito**. Las pruebas en línea han pasado y el APK está generado.
+- Enlace: https://github.com/hisokauwu/hisokauwu/actions/runs/47586900643 (el APK está en "Artifacts").
