@@ -202,3 +202,7 @@ Están en `docs/screenshots/optimizacion_2026-12-06/`. Las de antes están en `d
 
 ## Mensaje para copiar
 > He arreglado el parpadeo de los árboles. Cuando un árbol cambia de nivel ya no salta, se funde poco a poco. Los modelos y las fotos lejanas tienen ahora el mismo color. Las fotos lejanas ya no aparecen ni desaparecen de golpe. Los pinos se ven completos hasta 90 m y con copia ligera hasta 260 m. Los árboles lejanos llegan a 2,4 km y se desvanecen antes del borde de carga. La vegetación se calcula en otro hilo, y por eso las vistas de conducción cuestan lo mismo que antes. En la mediana hay 6 cambios de sentido en tramos rectos y llanos, y la mediana baja en rampa en cada apertura. Las carreteras nacionales, secundarias y rurales no tienen muro. Pruebas: mastertest 41/41, drivetest 197/197 y worldtest 122/122. Falta probarlo en el Infinix GT30 Pro.
+
+## CI (compilación en línea)
+- Commit af8c3f4: **éxito**. Las pruebas en línea han pasado y el APK está generado (157 MB).
+- Enlace: https://github.com/hisokauwu/hisokauwu/actions/runs/47611024203 (el APK está en "Artifacts").
