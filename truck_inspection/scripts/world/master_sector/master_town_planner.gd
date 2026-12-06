@@ -23,6 +23,9 @@ const CELL := 8 ## grid vertices between urban sites (64 m)
 const FARM_CELL := 32 ## grid vertices between farm candidates (256 m)
 const ROAD_CELL := 64.0 ## grid of road samples for the access roads
 const ACCESS_MAX := 260.0 ## no access road longer than this (m)
+const STREET := 128.0 ## town streets on a master-aligned grid (continuous across sectors)
+const STREET_W := 7.0
+const STREET_STEP := 4.0
 
 var t: MasterTileTerrain
 var set: BuildingSet
@@ -31,6 +34,7 @@ var places: Array
 var rng := RandomNumberGenerator.new()
 var placed := [] ## [centre Vector2, radius]
 var road_grid := {} ## Vector2i -> [[Vector2 centre, half paved width]] (roads, then the access roads)
+var street_grid := {} ## Vector2i -> [[Vector2, half width]]: the town streets (buildings keep off)
 var requests := [] ## access roads to lay: [p, yaw, footprint, width, index in placed]
 
 
@@ -57,6 +61,7 @@ static func plan(p_t: MasterTileTerrain, p_paved: Array, p_places: Array, roads:
 func _run() -> void:
 	t.blocked.resize(t.n * t.n)
 	t.blocked.fill(0)
+	_streets()
 	for j in range(4, t.n - 4, CELL):
 		for i in range(4, t.n - 4, CELL):
 			var k := j * t.n + i
@@ -83,7 +88,7 @@ func _run() -> void:
 			var p := Vector2(t.origin.x + (i + rng.randf_range(-6.0, 6.0)) * t.spacing, t.origin.y + (j + rng.randf_range(-6.0, 6.0)) * t.spacing)
 			if t.distance_to_road(p.x, p.y) < 30.0: # (road_dist is only known up to ~60 m from a road)
 				continue
-			_place(p, Vector2(55.0, 40.0), 26.0, func(xf: Transform3D) -> void: BuildingKit.farm(set, xf, rng), false, 4.0)
+			_place(p, Vector2(80.0, 56.0), 26.0, func(xf: Transform3D) -> void: BuildingKit.farm(set, xf, rng), false, 4.0)
 	_lay_access()
 
 
@@ -225,10 +230,17 @@ func _place(p: Vector2, fp: Vector2, setback: float, make: Callable, pave := fal
 	var need := fp.y * 0.5 + setback
 	if rd < need:
 		p -= front * (need - rd + 2.0)
+	# and `setback` metres from the nearest town street
+	var ns := _nearest_in(street_grid, p, need + STREET_W)
+	if not ns.is_empty():
+		var away: Vector2 = p - (ns[0] as Vector2)
+		var ds := away.length() - float(ns[1])
+		if ds < need and away.length() > 0.1:
+			p += away.normalized() * (need - ds + 1.0)
 	var radius := fp.length() * 0.5
 	if not t.rect().grow(-radius - 4.0).has_point(p):
 		return # stays inside its sector (the neighbour plans its own side)
-	if not _free(p, radius, setback * 0.5):
+	if not _free(p, radius, setback * 0.5) or not _street_clear(p, yaw, fp, 2.0):
 		return
 	var xf := _ground_xf(p, yaw, fp)
 	if xf == Transform3D():
@@ -271,13 +283,12 @@ func _face_road(p: Vector2) -> float:
 
 # ------------------------------------------------------------------ access roads
 
-## Road centre samples near the sector (every row of each road but the highways, bridges and
-## tunnels: no driveway joins those), in a 64 m grid.
+## Road centre samples near the sector (every 2nd row of each road but on bridges and in tunnels:
+## no access road joins those), in a 64 m grid. A divided road is joined at its outer edge (in and
+## out to the right, the median barrier stays closed).
 func _sample_roads(roads: Array) -> void:
 	var box := t.rect().grow(ACCESS_MAX + 80.0)
 	for r: RoadPath in roads:
-		if r.profile.median_barrier:
-			continue
 		var hw := r.profile.paved_half_width()
 		for i in range(0, r.row_pos.size(), 2):
 			if (r.row_flags[i] & (RoadPath.BRIDGE | RoadPath.TUNNEL)) != 0:
@@ -293,13 +304,17 @@ func _sample_roads(roads: Array) -> void:
 
 ## [centre Vector2, half paved width] of the nearest usable road sample within max_d, or [].
 func _nearest_road(p: Vector2, max_d: float) -> Array:
+	return _nearest_in(road_grid, p, max_d)
+
+
+func _nearest_in(grid: Dictionary, p: Vector2, max_d: float) -> Array:
 	var best := []
 	var bd := max_d
 	var c := Vector2i(floori(p.x / ROAD_CELL), floori(p.y / ROAD_CELL))
 	var reach := ceili(max_d / ROAD_CELL)
 	for dz in range(-reach, reach + 1):
 		for dx in range(-reach, reach + 1):
-			for e in road_grid.get(c + Vector2i(dx, dz), []):
+			for e in grid.get(c + Vector2i(dx, dz), []):
 				var d := (e[0] as Vector2).distance_to(p) - float(e[1])
 				if d < bd:
 					bd = d
@@ -310,6 +325,10 @@ func _nearest_road(p: Vector2, max_d: float) -> Array:
 ## The access roads as a network: the buildings nearest to a road are joined first, each new
 ## access road becomes something the next ones can join (a building far from the roads of the
 ## map joins its neighbour's access road); two passes.
+func _why(reason: String) -> void:
+	set.access_fail[reason] = int(set.access_fail.get(reason, 0)) + 1
+
+
 func _lay_access() -> void:
 	var todo := []
 	for r in requests:
@@ -332,6 +351,7 @@ func _lay_access() -> void:
 func _access(p: Vector2, yaw: float, fp: Vector2, w: float, own: int) -> bool:
 	var nr := _nearest_road(p, ACCESS_MAX + fp.length() * 0.5)
 	if nr.is_empty():
+		_why("no road within reach")
 		return false
 	var c: Vector2 = nr[0]
 	var hw: float = nr[1]
@@ -347,6 +367,8 @@ func _access(p: Vector2, yaw: float, fp: Vector2, w: float, own: int) -> bool:
 	var b := c - d.normalized() * (hw - 0.3) # just onto the paved edge
 	var ln := a.distance_to(b)
 	if ln < 2.0 or ln > ACCESS_MAX or (b - a).dot(d) <= 0.0:
+		if ln >= 2.0:
+			_why("too long" if ln > ACCESS_MAX else "road behind the wall")
 		return ln < 2.0 # already touching
 	var dir := (b - a) / ln
 	# no other building in the way, dry ground
@@ -356,36 +378,119 @@ func _access(p: Vector2, yaw: float, fp: Vector2, w: float, own: int) -> bool:
 		var c2: Vector2 = placed[q][0]
 		var cp := Geometry2D.get_closest_point_to_segment(c2, a, b)
 		if cp.distance_to(c2) < float(placed[q][1]) * 0.75 + w * 0.5:
+			_why("a building in the way")
 			return false
 	var n := maxi(int(ceilf(ln / 4.0)), 1)
 	for q in n + 1:
 		if _sdf_at(a + dir * ln * q / n) < 4.0:
+			_why("water")
 			return false
+	_strip(a, b, w, 0.12 + float(set.access_count % 3) * 0.008) # where two meet, one is on top (no flicker)
+	set.access_m += ln
+	set.access_count += 1
+	_add_samples(road_grid, a, b, w * 0.5, 6.0) # the next buildings can join this access road
+	return true
+
+
+## An asphalt strip from a to b, w metres wide, draped on the terrain `lift` metres above it.
+func _strip(a: Vector2, b: Vector2, w: float, lift: float) -> void:
+	var ln := a.distance_to(b)
+	var dir := (b - a) / ln
+	var n := maxi(int(ceilf(ln / 4.0)), 1)
 	var side := Vector2(-dir.y, dir.x) * w * 0.5
 	var md := set.streets
 	var base := md.vertex_count()
-	var lift := 0.14 + float(set.access_count % 4) * 0.012 # where two meet, one is on top (no flicker)
 	for q in n + 1:
 		var m := a + dir * ln * q / n
-		for s in [-1.0, 1.0]:
-			var v: Vector2 = m + side * s
-			md.add_vertex(Vector3(v.x, t.height_at(v.x, v.y) + lift, v.y), Vector3.UP, Vector2(s * w * 0.5, ln * q / n), Color.WHITE)
+		for sg in [-1.0, 1.0]:
+			var v: Vector2 = m + side * sg
+			md.add_vertex(Vector3(v.x, t.height_at(v.x, v.y) + lift, v.y), Vector3.UP, Vector2(sg * w * 0.5, ln * q / n), Color.WHITE)
 		if q > 0:
 			var i := base + (q - 1) * 2
 			md.add_tri(i, i + 1, i + 3)
 			md.add_tri(i, i + 3, i + 2)
 	_block_strip(a, b, w * 0.5 + 2.0)
-	set.access_m += ln
-	set.access_count += 1
-	# the next buildings can join this access road
+
+
+func _add_samples(grid: Dictionary, a: Vector2, b: Vector2, hw: float, step: float) -> void:
+	var ln := a.distance_to(b)
 	var sk := 0.0
-	while sk <= ln:
-		var q2 := a + dir * sk
-		var key := Vector2i(floori(q2.x / ROAD_CELL), floori(q2.y / ROAD_CELL))
-		if not road_grid.has(key):
-			road_grid[key] = []
-		road_grid[key].append([q2, w * 0.5])
-		sk += 6.0
+	while true:
+		var q := a.lerp(b, minf(sk / maxf(ln, 0.001), 1.0))
+		var key := Vector2i(floori(q.x / ROAD_CELL), floori(q.y / ROAD_CELL))
+		if not grid.has(key):
+			grid[key] = []
+		grid[key].append([q, hw])
+		if sk >= ln:
+			break
+		sk = minf(sk + step, ln)
+
+
+# ------------------------------------------------------------------ town streets
+
+## Streets of the towns and the city: lines of a 128 m grid aligned to the master map (so they go
+## on across sector borders), laid where the ground is urban and dry, off the paved areas and the
+## airfield; a street stops at the edge of a road of the map (it joins it there). Buildings are
+## placed between them, facing them, and their access roads join them.
+func _streets() -> void:
+	var r := t.rect()
+	var mo := t.master_origin
+	for axis in 2:
+		var lo := (r.position.x if axis == 0 else r.position.y) + (mo.x if axis == 0 else mo.y)
+		var hi := (r.end.x if axis == 0 else r.end.y) + (mo.x if axis == 0 else mo.y)
+		var g := ceili(lo / STREET)
+		while g * STREET <= hi:
+			var line := g * STREET - (mo.x if axis == 0 else mo.y) # local coordinate of the line
+			var run_start := Vector2.INF
+			var last := Vector2.INF
+			var w0 := (r.position.y if axis == 0 else r.position.x)
+			var w1 := (r.end.y if axis == 0 else r.end.x)
+			var w := w0
+			while w <= w1 + 0.01:
+				var q := Vector2(line, w) if axis == 0 else Vector2(w, line)
+				var ok := _street_ok(q)
+				if ok:
+					if run_start == Vector2.INF:
+						run_start = q
+					last = q
+				if (not ok or w + STREET_STEP > w1 + 0.01) and run_start != Vector2.INF:
+					if run_start.distance_to(last) >= 24.0:
+						_strip(run_start, last, STREET_W, 0.15 + axis * 0.01)
+						_add_samples(road_grid, run_start, last, STREET_W * 0.5, 6.0)
+						_add_samples(street_grid, run_start, last, STREET_W * 0.5, 4.0)
+						set.streets_m += run_start.distance_to(last)
+					run_start = Vector2.INF
+				w += STREET_STEP
+			g += 1
+
+
+func _street_ok(q: Vector2) -> bool:
+	var i := clampi(int(round((q.x - t.origin.x) / t.spacing)), 0, t.n - 1)
+	var j := clampi(int(round((q.y - t.origin.y) / t.spacing)), 0, t.n - 1)
+	var m := q + t.master_origin
+	if maxf(t.urban[j * t.n + i], _centre_urban(m)) < 0.5:
+		return false
+	if _zone(m) not in ["core", "inner", "outer", "town_centre", "town"]:
+		return false
+	if t.distance_to_road(q.x, q.y) < 1.5 or _sdf_at(q) < 10.0:
+		return false
+	return not in_areas(paved, q, 6.0)
+
+
+## No town street within `margin` m of the footprint.
+func _street_clear(p: Vector2, yaw: float, fp: Vector2, margin: float) -> bool:
+	var reach := fp.length() * 0.5 + STREET_W + margin
+	var c := Vector2i(floori(p.x / ROAD_CELL), floori(p.y / ROAD_CELL))
+	var cells := ceili(reach / ROAD_CELL)
+	var right := Vector2(cos(yaw), -sin(yaw))
+	var front := Vector2(sin(yaw), cos(yaw))
+	for dz in range(-cells, cells + 1):
+		for dx in range(-cells, cells + 1):
+			for e in street_grid.get(c + Vector2i(dx, dz), []):
+				var d: Vector2 = (e[0] as Vector2) - p
+				var hw: float = e[1]
+				if absf(d.dot(right)) < fp.x * 0.5 + hw + margin and absf(d.dot(front)) < fp.y * 0.5 + hw + margin:
+					return false
 	return true
 
 

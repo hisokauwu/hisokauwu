@@ -142,7 +142,9 @@ func test_buildings() -> void:
 	var hulls := 0
 	var access := 0.0
 	var joined := 0
+	var streets := 0.0
 	var unjoined := 0
+	var why := {}
 	var model_kinds := ["tower", "brick_mid", "brick_block"]
 	for sk in reg.tiles:
 		var tl: Dictionary = reg.tiles[sk]
@@ -151,8 +153,11 @@ func test_buildings() -> void:
 			continue
 		var bs := ter.buildings
 		access += bs.access_m
+		streets += bs.streets_m
 		joined += bs.access_count
 		unjoined += bs.access_missing
+		for k in bs.access_fail:
+			why[k] = int(why.get(k, 0)) + int(bs.access_fail[k])
 		hulls += bs.hulls.size()
 		for k in bs.counts:
 			counts[k] = int(counts.get(k, 0)) + int(bs.counts[k])
@@ -185,18 +190,26 @@ func test_buildings() -> void:
 			models += int(counts[k])
 		elif k in ["apartments", "shops", "office"]:
 			urban_kit += int(counts[k])
-	info("buildings in the loaded sectors: %s; access roads %.1f km joining %d buildings (%d without: no road within reach, water or a building in the way); collision boxes %d of %d" % [counts, access / 1000.0, joined, unjoined, bodies, hulls])
+	info("town streets %.1f km" % (streets / 1000.0))
+	info("buildings in the loaded sectors: %s; access roads %.1f km joining %d buildings (%d without: no road within reach, water or a building in the way); collision boxes %d of %d; access failures %s" % [counts, access / 1000.0, joined, unjoined, bodies, hulls, why])
 	check("buildings: the user's models are loaded (20 towers of \"Low-poly City Buildings\", \"Realistic building\", \"City_building\")",
 		BuildingModels.ids("tower").size() == 20 and BuildingModels.entries.has("brick_mid") and BuildingModels.entries.has("brick_block"), "%d models" % BuildingModels.entries.size())
 	check("buildings: the user's models are most of the city buildings, every type is built (towers, brick, apartments, shops, offices, houses, warehouses, farms)",
-		models > urban_kit and models > 0 and int(counts.get("house", 0)) > 0 and int(counts.get("warehouse", 0)) > 0 and int(counts.get("barn", 0)) > 0 and int(counts.get("shops", 0)) > 0,
-		"%d model copies, %d made city blocks" % [models, urban_kit])
+		models > urban_kit and models > 0 and _all_types(reg.stats_buildings),
+		"loaded now: %d model copies, %d made city blocks; every sector built in this run: %s" % [models, urban_kit, reg.stats_buildings])
 	check("buildings: none stands on a road, a paved area or a no-build area (airfield)", on_road.is_empty() and in_area.is_empty(),
 		"on a road: %s; in an area: %s" % [", ".join(on_road.slice(0, 5)), ", ".join(in_area.slice(0, 5))])
 	check("buildings: no tree inside a building (ground marked), every building has a collision box",
 		no_block == 0 and bodies == hulls and hulls > 0, "%d unmarked, %d boxes for %d buildings" % [no_block, bodies, hulls])
-	check("buildings: access roads lead from the buildings to the roads (a network: far buildings join a neighbour's access road), at least 80 % of the buildings joined",
-		access > 5000.0 and joined >= (joined + unjoined) * 0.8, "%.1f km, %d joined, %d not" % [access / 1000.0, joined, unjoined])
+	check("buildings: town streets (128 m grid in the urban areas, joined to the map's roads) and access roads from the buildings to a street or road, at least 80 % of the buildings joined",
+		streets > 5000.0 and access > 5000.0 and joined >= (joined + unjoined) * 0.8, "%.1f km, %d joined, %d not" % [access / 1000.0, joined, unjoined])
+
+
+func _all_types(c: Dictionary) -> bool:
+	for k in ["tower", "brick_mid", "brick_block", "apartments", "shops", "office", "house", "warehouse", "barn"]:
+		if int(c.get(k, 0)) == 0:
+			return false
+	return true
 
 
 ## The airport: every part is there, the landside road starts where S9 ends and reaches the

@@ -17,7 +17,9 @@ var models := {} ## model id -> [[Transform3D, Color tint]]
 var streets := MeshData.new() ## access roads from the buildings to the roads (asphalt)
 var counts := {} ## building type -> number
 var access_m := 0.0 ## length of the access roads (m)
+var streets_m := 0.0 ## town streets (m)
 var access_count := 0 ## buildings joined to a road by an access road
+var access_fail := {} ## why an access road was not laid -> count (last pass)
 var access_missing := 0 ## buildings left without one (no road within reach, blocked, water)
 var footprints := [] ## [centre Vector2, half size Vector2, yaw, type] (tests)
 
