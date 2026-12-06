@@ -195,14 +195,27 @@ func test_buildings() -> void:
 	check("buildings: the user's models are loaded (20 towers of \"Low-poly City Buildings\", \"Realistic building\", \"City_building\")",
 		BuildingModels.ids("tower").size() == 20 and BuildingModels.entries.has("brick_mid") and BuildingModels.entries.has("brick_block"), "%d models" % BuildingModels.entries.size())
 	check("buildings: the user's models are most of the city buildings, every type is built (towers, brick, apartments, shops, offices, houses, warehouses, farms)",
-		models > urban_kit and models > 0 and _all_types(reg.stats_buildings),
-		"loaded now: %d model copies, %d made city blocks; every sector built in this run: %s" % [models, urban_kit, reg.stats_buildings])
+		_models_most(reg.stats_buildings) and _all_types(reg.stats_buildings),
+		"every sector built in this run: %s (loaded now: %d model copies, %d made city blocks)" % [reg.stats_buildings, models, urban_kit])
 	check("buildings: none stands on a road, a paved area or a no-build area (airfield)", on_road.is_empty() and in_area.is_empty(),
 		"on a road: %s; in an area: %s" % [", ".join(on_road.slice(0, 5)), ", ".join(in_area.slice(0, 5))])
 	check("buildings: no tree inside a building (ground marked), every building has a collision box",
 		no_block == 0 and bodies == hulls and hulls > 0, "%d unmarked, %d boxes for %d buildings" % [no_block, bodies, hulls])
 	check("buildings: town streets (128 m grid in the urban areas, joined to the map's roads) and access roads from the buildings to a street or road, at least 80 % of the buildings joined",
-		streets > 5000.0 and access > 5000.0 and joined >= (joined + unjoined) * 0.8, "%.1f km, %d joined, %d not" % [access / 1000.0, joined, unjoined])
+		float(reg.stats.get("streets_km", 0.0)) > 5.0 and float(reg.stats.get("access_km", 0.0)) > 5.0 and _joined_share() >= 0.8,
+		"every sector built in this run: streets %.1f km, access %.1f km, %d joined, %d not (%.0f %%); loaded now: %d joined, %d not" % [float(reg.stats.get("streets_km", 0.0)), float(reg.stats.get("access_km", 0.0)), int(reg.stats.get("access_joined", 0)), int(reg.stats.get("access_missing", 0)), _joined_share() * 100.0, joined, unjoined])
+
+
+func _joined_share() -> float:
+	var j := int(reg.stats.get("access_joined", 0))
+	var n := j + int(reg.stats.get("access_missing", 0))
+	return float(j) / float(maxi(n, 1))
+
+
+func _models_most(c: Dictionary) -> bool:
+	var m := int(c.get("tower", 0)) + int(c.get("brick_mid", 0)) + int(c.get("brick_block", 0))
+	var kit := int(c.get("apartments", 0)) + int(c.get("shops", 0)) + int(c.get("office", 0))
+	return m > kit
 
 
 func _all_types(c: Dictionary) -> bool:

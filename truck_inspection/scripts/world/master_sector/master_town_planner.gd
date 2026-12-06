@@ -468,9 +468,7 @@ func _street_ok(q: Vector2) -> bool:
 	var i := clampi(int(round((q.x - t.origin.x) / t.spacing)), 0, t.n - 1)
 	var j := clampi(int(round((q.y - t.origin.y) / t.spacing)), 0, t.n - 1)
 	var m := q + t.master_origin
-	if maxf(t.urban[j * t.n + i], _centre_urban(m)) < 0.5:
-		return false
-	if _zone(m) not in ["core", "inner", "outer", "town_centre", "town"]:
+	if maxf(t.urban[j * t.n + i], _centre_urban(m)) < 0.45: # (the same cover as the urban sites)
 		return false
 	if t.distance_to_road(q.x, q.y) < 1.5 or _sdf_at(q) < 10.0:
 		return false

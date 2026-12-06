@@ -360,7 +360,10 @@ func _tile_jobs(s: Vector2i) -> Array:
 			for k in bs.counts:
 				stats_buildings[k] = int(stats_buildings.get(k, 0)) + int(bs.counts[k])
 			stats["buildings"] = int(stats.get("buildings", 0)) + bs.hulls.size()
-			stats["access_km"] = float(stats.get("access_km", 0.0)) + bs.access_m / 1000.0))
+			stats["access_km"] = float(stats.get("access_km", 0.0)) + bs.access_m / 1000.0
+			stats["streets_km"] = float(stats.get("streets_km", 0.0)) + bs.streets_m / 1000.0
+			stats["access_joined"] = int(stats.get("access_joined", 0)) + bs.access_count
+			stats["access_missing"] = int(stats.get("access_missing", 0)) + bs.access_missing))
 		for c0 in range(0, bs.hulls.size(), 120):
 			jobs.append(_timed.bind(s, "buildings", bs.build_collision.bind(node, c0, c0 + 120)))
 	jobs.append(func() -> void:

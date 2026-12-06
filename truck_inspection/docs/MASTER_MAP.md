@@ -105,8 +105,9 @@ The user's models are the main source in the city and the town centres: Ciudad C
 towers (scale 0.8–1.2), the rings and Villa Verde's centre brick buildings and the brick block, all
 turned to their street with one of a few realistic tints. Houses, farms, warehouses, shops, offices
 and apartment blocks are not in the packs and are made by `BuildingKit` (per-type palettes, no random
-colours). Every building gets an asphalt access road (draped on the terrain, visual only) to the
-nearest road or to a neighbour's access road. The airport is `master_airport.gd` (above).
+colours). The urban zones get a 128 m grid of 7 m town streets (stops at the map roads), and each
+building gets an asphalt access road (draped on the terrain, visual only) to the nearest road, town
+street or a neighbour's access road (about 90 % joined; the rest are blocked by other buildings). The airport is `master_airport.gd` (above).
 
 Recorded for the next phase (NOT done yet, waiting for the building review):
 - A: the white edge lines sit too far inside the road: move them to the real edge of the driving lane

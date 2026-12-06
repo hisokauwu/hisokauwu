@@ -9,7 +9,8 @@ repository root (`scripts/`, `shaders/`) is untouched.
 * The models are the main source of the city's buildings (towers, brick building, brick block), with
   scale, turn and tint variation; the other types (houses, farms, warehouses, shops, offices, blocks)
   come from `BuildingKit` with realistic palettes per type; pavements in the city; denser centres.
-* Access roads: every building joined to the road network (network of draped asphalt strips).
+* Town streets: a 128 m grid of 7 m streets in the urban zones (stops at the map roads, visual only).
+* Access roads: buildings joined to the roads or the town streets (draped asphalt strips, visual only).
 * Complete airport (`master_airport.gd`) and its landside road from the end of S9.
 * Facade shader: fine patterns fade with distance (no moiré).
 * Tests: buildings (models, types, nothing on roads/areas, trees, collision, access roads), airport
