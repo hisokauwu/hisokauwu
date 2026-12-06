@@ -169,3 +169,7 @@ Están en `docs/screenshots/vegetacion_2026-12-06/`:
 
 ## Mensaje para copiar
 > He quitado todos los edificios del mapa maestro, también los del aeropuerto, y he borrado los paquetes de edificios. Siguen las carreteras, los puentes, los túneles, las calles y los accesos. La vegetación usa solo mis 3 paquetes: 3 pinos, 6 árboles frondosos, 1 arbusto, 2 plantas y 4 hierbas. Hay pinares, bosques frondosos y mixtos grandes, ribera, parques, setos en las cunetas y hierba cerca del camión. No hay nada sobre las carreteras ni en los cruces. Pruebas: mastertest 35/35, drivetest 197/197 y worldtest 122/122. Falta probar el rendimiento en el Infinix GT30 Pro.
+
+## CI (compilación en línea)
+- Commit 09d2893: **éxito**. Las pruebas en línea han pasado y el APK está generado.
+- Enlace: https://github.com/hisokauwu/hisokauwu/actions/runs/47603884347 (el APK está en "Artifacts").
