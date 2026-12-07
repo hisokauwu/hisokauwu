@@ -4,10 +4,11 @@
 // height, y.x / y.z = the distances from `focus` (the truck) between which the picture is drawn,
 // / 10000 (each species has its own: it starts where the species' lighter model ends); custom
 // data = the picture's rectangle in the atlas.
-// Level changes cross-fade (veg_dither.gdshaderinc): at its start the picture dissolves in while
-// the lighter model dissolves out over the same zone (VegLibrary.fade_width), at its end it
-// dissolves out before the edge of the loaded sectors. Beyond thin_from half of the pictures
-// dissolve out over thin_span m (no pop of every second tree). Each tree's picture is mirrored or
+// Level changes cross-fade (veg_dither.gdshaderinc): at its start the picture comes in cell by
+// cell (cells fixed on the picture) while the lighter model loses its leaf cards over the same
+// zone (VegLibrary.fade_width), at its end it goes the same way before the edge of the loaded
+// sectors. Beyond thin_from half of the pictures go over thin_span m (no pop of every second
+// tree). Each tree's picture is mirrored or
 // not and a little lighter or darker (from its position), so a forest is not one picture
 // repeated; the per-instance tint (VegLibrary.IMPOSTOR_TINT) matches the pictures to the models
 // under the game's light. The normal points mostly up, so the pictures are lit almost the same
@@ -22,6 +23,9 @@ uniform float thin_span = 600.0;
 uniform vec3 tint = vec3(1.0); // on top of the per-instance tint
 
 varying float v_keep;
+varying vec2 v_k; // keep fading in / fading out (thinning included)
+varying vec2 v_q; // position on the picture (0..1), for the cross-fade cells
+varying float v_seed;
 varying float v_shade;
 varying vec3 v_tint;
 
@@ -38,10 +42,13 @@ void vertex() {
 	vec2 band = vec2(MODEL_MATRIX[1].x, MODEL_MATRIX[1].z) * 10000.0;
 	float d = distance(o.xz, focus.xz);
 	float rnd = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
-	v_keep = veg_band_keep(d, band, vec2(veg_fade_width(band.x), veg_fade_width(band.y)));
+	v_k = veg_band_keeps(d, band, vec2(veg_fade_width(band.x), veg_fade_width(band.y)));
 	if (rnd < 0.5) {
-		v_keep = min(v_keep, clamp((thin_from + thin_span - d) / thin_span, 0.0, 1.0));
+		v_k.y = min(v_k.y, clamp((thin_from + thin_span - d) / thin_span, 0.0, 1.0));
 	}
+	v_keep = min(v_k.x, v_k.y);
+	v_q = UV;
+	v_seed = rnd * 61.7;
 	v_shade = 0.92 + 0.16 * fract(rnd * 7.31);
 	// the kind's tint (MasterVegetation._put: basis x.y, x.z, z.x; 0 = none)
 	v_tint = MODEL_MATRIX[0].y > 0.0 ? vec3(MODEL_MATRIX[0].y, MODEL_MATRIX[0].z, MODEL_MATRIX[2].x) : vec3(1.0);
@@ -63,7 +70,9 @@ void vertex() {
 
 void fragment() {
 	vec4 a = texture(atlas, UV);
-	if (veg_dither_cut(v_keep, FRAGCOORD.xy)) {
+	// cells of the picture (fixed on it, not on the screen) appear / go one by one
+	vec2 cell = floor(v_q * vec2(10.0, 20.0));
+	if (veg_fade_cut(v_k, veg_hash(vec3(cell, v_seed)))) {
 		discard;
 	}
 	ALBEDO = a.rgb * tint * v_tint * v_shade;
