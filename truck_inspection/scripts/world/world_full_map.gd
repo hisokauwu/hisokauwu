@@ -21,6 +21,7 @@ const TAP_SLOP := 12.0 ## units: a press that moved less than this is a tap
 const C_BG := Color(0.06, 0.07, 0.08, 0.97)
 
 const KINDS := {
+	"city": ["City", Color(0.86, 0.1, 0.1)],
 	"fuel": ["Fuel", Color(0.86, 0.2, 0.16)],
 	"rest": ["Rest area", Color(0.2, 0.45, 0.85)],
 	"town": ["Village", Color(0.72, 0.5, 0.28)],
@@ -66,6 +67,7 @@ func setup(p_minimap: WorldMinimap, p_driving: Node) -> void:
 	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_clip)
 	var mc := WorldMinimap._MapContent.new()
+	mc.big = true
 	mc.map = minimap
 	mc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_content = mc
@@ -357,7 +359,9 @@ class _Marks extends Control:
 			var col: Color = (KINDS.get(kind, ["", Color.WHITE]) as Array)[1]
 			WorldFullMap.draw_place_icon(self, p, kind, col, 11.0 * u)
 			var label := I18n.t(str(pl["name"]))
-			if fm.zoom > fm._fit_zoom() * 1.6 or kind != "rest":
+			# the map picture (IMAGE 3) has the names printed: no second label over them
+			var printed := fm.minimap._tex_big != null and kind in ["city", "town", "viewpoint"]
+			if not printed and (fm.zoom > fm._fit_zoom() * 1.6 or kind != "rest"):
 				var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 				var tp := p + Vector2(14.0 * u, ts.y * 0.32)
 				draw_rect(Rect2(tp - Vector2(3.0 * u, ts.y * 0.8), Vector2(ts.x + 6.0 * u, ts.y * 1.05)), Color(0, 0, 0, 0.5))
@@ -390,8 +394,20 @@ class _Marks extends Control:
 		draw_string(font, bp + Vector2(bar + 8.0 * u, 4.0 * u), st, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color.WHITE)
 		# legend (top left)
 		var rows := []
-		for k: String in ["fuel", "rest", "town", "industrial", "viewpoint"]:
-			rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
+		var pictured := fm.minimap._tex_big != null
+		if pictured:
+			# the legend of IMAGE 3: cities, villages, roads by class, then the game's own marks
+			for k: String in ["city", "town"]:
+				rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
+			rows.append(["line", I18n.t("Roads"), WorldMinimap.C_IMG_ROAD["highway"]])
+			rows.append(["line", I18n.t("Main road"), WorldMinimap.C_IMG_ROAD["main"]])
+			rows.append(["line", I18n.t("Secondary road"), WorldMinimap.C_IMG_ROAD["secondary"]])
+			for k: String in ["fuel", "industrial"]:
+				rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
+			rows.append(["viewpoint", I18n.t("Mountain pass"), KINDS["viewpoint"][1]])
+		else:
+			for k: String in ["fuel", "rest", "town", "industrial", "viewpoint"]:
+				rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
 		rows.append(["route", I18n.t("Route"), WorldMinimap.C_ROUTE])
 		rows.append(["truck", I18n.t("Your truck"), Color(1.0, 0.97, 0.9)])
 		var lw := 0.0
@@ -399,8 +415,12 @@ class _Marks extends Control:
 			lw = maxf(lw, font.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 		var lh := 22.0 * u
 		var box := Rect2(Vector2(12.0 * u, 12.0 * u), Vector2(lw + 46.0 * u, lh * rows.size() + 34.0 * u))
-		draw_rect(box, Color(0, 0, 0, 0.6))
-		draw_string(font, box.position + Vector2(10.0 * u, 20.0 * u), I18n.t("Full map"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(16.0 * u)), Color.WHITE)
+		# over IMAGE 3 the legend looks like the picture's own: a white card with dark text
+		var ink := Color(0.08, 0.08, 0.08) if pictured else Color(1, 1, 1, 0.95)
+		draw_rect(box, Color(0.97, 0.97, 0.95, 0.94) if pictured else Color(0, 0, 0, 0.6))
+		if pictured:
+			draw_rect(box, Color(0.2, 0.2, 0.2), false, 1.5 * u)
+		draw_string(font, box.position + Vector2(10.0 * u, 20.0 * u), I18n.t("Legend") if pictured else I18n.t("Full map"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(16.0 * u)), ink)
 		for i in rows.size():
 			var r: Array = rows[i]
 			var y := box.position.y + 34.0 * u + lh * (i + 0.5)
@@ -408,11 +428,14 @@ class _Marks extends Control:
 			match r[0]:
 				"route":
 					draw_line(ic - Vector2(9.0 * u, 0), ic + Vector2(9.0 * u, 0), r[2], 4.0 * u)
+				"line":
+					draw_line(ic - Vector2(10.0 * u, 0), ic + Vector2(10.0 * u, 0), Color(0.15, 0.15, 0.15), 6.0 * u)
+					draw_line(ic - Vector2(9.0 * u, 0), ic + Vector2(9.0 * u, 0), r[2], 4.0 * u)
 				"truck":
 					draw_colored_polygon(PackedVector2Array([ic + Vector2(0, -8.0 * u), ic + Vector2(6.0 * u, 6.0 * u), ic + Vector2(0, 3.0 * u), ic + Vector2(-6.0 * u, 6.0 * u)]), r[2])
 				_:
 					WorldFullMap.draw_place_icon(self, ic, r[0], r[2], 8.0 * u)
-			draw_string(font, Vector2(box.position.x + 34.0 * u, y + fs * 0.35), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.95))
+			draw_string(font, Vector2(box.position.x + 34.0 * u, y + fs * 0.35), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 
 	static func _nice(m: float) -> float:
 		var p := pow(10.0, floor(log(m) / log(10.0)))

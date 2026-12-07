@@ -47,6 +47,8 @@ const C_BRIDGE := Color(0.72, 0.7, 0.66)
 const C_LOT := Color(0.42, 0.43, 0.45)
 const C_WATER := Color(0.25, 0.47, 0.72)
 const C_ROUTE := Color(0.93, 0.13, 0.12)
+## road colours of IMAGE 3 (used over a region's own map pictures)
+const C_IMG_ROAD := {"highway": Color(0.98, 0.5, 0.08), "main": Color(1.0, 0.76, 0.12), "secondary": Color(0.97, 0.97, 0.95), "rural": Color(0.9, 0.88, 0.82)}
 
 var region: WorldRegion
 var controls: DrivingControls
@@ -75,7 +77,8 @@ var _halo: Control
 var _content: _MapContent
 var _route_layer: _RouteLayer
 var _overlay: _Overlay
-var _tex: ImageTexture
+var _tex: Texture2D
+var _tex_big: Texture2D = null ## the full map's picture (a region with its own map pictures)
 var _tex_rect := Rect2()
 var _acc := 0.0
 var _route_acc := 0.0
@@ -98,6 +101,12 @@ const ES := {
 	"Route": "Ruta",
 	"Your truck": "Tu camión",
 	"Full map": "Mapa completo",
+	"City": "Ciudad",
+	"Roads": "Autopista",
+	"Main road": "Carretera nacional",
+	"Secondary road": "Carretera secundaria",
+	"Mountain pass": "Puerto de montaña",
+	"Legend": "Leyenda",
 }
 static var _tr_done := false
 
@@ -494,6 +503,13 @@ func _save_settings() -> void:
 # ------------------------------------------------------------------ terrain texture
 
 func _build_texture() -> void:
+	# a region with its own map pictures (the Swiss map: IMAGE 1 under the minimap, IMAGE 3 with
+	# its names and legend as the full map), in the same coordinates as the 3D world
+	if region.has_method("map_texture"):
+		_tex = region.map_texture(false)
+		_tex_big = region.map_texture(true)
+		_tex_rect = region.map_rect()
+		return
 	var t := region.terrain
 	var n := t.n
 	var m := (n - 1) / TEX_STRIDE + 1
@@ -580,6 +596,7 @@ class _Halo extends Control:
 ## Everything that does not move: terrain, water, lay-bys, roads. World coordinates (x, z).
 class _MapContent extends Node2D:
 	var map: WorldMinimap
+	var big := false ## the full map: draws the region's big picture (IMAGE 3) when it has one
 	var k_override := 0.0 ## px per m when used by the full map (0 = the minimap's own)
 	var _polys := [] ## per road: _road_points(), built on the first draw
 
@@ -595,7 +612,8 @@ class _MapContent extends Node2D:
 			return
 		var px := 1.0 / k # one pixel in metres
 		draw_rect(Rect2(-1e5, -1e5, 2e5, 2e5), Color(0.3, 0.36, 0.25))
-		draw_texture_rect(map._tex, map._tex_rect, false)
+		draw_texture_rect(map._tex_big if big and map._tex_big else map._tex, map._tex_rect, false)
+		var pictured := map._tex_big != null
 		for lake: Dictionary in reg.def.lakes():
 			var c: Vector2 = lake["centre"]
 			var rr: Vector2 = lake["radii"]
@@ -634,6 +652,8 @@ class _MapContent extends Node2D:
 			var r: RoadPath = reg.roads[q]
 			var w := r.profile.paved_half_width() * 2.0
 			var col := C_HIGHWAY if r.id == "highway" else C_ROAD
+			if pictured:
+				col = C_IMG_ROAD.get(r.profile.name, C_ROAD)
 			draw_polyline(polys[q][0], col, maxf(w, 3.4 * px))
 			for seg: PackedVector2Array in polys[q][1]:
 				draw_polyline(seg, C_BRIDGE, maxf(w, 3.4 * px))

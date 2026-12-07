@@ -451,9 +451,11 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 			var riparian := sdf < 45.0 and t.level[k] >= 1.0 and hgt < t.level[k] + 25.0 # rivers and lakes, not the sea
 			var no_trees := blk == 2 or v.mask[k] == 2 or rd < TREE_CLEAR
 			# the region: pines / leafy / mixed
-			var score := biome.get_noise_2d(mx, mz) * 2.8 + clampf((hgt - 230.0) / 260.0, 0.0, 1.2) - (0.9 if riparian else 0.0)
+			# Swiss heights: leafy and mixed woods on the low valley floors (350-900 m), mixed on the
+			# lower slopes, spruce and pine above about 1 300 m up to the tree line
+			var score := biome.get_noise_2d(mx, mz) * 2.4 + clampf((hgt - 750.0) / 420.0, -0.4, 1.4) - (0.9 if riparian else 0.0)
 			var region := "mixed"
-			if score > 0.22 or hgt > 620.0:
+			if score > 0.22 or hgt > 1300.0:
 				region = "pine"
 			elif score < -0.22:
 				region = "leafy"

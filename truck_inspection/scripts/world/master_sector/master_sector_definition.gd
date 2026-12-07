@@ -1,19 +1,16 @@
-## The first 3D test zone of the master world (phases 4–5): Ciudad Central – Aeropuerto – Puerto
-## Comercial, with the A4 tunnel and the dam of Represa del Norte. It is a window of the 120 × 110 km master world, not a new map:
-## every road comes from the master road graph (same segments, same polylines), every height from
-## the MasterTerrainModel, every place from the master data.
+## The Swiss Alps world in 3D: the whole map of the three reference images. Every road comes from
+## the road graph (IMAGE 2), every height from the MasterTerrainModel, every place from IMAGE 3.
 ##
-## Coordinates: the scene works in local metres = master metres − ORIGIN (the zone's centre), so
-## the physics stays within ± 19 km of the origin (float32 precision better than 2 mm). Use
-## to_master() / to_local() to convert; the master coordinates themselves never change.
+## Coordinates: the scene works in local metres = world metres − ORIGIN (the map's centre), so the
+## physics stays within ± 21 km of the origin (float32 precision better than 2 mm). Use
+## to_master() / to_local() to convert; the world coordinates themselves never change.
 class_name MasterSectorDefinition
 extends RegionDefinition
 
-## master metres: sectors 40..58 × 18..35 (19 × 18 = 342 sectors, 1 368 km²), with the reservoir's
-## south shore and its dam (Represa del Norte) and the A4 tunnel
-const ZONE := Rect2(80000.0, 36000.0, 38000.0, 36000.0)
-const ORIGIN := Vector2(99000.0, 54000.0) ## master position of local (0, 0)
-const EDGE_INSET := 300.0 ## roads stop this far inside the zone's edge
+## the whole map (22 × 20 sectors of 2 km; the last row and column are partly outside the images)
+const ZONE := Rect2(0.0, 0.0, 42368.0, 38016.0)
+const ORIGIN := Vector2(21184.0, 19008.0) ## world position of local (0, 0): the map's centre
+const EDGE_INSET := 120.0 ## roads stop this far inside the map's edge
 const RADII := {"highway": 450.0, "main": 220.0, "secondary": 120.0, "rural": 60.0}
 const RANK := {"highway": 4, "main": 3, "secondary": 2, "rural": 1}
 
@@ -21,22 +18,21 @@ var world: MasterWorld
 var model: MasterTerrainModel
 ## Per built road: {"road": RoadPath, "category", "segments": [{"id", "from_s", "to_s"}], "master_ids"}
 var road_info: Array = []
-var airport_road: RoadPath = null ## MasterAirport's access road (not in road_info: not a graph road)
 ## Layout record for the tests: nodes of the graph inside the zone and how each was built.
 var node_report: Array = []
 var places_in_zone: Array = []
 
 
 func _init() -> void:
-	id = "master_sector_ccap"
-	display_name = "Mapa maestro – sector de prueba"
+	id = "alpes_suizos"
+	display_name = "Alpes suizos"
 	country = "generic_sa"
 	size = maxf(ZONE.size.x, ZONE.size.y)
 	grid = 8.0
-	treeline = 900.0
-	snow_height = 760.0
+	treeline = MasterTerrainModel.TREELINE
+	snow_height = 2350.0
 	start_hour = 11.0
-	fog_density = 0.00022
+	fog_density = 0.00012
 	world = MasterWorld.load_default()
 	model = MasterTerrainModel.load_default(world)
 
@@ -335,8 +331,23 @@ func layout(r: WorldRegion) -> void:
 		var c: Dictionary = chains[ci]
 		var prof := profile_for(c["category"])
 		var rid := "M_%s" % str(c["road"]).replace("+", "_").replace("/", "_")
-		var rp := r.add_road(rid, _display(c), prof, c["pts"], _radii(c["pts"], c["category"]), false)
+		# (as WorldRegion.add_road, but the 2 m rows are built only where they are needed before
+		# the trimming: on the main roads the branches look up; each road is built once otherwise)
+		var rp := RoadPath.new()
+		rp.id = rid
+		rp.display_name = _display(c)
+		rp.profile = prof
+		rp.set_alignment(c["pts"], _radii(c["pts"], c["category"]), false)
+		var keys: Array[Vector2] = [Vector2(0.0, 0.0)]
+		rp.set_profile(keys)
+		r.roads.append(rp)
+		r.road_by_id[rid] = rp
 		paths.append(rp)
+	var built := {}
+	for b in branches:
+		if not built.has(b["main"]):
+			(paths[b["main"]] as RoadPath).build_rows()
+			built[b["main"]] = true
 	var trims := {} # chain -> {"start": [edge, away], "end": [...]}
 	for b in branches:
 		var main_r: RoadPath = paths[b["main"]]
@@ -387,6 +398,10 @@ func layout(r: WorldRegion) -> void:
 			radii[np.size() - 2] = 25.0
 		rp.set_alignment(np, radii, false)
 		rp.build_rows()
+		built[ci] = true
+	for ci in chains.size():
+		if not built.has(ci):
+			(paths[ci] as RoadPath).build_rows()
 	for b in branches:
 		var main_r: RoadPath = paths[b["main"]]
 		var br: RoadPath = paths[b["chain"]]
@@ -416,8 +431,6 @@ func layout(r: WorldRegion) -> void:
 		var q := Vector2(float(p["x"]), float(p["z"]))
 		if ZONE.has_point(q):
 			places_in_zone.append(p)
-	# the airport's landside road (not a road of the graph): on from the end of S9 to the terminal
-	airport_road = MasterAirport.add_access_road(self, r)
 
 
 ## Graph nodes on the chains: node -> [{"chain", "at": "start" | "mid" | "end", "d"}].
@@ -502,7 +515,7 @@ func destinations(r: WorldRegion) -> Array:
 
 func map_places(r: WorldRegion) -> Array:
 	var out := []
-	var kinds := {"city": "town", "port": "industrial", "airport": "industrial", "dam": "viewpoint"}
+	var kinds := {"city": "city", "village": "town", "pass": "viewpoint", "industrial": "industrial", "service": "fuel"}
 	var i := 0
 	for p in places_in_zone:
 		out.append({"name": p["name"], "kind": kinds.get(str(p["kind"]), "town"), "pos": to_local(Vector2(float(p["x"]), float(p["z"]))), "destination": i})
@@ -510,22 +523,22 @@ func map_places(r: WorldRegion) -> Array:
 	return out
 
 
-## The truck starts on the A3 at Ciudad Central, eastbound in the outer lane.
+## The truck starts on the A1 east of Samedan, eastbound (towards Arosa) in the outer lane.
 func spawn(r: WorldRegion) -> Transform3D:
-	var cc := to_local(Vector2(89062.5, 53281.2))
+	var start := to_local(Vector2(9600.0, 9450.0))
 	var best: RoadPath = null
 	var bd := INF
 	for rd in r.roads:
-		if "A3" in str(rd.id):
-			var fr := rd.frame_at(r.s_near(rd, cc))
-			var d := Vector2(fr.origin.x, fr.origin.z).distance_to(cc)
+		if str(rd.id).begins_with("M_A1"):
+			var fr := rd.frame_at(r.s_near(rd, start))
+			var d := Vector2(fr.origin.x, fr.origin.z).distance_to(start)
 			if d < bd:
 				bd = d
 				best = rd
 	if best:
-		var s := r.s_near(best, cc)
+		var s := r.s_near(best, start)
 		var lane := best.profile.lane_offset(best.profile.lanes_per_side - 1, 1)
-		var xf := best.frame_at(minf(s + 300.0, best.length - 50.0), lane)
+		var xf := best.frame_at(minf(s, best.length - 50.0), lane)
 		xf.origin.y += 1.2
 		return xf
 	return Transform3D(Basis(), Vector3(0, natural_height(0, 0) + 3.0, 0))

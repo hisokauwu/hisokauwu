@@ -46,6 +46,8 @@ const SPECIES := {
 const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.85, 0.87, 0.92), "bush": Color(0.86, 0.86, 0.95)}
 ## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; grass and plants: 0).
 const CROWN_LIGHT := 0.8
+## colour of the leaf textures kept a little richer: deep green pines, healthy leafy trees
+const SATURATION := {"pine": 1.08, "leafy": 1.15, "bush": 1.1, "plant": 1.05, "grass": 1.1}
 const PINES := ["pine_a", "pine_b", "pine_c"]
 const LEAFY := ["leafy_0_large", "leafy_1_large001", "leafy_1_large009", "leafy_0_medium010", "leafy_0_medium011", "leafy_1_medium002"]
 const BUSHES := ["bush_1_bush006", "yellow_plant", "small_plant"]
@@ -83,8 +85,9 @@ static func load_all() -> void:
 				lods.append(null)
 				continue
 			var fd := Vector2(fade_width(b0) if b0 > 0.0 else 0.0, fade_width(b1))
-			var crown := CROWN_LIGHT if SPECIES[id]["kind"] in ["pine", "leafy", "bush"] else 0.0
-			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown))
+			var kind: String = SPECIES[id]["kind"]
+			var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else 0.0
+			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0)))
 		meshes[id] = lods
 		var imp: Dictionary = info.get(id, {}).get("impostor", {})
 		if not imp.is_empty():
@@ -99,7 +102,7 @@ static func load_all() -> void:
 
 ## A copy of the mesh whose materials draw only in the band (m from the truck): the model's own
 ## textures and colours on the foliage shaders.
-static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader, opaque: Shader, crown := 0.0) -> ArrayMesh:
+static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader, opaque: Shader, crown := 0.0, sat := 1.0) -> ArrayMesh:
 	var out := src.duplicate() as ArrayMesh
 	for s in out.get_surface_count():
 		var m := src.surface_get_material(s)
@@ -119,6 +122,12 @@ static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader
 			if leaf:
 				sm.set_shader_parameter("alpha_cut", bm.alpha_scissor_threshold)
 				sm.set_shader_parameter("crown_light", crown)
+				# leaves of trees and bushes: soft crown lighting without the shadow map. Alpha-cut
+				# leaf cards receiving cascaded shadows shimmer as the truck moves (the shadow texels
+				# slide over thousands of small cards): the main cause of the flicker in the forests
+				# near the road. The trees still cast their shadows on the ground.
+				sm.set_shader_parameter("tree_light", 1.0 if crown > 0.0 else 0.0)
+				sm.set_shader_parameter("saturation", sat)
 		sm.set_shader_parameter("band", band)
 		sm.set_shader_parameter("fade", fade)
 		out.surface_set_material(s, sm)
@@ -144,9 +153,10 @@ static func _quad() -> ArrayMesh:
 
 ## Width (m) of the cross-fade zone centred on a band end at distance d: 15 % of it, 4–300 m
 ## (the same formula is in veg_impostor.gdshader). In the zone both levels are drawn (each a
-## part of the pixels), so it is kept narrow.
+## part of the pixels), so it is kept narrow; at least 6 m, so a level never switches within a
+## couple of metres of driving (that read as pop-in near the truck).
 static func fade_width(d: float) -> float:
-	return clampf(d * 0.15, 4.0, 300.0)
+	return clampf(d * 0.15, 6.0, 300.0)
 
 
 ## How much of an instance at distance d a level with band b and fade widths f draws (0..1): the

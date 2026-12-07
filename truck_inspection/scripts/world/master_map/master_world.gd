@@ -1,34 +1,32 @@
-## Master world of Truck Drive (map V2.0): the fixed frame of the 120 × 110 km world.
+## The world of Truck Drive: the Swiss Alps map (one world; the earlier test maps were removed).
 ##
-## Phase 1–3 data, traced from the master map image by tools/master_map/trace_master_map.py into
-## data/master_map/master_map_v2.json. Nothing here is drawn yet: this is the coordinate system,
-## the places, the land cover and the road graph that the later phases (terrain sectors, roads,
-## streaming, traffic, economy) build on. The coordinates never change between phases.
+## Built from three reference images by tools/swiss_map/build_swiss_map.py into
+## data/swiss_map/swiss_map.json: the places and labels (IMAGE 3), the road graph (IMAGE 2) and the
+## land cover (IMAGE 1). The 3D world, the big map and the minimap all use this one frame, so a
+## place, a road or the truck is at the same spot on all of them.
 ##
-## Frame: X east (0 = west edge … 120 000 m), Z south (0 = north edge … 110 000 m), Y up.
-## 1 unit = 1 m. Master coordinates are stored as float64 (GDScript float) or Vector2 (float32 is
-## precise to < 1 cm up to 120 km, enough for data; the streaming phase will keep the physics near
-## the origin by shifting it).
+## Frame: X east (0 = west edge … 42 368 m), Z south (0 = north edge … 38 016 m), Y up. 1 unit =
+## 1 m. The three images are 1324 × 1188 px, 32 m per pixel, with no offset: pixel (px, py) is at
+## (32·px, 32·py). (The scale bar of IMAGE 3 would give 79 m/px; see docs/SWISS_MAP.md.)
 class_name MasterWorld
 extends RefCounted
 
-const DATA_PATH := "res://data/master_map/master_map_v2.json"
-const WIDTH_M := 120000.0 ## X
-const LENGTH_M := 110000.0 ## Z
-const AREA_KM2 := 13200.0
+const DATA_PATH := "res://data/swiss_map/swiss_map.json"
+const WIDTH_M := 42368.0 ## X
+const LENGTH_M := 38016.0 ## Z
+const AREA_KM2 := 1610.6
 const SECTOR_M := 2000.0 ## streaming sector size
-const SECTORS_X := 60
-const SECTORS_Z := 55
-const IMAGE_PX := Vector2(1536.0, 1024.0) ## the master map image the world is traced from
-## Fit of the image into the world (V2.1, isotropic: the image is not stretched). 1 px = 78.125 m
-## in X and in Z; the image is 120 km wide (the whole world) and 80 km tall, centred north-south:
-## it covers Z 15 000 .. 95 000 m. North and south of it (15 km each) the world continues the
-## image's edge rows (land cover only; no roads or places there).
-const IMAGE_M_PER_PX := 78.125
-const IMAGE_OFFSET := Vector2(0.0, 15000.0)
+const SECTORS_X := 22
+const SECTORS_Z := 20
+const IMAGE_PX := Vector2(1324.0, 1188.0) ## the reference images
+const IMAGE_M_PER_PX := 32.0
+const IMAGE_OFFSET := Vector2(0.0, 0.0)
+const BIG_MAP := "res://data/swiss_map/map_big.png" ## IMAGE 3 (names, legend): the big map
+const TERRAIN_COLOR := "res://data/swiss_map/terrain_color.png" ## IMAGE 1 without drawn roads and symbols
 
 var data: Dictionary
 var places: Array = [] ## Dictionaries: id, name, region, kind, cargo, x, z, node, …
+var labels: Array = [] ## map-only names: lakes, the dam, tunnels, rivers, road numbers {name, kind, x, z}
 var graph: MasterRoadGraph
 var land_cover_size := Vector2i.ZERO
 var land_cover_cell := 500.0
@@ -53,6 +51,7 @@ static func load_from(path: String) -> MasterWorld:
 	var w := MasterWorld.new()
 	w.data = parsed
 	w.places = parsed.get("places", [])
+	w.labels = parsed.get("labels", [])
 	w.graph = MasterRoadGraph.from_data(parsed)
 	w._read_land_cover(parsed.get("land_cover", {}))
 	return w
@@ -107,7 +106,7 @@ static func sector_of(x: float, z: float) -> Vector2i:
 	return Vector2i(clampi(int(floor(x / SECTOR_M)), 0, SECTORS_X - 1), clampi(int(floor(z / SECTOR_M)), 0, SECTORS_Z - 1))
 
 
-## Area of a sector in master metres (60 × 55 sectors of 2 × 2 km tile the world exactly).
+## Area of a sector in world metres (22 × 20 sectors of 2 × 2 km; the last row and column are cut).
 static func sector_rect(s: Vector2i) -> Rect2:
 	var x0 := s.x * SECTOR_M
 	var z0 := s.y * SECTOR_M
@@ -149,8 +148,8 @@ func place_position(id: String) -> Vector2:
 	return Vector2(float(p["x"]), float(p["z"])) if not p.is_empty() else Vector2(NAN, NAN)
 
 
-## Land cover class name at (x, z): sea, lake_river, snow, urban, quarry, beach, mountain, forest,
-## grassland, fields, no_data (no_data: under the legend, title or photo of the image).
+## Land cover class name at (x, z): lake_river, snow, urban, rock, mountain (dark alpine scrub),
+## forest, grassland (sea, beach, fields and no_data stay in the list, unused).
 func land_cover_at(x: float, z: float) -> String:
 	if _land_cover.is_empty() or not contains(x, z):
 		return ""

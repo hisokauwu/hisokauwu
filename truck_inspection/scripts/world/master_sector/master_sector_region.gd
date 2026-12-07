@@ -1,4 +1,4 @@
-## The master-world test zone in 3D: the roads of the master graph (whole, as RoadPaths, with the
+## The Swiss Alps world in 3D: the roads of the master graph (whole, as RoadPaths, with the
 ## current world's profiles, bridges, tunnels, junctions) and the terrain, built and freed per
 ## 2 × 2 km master sector around the truck (streaming). Reuses WorldRegion's road API, vertical
 ## profiles, automatic bridges and tunnels, and every builder of the current world.
@@ -11,6 +11,9 @@
 class_name MasterSectorRegion
 extends WorldRegion
 
+const ALPINE_SHADER := "res://materials/world/alpine_terrain.gdshader"
+const BUILDING_SHADER := "res://materials/world/alpine_building.gdshader"
+const BUILDING_RANGE := 2400.0 ## buildings are drawn up to here
 const LOAD_RADIUS := 2600.0 ## sectors closer than this (to the truck) are built
 const KEEP_RADIUS := 3800.0 ## and freed beyond this
 const OVERVIEW_SPACING := 160.0
@@ -22,7 +25,7 @@ const AHEAD_STEP := 25.0 ## the direction of travel is taken over this distance
 var sdef: MasterSectorDefinition
 var model: MasterTerrainModel
 var areas: Array = [] ## flat areas conformed by every sector: {"poly", "h", "skirt"}
-var no_build: Array = [] ## polygons kept clear of buildings and trees (the airfield around the runway)
+var no_build: Array = [] ## polygons kept clear of buildings and trees (none on this map; kept for the planners)
 var pieces := {} ## Vector2i sector -> Array of RoadPiece
 var piece_touch := {} ## piece id -> Array[Vector2i] sectors it reads
 var tiles := {} ## Vector2i sector -> {"terrain", "node", "task", "computed", "ready", "ms"}
@@ -38,6 +41,7 @@ var _jobs := [] ## main-thread jobs of the sector being built
 var _jobs_for := Vector2i(-9999, -9999)
 var _junction_node := Node3D.new()
 var town_centres: Array = [] ## the map's places, for the zoning of the town plots
+var building_mat: ShaderMaterial
 var veg_stream: MasterVegetation ## the user's trees and plants (streamed with the sectors)
 
 
@@ -64,6 +68,61 @@ func static_steps() -> Array:
 		["roads", _step_pieces],
 		["landmarks", _step_landmarks],
 	]
+
+
+## The shared world materials, with the ground switched to the alpine shader: IMAGE 1's colours
+## (data/swiss_map/terrain_color.png) as the large-scale albedo, so the 3D landscape keeps the
+## reference's greens, forests, rock, snow and water.
+func _step_materials() -> void:
+	super._step_materials()
+	mats.terrain.shader = load(ALPINE_SHADER)
+	var cm := load(MasterWorld.TERRAIN_COLOR) as Texture2D
+	mats.terrain.set_shader_parameter("color_map", cm)
+	mats.terrain.set_shader_parameter("map_origin", MasterSectorDefinition.ORIGIN)
+	mats.terrain.set_shader_parameter("map_size", MasterWorld.IMAGE_PX * MasterWorld.IMAGE_M_PER_PX)
+	building_mat = ShaderMaterial.new()
+	building_mat.shader = load(BUILDING_SHADER)
+	building_mat.set_shader_parameter("grain_tex", mats.grain)
+	mats.night_materials.append(building_mat)
+
+
+## The map pictures, for the minimap (IMAGE 1) and the full map (IMAGE 3 with its names and
+## legend), and where they lie in the scene: pixel (0, 0) is world (0, 0), 32 m per pixel, the
+## same frame as the roads and the terrain (no stretching, no rotation).
+func map_texture(big: bool) -> Texture2D:
+	# the minimap shows 1-2 km: there IMAGE 1's painted symbols are 32 m blocks, so it draws the
+	# landscape colours of IMAGE 1 without them (terrain_color.png) and the roads as lines in
+	# IMAGE 3's colours; the full map is IMAGE 3 itself
+	return load(MasterWorld.BIG_MAP if big else MasterWorld.TERRAIN_COLOR) as Texture2D
+
+
+func map_rect() -> Rect2:
+	return Rect2(MasterWorld.IMAGE_OFFSET - MasterSectorDefinition.ORIGIN, MasterWorld.IMAGE_PX * MasterWorld.IMAGE_M_PER_PX)
+
+
+## The sector's alpine buildings: one mesh (one material, one draw call) seen up to
+## BUILDING_RANGE, and one static body with a box per building.
+func _add_buildings(town: TownLayout, node: Node3D) -> void:
+	if town.buildings == null or town.buildings.is_empty():
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "AlpineBuildings"
+	mi.mesh = town.buildings.to_mesh(building_mat)
+	mi.visibility_range_end = BUILDING_RANGE
+	mi.visibility_range_end_margin = 150.0
+	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	node.add_child(mi)
+	var body := StaticBody3D.new()
+	body.name = "BuildingBodies"
+	for b in town.boxes:
+		var cs := CollisionShape3D.new()
+		var sh := BoxShape3D.new()
+		sh.size = b[1]
+		cs.shape = sh
+		cs.transform = b[0]
+		body.add_child(cs)
+	node.add_child(body)
+	_add_counts("buildings", town.building_counts)
 
 
 func _step_landmarks() -> void:
@@ -319,6 +378,7 @@ func _start_tile(s: Vector2i) -> void:
 		t.compute(model, rs, areas)
 		var b0 := Time.get_ticks_usec()
 		t.town = MasterTownPlanner.plan(t, paved, centres, rs)
+		AlpineBuildings.build_layout(t.town, hash(s) + 101)
 		t.town_ms = (Time.get_ticks_usec() - b0) / 1000.0
 		var v0 := Time.get_ticks_usec()
 		t.veg = MasterVegetation.plan(t, paved, jpts)
@@ -405,6 +465,7 @@ func _tile_jobs(s: Vector2i) -> Array:
 	if town:
 		jobs.append(_timed.bind(s, "town", func() -> void:
 			town.build_streets(node, mats.lot)
+			_add_buildings(town, node)
 			stats["access_km"] = float(stats.get("access_km", 0.0)) + town.access_m / 1000.0
 			stats["streets_km"] = float(stats.get("streets_km", 0.0)) + town.streets_m / 1000.0
 			stats["access_joined"] = int(stats.get("access_joined", 0)) + town.access_count
@@ -534,7 +595,7 @@ func _river_crossings(r: RoadPath) -> Array[Vector3]:
 
 # ------------------------------------------------------------------ areas
 
-## Paved areas (junction fillets, runway, apron, port yard) near a sector, grown by `margin`, as
+## Paved areas (junction fillets, town squares) near a sector, grown by `margin`, as
 ## [bounding rect, polygon] pairs; and the runway's own strip.
 func _areas_near(t: MasterTileTerrain, margin: float) -> Array:
 	var out := []

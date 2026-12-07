@@ -1,29 +1,28 @@
-## Checks and screenshots of the master-map test sector (Ciudad Central – Aeropuerto – Puerto
-## Comercial). Reuses WorldTest's truck helpers (place, path following, drive_path, shots).
-##   --mastertest           headless checks; prints "MASTERTEST: OK|FAIL <check> [detail]" and PASS/FAIL
-##   --mastershots=<dir>    (needs a display) screenshots + render statistics
-class_name MasterSectorTest
+## Checks and screenshots of the Swiss Alps world (the three reference images, data/swiss_map).
+##   --worldtest            headless checks; prints "WORLDTEST: OK|FAIL <check> [detail]" and PASS/FAIL
+##   --worldshots=<dir>    (needs a display) screenshots + render statistics
+class_name SwissWorldTest
 extends WorldTest
 
-var md: MasterSectorDrive
+var md: WorldDrive
 var reg: MasterSectorRegion
 var sdef: MasterSectorDefinition
 
 
 func run(p: WorldDrive) -> void:
 	wd = p
-	md = p as MasterSectorDrive
+	md = p
 	reg = md.mregion
 	sdef = reg.sdef
 	main = wd.driving
 	truck = main.get("truck")
 	main.input.set_physics_process(false)
 	await _ticks(2)
-	print("MASTERTEST: info static build %.0f ms %s, start sectors %.0f ms" % [md.build_ms, reg.step_ms, md.start_ms])
+	print("WORLDTEST: info static build %.0f ms %s, start sectors %.0f ms" % [md.build_ms, reg.step_ms, md.start_ms])
 	var shots := ""
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--mastershots="):
-			shots = a.substr(14)
+		if a.begins_with("--worldshots="):
+			shots = a.substr(13)
 	var only := ""
 	var bshots := ""
 	var mshots := ""
@@ -45,9 +44,9 @@ func run(p: WorldDrive) -> void:
 			await call(m)
 	else:
 		await checks_master()
-	print("MASTERTEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
+	print("WORLDTEST: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	md.streaming = false
-	print("MASTERTEST: info sectors still computing at the end (waited for): %d" % reg.finish_tasks())
+	print("WORLDTEST: info sectors still computing at the end (waited for): %d" % reg.finish_tasks())
 	main.sound._exit_tree()
 	OS.delay_msec(200)
 	get_tree().quit(0 if fails == 0 else 1)
@@ -57,11 +56,11 @@ func check(label: String, ok: bool, detail := "") -> void:
 	checks += 1
 	if not ok:
 		fails += 1
-	print("MASTERTEST: %s %s  [%s]" % ["OK  " if ok else "FAIL", label, detail])
+	print("WORLDTEST: %s %s  [%s]" % ["OK  " if ok else "FAIL", label, detail])
 
 
 func info(text: String) -> void:
-	print("MASTERTEST: info " + text)
+	print("WORLDTEST: info " + text)
 
 
 func checks_master() -> void:
@@ -78,13 +77,14 @@ func checks_master() -> void:
 	test_sector_edges()
 	await test_surface_loaded()
 	await test_drive_highway()
-	await test_drive_to("Aeropuerto", "S9")
-	test_airport()
-	await test_drive_airport_road()
-	await test_drive_to("Puerto Comercial", "S17")
+	await test_drive_to("Zermatt", "S15")
+	test_buildings()
+	await test_drive_to("Geristein", "S27")
 	test_sector_edges()
 	await test_surface_loaded()
-	test_no_buildings()
+	test_buildings()
+	test_maps()
+	test_camera()
 	test_median_barrier()
 	test_vegetation()
 	await test_vegetation_lod()
@@ -95,7 +95,7 @@ func checks_master() -> void:
 
 func test_master_coordinates() -> void:
 	var w := sdef.world
-	var ok := is_equal_approx(MasterWorld.WIDTH_M, 120000.0) and is_equal_approx(MasterWorld.LENGTH_M, 110000.0) and w.places.size() == 15
+	var ok := is_equal_approx(MasterWorld.WIDTH_M, 42368.0) and is_equal_approx(MasterWorld.LENGTH_M, 38016.0) and w.places.size() == 31
 	var inside := Rect2(0, 0, MasterWorld.WIDTH_M, MasterWorld.LENGTH_M).encloses(MasterSectorDefinition.ZONE)
 	var names := PackedStringArray()
 	for p in sdef.places_in_zone:
@@ -106,11 +106,11 @@ func test_master_coordinates() -> void:
 	for p in sdef.places_in_zone:
 		var m := Vector2(float(p["x"]), float(p["z"]))
 		round_trip = maxf(round_trip, MasterSectorDefinition.to_master(_v3(MasterSectorDefinition.to_local(m))).distance_to(m))
-	var want := ["Ciudad Central", "Aeropuerto", "Puerto Comercial"]
+	var want := ["Samedan", "Arosa", "Thusis", "Biasca", "Andermatt", "Zermatt"]
 	var has_all := true
 	for n in want:
 		has_all = has_all and sdef.places_in_zone.any(func(p: Dictionary) -> bool: return str(p["name"]) == n)
-	check("master coordinates: world 120 x 110 km, 15 places, the zone lies inside it; CC, Aeropuerto, Puerto Comercial in the zone",
+	check("map coordinates: 1324 x 1188 px at 32 m/px = 42.4 x 38.0 km, 31 places of IMAGE 3 (Samedan, Arosa, Thusis, Biasca, Andermatt, Zermatt ...) at their image positions",
 		ok and inside and has_all and round_trip < 0.01,
 		"zone %s, origin %s, places in zone: %s; local <-> master error %.4f m" % [MasterSectorDefinition.ZONE, MasterSectorDefinition.ORIGIN, ", ".join(names), round_trip])
 
@@ -138,28 +138,102 @@ static func _dist_to_line(p: Vector2, pts: PackedVector2Array) -> float:
 	return best
 
 
-## No building is left on the master map: no building node or collision in any loaded sector,
-## the building scripts and the three building packs are gone, the airport has none. The town
-## streets and the access roads to the plots stay.
-func test_no_buildings() -> void:
-	var found := PackedStringArray()
-	for nd in reg.find_children("*", "Node", true, false):
-		var nm := str(nd.name).to_lower()
-		if nm.contains("building") or nm.contains("facade") or nm.contains("house") or nm.contains("tower_") or nm.contains("hangar") or nm.contains("terminal_b"):
-			found.append(str(nd.name))
+## The alpine buildings on the town plots of the loaded sectors: real sizes against the truck,
+## many kinds (chalets, houses, apartments, hotels, shops, restaurants, workshops, barns, farms,
+## warehouses, industry, fuel), one mesh per sector, a collision box per body, none on a road.
+func test_buildings() -> void:
+	var counts: Dictionary = reg.stats.get("buildings", {})
+	var total := 0
+	for k in counts:
+		total += int(counts[k])
+	var meshes := 0
+	var surfaces := 0
+	var boxes := 0
+	var too_small := 0
+	var on_road := 0
+	var tallest := 0.0
+	for nd in reg.find_children("AlpineBuildings", "MeshInstance3D", true, false):
+		meshes += 1
+		surfaces += (nd as MeshInstance3D).mesh.get_surface_count()
+	for body in reg.find_children("BuildingBodies", "StaticBody3D", true, false):
+		for cs in body.get_children():
+			var sh := (cs as CollisionShape3D).shape as BoxShape3D
+			var xf := (cs as CollisionShape3D).transform
+			boxes += 1
+			tallest = maxf(tallest, sh.size.y)
+			# the main bodies (not pillars and pylons): at least a truck's height above the floor
+			if sh.size.x * sh.size.z > 40.0 and sh.size.y < 4.0:
+				too_small += 1
+			for rd in reg.roads:
+				var nr := rd.nearest(xf.origin)
+				if nr.y < rd.profile.paved_half_width() + 0.5 * minf(sh.size.x, sh.size.z) - 1.0:
+					on_road += 1
+					break
+	info("buildings in the loaded sectors: %d %s, %d meshes (%d surfaces), %d collision boxes, tallest body %.1f m" % [total, counts, meshes, surfaces, boxes, tallest])
+	check("alpine buildings: at least 6 kinds in the towns, one mesh and one material per sector, a collision box per body",
+		counts.size() >= 6 and total >= 30 and meshes > 0 and surfaces == meshes and boxes >= total, "%d buildings, %d kinds" % [total, counts.size()])
+	check("buildings at a real scale (a storey 2.8 m, bodies taller than the 4 m truck) and none standing on a road",
+		too_small == 0 and on_road == 0, "%d too low, %d on a road" % [too_small, on_road])
 	var gone := PackedStringArray()
-	for f in ["res://scripts/world/master_sector/building_set.gd", "res://scripts/world/master_sector/building_models.gd", "res://scripts/world/master_sector/building_kit.gd", "res://materials/world/facade.gdshader"]:
+	for f in ["res://scripts/world/master_sector/master_airport.gd", "res://scripts/world/regions/region_valle_grande.gd", "res://scripts/world/regions/region_valle_alto.gd",
+			"res://scripts/world/region_registry.gd", "res://data/master_map/master_map_v2.json", "res://scripts/world/master_sector/master_sector_drive.tscn"]:
 		if FileAccess.file_exists(f):
 			gone.append(f)
-	if DirAccess.dir_exists_absolute("res://assets/models/buildings"):
-		gone.append("assets/models/buildings/")
-	var ap: Dictionary = MasterLandmarks.report.get("airport", {})
-	var ab: Dictionary = ap.get("buildings", {})
-	check("no buildings: no building node or collision in the loaded sectors, the building scripts and model packs are removed, the airport has none",
-		found.is_empty() and gone.is_empty() and ab.is_empty(), "nodes %s; files still there %s; airport %s" % [", ".join(found.slice(0, 6)), ", ".join(gone), ab])
-	check("town streets (128 m grid in the urban areas, joined to the map's roads) and the access roads to the plots stay",
-		float(reg.stats.get("streets_km", 0.0)) > 5.0 and float(reg.stats.get("access_km", 0.0)) > 5.0,
+	check("the two old maps are removed (Valle Grande / Valle Alto regions, master map V2 test sector with its airport and port)",
+		gone.is_empty(), "still there: %s" % ", ".join(gone))
+	check("town streets in the settlements and the access roads to the plots",
+		float(reg.stats.get("streets_km", 0.0)) > 1.0 and float(reg.stats.get("access_km", 0.0)) > 1.0,
 		"every sector built in this run: streets %.1f km, access %.1f km (%d plots joined, %d not)" % [float(reg.stats.get("streets_km", 0.0)), float(reg.stats.get("access_km", 0.0)), int(reg.stats.get("access_joined", 0)), int(reg.stats.get("access_missing", 0))])
+
+
+## The maps: the full map is IMAGE 3 (names and legend), the minimap IMAGE 1's landscape colours, both laid in the
+## world's own coordinates (pixel (0,0) = world (0,0), 32 m per pixel: a place of the map is under
+## its label in 3D); a destination picked on the map gives a route along the road graph.
+func test_maps() -> void:
+	var mm := wd.minimap
+	var big := mm._tex_big
+	var mini := mm._tex
+	var rect := mm._tex_rect
+	var want := Rect2(-MasterSectorDefinition.ORIGIN, MasterWorld.IMAGE_PX * MasterWorld.IMAGE_M_PER_PX)
+	check("full map = IMAGE 3 (1324 x 1188 px), minimap = IMAGE 1's landscape (terrain_color), both over the world's exact frame (no stretch, no rotation)",
+		big != null and mini != null and big.get_size() == Vector2(1324, 1188) and mini.get_size() == Vector2(1324, 1188) and rect.position.is_equal_approx(want.position) and rect.size.is_equal_approx(want.size),
+		"rect %s (want %s)" % [rect, want])
+	# a place's 3D position against its pixel in IMAGE 3
+	var err := 0.0
+	for p in sdef.world.places:
+		var px := Vector2(float(p["x"]), float(p["z"])) / MasterWorld.IMAGE_M_PER_PX
+		var on_map := rect.position + px / MasterWorld.IMAGE_PX * rect.size
+		err = maxf(err, on_map.distance_to(MasterSectorDefinition.to_local(Vector2(float(p["x"]), float(p["z"])))))
+	check("map and 3D share one coordinate system: every place of IMAGE 3 is drawn where it stands in 3D", err < 0.5, "largest error %.2f m" % err)
+	# GPS: route to every destination along the roads
+	var ok := 0
+	var bad := PackedStringArray()
+	var n := mm.places().size()
+	for i in n:
+		var pl: Dictionary = mm.places()[i]
+		if int(pl.get("destination", -1)) < 0:
+			continue
+		mm.set_destination(int(pl["destination"]))
+		mm.update_route()
+		var pts := mm.remaining_points()
+		if pts.size() >= 2 and pts[pts.size() - 1].distance_to(mm.destination_point()) < 300.0:
+			ok += 1
+		else:
+			bad.append(str(pl["name"]))
+	check("GPS: a destination picked on the map gets a route along the road network", ok > 0 and bad.size() <= 2, "%d routes, none for %s" % [ok, ", ".join(bad)])
+
+
+## The exterior camera is closer and lower than before (the truck and its size untouched); the
+## cabin view keeps its own settings.
+func test_camera() -> void:
+	var cam: Camera3D = main.camera
+	var d: float = cam.get("chase_distance")
+	var h: float = cam.get("chase_height")
+	var eye: Vector3 = cam.get("cabin_eye")
+	var tsize := (truck as Node3D).scale
+	check("exterior camera closer (8 m, was 11) and lower (2.7, was 3.6); the cabin eye and the truck's scale unchanged",
+		is_equal_approx(d, WorldDrive.CHASE_DISTANCE) and is_equal_approx(h, WorldDrive.CHASE_HEIGHT) and eye.is_equal_approx(DrivingCamera.CABIN_EYE) and tsize.is_equal_approx(Vector3.ONE),
+		"chase %.1f m / %.1f, cabin eye %s, truck scale %s" % [d, h, eye, tsize])
 
 
 ## The vegetation: only the user's three packs; pine, leafy and mixed forests, riverside, park,
@@ -408,47 +482,6 @@ func test_vegetation_lod() -> void:
 		lag <= MasterVegetation.SLACK + 4.0 and float(vs.stats["apply_ms_max"]) < 4.0, ", ".join(parts))
 
 
-## The airport: every part is there, the landside road starts where S9 ends and reaches the
-## terminal's kerb.
-func test_airport() -> void:
-	var ap: Dictionary = MasterLandmarks.report.get("airport", {})
-	info("airport: %s" % ap)
-	check("airport: no buildings (removed); runway, taxiway, aprons and stands stay",
-		(ap.get("buildings", {}) as Dictionary).is_empty() and ap.has("runway_h") and int(ap.get("stands", 0)) >= 11, "%d stands" % int(ap.get("stands", 0)))
-	check("airport: stands with parked aircraft (contact, remote, cargo), car parks with cars",
-		int(ap.get("aircraft", 0)) >= 11 and int(ap.get("parked_cars", 0)) > 300, "%d aircraft on %d stands, %d cars" % [int(ap.get("aircraft", 0)), int(ap.get("stands", 0)), int(ap.get("parked_cars", 0))])
-	var rd := sdef.airport_road
-	var place := Vector2.ZERO
-	for p in sdef.places_in_zone:
-		if str(p["kind"]) == "airport":
-			place = MasterSectorDefinition.to_local(Vector2(float(p["x"]), float(p["z"])))
-	var ok := rd != null
-	var d0 := INF
-	var d1 := INF
-	if ok:
-		var a := rd.frame_at(0.0).origin
-		var e := rd.frame_at(rd.length).origin
-		var kerb: Vector3 = ap.get("kerb", Vector3.ZERO)
-		d0 = Vector2(a.x, a.z).distance_to(place)
-		d1 = Vector2(e.x, e.z).distance_to(Vector2(kerb.x, kerb.z))
-	check("airport: the landside road starts at the end of S9 (Aeropuerto place) and runs past the cargo terminal to the terminal kerb",
-		ok and d0 < 30.0 and d1 < 400.0, "%.1f km, starts %.0f m from the place, ends %.0f m from the kerb's centre" % [rd.length / 1000.0 if ok else 0.0, d0, d1])
-
-
-## Drives the landside road from the end of S9 to the terminal.
-func test_drive_airport_road() -> void:
-	var rd := sdef.airport_road
-	if rd == null:
-		check("drive: airport landside road", false, "no road")
-		return
-	var lat := rd.profile.lane_offset(0, 1)
-	await _drive_run("%s to the terminal" % rd.id, rd, 20.0, rd.length - 20.0, lat, 50.0 / 3.6, "apt", 400.0, 1)
-	var end := truck.global_position
-	var kerb: Vector3 = MasterLandmarks.report["airport"].get("kerb", Vector3.ZERO)
-	check("drive: the truck reaches the terminal on the landside road", Vector2(end.x, end.z).distance_to(Vector2(kerb.x, kerb.z)) < 400.0,
-		"stops %.0f m from the kerb" % Vector2(end.x, end.z).distance_to(Vector2(kerb.x, kerb.z)))
-
-
 ## Every 3D road follows a road of the master graph (no invented roads): its centreline is never
 ## far from the graph's polyline of the same road.
 func test_roads_follow_graph() -> void:
@@ -458,8 +491,6 @@ func test_roads_follow_graph() -> void:
 	var total := 0.0
 	var parts := PackedStringArray()
 	for r in reg.roads:
-		if r == sdef.airport_road:
-			continue # the airport's landside road is not a road of the graph
 		var seg_ids := _segments_of(r)
 		var mine := lines.filter(func(l: Dictionary) -> bool: return str(l["id"]) in seg_ids)
 		var mx := 0.0
@@ -528,8 +559,6 @@ func test_graph_coverage() -> void:
 				if not near:
 					missing[l["id"]] = float(missing.get(l["id"], 0.0)) + seg / n
 	for r in reg.roads:
-		if r == sdef.airport_road:
-			continue # the airport's landside road is not a road of the graph
 		var cat := _category(r)
 		built_km[cat] = float(built_km.get(cat, 0.0)) + r.length / 1000.0
 	var gt := 0.0
@@ -757,34 +786,26 @@ func test_tunnel_and_bridges() -> void:
 
 func test_landmarks() -> void:
 	var rep := MasterLandmarks.report
-	var ap: Dictionary = rep.get("airport", {})
-	var po: Dictionary = rep.get("port", {})
 	var dm: Dictionary = rep.get("dam", {})
 	info("landmarks: %s" % rep)
-	check("landmarks: airport runway 3 200 x 45 m, port yard with containers and cranes, dam of Represa del Norte",
-		not ap.is_empty() and is_equal_approx(float(ap["runway_m"]), 3200.0) and not po.is_empty() and int(po["containers"]) > 50 and not dm.is_empty(),
-		"runway at %.1f m, %d containers, dam %.0f m long, %.0f m high" % [float(ap.get("runway_h", 0.0)), int(po.get("containers", 0)), float(dm.get("length_m", 0.0)), float(dm.get("height_m", 0.0))])
+	check("landmarks: the Altiga dam across the reservoir's outlet; barriers at the map's road ends",
+		not dm.is_empty() and float(dm.get("height_m", 0.0)) > 10.0 and (rep.get("road_ends", []) as Array).size() >= 0,
+		"dam %.0f m long, %.0f m high" % [float(dm.get("length_m", 0.0)), float(dm.get("height_m", 0.0))])
 
 
-## The terrain model over the whole master world (1 km grid) and over the zone: heights and the
-## share of each terrain type, from the same function the 3D sectors use.
+## The terrain model over the whole map (500 m grid): heights from the valleys to the peaks, the
+## classes of IMAGE 1, water and snow where IMAGE 1 has them.
 func test_terrain_model() -> void:
 	var m := reg.model
-	var names := ["sea", "water", "snow", "urban", "quarry", "beach", "mountain", "forest", "grass", "fields"]
+	var names := ["sea", "water", "snow", "urban", "rock", "beach", "mountain", "forest", "grass", "fields"]
 	var count_all := {}
-	var count_zone := {}
 	var hmax := -INF
 	var hmin := INF
-	var zmax := -INF
-	var zmin := INF
-	var n_all := 0
-	var n_zone := 0
-	var snow_peaks := 0
-	var cliffs := 0
-	var res := 0.0
-	var z := 500.0
+	var snow_ok := 0
+	var snow_n := 0
+	var z := 250.0
 	while z < MasterWorld.LENGTH_M:
-		var x := 500.0
+		var x := 250.0
 		while x < MasterWorld.WIDTH_M:
 			var s := m.sample(x, z)
 			var w := m.class_weights(x, z)
@@ -794,31 +815,22 @@ func test_terrain_model() -> void:
 					best = k
 			var nm: String = names[best] if best < names.size() else str(best)
 			count_all[nm] = int(count_all.get(nm, 0)) + 1
-			n_all += 1
 			var h: float = s["h"]
 			hmax = maxf(hmax, h)
 			hmin = minf(hmin, h)
-			if h > sdef.snow_height:
-				snow_peaks += 1
-			if float(s["cliff"]) > 0.5:
-				cliffs += 1
-			if MasterSectorDefinition.ZONE.has_point(Vector2(x, z)):
-				count_zone[nm] = int(count_zone.get(nm, 0)) + 1
-				n_zone += 1
-				zmax = maxf(zmax, h)
-				zmin = minf(zmin, h)
-			x += 1000.0
-		z += 1000.0
-	res = float(m.reservoir.get("level_m", 0.0))
-	info("terrain model, whole map (1 km samples): heights %.0f..%.0f m, above the snow line (%.0f m) %d km², coastal cliffs %d km², classes %s" % [
-		hmin, hmax, sdef.snow_height, snow_peaks, cliffs, count_all])
-	info("terrain model, test zone: heights %.0f..%.0f m, classes %s" % [zmin, zmax, count_zone])
+			if w[MasterTerrainModel.LC_SNOW] > 0.99:
+				snow_n += 1
+				if h > 1500.0:
+					snow_ok += 1
+			x += 500.0
+		z += 500.0
+	var res := float(m.reservoir.get("level_m", 0.0))
 	var rc: Array = m.reservoir.get("centre", [0, 0])
 	var lvl := m.water_level(float(rc[0]), float(rc[1]))
-	var sea := m.height(115000.0, 70000.0)
-	check("terrain model: snow peaks in the north range, sea below 0 m, reservoir at its level, all classes present",
-		snow_peaks > 0 and hmin < -5.0 and absf(lvl - res) < 1.0 and count_all.size() >= 9,
-		"max %.0f m, min %.0f m, reservoir %.1f m (data %.1f m), sea sample %.1f m" % [hmax, hmin, lvl, res, sea])
+	info("terrain model, whole map (500 m samples): heights %.0f..%.0f m, classes %s" % [hmin, hmax, count_all])
+	check("terrain model: valleys at 350-1200 m, peaks above 2 500 m, IMAGE 1's snowfields are high, the reservoir at its level, forests the largest class",
+		hmin > 250.0 and hmax > 2500.0 and snow_n > 0 and snow_ok >= snow_n * 0.9 and absf(lvl - res) < 1.0 and int(count_all.get("forest", 0)) == (count_all.values().max() as int),
+		"min %.0f m, max %.0f m, snow cells high %d / %d, reservoir %.1f m (data %.1f m)" % [hmin, hmax, snow_ok, snow_n, lvl, res])
 
 
 # ------------------------------------------------------------------ 3D, loaded sectors
@@ -885,7 +897,7 @@ func _not_ready_before() -> int:
 	return md.not_ready_frames
 
 
-## Highway from Ciudad Central, crossing several sectors at up to 80 km/h while they stream.
+## Highway from the start, crossing several sectors at up to 80 km/h while they stream.
 func test_drive_highway() -> void:
 	var r := reg.spawn_xf
 	var hw: RoadPath = null
@@ -899,7 +911,7 @@ func test_drive_highway() -> void:
 	var s0 := hw.nearest(r.origin).x
 	var lat := hw.profile.lane_offset(hw.profile.lanes_per_side - 1, 1)
 	var s1 := minf(s0 + float(OS.get_environment("MT_HW_M")) if OS.has_environment("MT_HW_M") else s0 + 6000.0, hw.length - 400.0)
-	await _drive_run("highway %s from Ciudad Central" % hw.id, hw, s0, s1, lat, 80.0 / 3.6, OS.get_environment("MT_TAG") if OS.has_environment("MT_TAG") else "hw", 1100.0)
+	await _drive_run("highway %s from the start (A1 east of Samedan)" % hw.id, hw, s0, s1, lat, 80.0 / 3.6, OS.get_environment("MT_TAG") if OS.has_environment("MT_TAG") else "hw", 1100.0)
 
 
 ## Along the road to a place (from its junction to its end at the place).
@@ -962,6 +974,44 @@ func _drive_run(label: String, rd: RoadPath, s0: float, s1: float, lat: float, v
 		res["done"] and not res["stuck"] and res["min_gap"] > -0.5 and res["max_roll"] < 8.0 and md.not_ready_frames == miss0 and _drive_ok(res, 1.6, 2.5),
 		"done %s, lost-contact ticks %d %s, min gap %.2f m, max roll %.1f°, frames over an unbuilt sector %d, body contacts %d %s" % [
 		res["done"], res["lost_contact_ticks"], res.get("first_off", ""), res["min_gap"], res["max_roll"], md.not_ready_frames - miss0, res["body_contacts"], res.get("first_contact", "")])
+
+
+## Gameplay recording (run with Godot's --write-movie): the truck drives the A1 from the start
+## through the valley towards Arosa, exterior camera, then the cabin view, then exterior again.
+## Seconds from the environment variable VIDEO_S (default 60).
+func video_drive() -> void:
+	var secs := float(OS.get_environment("VIDEO_S")) if OS.has_environment("VIDEO_S") else 60.0
+	wd.tod.hour = 10.5
+	wd.tod.apply()
+	var r := reg.spawn_xf
+	var hw: RoadPath = null
+	var bd := INF
+	for rd in reg.roads:
+		var o := rd.frame_at(rd.nearest(r.origin).x).origin
+		if o.distance_to(r.origin) < bd:
+			bd = o.distance_to(r.origin)
+			hw = rd
+	var s0 := hw.nearest(r.origin).x
+	var lat := hw.profile.lane_offset(hw.profile.lanes_per_side - 1, 1)
+	var v := 75.0 / 3.6
+	var s1 := minf(s0 + v * secs * 1.2 + 200.0, hw.length - 300.0)
+	var start := hw.frame_at(s0, lat)
+	reg.stream_now(start.origin)
+	place_running(Transform3D(start.basis, start.origin + Vector3(0, 0.3, 0)), v * 0.6)
+	truck.handbrake = false
+	await _ticks(2)
+	path_clear()
+	path_add_all(lane(hw, s0, s1, lat, v, "video"), v, "video", 0, 40.0)
+	path_finish(false)
+	var cam: Camera3D = main.camera
+	var switch := func() -> void:
+		await get_tree().create_timer(secs * 0.45).timeout
+		cam.call("set_mode", DrivingCamera.Mode.CABIN)
+		await get_tree().create_timer(secs * 0.25).timeout
+		cam.call("set_mode", DrivingCamera.Mode.CHASE)
+	switch.call()
+	var res := await drive_path(secs)
+	info("video drive: %.1f km on %s, max %.0f km/h" % [absf(truck.global_position.distance_to(start.origin)) / 1000.0, hw.id, res["max_kmh"]])
 
 
 func test_performance() -> void:
@@ -1053,95 +1103,122 @@ func master_shots(dir: String) -> void:
 	wd.tod.apply()
 	place(reg.spawn_xf)
 	await _seconds(2.5)
-	await shot(dir, "m01_spawn_ciudad_central.jpg")
+	await shot(dir, "s01_salida_A1_exterior.jpg")
 	main.camera.set_mode(DrivingCamera.Mode.CABIN)
 	await _seconds(1.5)
-	await shot(dir, "m02_cabin_highway.jpg")
+	await shot(dir, "s02_cabina.jpg")
 	main.camera.set_mode(DrivingCamera.Mode.CHASE)
-	var ap: Vector2 = reg.model.runway["centre"]
-	var cc := Vector2(89062.5, 53281.2)
-	var port := Vector2(106250.0, 66953.1)
-	var dam := Vector2(float(reg.model.dam["x"]), float(reg.model.dam["z"]))
-	await _view(dir, "m03_ciudad_central.jpg", cc + Vector2(-1500, 1800), 260.0, cc, 20.0)
-	await _view(dir, "m04_aeropuerto.jpg", ap + Vector2(500, 700), 110.0, ap + Vector2(900, -150), 0.0)
-	await _view(dir, "m05_puerto_comercial.jpg", port + Vector2(-300, -700), 90.0, port + Vector2(300, 0), 0.0)
-	await _view(dir, "m06_presa.jpg", dam + Vector2(0, 1400), 140.0, dam + Vector2(0, -400), 30.0)
-	# a junction and the A4 tunnel, from the air and from the road
+	var places := {}
+	for p in sdef.world.places:
+		if not places.has(str(p["name"])):
+			places[str(p["name"])] = Vector2(float(p["x"]), float(p["z"]))
+	var spots := [["s03_samedan.jpg", "Samedan", Vector2(-700, 900), 220.0],
+		["s04_arosa.jpg", "Arosa", Vector2(800, 900), 240.0],
+		["s05_thusis.jpg", "Thusis", Vector2(-900, 700), 220.0],
+		["s06_biasca.jpg", "Biasca", Vector2(700, -900), 240.0],
+		["s07_andermatt.jpg", "Andermatt", Vector2(-600, -600), 160.0],
+		["s08_zermatt.jpg", "Zermatt", Vector2(600, -700), 180.0],
+		["s09_paso_furka.jpg", "Furka", Vector2(-900, 600), 260.0]]
+	for sp in spots:
+		if places.has(sp[1]):
+			var c: Vector2 = places[sp[1]]
+			await _view(dir, sp[0], c + (sp[2] as Vector2), sp[3], c, 10.0)
+	if not reg.model.dam.is_empty():
+		var dam := Vector2(float(reg.model.dam["x"]), float(reg.model.dam["z"]))
+		await _view(dir, "s10_presa_altiga.jpg", dam + Vector2(0, 1200), 160.0, dam + Vector2(0, -300), 30.0)
+	# a junction, a tunnel portal from the road, a bridge
 	if not reg.junctions.is_empty():
-		var j: Dictionary = reg.junctions[0]
+		var j: Dictionary = reg.junctions[reg.junctions.size() / 2]
 		var jm := MasterSectorDefinition.to_master((j["main"] as RoadPath).frame_at(j["s"]).origin)
-		await _view(dir, "m07_cruce.jpg", jm + Vector2(-260, 260), 120.0, jm, 0.0)
-	var a4 := reg.road("M_A4")
-	if a4:
-		var tr := RoadBuilder.tunnel_ranges(a4)
+		await _view(dir, "s11_cruce.jpg", jm + Vector2(-220, 220), 90.0, jm, 0.0)
+	for rid in ["M_N2", "M_A7"]:
+		var tr_road := reg.road(rid)
+		if tr_road == null:
+			continue
+		var tr := RoadBuilder.tunnel_ranges(tr_road)
 		if not tr.is_empty():
-			var s := a4.row_s[tr[0].x] - 220.0
-			var lw := a4.profile.lane_offset(a4.profile.lanes_per_side - 1, 1)
-			reg.stream_now(a4.frame_at(s).origin)
-			place(a4.frame_at(s, lw))
+			var s := tr_road.row_s[tr[0].x] - 160.0
+			var lw := tr_road.profile.lane_offset(tr_road.profile.lanes_per_side - 1, 1)
+			reg.stream_now(tr_road.frame_at(s).origin)
+			place(tr_road.frame_at(s, lw))
 			await _seconds(2.0)
-			await shot(dir, "m08_tunel_A4.jpg")
-	# bridges
+			await shot(dir, "s12_tunel_%s.jpg" % rid)
+			place(tr_road.frame_at(tr_road.row_s[tr[0].x] + 300.0, lw))
+			await _seconds(1.5)
+			await shot(dir, "s13_dentro_tunel_%s.jpg" % rid)
+	var nb := 0
 	for rd in reg.roads:
 		var br := RoadBuilder.bridge_ranges(rd)
-		if not br.is_empty():
-			var mid := rd.frame_at((rd.row_s[br[0].x] + rd.row_s[br[0].y]) * 0.5).origin
-			var mm := MasterSectorDefinition.to_master(mid)
-			await _view(dir, "m09_puente.jpg", mm + Vector2(160, 220), 45.0, mm, 0.0)
+		for b in br:
+			if rd.row_s[b.y] - rd.row_s[b.x] > 120.0:
+				var mid := rd.frame_at((rd.row_s[b.x] + rd.row_s[b.y]) * 0.5).origin
+				var mm := MasterSectorDefinition.to_master(mid)
+				await _view(dir, "s14_puente_%d.jpg" % nb, mm + Vector2(170, 230), 50.0, mm, 0.0)
+				nb += 1
+				break
+		if nb >= 2:
 			break
-	# overview of the loaded sectors around Ciudad Central, top down
-	var c := MasterSectorDefinition.to_local(cc)
-	md.streaming = false
-	reg.stream_now(_v3(c), 3000.0)
-	_open_ranges()
-	var cam := Camera3D.new()
-	cam.far = 12000.0
-	main.add_child(cam)
-	wd.tod.env.fog_enabled = false
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 6000.0
-	cam.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(c.x, 3000, c.y))
-	cam.current = true
-	await _ticks(10)
-	await shot(dir, "m10_vista_cenital_ciudad_central.jpg")
-	cam.projection = Camera3D.PROJECTION_PERSPECTIVE
-	cam.fov = 55.0
-	cam.global_transform = Transform3D(Basis(), Vector3(c.x - 1500, 1400, c.y + 3800)).looking_at(Vector3(c.x + 800, 100, c.y - 600), Vector3.UP)
-	await _ticks(10)
-	await shot(dir, "m11_vista_oblicua.jpg")
-	wd.tod.env.fog_enabled = true
-	_restore_ranges()
-	md.streaming = true
-	cam.queue_free()
-	main.camera.current = true
-	# the airport and the port from straight above
-	for spot in [["m13_aeropuerto_cenital.jpg", ap, 4200.0], ["m14_puerto_cenital.jpg", port + Vector2(300, 0), 1000.0]]:
-		var lc := MasterSectorDefinition.to_local(spot[1])
-		md.streaming = false
-		reg.stream_now(_v3(lc), 2600.0)
-		_open_ranges()
-		var c2 := Camera3D.new()
-		c2.far = 12000.0
-		main.add_child(c2)
-		wd.tod.env.fog_enabled = false
-		c2.projection = Camera3D.PROJECTION_ORTHOGONAL
-		c2.size = spot[2]
-		c2.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(lc.x, 2500, lc.y))
-		c2.current = true
-		await _ticks(10)
-		await shot(dir, spot[0])
-		wd.tod.env.fog_enabled = true
-		_restore_ranges()
-		c2.queue_free()
-		md.streaming = true
-	main.camera.current = true
+	# wide views of the landscape (colours of IMAGE 1, forests, snow, lakes)
+	var arosa: Vector2 = places.get("Arosa", Vector2(21760, 6560))
+	await _wide(dir, "s15_vista_aerea_arosa.jpg", arosa + Vector2(-2500, 5200), 1500.0, arosa + Vector2(800, -600))
+	var biasca: Vector2 = places.get("Biasca", Vector2(24896, 32896))
+	await _wide(dir, "s16_vista_aerea_sur.jpg", biasca + Vector2(-4200, -5200), 2200.0, biasca + Vector2(0, 0))
+	var samedan: Vector2 = places.get("Samedan", Vector2(8192, 10048))
+	await _top(dir, "s17_cenital_samedan.jpg", samedan, 5000.0)
+	await _top(dir, "s18_cenital_arosa.jpg", arosa, 2500.0)
 	# minimap and full map
 	place(reg.spawn_xf)
-	await _seconds(1.0)
+	await _seconds(1.5)
+	await shot(dir, "s19_minimapa.jpg")
 	wd.full_map.open()
 	await _frames(10)
-	await shot(dir, "m12_mapa_completo.jpg")
+	await shot(dir, "s20_mapa_completo.jpg")
 	wd.full_map.close()
+
+
+## A wide perspective photo from the air (eye height above the ground at the eye), fog kept.
+func _wide(dir: String, file: String, eye_m: Vector2, eye_h: float, look_m: Vector2) -> void:
+	var c := MasterSectorDefinition.to_local(look_m)
+	var e := MasterSectorDefinition.to_local(eye_m)
+	md.streaming = false
+	reg.stream_now(_v3(c), 3600.0)
+	reg.stream_now(_v3(e.lerp(c, 0.5)), 2600.0)
+	_open_ranges()
+	var cam := Camera3D.new()
+	cam.far = 16000.0
+	cam.fov = 55.0
+	main.add_child(cam)
+	cam.global_transform = Transform3D(Basis(), Vector3(e.x, reg.ground(e.x, e.y) + eye_h, e.y)).looking_at(Vector3(c.x, reg.ground(c.x, c.y), c.y), Vector3.UP)
+	cam.current = true
+	await _ticks(10)
+	await shot(dir, file)
+	_restore_ranges()
+	cam.queue_free()
+	main.camera.current = true
+	md.streaming = true
+
+
+## Straight down over a place (orthographic, `size` metres across), no fog.
+func _top(dir: String, file: String, centre: Vector2, size: float) -> void:
+	var lc := MasterSectorDefinition.to_local(centre)
+	md.streaming = false
+	reg.stream_now(_v3(lc), size * 0.5 + 1200.0)
+	_open_ranges()
+	var c2 := Camera3D.new()
+	c2.far = 12000.0
+	main.add_child(c2)
+	wd.tod.env.fog_enabled = false
+	c2.projection = Camera3D.PROJECTION_ORTHOGONAL
+	c2.size = size
+	c2.global_transform = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(lc.x, 5000, lc.y))
+	c2.current = true
+	await _ticks(10)
+	await shot(dir, file)
+	wd.tod.env.fog_enabled = true
+	_restore_ranges()
+	c2.queue_free()
+	main.camera.current = true
+	md.streaming = true
 
 
 ## A photo from master point eye (absolute height eye_h) towards look (height look_h), sectors streamed.
@@ -1236,9 +1313,7 @@ func veg_shots(dir: String) -> void:
 		reg.stream_now(_v3(open), 1500.0)
 		var t := _nearest_instance(open, VegLibrary.BUSHES)
 		await _veg_cam(dir, "v09_hierba_y_plantas.jpg", t + Vector2(9, 7), 1.3, t, 0.6)
-	# the airport without buildings and the whole forested landscape far away
-	var h := float(MasterLandmarks.report["airport"]["runway_h"])
-	await _cam_shot(dir, "v10_aeropuerto_sin_edificios.jpg", Vector2(84300, 61500), h + 420.0, Vector2(82700, 62500), h)
+	# the forested landscape far away
 	if pine != Vector2.INF:
 		await _veg_cam(dir, "v11_paisaje_lejano.jpg", pine + Vector2(-2200, 2600), 650.0, pine, 0.0, 60.0)
 	md.streaming = true

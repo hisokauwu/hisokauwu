@@ -1,12 +1,9 @@
-## Fixed landmarks of the master test zone, built once while loading (they are few and small next
-## to the streamed terrain): the airport runway and apron, the commercial port's container yard
-## and cranes, the dam of Represa del Norte, and the barriers where a road of the graph leaves the
-## test zone (the road goes on in the master graph, but that sector is not built yet).
-## Every paved area is also added to region.areas, so each sector's terrain is levelled to it.
+## Fixed landmarks of the Swiss Alps world, built once while loading: the Altiga Dam (IMAGE 3)
+## and the barriers where a road of IMAGE 2 runs off the edge of the map.
 class_name MasterLandmarks
 extends RefCounted
 
-const BARRIER_TEXT := "FIN DEL SECTOR DE PRUEBA\nla carretera sigue en el mapa maestro"
+const BARRIER_TEXT := "FIN DE LA CARRETERA\nlímite del mapa"
 
 static var report := {} ## name -> facts, for the tests and the report
 
@@ -16,12 +13,6 @@ static func build_static(region: MasterSectorRegion) -> void:
 	var parent := Node3D.new()
 	parent.name = "Landmarks"
 	region.add_child(parent)
-	for p in region.sdef.places_in_zone:
-		match str(p["kind"]):
-			"airport":
-				_airport(region, parent, p)
-			"port":
-				_port(region, parent, p)
 	_dam(region)
 	_road_ends(region)
 
@@ -50,86 +41,7 @@ static func _pad(region: MasterSectorRegion, parent: Node3D, c: Vector3, dir: Ve
 	return poly
 
 
-## Runway (3 200 × 45 m, east–west, at the levelled height of the model) and its centre line;
-## the rest of the airport is MasterAirport.
-static func _airport(region: MasterSectorRegion, parent: Node3D, p: Dictionary) -> void:
-	var m := region.model
-	var rc: Vector2 = m.runway["centre"]
-	var length := float(m.runway["length"])
-	var width := float(m.runway["width"])
-	var h := m.flat_at(rc.x, rc.y).y + 0.12
-	var c := _local3(region, rc, h)
-	_pad(region, parent, c, Vector3.RIGHT, Vector2(length, width), region.mats.lot, "Runway")
-	# the airfield: no buildings or trees within 150 m of the runway (and 300 m beyond its ends)
-	var half := Vector2(length * 0.5 + 300.0, 150.0)
-	region.no_build.append(PackedVector2Array([Vector2(c.x - half.x, c.z - half.y), Vector2(c.x + half.x, c.z - half.y),
-		Vector2(c.x + half.x, c.z + half.y), Vector2(c.x - half.x, c.z + half.y)]))
-	# centre-line dashes
-	var white := Color(0.93, 0.93, 0.9)
-	var s := region.structures
-	var d := -length * 0.5 + 120.0
-	while d < length * 0.5 - 120.0:
-		s.add_part("airport", region.mats.painted, _box(Vector3(30.0, 0.04, 0.9), Vector3.ZERO, white), Transform3D(Basis(), c + Vector3(d, 0.02, 0)))
-		d += 60.0
-	# taxiway, aprons, terminal, tower, hangars, cargo, car parks, markings, lights, aircraft
-	MasterAirport.build(region, parent, rc, length, width, h)
-	s.set_range("airport", 6000.0)
-	report["airport"] = {"runway_m": length, "runway_width_m": width, "runway_h": h, "runway_centre_master": rc}
-	report["airport"].merge(MasterAirport.report)
-
-
-## Container yard at 3.5 m on the commercial port's location, with stacks of containers and
-## three ship-to-shore cranes on the side that faces the sea.
-static func _port(region: MasterSectorRegion, parent: Node3D, p: Dictionary) -> void:
-	var m := region.model
-	var pm := Vector2(float(p["x"]), float(p["z"]))
-	# direction of the nearest sea
-	var best := Vector2.RIGHT
-	var bd := INF
-	for a in 16:
-		var dir := Vector2.from_angle(TAU * a / 16.0)
-		for k in range(1, 30):
-			var q := pm + dir * k * 50.0
-			if m.height(q.x, q.y) < 0.0:
-				if k * 50.0 < bd:
-					bd = k * 50.0
-					best = dir
-				break
-	var h := 3.6
-	var sea := Vector3(best.x, 0, best.y)
-	var along := Vector3(-sea.z, 0, sea.x)
-	var centre := _local3(region, pm + best * minf(bd * 0.5, 220.0), h)
-	_pad(region, parent, centre, along, Vector2(620.0, 300.0), region.mats.lot, "PortYard")
-	var s := region.structures
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 6801
-	var cols := [Color(0.72, 0.18, 0.14), Color(0.15, 0.35, 0.62), Color(0.2, 0.5, 0.3), Color(0.85, 0.6, 0.15), Color(0.6, 0.6, 0.62)]
-	var basis := Basis(along, Vector3.UP, along.cross(Vector3.UP)).orthonormalized()
-	var count := 0
-	for row in 6:
-		for col in 14:
-			if rng.randf() < 0.2:
-				continue
-			var lp := Vector3(-260.0 + col * 38.0, 0, -100.0 + row * 22.0)
-			var stack := rng.randi_range(1, 4)
-			for lvl in stack:
-				var pos := centre + basis * lp + Vector3(0, lvl * 2.6, 0)
-				s.add_part("port", region.mats.painted, _box(Vector3(12.2, 2.6, 2.45), Vector3(0, 1.3, 0), cols[rng.randi() % cols.size()]), Transform3D(basis, pos))
-				count += 1
-			s.add_box_collider("port", Vector3(12.2, 2.6 * stack, 2.45), Transform3D(basis, centre + basis * lp + Vector3(0, 1.3 * stack, 0)))
-	# cranes on the quay (the sea side of the yard)
-	for q in 3:
-		var base := centre + basis * Vector3(-150.0 + q * 150.0, 0, 0) + sea * 140.0
-		for leg in [Vector3(-9, 0, -8), Vector3(9, 0, -8), Vector3(-9, 0, 8), Vector3(9, 0, 8)]:
-			s.add_part("port", region.mats.painted, _box(Vector3(1.2, 40.0, 1.2), Vector3(0, 20.0, 0), Color(0.15, 0.4, 0.75)), Transform3D(basis, base + basis * leg))
-		s.add_part("port", region.mats.painted, _box(Vector3(3.0, 3.0, 90.0), Vector3(0, 41.5, 20.0), Color(0.15, 0.4, 0.75)), Transform3D(basis.rotated(Vector3.UP, 0.0), base))
-		s.add_box_collider("port", Vector3(20.0, 3.0, 18.0), Transform3D(basis, base + Vector3(0, 0.5, 0)))
-	s.set_range("port", 5000.0)
-	s.text_board(centre - sea * 160.0 + along * 200.0, -sea, Vector2(6.0, 1.6), Color(0.1, 0.25, 0.55), Color.WHITE, "PUERTO COMERCIAL", 2, 2.2, 72)
-	report["port"] = {"containers": count, "sea_dir": best, "sea_dist_m": bd, "yard_h": h}
-
-
-## Concrete gravity dam across the outlet of Represa del Norte (position, crest and foot from the
+## Concrete gravity dam across the outlet of the Altiga reservoir (position, crest and foot from the
 ## terrain data): crest at the reservoir level + 6 m, foot at the river level below.
 static func _dam(region: MasterSectorRegion) -> void:
 	var d: Dictionary = region.model.dam
@@ -164,8 +76,8 @@ static func _dam(region: MasterSectorRegion) -> void:
 	report["dam"] = {"master": dm, "crest_m": crest, "foot_m": foot, "length_m": length, "height_m": hgt}
 
 
-## A barrier across every road end that the zone cuts (and the A4 end inside its tunnel), with a
-## board that says the road goes on in the master map.
+## A barrier across every road end at the edge of the map (and any road end inside a tunnel),
+## with a board.
 static func _road_ends(region: MasterSectorRegion) -> void:
 	var inner := MasterSectorDefinition.ZONE.grow(-MasterSectorDefinition.EDGE_INSET - 150.0)
 	var s := region.structures

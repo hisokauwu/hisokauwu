@@ -1,8 +1,8 @@
 ## The town layout of one master sector (runs on a worker thread, right after the sector's
 ## terrain): the town streets (a 128 m grid in the urban zones, joined to the map's roads) and the
 ## plots between them, each with an asphalt access road to the nearest road or street. There are
-## NO buildings: the plots are open ground (the vegetation plants bushes and grass on them, no
-## trees). The urban land cover decides WHERE, the distance to the places of the map decides the
+## alpine buildings of the plot's kind (AlpineBuildings: chalets, stone houses, apartments, hotels,
+## shops, restaurants, workshops, barns, farms, warehouses, industry, fuel stations, a truck stop). The urban land cover decides WHERE, the distance to the places of the map decides the
 ## size of the plots (narrow in the centres, large in the industrial estates, farmyards on the
 ## farmland). Plot ground is marked 2 in MasterTileTerrain.blocked, streets and access roads 1.
 class_name MasterTownPlanner
@@ -24,6 +24,7 @@ var rng := RandomNumberGenerator.new()
 var placed := [] ## [centre Vector2, radius] of the plots
 var road_grid := {} ## Vector2i -> [[Vector2 centre, half paved width]] (roads, then the access roads)
 var street_grid := {} ## Vector2i -> [[Vector2, half width]]: the town streets (plots keep off)
+var _last_hi := 0.0 ## highest ground under the last footprint tested
 var requests := [] ## access roads to lay: [p, yaw, footprint, width, index in placed]
 
 
@@ -31,7 +32,12 @@ var requests := [] ## access roads to lay: [p, yaw, footprint, width, index in p
 static func centres(p_places: Array) -> Array:
 	var out := []
 	for p in p_places:
-		out.append({"pos": Vector2(float(p["x"]), float(p["z"])), "kind": str(p["kind"]), "name": str(p["name"])})
+		# the Swiss map's kinds: cities and villages are the urban centres, the industrial estate
+		# makes a logistics zone, the passes and the service area are not towns
+		var k := str(p["kind"])
+		k = {"village": "town", "industrial": "logistics"}.get(k, k)
+		if k in ["city", "town", "logistics", "service"]:
+			out.append({"pos": Vector2(float(p["x"]), float(p["z"])), "kind": k, "name": str(p["name"])})
 	return out
 
 
@@ -51,13 +57,17 @@ func _run() -> void:
 	t.blocked.resize(t.n * t.n)
 	t.blocked.fill(0)
 	_streets()
+	_service_sites()
 	for j in range(4, t.n - 4, CELL):
 		for i in range(4, t.n - 4, CELL):
 			var k := j * t.n + i
 			var gm := Vector2(t.origin.x + i * t.spacing, t.origin.y + j * t.spacing) + t.master_origin
 			# the map's city and town names are printed over their centres, so the image shows
 			# no urban cover there: the centres are urban by definition
-			var u := maxf(t.urban[k], _centre_urban(gm))
+			# settlements only around the places of IMAGE 3, as large as IMAGE 1 draws them: the
+			# image's grey and red marks elsewhere are yards, roads and symbols, not towns
+			var cu := _centre_urban(gm)
+			var u := maxf(cu, t.urban[k] * 0.9) if cu > 0.0 else 0.0
 			if u < 0.45 or rng.randf() > u:
 				continue
 			var x := t.origin.x + (i + rng.randf_range(-2.0, 2.0)) * t.spacing
@@ -72,12 +82,13 @@ func _run() -> void:
 	for j in range(FARM_CELL / 2, t.n - 8, FARM_CELL):
 		for i in range(FARM_CELL / 2, t.n - 8, FARM_CELL):
 			var k := j * t.n + i
-			if t.urban[k] > 0.2 or t.forest[k] > 0.45 or (t.field[k] < 0.35 and rng.randf() < 0.7) or rng.randf() > 0.14:
+			# a few farmsteads on the open meadows (IMAGE 1's scattered red roofs), not everywhere
+			if t.urban[k] > 0.2 or t.forest[k] > 0.3 or t.field[k] < 0.5 or rng.randf() > 0.05:
 				continue
 			var p := Vector2(t.origin.x + (i + rng.randf_range(-6.0, 6.0)) * t.spacing, t.origin.y + (j + rng.randf_range(-6.0, 6.0)) * t.spacing)
 			if t.distance_to_road(p.x, p.y) < 30.0: # (road_dist is only known up to ~60 m from a road)
 				continue
-			_place(p, Vector2(80.0, 56.0), 26.0, 4.0, "farm")
+			_place(p, AlpineBuildings.footprint("farm", rng), 20.0, 4.0, "farm")
 	_lay_access()
 
 
@@ -87,9 +98,11 @@ func _centre_urban(m: Vector2) -> float:
 		var d := m.distance_to(c["pos"] as Vector2)
 		match str(c["kind"]):
 			"city":
-				u = maxf(u, 0.95 if d < 900.0 else (0.7 if d < 1600.0 else 0.0))
+				u = maxf(u, 0.95 if d < 420.0 else (0.6 if d < 800.0 else 0.0))
 			"town":
-				u = maxf(u, 0.75 if d < 450.0 else 0.0)
+				u = maxf(u, 0.8 if d < 160.0 else (0.5 if d < 260.0 else 0.0))
+			"logistics":
+				u = maxf(u, 0.85 if d < 380.0 else 0.0)
 	return u
 
 
@@ -98,27 +111,32 @@ func _zone(m: Vector2) -> String:
 	for c in places:
 		var d := m.distance_to(c["pos"] as Vector2)
 		match str(c["kind"]):
+			# alpine towns are small: a compact core, a ring of houses, chalets beyond
 			"city":
-				if d < 650.0:
+				if d < 380.0:
 					return "core"
-				if d < 1600.0:
+				if d < 800.0:
 					best = "inner"
-				elif d < 3000.0 and best not in ["inner"]:
+				elif d < 1300.0 and best not in ["inner"]:
 					best = "outer"
-				elif d < 4500.0 and best == "sprawl":
+				elif d < 2000.0 and best == "sprawl":
 					best = "edge"
 			"town":
-				if d < 500.0:
+				if d < 260.0:
 					return "town_centre"
-				if d < 1600.0 and best in ["sprawl", "edge"]:
+				if d < 800.0 and best in ["sprawl", "edge"]:
 					best = "town"
-			"port":
-				if d < 2600.0 and best in ["sprawl", "edge", "outer"]:
-					best = "logistics"
-			"airport":
-				if d < 2400.0 and best in ["sprawl", "edge"]:
+			"logistics":
+				if d < 1200.0 and best in ["sprawl", "edge", "outer"]:
 					best = "logistics"
 	return best
+
+
+func _near_city(m: Vector2) -> bool:
+	for c in places:
+		if str(c["kind"]) in ["city", "logistics"] and m.distance_to(c["pos"] as Vector2) < 650.0:
+			return true
+	return false
 
 
 ## Picks one of the zone's types from [[type, weight], ...].
@@ -131,49 +149,69 @@ func _pick(table: Array) -> String:
 	return str(table[-1][0])
 
 
-## One urban site: the zone picks the kind of plot (its size), turned to the road.
+## One urban site: the zone picks the building (and its real size: a truck is 16.5 m long and
+## 4 m tall, a chalet 12 m wide and 10-12 m to the ridge), turned to the road. The kind of each
+## plot is the building AlpineBuildings puts on it.
 func _site(p: Vector2, zone: String) -> void:
-	var kind := "houses"
+	var kind := "chalet"
 	match zone:
 		"core":
-			kind = _pick([["tower", 0.62], ["brick_block", 0.14], ["office", 0.12], ["apartments", 0.12]])
+			kind = _pick([["hotel", 0.2], ["apartments", 0.24], ["shop", 0.22], ["restaurant", 0.14], ["chalet_big", 0.2]])
 		"inner":
-			kind = _pick([["brick_block", 0.22], ["brick_mid", 0.26], ["tower", 0.24], ["apartments", 0.14], ["shops", 0.08], ["office", 0.06]])
+			kind = _pick([["chalet", 0.34], ["apartments", 0.2], ["shop", 0.14], ["restaurant", 0.08], ["hotel", 0.08], ["chalet_big", 0.08], ["workshop", 0.08]])
 		"outer":
-			kind = _pick([["brick_mid", 0.3], ["tower", 0.12], ["brick_block", 0.06], ["houses", 0.3], ["apartments", 0.1], ["shops", 0.07], ["warehouse", 0.05]])
-		"edge", "sprawl":
-			kind = _pick([["warehouse", 0.45], ["big_store", 0.15], ["houses", 0.3], ["brick_mid", 0.1]])
+			kind = _pick([["chalet", 0.5], ["house", 0.24], ["apartments", 0.1], ["workshop", 0.08], ["barn", 0.08]])
 		"town_centre":
-			kind = _pick([["brick_mid", 0.45], ["brick_block", 0.15], ["shops", 0.2], ["apartments", 0.1], ["houses", 0.1]])
+			kind = _pick([["chalet", 0.26], ["house", 0.2], ["shop", 0.18], ["restaurant", 0.14], ["hotel", 0.1], ["chalet_big", 0.12]])
 		"town":
-			kind = _pick([["houses", 0.72], ["brick_mid", 0.14], ["shops", 0.09], ["warehouse", 0.05]])
+			kind = _pick([["chalet", 0.52], ["house", 0.3], ["barn", 0.12], ["workshop", 0.06]])
+		"edge", "sprawl":
+			kind = _pick([["chalet", 0.34], ["barn", 0.3], ["workshop", 0.2], ["warehouse", 0.16]])
 		"logistics":
-			kind = _pick([["warehouse", 0.75], ["office", 0.13], ["big_store", 0.12]])
+			kind = _pick([["warehouse", 0.42], ["industrial", 0.3], ["workshop", 0.28]])
+	var fp: Vector2 = AlpineBuildings.footprint(kind, rng)
 	match kind:
-		"houses":
-			# a short row of house plots along the street
+		"chalet", "house":
+			# two or three houses along the street
 			var yaw := _face_road(p)
 			var along := Vector2(cos(yaw), -sin(yaw))
 			var n := rng.randi_range(2, 3)
 			for q in n:
-				_place(p + along * (q - (n - 1) * 0.5) * 17.0, Vector2(12.0, 10.0), 6.0, 3.5, "house")
-		"tower":
-			var w := rng.randf_range(28.0, 45.0)
-			_place(p, Vector2(w, w * rng.randf_range(0.8, 1.1)), 10.0, 6.0, "city")
-		"brick_mid":
-			_place(p, Vector2(16.0, 17.0), 3.0, 6.0, "city")
-		"brick_block":
-			_place(p, Vector2(30.0, 24.0), 3.0, 6.0, "city")
-		"office":
-			_place(p, Vector2(rng.randf_range(24.0, 40.0), rng.randf_range(20.0, 30.0)), 8.0, 6.0, "city")
-		"apartments":
-			_place(p, Vector2(rng.randf_range(24.0, 42.0), rng.randf_range(12.0, 16.0)), 5.0, 5.0, "city")
-		"shops":
-			_place(p, Vector2(rng.randf_range(16.0, 30.0), rng.randf_range(12.0, 18.0)), 6.0, 5.0, "city")
-		"big_store":
-			_place(p, Vector2(rng.randf_range(36.0, 55.0), rng.randf_range(28.0, 40.0)), 18.0, 7.0, "yard")
-		"warehouse":
-			_place(p, Vector2(rng.randf_range(50.0, 84.0), rng.randf_range(24.0, 40.0)), 14.0, 8.0, "yard")
+				var f2: Vector2 = AlpineBuildings.footprint(kind, rng)
+				_place(p + along * (q - (n - 1) * 0.5) * (f2.x + 9.0), f2, 6.0, 3.5, kind)
+		"warehouse", "industrial":
+			_place(p, fp, 14.0, 8.0, kind)
+		"workshop", "barn":
+			_place(p, fp, 10.0, 6.0, kind)
+		_:
+			_place(p, fp, 5.0, 5.0, kind)
+
+
+## A fuel station at the edge of each city (on its busiest road) and a truck stop at the map's
+## service area: placed first, before the houses take the space.
+func _service_sites() -> void:
+	for c in places:
+		var k := str(c["kind"])
+		if k not in ["city", "service", "logistics"]:
+			continue
+		var m: Vector2 = c["pos"]
+		for attempt in 10:
+			var ang := attempt * 0.63 + float(hash(c["name"]) % 100) * 0.06
+			var reach: float = float({"city": 700.0, "service": 60.0, "logistics": 500.0}[k]) + attempt * 40.0
+			var q: Vector2 = m + Vector2(cos(ang), sin(ang)) * reach - t.master_origin
+			if not t.rect().grow(-60.0).has_point(q):
+				continue
+			var d := t.distance_to_road(q.x, q.y)
+			if d > 50.0:
+				var nr := _nearest_road(q, 300.0)
+				if nr.is_empty():
+					continue
+				q = (nr[0] as Vector2) + (q - (nr[0] as Vector2)).normalized() * 40.0
+			var kind := "truck_stop" if k == "service" else "fuel"
+			var before := placed.size()
+			_place(q, AlpineBuildings.footprint(kind, rng), 3.0, 8.0, kind)
+			if placed.size() > before:
+				break
 
 
 ## A plot of footprint fp (w, d) at p facing the road, setback metres from the road edge, when the
@@ -201,6 +239,7 @@ func _place(p: Vector2, fp: Vector2, setback: float, access_w: float, kind: Stri
 	var xf := _ground_xf(p, yaw, fp)
 	if xf == Transform3D():
 		return
+	var top := _last_hi
 	# every corner and edge midpoint off the road and dry
 	var basis := Basis(Vector3.UP, yaw)
 	for c in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(-1, 0, 0)]:
@@ -208,7 +247,7 @@ func _place(p: Vector2, fp: Vector2, setback: float, access_w: float, kind: Stri
 		var q := p + Vector2(q3.x, q3.z)
 		if t.distance_to_road(q.x, q.y) < 3.0 or _sdf_at(q) < 12.0:
 			return
-	set.add_lot(p, fp, yaw, kind)
+	set.add_lot(p, fp, yaw, kind, xf.origin.y, top)
 	placed.append([p, radius])
 	_block(p, yaw, fp)
 	if access_w > 0.0:
@@ -419,7 +458,7 @@ func _street_ok(q: Vector2) -> bool:
 	var i := clampi(int(round((q.x - t.origin.x) / t.spacing)), 0, t.n - 1)
 	var j := clampi(int(round((q.y - t.origin.y) / t.spacing)), 0, t.n - 1)
 	var m := q + t.master_origin
-	if maxf(t.urban[j * t.n + i], _centre_urban(m)) < 0.45: # (the same cover as the urban sites)
+	if not _near_city(m): # a street grid in the cities only (the villages line their roads)
 		return false
 	if t.distance_to_road(q.x, q.y) < 1.5 or _sdf_at(q) < 10.0:
 		return false
@@ -465,8 +504,9 @@ func _ground_xf(p: Vector2, yaw: float, fp: Vector2) -> Transform3D:
 		var h := t.height_at(p.x + q3.x, p.y + q3.z)
 		lo = minf(lo, h)
 		hi = maxf(hi, h)
-	if hi - lo > clampf(fp.length() * 0.12, 2.5, 7.0):
+	if hi - lo > clampf(fp.length() * 0.1, 2.0, 4.5):
 		return Transform3D()
+	_last_hi = hi
 	return Transform3D(basis, Vector3(p.x, lo, p.y))
 
 

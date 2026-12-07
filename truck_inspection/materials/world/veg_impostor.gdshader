@@ -32,7 +32,7 @@ varying vec3 v_tint;
 #include "res://materials/world/veg_dither.gdshaderinc"
 
 float veg_fade_width(float d) {
-	return clamp(d * 0.15, 4.0, 300.0); // as VegLibrary.fade_width
+	return clamp(d * 0.15, 6.0, 300.0); // as VegLibrary.fade_width
 }
 
 void vertex() {
