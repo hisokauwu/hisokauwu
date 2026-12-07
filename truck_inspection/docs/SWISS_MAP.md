@@ -42,9 +42,10 @@ All three are 1324 × 1188 px and aligned pixel for pixel.
 `python3 tools/swiss_map/build_swiss_map.py source_originals/swiss_map data/swiss_map docs/swiss_map`
 (about 25 s; numpy, scipy, Pillow) writes:
 
-- `data/swiss_map/swiss_map.json`: nodes, the 39 roads (A1, A7, N1–N4, S01–S33) and their 92
+- `data/swiss_map/swiss_map.json`: nodes (88), the 39 roads (A1, A7, N1–N4, S01–S33) and their 112
   segments (points in metres), tunnels, places (31, from IMAGE 3), labels, lakes, land cover
-  (32 m cells, the classes of IMAGE 1).
+  (32 m cells, the classes of IMAGE 1; its bright patches below 1 500 m, sunlit rock of the painted
+  relief, are rock, not snow).
 - `data/swiss_map/swiss_terrain.json`: 32 m grids: land height, water level, signed distance to
   water, distance to the nearest road, "high" (snow / rock share); reservoir, dam, tunnel ridges.
 - `terrain_color.png`: the ground colour of the 3D world: IMAGE 1's land-cover classes with IMAGE 1's
@@ -57,10 +58,17 @@ All three are 1324 × 1188 px and aligned pixel for pixel.
 
 Road tracing: hand-placed nodes and via points on IMAGE 2's roads; A* between them over a cost map
 (IMAGE 2's road band 1, its edge 4, grey valley 10, elsewhere 40) inside a corridor; loops removed,
-smoothed, resampled to 8 m. Heights: node heights relaxed until every road meets its grade
+smoothed, resampled to 8 m; the 1-pixel staircase's back-and-forth steps removed (`unzig`). At
+the nodes the traces ran into the node pixel from both sides and made hooks (turns of 90-175° in
+20 m, even on the A1): where a road goes on through a node, the stretch within 60-170 m of it is
+one smooth curve and the node moves onto it (`fair_nodes`; where the road turns back at the node, a half circle of at least 22 m); the other roads at the node start
+there. Where IMAGE 2 draws a lower road in the same band as a higher one, its line is pushed out
+beside it (`separate_roads`), and where two roads still cross away from a node the crossing becomes
+a node of both, built as a crossroads (`split_crossings`, 10 of them). Heights: node heights relaxed until every road meets its grade
 (highway 4.5 %, main 6 %, secondary 7 %, rural 8 %); valley floors from the roads; mountains rise
 from IMAGE 2's grey valley areas, higher where IMAGE 1 shows rock and snow; lakes and rivers where
-IMAGE 1 has them; ridges over the four tunnels; the Altiga dam.
+IMAGE 1 has them (no water under a road that runs along a shore or river for more than a few
+pixels, nor at a node: embankments, not bridges hundreds of metres long); ridges over the four tunnels; the Altiga dam.
 
 ## In the game
 

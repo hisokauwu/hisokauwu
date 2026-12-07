@@ -29,6 +29,7 @@ const GRASS_CELL := 16.0
 const GRASS_R := 55.0
 const COLLIDE_R := 45.0
 const MAX_TRUNKS := 160
+const NEW_TRUNKS := 32 ## at most this many trunk shapes moved per ring rebuild (nearest first)
 const TREELINE := 880.0
 const TREE_CLEAR := 7.0 ## no tree trunk within this of the road's flat zone (m)
 const BUSH_CLEAR := 4.0
@@ -37,6 +38,8 @@ const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved a
 const JUNCTION_SIGHT := 50.0 ## only grass this close to a junction's centre
 
 var sectors := {} ## Vector2i -> VegSector
+const CAP_STEP := 256 ## MultiMesh capacity steps (instances)
+var _trunk_at := PackedVector3Array() ## the trunk each collision shape stands on
 var stats := {"rebuilds": 0, "rebuild_ms_max": 0.0, "gather_ms_max": 0.0, "apply_ms_max": 0.0, "grass_cells": 0, "near": 0, "middle": 0, "grass": 0, "trunks": 0}
 var _mmi := {} ## species id -> [lod0 quadrant MultiMeshInstance3Ds (QUADS) or null, lod1 or null]
 var _grass_mmi := {} ## species id -> MultiMeshInstance3D
@@ -47,6 +50,7 @@ var _body := StaticBody3D.new()
 var _trunks := [] ## CollisionShape3D pool
 var _task := -1 ## WorkerThreadPool task cutting the rings out (-1: none)
 var _task_out := {} ## its result
+var _applied := {} ## per species, level and quadrant: the instances its MultiMesh holds (written on the main thread between worker tasks)
 var ring_p := Vector2(INF, INF) ## centre of the rings now in the MultiMeshes
 
 
@@ -188,7 +192,16 @@ func _gather_all(p: Vector2, secs: Array) -> Dictionary:
 					if _rect_distance(v, p) > r_out + SLACK:
 						continue
 					v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf, q)
-				bufs.append(buf)
+				# padded to a capacity in steps of CAP_STEP instances (zeros: not drawn, the
+				# visible count stops before them): the MultiMesh keeps its size from one ring
+				# to the next instead of being reallocated
+				var n := buf.size() / 12
+				if n > 0:
+					buf.resize(ceili(float(n) / CAP_STEP) * CAP_STEP * 12)
+				# the same instances as the MultiMesh holds already (the truck moved, this quadrant's
+				# ring did not change): nothing to send to the GPU on the main thread
+				var key := "%s|%d|%d" % [id, lod, q]
+				bufs.append([buf, n, _applied.has(key) and _applied[key] == buf])
 			pair[lod] = bufs
 		res[id] = pair
 	# the trunks for collision: candidates found here, off the main thread
@@ -197,8 +210,9 @@ func _gather_all(p: Vector2, secs: Array) -> Dictionary:
 		var k: float = VegLibrary.SPECIES[id]["trunk"]
 		if k <= 0.0 or res[id][0] == null:
 			continue
-		for buf: PackedFloat32Array in res[id][0]:
-			for o in range(0, buf.size(), 12):
+		for e: Array in res[id][0]:
+			var buf: PackedFloat32Array = e[0]
+			for o in range(0, int(e[1]) * 12, 12):
 				var q := Vector2(buf[o + 3], buf[o + 11])
 				var d := q.distance_to(p)
 				if d < COLLIDE_R:
@@ -229,25 +243,38 @@ func _apply(res: Dictionary, timed_with_gather := false) -> void:
 				continue
 			for q in QUADS:
 				var mi: MultiMeshInstance3D = quads[q]
-				var buf: PackedFloat32Array = bufs[q]
-				var n := buf.size() / 12
-				if n == 0 and mi.multimesh.instance_count == 0:
+				var buf: PackedFloat32Array = bufs[q][0]
+				var n: int = bufs[q][1]
+				_applied["%s|%d|%d" % [id, lod, q]] = buf
+				if n == 0:
+					mi.visible = false # empty quadrants are not submitted at all
 					continue
-				mi.multimesh.instance_count = n
-				if n > 0:
-					mi.multimesh.buffer = buf
-				mi.visible = n > 0 # empty quadrants are not submitted at all
+				if bufs[q][2]:
+					if lod == 0:
+						near += n
+					else:
+						mid += n
+					continue
+				var mm := mi.multimesh
+				if mm.instance_count != buf.size() / 12:
+					mm.instance_count = buf.size() / 12
+				mm.buffer = buf
+				mm.visible_instance_count = n
+				mi.visible = true
 				if lod == 0:
 					near += n
 				else:
 					mid += n
-	_place_trunks(res.get("trunks", []))
+	_place_trunks(res.get("trunks", []), MAX_TRUNKS if timed_with_gather else NEW_TRUNKS)
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	stats["rebuilds"] += 1
 	stats["near"] = near
 	stats["middle"] = mid
 	stats["gather_ms_max"] = maxf(float(stats["gather_ms_max"]), float(res.get("ms", 0.0)))
-	stats["apply_ms_max"] = maxf(float(stats["apply_ms_max"]), ms)
+	if not timed_with_gather:
+		# a rebuild while driving (a forced one, after a jump, places every trunk at once: it is
+		# counted in rebuild_ms_max with its cutting)
+		stats["apply_ms_max"] = maxf(float(stats["apply_ms_max"]), ms)
 	# main-thread time of a rebuild (with force the cutting ran on the main thread too)
 	stats["rebuild_ms_max"] = maxf(float(stats["rebuild_ms_max"]), ms + (float(res.get("ms", 0.0)) if timed_with_gather else 0.0))
 
@@ -259,16 +286,44 @@ func _rect_distance(v: VegSector, p: Vector2) -> float:
 
 ## Collision cylinders on the nearest trunks (candidates within COLLIDE_R, nearest first, from
 ## _gather_all; at most MAX_TRUNKS).
-func _place_trunks(cand: Array) -> void:
+func _place_trunks(cand: Array, max_new: int) -> void:
+	# a shape that already stands on a wanted trunk stays (moving or resizing a shape makes the
+	# physics server rebuild it): only the trunks new to the list take the freed shapes
 	var n := mini(cand.size(), MAX_TRUNKS)
+	var want := {}
+	for q in n:
+		want[cand[q][1]] = cand[q][2]
+	if _trunk_at.size() != MAX_TRUNKS:
+		_trunk_at.resize(MAX_TRUNKS)
+		_trunk_at.fill(Vector3(INF, INF, INF))
+	var free: Array[int] = []
 	for q in MAX_TRUNKS:
 		var cs: CollisionShape3D = _trunks[q]
-		if q < n:
-			(cs.shape as CylinderShape3D).radius = cand[q][2]
-			cs.position = cand[q][1] + Vector3(0, 3.0, 0)
-			cs.disabled = false
-		elif not cs.disabled:
+		if not cs.disabled and want.has(_trunk_at[q]):
+			want.erase(_trunk_at[q])
+		else:
+			free.append(q)
+	# a moved shape costs the physics server a rebuild: at most max_new per rebuild (nearest first:
+	# the list is sorted by distance), the farther new ones on the next rebuilds (every ~9 m the
+	# truck drives; they enter the list 45 m away)
+	var placed := 0
+	for at: Vector3 in want:
+		if placed >= max_new:
+			break
+		placed += 1
+		var q: int = free.pop_back()
+		var cs: CollisionShape3D = _trunks[q]
+		var shape := cs.shape as CylinderShape3D
+		if not is_equal_approx(shape.radius, want[at]):
+			shape.radius = want[at]
+		cs.position = at + Vector3(0, 3.0, 0)
+		cs.disabled = false
+		_trunk_at[q] = at
+	for q in free:
+		var cs: CollisionShape3D = _trunks[q]
+		if not cs.disabled:
 			cs.disabled = true
+			_trunk_at[q] = Vector3(INF, INF, INF)
 	stats["trunks"] = n
 
 

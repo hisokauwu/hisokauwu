@@ -15,6 +15,7 @@ const CAMERA_FAR := 4000.0
 const START_RADIUS := 1200.0 ## sectors built before the truck appears
 const CHASE_DISTANCE := 8.0 ## exterior view: metres behind the pivot (was 11)
 const CHASE_HEIGHT := 2.7 ## exterior view: height term of the camera's pitch (was 3.6)
+var cabin_eye_before := Vector3.ZERO ## the cabin view as the truck set it (not changed here)
 
 var region: WorldRegion
 var mregion: MasterSectorRegion
@@ -128,6 +129,7 @@ func _ready() -> void:
 func _closer_chase_camera(cam: Camera3D) -> void:
 	if cam.get("chase_distance") == null:
 		return
+	cabin_eye_before = cam.get("cabin_eye")
 	cam.set("chase_distance", CHASE_DISTANCE)
 	cam.set("chase_height", CHASE_HEIGHT)
 	cam.set("_distance", CHASE_DISTANCE)

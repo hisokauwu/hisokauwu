@@ -57,7 +57,7 @@ NODES = {
     "J_ANDERMATT": (806, 438), "ZEMEZ": (1023, 383),
     "SB_N": (893, 583), "J_OBERALP_E": (970, 737), "PLUETA": (1157, 772), "J_DV": (1238, 652),
     "E_EDGE2": (1323, 634), "N_END_DV": (1268, 542),
-    "FURKA": (812, 812), "OBERALP_W": (668, 688), "FURKE": (525, 745), "J_SAL": (543, 637),
+    "FURKA": (812, 812), "OBERALP_W": (668, 688), "FURKE": (577, 745), "J_SAL": (543, 637),
     "BIASCS": (509, 958), "J_BIASCA_N": (745, 950), "BIASCA": (779, 1026),
     "J_ZAMB": (962, 1003), "J_S1": (1015, 1004), "J_EAST": (1187, 1004), "E_EDGE": (1323, 988),
     "S_EDGE2": (1033, 1187), "S_EDGE3": (1232, 1187), "S_END1": (925, 1110), "J_S0": (905, 1006),
@@ -81,7 +81,7 @@ ROADS = [
     ("S02", "", "secondary", ["W_EDGE2", (35, 178), "LAKE_S"]),
     ("S03", "", "secondary", ["SAMEDAN", "J_SAM_S", "LEIDICO", (225, 400), (130, 445), (75, 500), "LIS", (50, 600),
                               (90, 690), "VALE", (175, 690), "CUEZ", (300, 692), "J_GR1", (380, 760), "GRIMSEL",
-                              (470, 815), (515, 790), "FURKE", (580, 720), (640, 700), "OBERALP_W", (760, 730),
+                              (470, 815), (515, 790), "FURKE", (598, 739), (640, 700), "OBERALP_W", (760, 730),
                               (790, 780), "FURKA", (900, 770), "J_OBERALP_E"]),
     ("S04", "", "secondary", ["J_SAM_S", "J_LEI", (350, 330), "J_VALS_N", "VALS", (500, 385), (540, 430), "J_C1"]),
     ("S05", "", "secondary", ["LIS", (150, 550), (250, 560), "J_LEI_S", "APPERMATT", (420, 560), "J_C2", (455, 500),
@@ -90,7 +90,7 @@ ROADS = [
     ("S07", "", "secondary", ["APPERMATT", (362, 620), "J_GR1"]),
     ("S08", "", "secondary", ["GRIMSEL", (480, 740), "J_SAL", (610, 605), "ALTIGA_S", (720, 610), "J_ALT_E"]),
     ("S09", "", "secondary", ["J_SAL", (556, 590), "J_C1"]),
-    ("S10", "", "secondary", ["FURKE", (512, 850), "J_SBF", "BIASCS"]),
+    ("S10", "", "secondary", ["FURKE", (588, 756), (560, 765), (549, 772), (560, 779), (586, 783), (568, 797), (512, 850), "J_SBF", "BIASCS"]),
     ("S11", "", "secondary", ["J_SBF", (565, 886), (635, 888), (570, 897), (635, 905), (570, 915), (640, 921),
                               (700, 935), "J_BIASCA_N"]),
     ("S12", "", "secondary", ["S_EDGE1", "J_ZM", (375, 1050), "J_SW", (440, 975), "BIASCS", (620, 950), "J_BIASCA_N"]),
@@ -280,6 +280,345 @@ def rdp(a, eps):
     return a[keep]
 
 
+def _cum(m):
+    return np.r_[0.0, np.cumsum(np.hypot(*np.diff(m, axis=0).T))]
+
+
+def _point_at(m, d):
+    c = _cum(m)
+    return np.array([np.interp(d, c, m[:, 0]), np.interp(d, c, m[:, 1])])
+
+
+def _poly_dist(p, m):
+    """Distance from p to the polyline m."""
+    a, b = m[:-1], m[1:]
+    ab = b - a
+    t = np.clip(((p - a) * ab).sum(1) / np.maximum((ab * ab).sum(1), 1e-9), 0.0, 1.0)
+    c = a + ab * t[:, None]
+    return float(np.min(np.hypot(*(p - c).T)))
+
+
+FAIR_R = {"highway": 170.0, "main": 120.0, "secondary": 80.0, "rural": 60.0}
+
+
+def unzig(m):
+    """The 1-pixel staircase of the traces left small back-and-forth steps (a few metres back,
+    then on) after the smoothing: drop the points where the line turns by more than 50 degrees
+    within one 8 m step, then smooth gently (ends kept), and resample at 8 m."""
+    for _ in range(6):
+        if len(m) < 5:
+            break
+        d1 = m[1:-1] - m[:-2]
+        d2 = m[2:] - m[1:-1]
+        cosang = (d1 * d2).sum(1) / np.maximum(np.hypot(*d1.T) * np.hypot(*d2.T), 1e-9)
+        bad = np.r_[False, cosang < math.cos(math.radians(50.0)), False]
+        if not bad.any():
+            break
+        m = m[~bad]
+    for _ in range(4):
+        if len(m) < 5:
+            break
+        b = m.copy()
+        b[1:-1] = 0.25 * m[:-2] + 0.5 * m[1:-1] + 0.25 * m[2:]
+        m = b
+    m, _ = resample(m, 8.0)
+    return m
+
+
+HALF_W = {"highway": 12.0, "main": 6.5, "secondary": 5.0, "rural": 4.0}
+
+
+def separate_roads(lines, node_xy):
+    """IMAGE 2 draws some roads in one band for a while (a secondary road running beside the
+    highway) and the traces then run on top of each other. Where a road of lower rank comes within
+    the other's paved width plus its own and a 26 m gap (verges and a bank between) (away from the nodes they share), its line is
+    pushed out sideways to that distance, on the side where it mostly runs. Real crossings (the
+    road changes sides) are reported: they stay crossings."""
+    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0}
+    ids = sorted(lines, key=lambda k: (-rank[lines[k]["cat"]], k))
+    pos = {}
+    for sid, ln in lines.items():
+        pos[sid] = [np.array(node_xy.get(ln["a"], ln["m"][0])), np.array(node_xy.get(ln["b"], ln["m"][-1]))]
+    moved = 0
+    crossings = []
+    for i, hi in enumerate(ids):
+        H = lines[hi]["m"]
+        lo_b = H.min(0) - 60.0
+        hi_b = H.max(0) + 60.0
+        for lo in ids[i + 1:]:
+            if lines[lo]["road"] == lines[hi]["road"]:
+                continue
+            L = lines[lo]["m"]
+            if (L.max(0) < lo_b).any() or (L.min(0) > hi_b).any():
+                continue
+            C = HALF_W[lines[hi]["cat"]] + HALF_W[lines[lo]["cat"]] + 26.0  # verges and a bank between
+            shared = [p for p in pos[hi] for q in pos[lo] if np.hypot(*(p - q)) < 1.0]
+            # signed distance of every point of L to H (nearest segment)
+            a, b = H[:-1], H[1:]
+            ab = b - a
+            l2 = np.maximum((ab * ab).sum(1), 1e-9)
+            sd = np.zeros(len(L))
+            nrm = np.zeros((len(L), 2))
+            for k, p in enumerate(L):
+                t = np.clip(((p - a) * ab).sum(1) / l2, 0.0, 1.0)
+                c = a + ab * t[:, None]
+                d = np.hypot(*(p - c).T)
+                j = int(np.argmin(d))
+                n = np.array([-ab[j][1], ab[j][0]]) / math.sqrt(l2[j])
+                side = np.sign(((p - c[j]) * n).sum()) or 1.0
+                sd[k] = d[j] * side
+                nrm[k] = n
+            # the zone where the two lines are close (2.5 x the clearance: a road weaving along the
+            # other is one run, not many)
+            near = np.abs(sd) < 2.5 * C
+            for p in shared:
+                near &= np.hypot(*(L - p).T) > 150.0
+            if not near.any():
+                continue
+            k = 0
+            while k < len(L):
+                if not near[k]:
+                    k += 1
+                    continue
+                e = k
+                while e + 1 < len(L) and near[e + 1]:
+                    e += 1
+                before = np.sign(sd[k - 1]) if k > 0 else 0.0
+                after = np.sign(sd[e + 1]) if e + 1 < len(L) else 0.0
+                if before == 0.0:
+                    before = after or (np.sign(sd[k:e + 1].sum()) or 1.0)
+                if after == 0.0:
+                    after = before
+                # where the side changes: one crossing, at the sign change nearest the run's middle
+                cut = e + 1
+                if before != after:
+                    zc = [q for q in range(k, e) if np.sign(sd[q]) != np.sign(sd[q + 1])] or [(k + e) // 2]
+                    cut = min(zc, key=lambda q: abs(q - (k + e) / 2.0)) + 1
+                    crossings.append((hi, lo, [round(float(v)) for v in L[cut - 1]]))
+                for q in range(k, e + 1):
+                    side = before if q < cut else after
+                    if side * sd[q] < C:
+                        L[q] = L[q] + nrm[q] * (side * C - sd[q])
+                        moved += 1
+                k = e + 1
+            lines[lo]["m"] = L
+    print("roads apart: %d points moved off a higher road; crossings without a junction: %d %s" % (moved, len(crossings), crossings))
+    return crossings
+
+
+def _seg_inter(p1, p2, p3, p4):
+    d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0])
+    if abs(d) < 1e-9:
+        return None
+    t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d
+    u = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d
+    if 0.0 <= t <= 1.0 and 0.0 <= u <= 1.0:
+        return t, u
+    return None
+
+
+def split_crossings(order, lines, node_xy, roads):
+    """Where two roads still cross away from a node (IMAGE 2 draws them crossing), the crossing
+    becomes a node of both: the game builds it as a crossroads (two T-junctions), never as two
+    roads passing through each other. Not where one of them is in a tunnel there."""
+    tun = []
+    for troad, tname, a, b in TUNNELS:
+        tun.append((troad, np.array(px_to_m(a)), np.array(px_to_m(b))))
+    def in_tunnel(sid, x):
+        ln = lines[sid]
+        c = _cum(ln["m"])
+        for troad, ta, tb in tun:
+            if troad != ln["road"]:
+                continue
+            da = c[int(np.argmin(np.hypot(*(ln["m"] - ta).T)))]
+            db = c[int(np.argmin(np.hypot(*(ln["m"] - tb).T)))]
+            dx = c[int(np.argmin(np.hypot(*(ln["m"] - x).T)))]
+            if min(da, db) - 30.0 <= dx <= max(da, db) + 30.0 and abs(db - da) > 50.0:
+                return True
+        return False
+    new_nodes = {}
+    found = True
+    while found:
+        found = False
+        sids = [sid for rid in order for sid in order[rid]]
+        for i, s1 in enumerate(sids):
+            for s2 in sids[i + 1:]:
+                l1, l2 = lines[s1], lines[s2]
+                if l1["road"] == l2["road"]:
+                    continue
+                A, B = l1["m"], l2["m"]
+                if (A.max(0) < B.min(0)).any() or (A.min(0) > B.max(0)).any():
+                    continue
+                shared = [node_xy.get(n, A[0] if n == l1["a"] else A[-1]) for n in {l1["a"], l1["b"]} & {l2["a"], l2["b"]}]
+                ends = [A[0], A[-1], B[0], B[-1]]
+                hit = None
+                for k in range(len(A) - 1):
+                    lo = np.minimum(A[k], A[k + 1])
+                    hi = np.maximum(A[k], A[k + 1])
+                    cand = np.nonzero((np.maximum(B[:-1], B[1:]) >= lo).all(1) & (np.minimum(B[:-1], B[1:]) <= hi).all(1))[0]
+                    for j in cand:
+                        r = _seg_inter(A[k], A[k + 1], B[j], B[j + 1])
+                        if r is None:
+                            continue
+                        x = A[k] + (A[k + 1] - A[k]) * r[0]
+                        if min([np.hypot(*(x - e)) for e in shared] + [1e9]) < 150.0 or min(np.hypot(*(x - e)) for e in ends) < 12.0:
+                            continue
+                        if in_tunnel(s1, x) or in_tunnel(s2, x):
+                            continue
+                        hit = (k, j, x)
+                        break
+                    if hit:
+                        break
+                if not hit:
+                    continue
+                k, j, x = hit
+                name = "X%d" % (len(new_nodes) + 1)
+                # the node's height: the road of higher rank's height there (the traced profile)
+                rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0}
+                top = l1 if rank[l1["cat"]] >= rank[l2["cat"]] else l2
+                rp = np.array(roads[top["road"]]["px"], np.float64) * M_PER_PX
+                h = float(roads[top["road"]]["h"][int(np.argmin(np.hypot(*(rp - x).T)))])
+                new_nodes[name] = (x, h)
+                node_xy[name] = x
+                for sid, idx in ((s1, k), (s2, j)):
+                    ln = lines[sid]
+                    m = ln["m"]
+                    first = np.vstack([m[:idx + 1], x[None, :]])
+                    second = np.vstack([x[None, :], m[idx + 1:]])
+                    rid = ln["road"]
+                    pos = order[rid].index(sid)
+                    na, nb = sid + "a", sid + "b"
+                    lines[na] = {"road": rid, "cat": ln["cat"], "a": ln["a"], "b": name, "m": resample(first, 8.0)[0]}
+                    lines[nb] = {"road": rid, "cat": ln["cat"], "a": name, "b": ln["b"], "m": resample(second, 8.0)[0]}
+                    del lines[sid]
+                    order[rid][pos:pos + 1] = [na, nb]
+                found = True
+                break
+            if found:
+                break
+    print("crossings made junctions: %d %s" % (len(new_nodes), [(k, [round(float(v)) for v in xy], round(h)) for k, (xy, h) in new_nodes.items()]))
+    return new_nodes
+
+
+HAIRPIN_R = 22.0
+
+
+def _hairpin(p0, p2, t0, t2, node):
+    """A hairpin at a node: the two legs run back side by side (in IMAGE 2 often only 20-30 m
+    apart), so a curve between them alone would turn on the spot. A half circle of at least
+    HAIRPIN_R around the node's side, the legs flaring out to it where they are closer than that."""
+    d = t0 - t2
+    d /= max(np.hypot(*d), 1e-9)
+    n = np.array([-d[1], d[0]])
+    M = 0.5 * (p0 + p2)
+    s0 = 1.0 if float(np.dot(p0 - M, n)) >= 0.0 else -1.0
+    r = max(0.5 * abs(float(np.dot(p2 - p0, n))), HAIRPIN_R)
+    F = max(float(np.dot(node - M, d)), max(float(np.dot(p0 - M, d)), float(np.dot(p2 - M, d))) + r + 16.0)
+    C = M + d * (F - r)
+    ang = np.linspace(0.0, math.pi, 24)
+    arc = C[None, :] + np.outer(np.cos(ang), n * s0 * r) + np.outer(np.sin(ang), d * r)
+    # the leg run-ins: from p0 / p2 along their tangents, then into the arc's ends
+    a0 = arc[0] - d * min(r, 0.5 * max(float(np.dot(arc[0] - p0, d)), 0.0))
+    a2 = arc[-1] - d * min(r, 0.5 * max(float(np.dot(arc[-1] - p2, d)), 0.0))
+    pts = np.vstack([p0[None, :], (p0 + t0 * 12.0)[None, :], a0[None, :], arc, a2[None, :], (p2 - t2 * 12.0)[None, :], p2[None, :]])
+    for _ in range(3):  # Chaikin, ends kept
+        q = 0.75 * pts[:-1] + 0.25 * pts[1:]
+        w = 0.25 * pts[:-1] + 0.75 * pts[1:]
+        mid = np.empty((2 * len(q), 2))
+        mid[0::2], mid[1::2] = q, w
+        pts = np.vstack([pts[:1], mid[1:-1], pts[-1:]])
+    out, _ = resample(pts, 8.0)
+    return out
+
+
+def fair_nodes(lines):
+    """The A* traces run into each hand-placed node pixel from both sides, so a road passing through
+    a node made a hook there (turns of 90-175 degrees within 20 m, even on the highway). Where a road
+    goes on through a node, the stretch within R of it becomes one smooth curve (a quadratic Bezier
+    on the road's own tangents) and the node moves onto that curve. The other roads at the node
+    then start at the node's new place, leaving the through road's band before they turn away
+    (no stretch running along on top of it, no hook)."""
+    ends = {}  # node -> [(sid, "a" | "b")]
+    for sid, ln in lines.items():
+        ends.setdefault(ln["a"], []).append((sid, "a"))
+        ends.setdefault(ln["b"], []).append((sid, "b"))
+    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0}
+    node_xy = {}
+    through_of = {}
+    for node, lst in ends.items():
+        best = None
+        for s1, e1 in lst:
+            for s2, e2 in lst:
+                if e1 == "b" and e2 == "a" and s1 != s2 and lines[s1]["road"] == lines[s2]["road"]:
+                    if best is None or rank[lines[s1]["cat"]] > rank[lines[best[0]]["cat"]]:
+                        best = (s1, s2)
+        if best is None:
+            continue
+        s1, s2 = best
+        m1, m2 = lines[s1]["m"], lines[s2]["m"]
+        L1, L2 = _cum(m1)[-1], _cum(m2)[-1]
+        R = min(FAIR_R[lines[s1]["cat"]], 0.4 * L1, 0.4 * L2)
+        if R < 24.0:
+            continue
+        p0 = _point_at(m1, L1 - R)
+        p2 = _point_at(m2, R)
+        t0 = p0 - _point_at(m1, max(L1 - R - 60.0, 0.0))
+        t2 = _point_at(m2, min(R + 60.0, L2)) - p2
+        t0 /= max(np.hypot(*t0), 1e-9)
+        t2 /= max(np.hypot(*t2), 1e-9)
+        # control point: where the two tangents meet (ahead of p0, behind p2), else the chord's middle
+        A = np.array([[t0[0], t2[0]], [t0[1], t2[1]]])
+        p1 = (p0 + p2) * 0.5
+        if abs(np.linalg.det(A)) > 1e-3:
+            u, v = np.linalg.solve(A, p2 - p0)
+            if 0.0 < u < 2.0 * R and 0.0 < -v < 2.0 * R:
+                p1 = p0 + t0 * u
+        tt = np.linspace(0.0, 1.0, max(int(2.0 * R / 8.0), 4) + 1)[:, None]
+        if float(np.dot(t0, t2)) < -0.3:
+            # a hairpin at the node (the road turns back by more than ~110 degrees): a rounded U
+            # (cubic, the apex at the node's side), not a chord between the two legs
+            bez = _hairpin(p0, p2, t0, t2, m1[-1])
+        else:
+            bez = (1 - tt) ** 2 * p0 + 2 * (1 - tt) * tt * p1 + tt ** 2 * p2
+        mid = len(bez) // 2
+        c1, c2 = _cum(m1), _cum(m2)
+        lines[s1]["m"] = np.vstack([m1[c1 < L1 - R - 1.0], bez[:mid + 1]])
+        lines[s2]["m"] = np.vstack([bez[mid:], m2[c2 > R + 1.0]])
+        node_xy[node] = bez[mid]
+        through_of[node] = np.vstack([lines[s1]["m"], lines[s2]["m"][1:]])
+    # the other roads at a node: start at the node's place, straight out until they leave the
+    # through road's band (or 48 m from the node where no road goes through)
+    for node, lst in ends.items():
+        q = node_xy.get(node)
+        thr = through_of.get(node)
+        for sid, e in lst:
+            ln = lines[sid]
+            m = ln["m"] if e == "a" else ln["m"][::-1]
+            if q is not None and thr is not None and (np.allclose(m[0], q, atol=0.5)):
+                continue  # the through road itself (its new ends are at q)
+            start = q if q is not None else m[0]
+            c = _cum(m)
+            L = c[-1]
+            k = 1
+            if thr is not None:
+                band = {"highway": 40.0, "main": 30.0, "secondary": 26.0, "rural": 24.0}[lines[sid]["cat"]]
+                while k < len(m) - 2 and c[k] < min(0.45 * L, 240.0) and (c[k] < 48.0 or _poly_dist(m[k], thr) < band):
+                    k += 1
+                if c[k] >= 239.0:
+                    # it shares the through road's line for longer (two roads in one band of IMAGE 2):
+                    # only the hook at the node goes
+                    k = 1
+                    while k < len(m) - 2 and c[k] < min(48.0, 0.3 * L):
+                        k += 1
+            else:
+                while k < len(m) - 2 and c[k] < min(48.0, 0.3 * L):
+                    k += 1
+            nm = np.vstack([start[None, :], m[k:]])
+            nm, _ = resample(nm, 8.0)
+            ln["m"] = nm if e == "a" else nm[::-1]
+    return node_xy
+
+
 def trace_roads(cost, band):
     H, W = cost.shape
     out = {}
@@ -427,6 +766,33 @@ def water_masks(im1, valley):
     return lakes, rivers
 
 
+def shore_roads(lakes, rivers, roads):
+    """Where a road of IMAGE 2 runs along a lake shore or a river (IMAGE 1 draws the water under the
+    road's line), the road's own pixels and the ones beside them are land: an embankment, not water
+    to bridge for hundreds of metres. Short overlaps (a road crossing a river) stay: bridges."""
+    rr = np.zeros_like(lakes)
+    for r in roads.values():
+        for x, y in r["px"]:
+            rr[int(y), int(x)] = True
+    band = ndi.binary_dilation(rr, structure=np.ones((3, 3), bool))
+    wet = (lakes | rivers) & band
+    lab, n = ndi.label(wet, structure=np.ones((3, 3), bool))
+    drop = np.zeros_like(lakes)
+    cleared = 0
+    for k in range(1, n + 1):
+        comp = lab == k
+        # road pixels along this overlap: a crossing touches a few, a shore road runs along many
+        if (rr & ndi.binary_dilation(comp, structure=np.ones((3, 3), bool))).sum() > 5:
+            drop |= comp
+            cleared += 1
+    # junctions stand on dry ground (no junction on a bridge): no water within 3 px of a node
+    yy, xx = np.ogrid[:lakes.shape[0], :lakes.shape[1]]
+    for nx, ny in NODES.values():
+        drop |= ((xx - nx) ** 2 + (yy - ny) ** 2 <= 9) & (lakes | rivers)
+    print("shore roads: %d stretches of water under a road made land (%d px with the nodes' ground)" % (cleared, drop.sum()))
+    return lakes & ~drop, rivers & ~drop
+
+
 def lake_list(lakes, floor):
     lab, n = ndi.label(ndi.binary_dilation(lakes, iterations=3))
     lab = lab * lakes
@@ -532,6 +898,7 @@ def main():
             urban |= ((xx - p[0]) ** 2 + (yy - p[1]) ** 2) < rad ** 2
     urban &= ndi.binary_dilation(red | grey_build, iterations=3) & valley
     lakes, rivers = water_masks(im1, valley)
+    lakes, rivers = shore_roads(lakes, rivers, roads)
     land, high, snow, rock, road_dist, floor = build_heights(im1, valley, roads, lakes, rivers)
     lks = lake_list(lakes, floor)
     # water surfaces: lakes at their level; rivers a little below their valley floor
@@ -593,18 +960,39 @@ def main():
     roads_out = []
     km = {"highway": 0.0, "main": 0.0, "secondary": 0.0, "rural": 0.0}
     tunnels_out = []
+    # the traced lines in metres, then the joins at the nodes made smooth (fair_nodes)
+    lines = {}
+    order = {}  # road -> its lines in order
     for rid, name, cat, seq in ROADS:
         r = roads[rid]
         px = r["px"]
         items = sorted(r["node_at"].items(), key=lambda kv: kv[1])
-        total = 0.0
         for q, ((na, ia), (nb, ib)) in enumerate(zip(items, items[1:])):
             part = smooth_px(px[ia:ib + 1], 3)
             part[0] = NODES[na]
             part[-1] = NODES[nb]
             m = part * M_PER_PX
             m, _ = resample(m, 8.0)
-            m = rdp(m, 0.6)
+            m = unzig(m)
+            lines["%s-%d" % (rid, q + 1)] = {"road": rid, "cat": cat, "a": na, "b": nb, "m": m}
+            order.setdefault(rid, []).append("%s-%d" % (rid, q + 1))
+    node_xy = fair_nodes(lines)
+    separate_roads(lines, node_xy)
+    for ln in lines.values():
+        ln["m"] = unzig(ln["m"])
+    for name, (xy, h) in split_crossings(order, lines, node_xy, roads).items():
+        node_ids[name] = len(nodes_out)
+        nodes_out.append({"id": len(nodes_out), "name": name, "x": round(float(xy[0]), 1), "z": round(float(xy[1]), 1), "h": round(h, 1), "degree": 0})
+    for name in NODES:
+        if name in node_xy:
+            nodes_out[node_ids[name]]["x"] = round(float(node_xy[name][0]), 1)
+            nodes_out[node_ids[name]]["z"] = round(float(node_xy[name][1]), 1)
+    for rid, name, cat, seq in ROADS:
+        r = roads[rid]
+        total = 0.0
+        for q, key in enumerate(order[rid]):
+            na, nb = lines[key]["a"], lines[key]["b"]
+            m = rdp(lines[key]["m"], 0.6)
             L = float(np.sum(np.hypot(*np.diff(m, axis=0).T)))
             total += L
             sid = "%s-%d" % (rid, q + 1)
@@ -651,6 +1039,11 @@ def main():
                            "road_distance_m": round(bd, 1)})
     labels_out = [{"name": n, "kind": k, "x": round(px_to_m(p)[0], 1), "z": round(px_to_m(p)[1], 1), "image_px": list(p)} for n, k, p in LABELS]
     lc = land_cover(im1, lakes, rivers, roads_mask, urban)
+    # IMAGE 1's white is snow only up high: its bright highlights low down (sunlit rock in the painted
+    # relief) are rock, as in the 3D colour map
+    low_snow = (lc == CLASSES.index("snow")) & (land < 1500.0)
+    print("bright patches below 1500 m: %d px of %d snow px made rock" % (low_snow.sum(), (lc == CLASSES.index("snow")).sum()))
+    lc[low_snow] = CLASSES.index("rock")
     counts = {c: int((lc == i).sum()) for i, c in enumerate(CLASSES)}
     width_m, length_m = W * M_PER_PX, H * M_PER_PX
     world = {"width_m": width_m, "length_m": length_m, "area_km2": round(width_m * length_m / 1e6, 1),

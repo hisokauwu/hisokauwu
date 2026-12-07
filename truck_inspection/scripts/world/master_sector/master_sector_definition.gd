@@ -348,44 +348,95 @@ func layout(r: WorldRegion) -> void:
 		if not built.has(b["main"]):
 			(paths[b["main"]] as RoadPath).build_rows()
 			built[b["main"]] = true
+	# a main road can itself be a branch elsewhere (trimmed and fitted again): the edges are found
+	# again on the trimmed main roads until nothing moves (each pass trims from the chain's own line)
+	var orig := {} # chain -> [pts, segs]
+	for _pass in 6:
+		if _trim_branches(r, chains, branches, paths, built, orig) == 0:
+			break
+	_finish_layout(r, chains, branches, paths, built)
+
+
+## Returns how many roads were trimmed (fitted again) in this pass.
+func _trim_branches(r: WorldRegion, chains: Array, branches: Array, paths: Array, built: Dictionary, orig: Dictionary) -> int:
+	var done := 0
 	var trims := {} # chain -> {"start": [edge, away], "end": [...]}
 	for b in branches:
 		var main_r: RoadPath = paths[b["main"]]
 		var c: Dictionary = chains[b["chain"]]
+		var pts0: PackedVector2Array = orig[b["chain"]][0] if orig.has(b["chain"]) else c["pts"]
 		var node_p := _node_local(int(b["node"]))
 		var sm := r.s_near(main_r, node_p)
-		var far := _at(c["pts"], 150.0) if b["at_start"] else _at(c["pts"], _plen(c["pts"]) - 150.0)
+		var far := _at(pts0, 150.0) if b["at_start"] else _at(pts0, _plen(pts0) - 150.0)
 		var fr := main_r.frame_at(sm)
 		var right := -Vector2(fr.basis.x.x, fr.basis.x.z).normalized()
 		var side := 1 if (far - Vector2(fr.origin.x, fr.origin.z)).dot(right) > 0.0 else -1
 		b["side"] = side
 		b["s"] = sm
+		var hw := main_r.profile.paved_half_width()
 		var edge := r.edge_point(main_r, sm, side)
 		var away := r.away_from(main_r, sm, side)
+		# on a bend of the main road the offset point can lie off its edge: moved onto it
+		# (on a tight bend, the inner offset can cross the centre line: placed again from the nearest
+		# point of the centre line, near sm only: not on the other leg of a hairpin)
+		for _it in 4:
+			edge = _closest_near(main_r, edge, sm, 40.0) + away * hw
+		# the branch is cut back until it is clear of the main road (it can run beside it for a
+		# while before it turns away)
+		var need := hw + profile_for(c["category"]).paved_half_width() + 4.0
+		var L0 := _plen(pts0)
+		# (the last place within 250 m where it is still too near: a traced line can turn away and
+		# come back)
+		var cut := hw + 70.0 + (30.0 if profile_for(c["category"]).paved_half_width() >= 8.0 else 0.0)
+		var d := 8.0
+		while d < minf(250.0, L0 * 0.4):
+			if _dist_near(main_r, _at(pts0, d if b["at_start"] else L0 - d), sm) < need:
+				cut = maxf(cut, d + 8.0)
+			d += 8.0
 		if not trims.has(b["chain"]):
 			trims[b["chain"]] = {}
-		trims[b["chain"]]["start" if b["at_start"] else "end"] = [edge, away, main_r.profile.paved_half_width()]
+		trims[b["chain"]]["start" if b["at_start"] else "end"] = [edge, away, cut]
 	for ci in trims:
 		var c: Dictionary = chains[ci]
+		# (rounded: an edge that moves by a few centimetres is the same)
+		var key := ""
+		for e in ["start", "end"]:
+			if trims[ci].has(e):
+				var t: Array = trims[ci][e]
+				key += "%s %s %s %.0f;" % [e, (t[0] as Vector2).snapped(Vector2(0.05, 0.05)), (t[1] as Vector2).snapped(Vector2(0.001, 0.001)), t[2]]
+		if orig.has(ci) and orig[ci][2] == key:
+			continue # its main roads did not move here: nothing to do again
+		if orig.has(ci):
+			orig[ci][2] = key
+			c["pts"] = orig[ci][0]
+			c["segs"] = (orig[ci][1] as Array).duplicate(true)
+		else:
+			orig[ci] = [c["pts"], (c["segs"] as Array).duplicate(true), key]
 		var pts: PackedVector2Array = c["pts"]
 		var L := _plen(pts)
 		var a := 0.0
 		var bnd := L
 		var head := PackedVector2Array()
 		var tail := PackedVector2Array()
+		# the straight run out of the main road and the curve after it: longer and wider for a wide
+		# branch (a highway's 12 m half width on a 25 m curve made its cut slope and verge sweep over
+		# the inner paved edge)
+		var bhw := profile_for(c["category"]).paved_half_width()
+		var run := 40.0 if bhw < 8.0 else 70.0
+		var turn_r := 25.0 if bhw < 8.0 else 60.0
 		if trims[ci].has("start"):
 			var t: Array = trims[ci]["start"]
-			a = float(t[2]) + 70.0
-			head = PackedVector2Array([t[0], t[0] + t[1] * 40.0])
+			a = float(t[2])
+			head = PackedVector2Array([t[0], t[0] + t[1] * run])
 		if trims[ci].has("end"):
 			var t: Array = trims[ci]["end"]
-			bnd = L - float(t[2]) - 70.0
-			tail = PackedVector2Array([t[0] + t[1] * 40.0, t[0]])
+			bnd = L - float(t[2])
+			tail = PackedVector2Array([t[0] + t[1] * run, t[0]])
 		var mid := _sub(pts, a, bnd)
 		var np := head
 		np.append_array(mid)
 		np.append_array(tail)
-		var shift := a - (head[1].distance_to(mid[0]) + 40.0 if not head.is_empty() else 0.0)
+		var shift := a - (head[1].distance_to(mid[0]) + run if not head.is_empty() else 0.0)
 		for sg in c["segs"]:
 			sg["d0"] = maxf(float(sg["d0"]) - shift, 0.0)
 			sg["d1"] = float(sg["d1"]) - shift
@@ -393,12 +444,47 @@ func layout(r: WorldRegion) -> void:
 		var rp: RoadPath = paths[ci]
 		var radii := _radii(np, c["category"])
 		if not head.is_empty():
-			radii[1] = 25.0
+			radii[1] = turn_r
 		if not tail.is_empty():
-			radii[np.size() - 2] = 25.0
+			radii[np.size() - 2] = turn_r
 		rp.set_alignment(np, radii, false)
 		rp.build_rows()
 		built[ci] = true
+		done += 1
+	return done
+
+
+## Closest point (x, z) of the centre line of road to p, near s (rows within `window` m of s).
+static func _closest_near(road: RoadPath, p: Vector2, s: float, window: float) -> Vector2:
+	var i0 := maxi(road.row_s.bsearch(s - window), 0)
+	var i1 := mini(road.row_s.bsearch(s + window), road.rows() - 1)
+	var best := INF
+	var out := p
+	for i in range(i0, i1):
+		var a := Vector2(road.row_pos[i].x, road.row_pos[i].z)
+		var ab := Vector2(road.row_pos[i + 1].x, road.row_pos[i + 1].z) - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var c := a + ab * t
+		if p.distance_squared_to(c) < best:
+			best = p.distance_squared_to(c)
+			out = c
+	return out
+
+
+## Distance (x, z) from p to the centre line of road near s (its rows within `window` m of s).
+static func _dist_near(road: RoadPath, p: Vector2, s: float, window := 800.0) -> float:
+	var i0 := maxi(road.row_s.bsearch(s - window), 0)
+	var i1 := mini(road.row_s.bsearch(s + window), road.rows() - 1)
+	var best := INF
+	for i in range(i0, i1):
+		var a := Vector2(road.row_pos[i].x, road.row_pos[i].z)
+		var ab := Vector2(road.row_pos[i + 1].x, road.row_pos[i + 1].z) - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		best = minf(best, p.distance_squared_to(a + ab * t))
+	return sqrt(best)
+
+
+func _finish_layout(r: WorldRegion, chains: Array, branches: Array, paths: Array, built: Dictionary) -> void:
 	for ci in chains.size():
 		if not built.has(ci):
 			(paths[ci] as RoadPath).build_rows()

@@ -114,6 +114,10 @@ func _add_buildings(town: TownLayout, node: Node3D) -> void:
 	node.add_child(mi)
 	var body := StaticBody3D.new()
 	body.name = "BuildingBodies"
+	var n := 0
+	for k in town.building_counts:
+		n += int(town.building_counts[k])
+	body.set_meta("count", n)
 	for b in town.boxes:
 		var cs := CollisionShape3D.new()
 		var sh := BoxShape3D.new()

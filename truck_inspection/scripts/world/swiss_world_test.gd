@@ -155,23 +155,36 @@ func test_buildings() -> void:
 	for nd in reg.find_children("AlpineBuildings", "MeshInstance3D", true, false):
 		meshes += 1
 		surfaces += (nd as MeshInstance3D).mesh.get_surface_count()
+	var loaded := 0
+	var offenders := PackedStringArray()
 	for body in reg.find_children("BuildingBodies", "StaticBody3D", true, false):
+		loaded += int(body.get_meta("count", 0))
 		for cs in body.get_children():
 			var sh := (cs as CollisionShape3D).shape as BoxShape3D
-			var xf := (cs as CollisionShape3D).transform
+			var xf := (cs as CollisionShape3D).global_transform
 			boxes += 1
 			tallest = maxf(tallest, sh.size.y)
-			# the main bodies (not pillars and pylons): at least a truck's height above the floor
-			if sh.size.x * sh.size.z > 40.0 and sh.size.y < 4.0:
+			# the main bodies (not pillars, pylons and small annexes such as a workshop's office):
+			# at least a truck's height above the floor
+			if sh.size.x * sh.size.z > 60.0 and sh.size.y < 4.0:
 				too_small += 1
+			# the box (its inscribed circle) off every road's paved surface, where the road is at the
+			# box's height (not under a bridge, not over a tunnel)
 			for rd in reg.roads:
 				var nr := rd.nearest(xf.origin)
-				if nr.y < rd.profile.paved_half_width() + 0.5 * minf(sh.size.x, sh.size.z) - 1.0:
-					on_road += 1
-					break
-	info("buildings in the loaded sectors: %d %s, %d meshes (%d surfaces), %d collision boxes, tallest body %.1f m" % [total, counts, meshes, surfaces, boxes, tallest])
+				var fo := rd.frame_at(nr.x).origin
+				if Vector2(fo.x - xf.origin.x, fo.z - xf.origin.z).length() < rd.profile.paved_half_width() + 0.5 * minf(sh.size.x, sh.size.z) - 1.0:
+					var ry := rd.height_at(nr.x)
+					if ry > xf.origin.y - sh.size.y * 0.5 - 3.0 and ry < xf.origin.y + sh.size.y * 0.5:
+						on_road += 1
+						if offenders.size() < 8:
+							offenders.append("%s at (%.0f, %.0f) size %s, %s s %.0f lat %.1f" % [cs.name, xf.origin.x, xf.origin.z, sh.size, rd.id, nr.x, nr.y])
+						break
+	info("buildings built in this run: %d %s; in the loaded sectors %d, %d meshes (%d surfaces), %d collision boxes, tallest body %.1f m" % [total, counts, loaded, meshes, surfaces, boxes, tallest])
+	if not offenders.is_empty():
+		info("buildings on a road: " + "; ".join(offenders))
 	check("alpine buildings: at least 6 kinds in the towns, one mesh and one material per sector, a collision box per body",
-		counts.size() >= 6 and total >= 30 and meshes > 0 and surfaces == meshes and boxes >= total, "%d buildings, %d kinds" % [total, counts.size()])
+		counts.size() >= 6 and total >= 30 and meshes > 0 and surfaces == meshes and boxes >= loaded, "%d buildings built, %d kinds; loaded %d buildings, %d boxes" % [total, counts.size(), loaded, boxes])
 	check("buildings at a real scale (a storey 2.8 m, bodies taller than the 4 m truck) and none standing on a road",
 		too_small == 0 and on_road == 0, "%d too low, %d on a road" % [too_small, on_road])
 	var gone := PackedStringArray()
@@ -232,8 +245,8 @@ func test_camera() -> void:
 	var eye: Vector3 = cam.get("cabin_eye")
 	var tsize := (truck as Node3D).scale
 	check("exterior camera closer (8 m, was 11) and lower (2.7, was 3.6); the cabin eye and the truck's scale unchanged",
-		is_equal_approx(d, WorldDrive.CHASE_DISTANCE) and is_equal_approx(h, WorldDrive.CHASE_HEIGHT) and eye.is_equal_approx(DrivingCamera.CABIN_EYE) and tsize.is_equal_approx(Vector3.ONE),
-		"chase %.1f m / %.1f, cabin eye %s, truck scale %s" % [d, h, eye, tsize])
+		is_equal_approx(d, WorldDrive.CHASE_DISTANCE) and is_equal_approx(h, WorldDrive.CHASE_HEIGHT) and eye.is_equal_approx(wd.cabin_eye_before) and tsize.is_equal_approx(Vector3.ONE),
+		"chase %.1f m / %.1f, cabin eye %s (before %s), truck scale %s" % [d, h, eye, wd.cabin_eye_before, tsize])
 
 
 ## The vegetation: only the user's three packs; pine, leafy and mixed forests, riverside, park,
@@ -355,7 +368,7 @@ func test_vegetation() -> void:
 		far_inst += (nd as MultiMeshInstance3D).multimesh.instance_count
 	var mm_nodes := 0
 	for c in vs.get_children():
-		if c is MultiMeshInstance3D and (c as MultiMeshInstance3D).multimesh.instance_count > 0:
+		if c is MultiMeshInstance3D and (c as MultiMeshInstance3D).visible and (c as MultiMeshInstance3D).multimesh.instance_count > 0:
 			mm_nodes += 1
 	var vsec := maxi(int(reg.stats.get("veg_sectors", 0)), 1)
 	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds; on the worker thread max %.1f ms, put in place max %.1f ms), near models %d, middle %d, grass %d in %d cells, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
@@ -430,8 +443,9 @@ func test_vegetation_lod() -> void:
 				var lo := 0.0 if k == 0 else b.x - f.x * 0.5
 				var hi := b.y + f.y * 0.5
 				var got := {}
-				for buf: PackedFloat32Array in res[id][k]:
-					for o in range(0, buf.size(), 12):
+				for e: Array in res[id][k]:
+					var buf: PackedFloat32Array = e[0]
+					for o in range(0, int(e[1]) * 12, 12):
 						var q := Vector2(buf[o + 3], buf[o + 11])
 						var dd := q.distance_to(corner)
 						if dd >= lo and dd < hi:
@@ -493,11 +507,20 @@ func test_roads_follow_graph() -> void:
 	for r in reg.roads:
 		var seg_ids := _segments_of(r)
 		var mine := lines.filter(func(l: Dictionary) -> bool: return str(l["id"]) in seg_ids)
+		# a branch's end is reshaped into the square approach to its junction (cut back until it is
+		# clear of the main road, then 40 m at right angles to it): not the graph's line there
+		var skip: Array[Vector2] = []
+		for j in reg.junctions:
+			if j["branch"] == r:
+				skip.append(Vector2(0.0, 300.0) if j["at_start"] else Vector2(r.length - 300.0, r.length))
 		var mx := 0.0
 		var sum := 0.0
 		var n := 0
 		var s := 0.0
 		while s <= r.length:
+			if skip.any(func(k: Vector2) -> bool: return s >= k.x and s <= k.y):
+				s += 50.0
+				continue
 			var o := r.frame_at(s).origin
 			var p := Vector2(o.x, o.z)
 			var d := INF
@@ -514,7 +537,7 @@ func test_roads_follow_graph() -> void:
 		total += r.length
 		parts.append("%s = graph %s: %.2f km (max %.1f m, mean %.1f m)" % [r.id, ",".join(seg_ids), r.length / 1000.0, mx, sum / maxi(n, 1)])
 	info("3D roads: " + "; ".join(parts))
-	check("roads follow the master graph: every 3D road lies on its graph road (max offset < 40 m, curves are fitted with radii)",
+	check("roads follow the master graph: every 3D road lies on its graph road (max offset < 40 m outside the junction approaches, curves are fitted with radii)",
 		worst < 40.0, "max %.1f m at %s; %d roads, %.1f km" % [worst, worst_at, reg.roads.size(), total / 1000.0])
 
 
@@ -611,12 +634,15 @@ func test_junctions() -> void:
 		var end := br.frame_at(0.0 if j["at_start"] else br.length).origin
 		var ns := main_r.nearest(end)
 		var mo := main_r.frame_at(ns.x).origin
-		var lat := Vector2(end.x - mo.x, end.z - mo.z).length()
+		# distance to the main road's centre line near the junction (not to another leg of a hairpin)
+		var lat := MasterSectorDefinition._dist_near(main_r, Vector2(end.x, end.z), float(j["s"]), 40.0)
 		var gap := absf(lat - main_r.profile.paved_half_width())
 		var dh := absf(end.y - main_r.height_at(ns.x))
 		worst_gap = maxf(worst_gap, gap)
 		worst_h = maxf(worst_h, dh)
 		parts.append("%s -> %s (edge gap %.2f m, dh %.2f m)" % [br.id, main_r.id, gap, dh])
+		if gap > 1.0:
+			info("junction gap %s -> %s: end %s lat %.2f half width %.2f, main s %.0f of %.0f, junction s %.0f, at_start %s, branch length %.0f" % [br.id, main_r.id, end, lat, main_r.profile.paved_half_width(), ns.x, main_r.length, float(j["s"]), j["at_start"], br.length])
 	info("junctions: " + "; ".join(parts))
 	for nr in sdef.node_report:
 		info("graph node %s: %s" % [nr["node"], nr.get("kind", "")])
@@ -778,7 +804,10 @@ func test_tunnel_and_bridges() -> void:
 			br.append("%s %.0f-%.0f m (%.0f m, deck %.1f m, water %.1f m)" % [r.id, r.row_s[b.x], r.row_s[b.y], r.row_s[b.y] - r.row_s[b.x], mid.y, reg.model.water_level(m.x, m.y)])
 	info("tunnels: %s" % ", ".join(tun))
 	info("bridges: %s" % ", ".join(br))
-	check("tunnel: the A4 tunnel of the graph is built (portals, lining, lights)", tun.size() >= 1 and "M_A4" in ", ".join(tun), ", ".join(tun))
+	var want := 0
+	for sg in sdef.world.data["segments"]:
+		want += (sg["tunnels"] as Array).size()
+	check("tunnels: every tunnel of the map is built (portals, lining, lights)", want >= 1 and tun.size() >= want, "%d of %d: %s" % [tun.size(), want, ", ".join(tun)])
 	check("bridges: every point where a 3D road crosses water of the terrain model is on a bridge (the rest are viaducts over valleys)",
 		br.size() >= 1 and wet_unbridged.is_empty(), "%d bridges (%d over water, the rest over dry valleys); road rows over water %d, not bridged %d %s" % [
 		br.size(), over_water, wet_rows, wet_unbridged.size(), ", ".join(wet_unbridged.slice(0, 6))])
@@ -916,28 +945,34 @@ func test_drive_highway() -> void:
 
 ## Along the road to a place (from its junction to its end at the place).
 func test_drive_to(place_name: String, graph_road: String) -> void:
-	var rd: RoadPath = null
-	for x in reg.roads:
-		for sid in _segments_of(x):
-			if sid.begins_with(graph_road + "-"):
-				rd = x
-	if rd == null:
-		check("drive to %s" % place_name, false, "no road %s" % graph_road)
-		return
 	var p: Dictionary = {}
 	for q in sdef.places_in_zone:
 		if str(q["name"]) == place_name:
 			p = q
 	var target := MasterSectorDefinition.to_local(Vector2(float(p["x"]), float(p["z"])))
-	var ns := rd.nearest(_v3(target)).x
-	var from_start := ns > rd.length * 0.5
-	# the last 3.5 km before the place (the start of the road is driven on the highway run)
-	var s0 := maxf(25.0, rd.length - 3500.0) if from_start else minf(rd.length - 25.0, 3500.0)
-	var s1 := rd.length - 15.0 if from_start else 15.0
+	# the road of the graph road (it can be split into several at junctions) that passes nearest the
+	# place; the truck drives the last 3.5 km to the point of the road at the place
+	var rd: RoadPath = null
+	var best := INF
+	for x in reg.roads:
+		for sid in _segments_of(x):
+			if sid.begins_with(graph_road + "-"):
+				var fo := x.frame_at(x.nearest(_v3(target)).x).origin
+				var dd := Vector2(fo.x, fo.z).distance_to(target)
+				if dd < best:
+					best = dd
+					rd = x
+	if rd == null:
+		check("drive to %s" % place_name, false, "no road %s" % graph_road)
+		return
+	var st := clampf(rd.nearest(_v3(target)).x, 15.0, rd.length - 15.0)
+	var from_start := st > 3500.0 or st > rd.length - st
+	var s0 := maxf(25.0, st - 3500.0) if from_start else minf(rd.length - 25.0, st + 3500.0)
+	var s1 := st
 	var lat := rd.profile.lane_offset(rd.profile.lanes_per_side - 1, 1 if from_start else -1)
 	await _drive_run("%s to %s" % [rd.id, place_name], rd, s0, s1, lat, 70.0 / 3.6, "sec", 1100.0, 1 if from_start else -1)
 	var end := truck.global_position
-	check("arrives at %s: the road of the graph ends at the place" % place_name,
+	check("arrives at %s: the road of the graph leads to the place" % place_name,
 		Vector2(end.x, end.z).distance_to(target) < 700.0, "truck stops %.0f m from the place's master position" % Vector2(end.x, end.z).distance_to(target))
 
 

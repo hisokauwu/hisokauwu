@@ -22,6 +22,7 @@ var paved: Array
 var places: Array
 var rng := RandomNumberGenerator.new()
 var placed := [] ## [centre Vector2, radius] of the plots
+var bridge_grid := {} ## Vector2i -> [[Vector2 centre, half paved width]] (bridge decks)
 var road_grid := {} ## Vector2i -> [[Vector2 centre, half paved width]] (roads, then the access roads)
 var street_grid := {} ## Vector2i -> [[Vector2, half width]]: the town streets (plots keep off)
 var _last_hi := 0.0 ## highest ground under the last footprint tested
@@ -247,6 +248,8 @@ func _place(p: Vector2, fp: Vector2, setback: float, access_w: float, kind: Stri
 		var q := p + Vector2(q3.x, q3.z)
 		if t.distance_to_road(q.x, q.y) < 3.0 or _sdf_at(q) < 12.0:
 			return
+		if not _nearest_in(bridge_grid, q, 8.0).is_empty() or not _nearest_in(road_grid, q, 3.0).is_empty():
+			return # under a bridge, or on a road the terrain grid does not know here
 	set.add_lot(p, fp, yaw, kind, xf.origin.y, top)
 	placed.append([p, radius])
 	_block(p, yaw, fp)
@@ -281,10 +284,18 @@ func _sample_roads(roads: Array) -> void:
 	for r: RoadPath in roads:
 		var hw := r.profile.paved_half_width()
 		for i in range(0, r.row_pos.size(), 2):
-			if (r.row_flags[i] & (RoadPath.BRIDGE | RoadPath.TUNNEL)) != 0:
-				continue
 			var q := Vector2(r.row_pos[i].x, r.row_pos[i].z)
 			if not box.has_point(q):
+				continue
+			if (r.row_flags[i] & RoadPath.BRIDGE) != 0:
+				# no access road joins a bridge, and no house stands under one (the terrain has no
+				# road distance there: the bridge does not conform the ground)
+				var bkey := Vector2i(floori(q.x / ROAD_CELL), floori(q.y / ROAD_CELL))
+				if not bridge_grid.has(bkey):
+					bridge_grid[bkey] = []
+				bridge_grid[bkey].append([q, hw])
+				continue
+			if (r.row_flags[i] & RoadPath.TUNNEL) != 0:
 				continue
 			var key := Vector2i(floori(q.x / ROAD_CELL), floori(q.y / ROAD_CELL))
 			if not road_grid.has(key):

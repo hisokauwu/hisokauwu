@@ -157,7 +157,7 @@ jobs:
           for f in scenes/world_drive.tscn scripts/world/world_drive scripts/world/world_region scripts/world/world_minimap \
                    scripts/world/route_planner scripts/world/master_sector/master_sector_region \
                    scripts/world/master_sector/alpine_buildings data/swiss_map/swiss_map.json data/swiss_map/swiss_terrain.json \
-                   data/swiss_map/map_big data/swiss_map/map_mini data/swiss_map/terrain_color \
+                   data/swiss_map/map_big data/swiss_map/terrain_color \
                    scenes/driving.tscn scripts/driving/truck_vehicle scripts/driving/truck_wheel \
                    scripts/driving/truck_drivetrain scripts/driving/vehicle_input scripts/driving/ui/driving_controls; do
             if find apk_x/assets -path "*$f*" | grep -q .; then echo "OK   $f"; \

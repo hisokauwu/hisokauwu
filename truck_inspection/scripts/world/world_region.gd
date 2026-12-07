@@ -443,21 +443,15 @@ func roadside(r: RoadPath, s: float, dir: int, offset := 2.0) -> Dictionary:
 
 # ------------------------------------------------------------------ profiles and bridges
 
-func _profile(r: RoadPath) -> void:
-	if not is_nan(r.level):
-		var lk: Array[Vector2] = [Vector2(0.0, r.level), Vector2(r.length, r.level)]
-		r.set_profile(lk)
-		r.add_span("flat", 0.0, r.length)
-		r.build_rows()
-		r.row_ground.resize(r.rows())
-		for i in r.rows():
-			r.row_ground[i] = def.natural_height(r.row_pos[i].x, r.row_pos[i].z)
-		return
+## The ground keys of a road's profile: the mean natural height in a window every 50 m (100 m on
+## a highway). Cached on the road (the profile of a junction's main road fixes these heights at the
+## junction, so a branch profiled first can use them).
+func _auto_keys(r: RoadPath) -> Array[Vector2]:
+	if r.has_meta("auto_keys"):
+		return r.get_meta("auto_keys")
 	var highway := r.profile.design_speed > 80.0
 	var spacing := 100.0 if highway else 50.0
 	var window := 300.0 if highway else 110.0
-	# key-to-key limit; the smooth (monotone cubic) profile between keys can be locally steeper
-	var g_max := 0.065 if highway else 0.085
 	var n := maxi(int(r.length / spacing), 2)
 	var auto: Array[Vector2] = []
 	for k in range(n + (0 if r.closed else 1)):
@@ -474,12 +468,44 @@ func _profile(r: RoadPath) -> void:
 				cnt += 1
 			q += 25.0
 		auto.append(Vector2(s, sum / maxi(cnt, 1)))
+	r.set_meta("auto_keys", auto)
+	return auto
+
+
+## The height of a main road at a junction: its profile's if it is built, else the key its profile
+## will fix there (junctions can form loops: a branch is then profiled before its main road).
+func _main_height(main: RoadPath, s: float) -> float:
+	if main.has_meta("profiled"):
+		return main.height_at(s)
+	if not is_nan(main.level):
+		return main.level
+	return _interp(_auto_keys(main), s)
+
+
+func _profile(r: RoadPath) -> void:
+	r.set_meta("profiled", true)
+	if not is_nan(r.level):
+		var lk: Array[Vector2] = [Vector2(0.0, r.level), Vector2(r.length, r.level)]
+		r.set_profile(lk)
+		r.add_span("flat", 0.0, r.length)
+		r.build_rows()
+		r.row_ground.resize(r.rows())
+		for i in r.rows():
+			r.row_ground[i] = def.natural_height(r.row_pos[i].x, r.row_pos[i].z)
+		return
+	var highway := r.profile.design_speed > 80.0
+	# key-to-key limit; the smooth (monotone cubic) profile between keys can be locally steeper
+	var g_max := 0.065 if highway else 0.085
+	var auto := _auto_keys(r)
 	var fixed: Array[Vector2] = []
 	var clear: Array[Vector2] = []
 	for j in junctions:
 		if j["branch"] == r:
 			var main: RoadPath = j["main"]
-			var h := main.height_at(j["s"])
+			var h := _main_height(main, j["s"])
+			if main.has_meta("profiled"):
+				# the main road's surface at the edge the branch meets (its cross fall), not its crown
+				h = main.surface_height(j["s"], int(j["side"]) * main.profile.paved_half_width())
 			var e := 0.0 if j["at_start"] else r.length
 			var land := 40.0 if j["at_start"] else r.length - 40.0
 			fixed.append(Vector2(e, h))
