@@ -180,3 +180,12 @@ Vídeo de conducción: `docs/screenshots/alpes_suizos_2026-12-07/video_conduccio
 - **Escala:** 32 m por píxel, no la de la barra de la IMAGEN 3 (ver el apartado 2).
 - **Detalle lejano:** a lo lejos el terreno se ve suave y algo borroso (se ve en la captura de la Furka). La IMAGEN 1 tiene píxeles de 32 m.
 - **Accesos a parcelas:** algunas parcelas de los pueblos (unas 600 de 1500) no tienen camino de acceso propio, porque están junto a una calle o en zonas sin sitio.
+
+## 10. Resultado de la CI
+- Compilación `d1fdf35`: **correcta**. Han pasado:
+  - las pruebas de conducción;
+  - las 46 pruebas del mundo suizo;
+  - la exportación del APK;
+  - la comprobación de su contenido;
+  - el arranque del juego.
+- APK de depuración ARM64: artefacto `truck_drive_debug-arm64-d1fdf359b696a033c2a415a6538da6e621be932e` (unos 161 MB), en GitHub → Actions → la última ejecución de la rama `ccr-1eff2db8-f8t7ff`.
