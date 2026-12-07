@@ -31,6 +31,7 @@ const NO_MEDIAN := 2048 ## divided roads: gap in the median barrier (junctions)
 
 var id := ""
 var display_name := ""
+var shortened := 0 ## curves shortened to fit between their neighbours (last set_alignment)
 var profile: RoadProfile
 var closed := false
 var length := 0.0
@@ -87,6 +88,7 @@ func set_alignment(points: PackedVector2Array, radii: PackedFloat32Array, is_clo
 	_el_type.clear(); _el_s0.clear(); _el_len.clear(); _el_a.clear(); _el_b.clear()
 	_el_sgn.clear(); _el_r.clear(); _el_turn.clear()
 	corner_s.clear(); corner_radius.clear(); corner_len.clear(); corner_turn.clear()
+	shortened = 0
 	var corners: Array[int] = []
 	if closed:
 		for i in n:
@@ -119,7 +121,7 @@ func set_alignment(points: PackedVector2Array, radii: PackedFloat32Array, is_clo
 				if b in t:
 					t[b] = tb * f
 					r[b] = float(r[b]) * f
-				push_warning("RoadPath %s: curves at points %d/%d shortened to fit" % [id, a, b])
+				shortened += 1 # (the traced roads have points every 8 m: this is normal, not warned)
 	# elements
 	var cur := points[0]
 	if closed:

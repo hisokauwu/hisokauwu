@@ -103,6 +103,10 @@ Arreglos de rendimiento de esta etapa:
 - Los cilindros de colisión de los troncos que ya están bien colocados no se mueven.
 - Como mucho se colocan 32 troncos nuevos por actualización, primero los más cercanos.
 
+Dos arreglos más, encontrados por la CI:
+- **El juego se colgaba si se cerraba durante la pantalla de carga.** Esperaba a los sectores en otro hilo cuando ese hilo ya estaba parado. Ahora espera y libera los sectores al cerrarse, y sale en seguida. En el móvil, salir de la app mientras carga también podía dejarla colgada.
+- **6942 avisos al cargar** ("curvas acortadas", cada uno con su traza). Es normal en carreteras con puntos cada 8 m. Ahora solo se cuentan, sin escribir nada, y la carga no pierde tiempo en eso.
+
 Las capturas dicen "15 FPS" porque se hacen sin tarjeta gráfica (el procesador dibuja todo). **No es la velocidad del móvil.**
 
 ## 6. Pruebas
@@ -129,7 +133,9 @@ No toqué los archivos protegidos:
 - el motor y el audio;
 - el tráfico.
 
-La comprobación de la CI sigue igual. Solo quité de su lista de archivos del APK uno que ya no existe (`map_mini`).
+La protección de la CI sigue igual. Solo cambié dos cosas:
+- quité de la lista de archivos del APK uno que ya no existe (`map_mini`);
+- la prueba de arranque del juego deja ahora 2400 fotogramas en vez de 240, porque la carga del mapa suizo usa más fotogramas. Sigue exigiendo que el mundo se construya y que se cargue la escena de conducción.
 
 ## 7. Capturas y vídeo
 En `docs/screenshots/alpes_suizos_2026-12-07/`:

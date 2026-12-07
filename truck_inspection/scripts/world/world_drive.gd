@@ -126,6 +126,16 @@ func _ready() -> void:
 ## mobile truck simulators: only the camera's exported settings are changed here, at runtime (the
 ## driving camera script, the truck and its size are untouched; pinch / wheel zoom still works,
 ## from 6 to 22 m; the cabin and wheel views are unchanged).
+## Closed while still loading (the region is not in the tree yet): its sectors still computing on
+## worker threads are waited for here, while the pool is alive, and the region is freed. Left
+## for the engine's exit, the wait came after the pool had stopped and the game never closed.
+func _exit_tree() -> void:
+	if mregion != null and is_instance_valid(mregion) and not mregion.is_inside_tree():
+		mregion.finish_tasks()
+		mregion.free()
+		mregion = null
+
+
 func _closer_chase_camera(cam: Camera3D) -> void:
 	if cam.get("chase_distance") == null:
 		return

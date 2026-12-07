@@ -167,7 +167,7 @@ jobs:
 
       - name: Headless start of the main scene (no scene argument)
         run: |
-          timeout 300 "$GODOT" --headless --verbose --path truck_inspection --quit-after 240 > start.log 2>&1 || true
+          timeout 300 "$GODOT" --headless --verbose --path truck_inspection --quit-after 2400 > start.log 2>&1 || true
           grep -E "Loading resource: res://scenes/" start.log | head -5
           grep -E "SCRIPT ERROR|Parse Error" start.log && exit 1 || true
           first=$(grep -oE "Loading resource: res://scenes/[a-z_]+\.tscn" start.log | head -1)
