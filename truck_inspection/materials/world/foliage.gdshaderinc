@@ -62,8 +62,15 @@ void light() {
 	if (tree_light > 0.5) {
 		float diff = max((ndl + wrap) / (1.0 + wrap), 0.0);
 		float back = max(-ndl, 0.0) * translucency;
-		// directional light: ATTENUATION is the shadow only, not used (see above)
-		DIFFUSE_LIGHT += LIGHT_COLOR * (diff + back) / PI;
+		if (LIGHT_IS_DIRECTIONAL) {
+			// the sun / moon: ATTENUATION is the shadow only, not used (see above)
+			DIFFUSE_LIGHT += LIGHT_COLOR * (diff + back) / PI;
+		} else {
+			// headlights, lamps: their distance fall-off and cone (ATTENUATION) count. Without it
+			// every leaf within a headlight's range was lit at full strength, cone or not: the
+			// woods and bushes glared white at night.
+			DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (max(ndl, 0.0) * 0.8 + back * 0.5) / PI;
+		}
 	} else {
 		DIFFUSE_LIGHT += LIGHT_COLOR * max(ndl, 0.0) * ATTENUATION / PI;
 	}

@@ -61,15 +61,28 @@ func field(x: float, z: float) -> float:
 	return model.sample(x + ORIGIN.x, z + ORIGIN.y)["field"]
 
 
+## The Swiss map's cross-sections: wider than the base profiles (the owner asked for wider roads,
+## 8 Dec 2026) and no concrete barrier in the highways' median (only its painted lines).
 static func profile_for(category: String) -> RoadProfile:
+	var p: RoadProfile
 	match category:
 		"highway":
-			return RoadProfile.highway()
+			p = RoadProfile.highway()
+			p.lane_width = 4.0 # 23.2 m paved (was 21.8)
+			p.median_barrier = false
 		"main":
-			return RoadProfile.main_road()
+			p = RoadProfile.main_road()
+			p.lane_width = 4.0
+			p.shoulder = 2.8 # 13.6 m paved (was 12.3)
 		"secondary":
-			return RoadProfile.secondary()
-	return RoadProfile.rural()
+			p = RoadProfile.secondary()
+			p.lane_width = 4.8
+			p.shoulder = 0.8 # 11.2 m paved (was 9.5)
+		_:
+			p = RoadProfile.rural()
+			p.lane_width = 4.2
+			p.shoulder = 0.6 # 9.6 m paved (was 8.0)
+	return p
 
 
 # ------------------------------------------------------------------ layout from the road graph
@@ -361,6 +374,9 @@ func layout(r: WorldRegion) -> void:
 func _trim_branches(r: WorldRegion, chains: Array, branches: Array, paths: Array, built: Dictionary, orig: Dictionary) -> int:
 	var done := 0
 	var trims := {} # chain -> {"start": [edge, away], "end": [...]}
+	var is_main := {}
+	for b in branches:
+		is_main[b["main"]] = true
 	for b in branches:
 		var main_r: RoadPath = paths[b["main"]]
 		var c: Dictionary = chains[b["chain"]]
@@ -390,7 +406,9 @@ func _trim_branches(r: WorldRegion, chains: Array, branches: Array, paths: Array
 		var cut := hw + 70.0 + (30.0 if profile_for(c["category"]).paved_half_width() >= 8.0 else 0.0)
 		var d := 8.0
 		while d < minf(250.0, L0 * 0.4):
-			if _dist_near(main_r, _at(pts0, d if b["at_start"] else L0 - d), sm) < need:
+			# (the main road's rows within d + 60 m of the node: a point d m along the branch cannot
+			# be nearer to the main road anywhere else that matters; the 800 m window cost ~1 s a pass)
+			if _dist_near(main_r, _at(pts0, d if b["at_start"] else L0 - d), sm, d + 60.0) < need:
 				cut = maxf(cut, d + 8.0)
 			d += 8.0
 		if not trims.has(b["chain"]):
@@ -448,8 +466,14 @@ func _trim_branches(r: WorldRegion, chains: Array, branches: Array, paths: Array
 		if not tail.is_empty():
 			radii[np.size() - 2] = turn_r
 		rp.set_alignment(np, radii, false)
-		rp.build_rows()
-		built[ci] = true
+		# rows (2 m) only for a road that other branches look up (a main road); the others get
+		# theirs once, after the last pass (_finish_layout): most roads were trimmed in several
+		# passes and their rows were built again each time (about 9 s of the loading)
+		if is_main.has(ci):
+			rp.build_rows()
+			built[ci] = true
+		else:
+			built.erase(ci)
 		done += 1
 	return done
 
@@ -492,7 +516,7 @@ func _finish_layout(r: WorldRegion, chains: Array, branches: Array, paths: Array
 		var main_r: RoadPath = paths[b["main"]]
 		var br: RoadPath = paths[b["chain"]]
 		var sm := r.s_near(main_r, _node_local(int(b["node"])))
-		r.add_junction(main_r, sm, b["side"], br, b["at_start"], 18.0 if main_r.profile.median_barrier else 16.0)
+		r.add_junction(main_r, sm, b["side"], br, b["at_start"], 18.0 if main_r.profile.lanes_per_side > 1 else 16.0)
 	# tunnels drawn on the map
 	for ci in chains.size():
 		var c: Dictionary = chains[ci]

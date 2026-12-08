@@ -7,6 +7,7 @@ extends WorldTest
 var md: WorldDrive
 var reg: MasterSectorRegion
 var sdef: MasterSectorDefinition
+var shots_dir := "" ## --worldshots: the map tests also take their pictures
 
 
 func run(p: WorldDrive) -> void:
@@ -38,6 +39,7 @@ func run(p: WorldDrive) -> void:
 	elif bshots != "":
 		await veg_shots(bshots)
 	elif shots != "":
+		shots_dir = shots
 		await master_shots(shots)
 	elif only != "":
 		for m in only.split(","):
@@ -84,9 +86,12 @@ func checks_master() -> void:
 	await test_surface_loaded()
 	test_buildings()
 	test_maps()
+	await test_map_modes()
 	test_camera()
 	test_median_barrier()
+	test_night_light()
 	test_vegetation()
+	test_bridge_vegetation()
 	await test_vegetation_lod()
 	test_performance()
 
@@ -208,7 +213,7 @@ func test_maps() -> void:
 	var mini := mm._tex
 	var rect := mm._tex_rect
 	var want := Rect2(-MasterSectorDefinition.ORIGIN, MasterWorld.IMAGE_PX * MasterWorld.IMAGE_M_PER_PX)
-	check("full map = IMAGE 3 (1324 x 1188 px), minimap = IMAGE 1's landscape (terrain_color), both over the world's exact frame (no stretch, no rotation)",
+	check("map pictures: IMAGE 3 (1324 x 1188 px, its colours and legend) and IMAGE 1's landscape (terrain_color, under the minimap and the full map), over the world's exact frame (no stretch, no rotation)",
 		big != null and mini != null and big.get_size() == Vector2(1324, 1188) and mini.get_size() == Vector2(1324, 1188) and rect.position.is_equal_approx(want.position) and rect.size.is_equal_approx(want.size),
 		"rect %s (want %s)" % [rect, want])
 	# a place's 3D position against its pixel in IMAGE 3
@@ -234,6 +239,156 @@ func test_maps() -> void:
 		else:
 			bad.append(str(pl["name"]))
 	check("GPS: a destination picked on the map gets a route along the road network", ok > 0 and bad.size() <= 2, "%d routes, none for %s" % [ok, ", ".join(bad)])
+
+
+## The full map draws the game's own roads over the landscape (no second, painted road network);
+## the routes map is see-through and shows only the roads with their numbers; the teleport mode,
+## opened from the pause menu, moves the truck to the lane of the road nearest to a tapped point.
+func test_map_modes() -> void:
+	var fm := wd.full_map
+	var menu: UiMenu = main.menu
+	main.open_menu("PAUSED")
+	await _frames(2)
+	var has_items := menu.item_button("teleport") != null and menu.item_button("routes_map") != null
+	menu.chosen.emit("routes_map")
+	await _frames(4)
+	var routes_ok: bool = fm.is_open and fm.mode == "routes" and not menu.visible and get_tree().paused and bool(fm._content.get("routes_only")) and WorldFullMap.C_BG_ROUTES.a < 0.5
+	var labels := fm.road_labels().size()
+	var sample := PackedStringArray()
+	for i in mini(labels, 6):
+		sample.append(str(fm.road_labels()[i * maxi(labels / 6, 1)][1]))
+	await shot_maybe("s21_mapa_rutas.jpg")
+	fm.close()
+	check("routes map: opened from the pause menu, see-through (background alpha %.2f), roads only, road numbers along the roads (%d labels: %s)" % [WorldFullMap.C_BG_ROUTES.a, labels, ", ".join(sample)],
+		has_items and routes_ok and labels > 20, "menu items %s, open %s" % [has_items, routes_ok])
+	fm.open_mode("full")
+	await _frames(4)
+	var full_ok := fm.mode == "full" and not bool(fm._content.get("routes_only"))
+	await shot_maybe("s20b_mapa_grande.jpg")
+	fm.close()
+	# teleport: to a point near Arosa
+	var places := {}
+	for pl in sdef.world.places:
+		places[str(pl["name"])] = Vector2(float(pl["x"]), float(pl["z"]))
+	var target_m: Vector2 = places.get("Arosa", Vector2(21760, 6560))
+	var target := MasterSectorDefinition.to_local(target_m)
+	main.open_menu("PAUSED")
+	await _frames(2)
+	menu.chosen.emit("teleport")
+	await _frames(3)
+	var tmode := fm.is_open and fm.mode == "teleport"
+	await shot_maybe("s22_teletransporte.jpg")
+	fm.tap(fm.world_to_screen(target))
+	await _frames(2)
+	var closed := not fm.is_open and not get_tree().paused
+	await _seconds(3.0)
+	var tp := truck.global_position
+	var land := wd.last_teleport
+	var near_road := INF
+	for r: RoadPath in reg.roads:
+		var sl := r.nearest(tp)
+		if absf(sl.y) < near_road:
+			near_road = absf(sl.y)
+	var ground := land.y # the lane's surface (the road may be on a bridge or an embankment)
+	check("teleport: pause menu -> map, a tap near Arosa moves the truck onto the nearest road's lane, upright and settled (%.0f m from the tapped point)" % Vector2(tp.x, tp.z).distance_to(target),
+		has_items and tmode and closed and full_ok and land != Vector3.INF and Vector2(tp.x, tp.z).distance_to(Vector2(land.x, land.z)) < 6.0 and near_road < 8.0 and absf(tp.y - ground) < 3.0 and truck.global_transform.basis.y.y > 0.95,
+		"mode %s, closed %s, %.1f m from the lane centre, %.2f m above the lane, up %.2f" % [tmode, closed, near_road, tp.y - ground, truck.global_transform.basis.y.y])
+	place(reg.spawn_xf)
+	await _seconds(1.0)
+
+
+func shot_maybe(file: String) -> void:
+	if shots_dir != "":
+		await shot(shots_dir, file)
+
+
+## Dusk: the light changes in small steps (no jump when the sun gives way to the moon) and the
+## headlights reach further and wider than the base truck's (45 m, 24 degrees, energy 6).
+func test_night_light() -> void:
+	var tod := wd.tod
+	var keep := tod.hour
+	var worst := 0.0
+	var worst_h := 0.0
+	var prev := -1.0
+	var prev_amb := -1.0
+	var worst_amb := 0.0
+	# one frame at the normal cycle speed (30 FPS, one game minute per second): 1/30 game minute
+	var step := 1.0 / 60.0 / 30.0
+	var h := 16.5
+	while h < 20.5:
+		tod.hour = h
+		tod.apply_light()
+		var e := tod.sun.light_energy
+		var amb := tod.env.ambient_light_energy
+		if prev >= 0.0 and absf(e - prev) > worst:
+			worst = absf(e - prev)
+			worst_h = h
+		if prev_amb >= 0.0:
+			worst_amb = maxf(worst_amb, absf(amb - prev_amb))
+		prev = e
+		prev_amb = amb
+		h += step
+	tod.hour = keep
+	tod.apply()
+	check("dusk: the light follows the clock every frame, in tiny steps (largest change in one frame: sun/moon %.4f at %.2f h, ambient %.4f; no jump when the moon takes over)" % [worst, worst_h, worst_amb],
+		worst < 0.005 and worst_amb < 0.002, "")
+	var sp: SpotLight3D = main.lights.spots[0]
+	check("headlights: brighter and longer than the base truck's (range %.0f m, angle %.0f deg, energy %.1f; were 45 m, 24 deg, 6)" % [sp.spot_range, sp.spot_angle, sp.light_energy],
+		sp.spot_range >= 80.0 and sp.spot_angle > 24.0 and sp.light_energy > 6.0 and not sp.shadow_enabled, "")
+
+
+## No tree or bush grows through a bridge: nothing within the deck's half width + BRIDGE_CLEAR of
+## a bridge's centre line (every loaded sector).
+func test_bridge_vegetation() -> void:
+	var pts := []
+	var long_mid := []
+	for r: RoadPath in reg.roads:
+		for b in RoadBuilder.bridge_ranges(r):
+			var s0 := r.row_s[b.x]
+			var s1 := r.row_s[b.y]
+			if s1 - s0 > 80.0 and long_mid.size() < 3:
+				long_mid.append(r.frame_at((s0 + s1) * 0.5).origin)
+			var s := s0
+			while s <= s1:
+				var o := r.frame_at(s).origin
+				pts.append(Vector3(o.x, o.z, r.profile.paved_half_width()))
+				s += 3.0
+	var bad := 0
+	var checked := 0
+	var closest := INF
+	var tiles_near := 0
+	# the sectors around a few long bridges are built first (their vegetation planned)
+	md.streaming = false
+	for m: Vector3 in long_mid:
+		reg.stream_now(m, 500.0)
+	md.streaming = true
+	for st in reg.tiles:
+		var tl: Dictionary = reg.tiles[st]
+		var ter: MasterTileTerrain = tl["terrain"]
+		if not tl["ready"] or ter.veg == null:
+			continue
+		var near := []
+		var rr := ter.rect().grow(40.0)
+		for q: Vector3 in pts:
+			if rr.has_point(Vector2(q.x, q.y)):
+				near.append(q)
+		if near.is_empty():
+			continue
+		tiles_near += 1
+		for id in ter.veg.xf:
+			var buf: PackedFloat32Array = ter.veg.xf[id]
+			for o in range(0, buf.size(), 12):
+				var p := Vector2(buf[o + 3], buf[o + 11])
+				for q: Vector3 in near:
+					var d := p.distance_to(Vector2(q.x, q.y)) - q.z
+					if d < 40.0:
+						checked += 1
+						closest = minf(closest, d)
+						if d < MasterVegetation.BRIDGE_CLEAR - 0.5:
+							bad += 1
+						break
+	check("vegetation: nothing grows through or under a bridge (no plant within %.0f m of a deck's edge; %d bridge points, %d plants near bridges, closest %.1f m)" % [MasterVegetation.BRIDGE_CLEAR, pts.size(), checked, closest],
+		pts.size() > 50 and bad == 0 and tiles_near > 0 and checked > 0, "%d too close; %d loaded sectors with a bridge" % [bad, tiles_near])
 
 
 ## The exterior camera is closer and lower than before (the truck and its size untouched); the
@@ -658,71 +813,31 @@ func test_junctions() -> void:
 ## U-turn crossover (straight, flat, away from bridges and tunnels); never another hole. The
 ## barrier slopes down at every opening instead of ending in a flat wall.
 func test_median_barrier() -> void:
+	# The owner asked (8 Dec 2026) to take the division off the roads: no concrete barrier on any
+	# road, the highways keep only their painted median lines.
 	var walls := PackedStringArray()
-	var random := PackedStringArray()
-	var bad_site := PackedStringArray()
-	var parts := PackedStringArray()
-	var km := 0.0
-	var n_junction := 0
-	var n_cross := 0
-	var longest := 0.0
+	var n_hw := 0
 	for r: RoadPath in reg.roads:
-		var ranges := RoadBuilder.median_ranges(r)
-		if not r.profile.median_barrier:
-			if not ranges.is_empty():
-				walls.append(r.id)
-			continue
-		var m := 0.0
-		for rng in ranges:
-			m += r.row_s[rng.y] - r.row_s[rng.x]
-		km += m / 1000.0
-		# the openings: runs of NO_MEDIAN rows
-		var opens: Array[Vector2] = []
-		var i := 0
-		while i < r.rows():
-			if r.row_flags[i] & RoadPath.NO_MEDIAN:
-				var j := i
-				while j + 1 < r.rows() and r.row_flags[j + 1] & RoadPath.NO_MEDIAN:
-					j += 1
-				opens.append(Vector2(r.row_s[i], r.row_s[j]))
-				i = j + 1
-			else:
-				i += 1
-		var nj := 0
-		var nc := 0
-		var last := 0.0
-		for o in opens:
-			var mid := (o.x + o.y) * 0.5
-			longest = maxf(longest, o.x - last)
-			last = o.y
-			var kind := ""
-			for jn in reg.junctions:
-				if jn["main"] == r and absf(float(jn["s"]) - mid) < 80.0:
-					kind = "junction"
-			for c in reg.crossovers:
-				if c["road"] == r and absf(float(c["s"]) - mid) < 5.0:
-					kind = "crossover" if kind == "" else kind
-					if not reg._crossover_ok(r, float(c["s"])) or o.y - o.x > WorldRegion.CROSSOVER_LENGTH + 5.0:
-						bad_site.append("%s @%.0f" % [r.id, mid])
-			if kind == "junction":
-				nj += 1
-			elif kind == "crossover":
-				nc += 1
-			else:
-				random.append("%s %.0f-%.0f m" % [r.id, o.x, o.y])
-		longest = maxf(longest, r.length - last)
-		n_junction += nj
-		n_cross += nc
-		parts.append("%s %.1f km: barrier %.1f km, %d junction openings, %d U-turn crossovers" % [r.id, r.length / 1000.0, m / 1000.0, nj, nc])
-	info("median barrier: " + "; ".join(parts))
-	check("median barrier: only on the highways (none on N, S, R roads)", walls.is_empty(), ", ".join(walls))
-	check("median barrier: every opening is a junction or a designated U-turn crossover (no random holes)",
-		random.is_empty() and n_junction > 0, "%d junction openings, %d crossovers; other: %s" % [n_junction, n_cross, ", ".join(random)])
-	var low := RoadBuilder._median_scale(0.0, 0.0, 100.0) * RoadBuilder.MEDIAN_HEIGHT
-	var mid_h := RoadBuilder._median_scale(50.0, 0.0, 100.0) * RoadBuilder.MEDIAN_HEIGHT
-	check("median barrier: U-turn crossovers on straight, flat stretches away from bridges/tunnels; sloped ends (%.2f m at the opening, %.2f m after %.0f m)" % [low, mid_h, RoadBuilder.MEDIAN_TAPER],
-		n_cross > 0 and bad_site.is_empty() and low < 0.2 and is_equal_approx(mid_h, RoadBuilder.MEDIAN_HEIGHT),
-		"%d crossovers, %.1f km of barrier, longest closed stretch %.1f km; bad sites: %s" % [n_cross, km, longest / 1000.0, ", ".join(bad_site)])
+		if r.profile.lanes_per_side > 1:
+			n_hw += 1
+		if r.profile.median_barrier or not RoadBuilder.median_ranges(r).is_empty():
+			walls.append(r.id)
+	check("median barrier: none on any road (%d dual-carriageway roads keep painted lines only)" % n_hw,
+		walls.is_empty() and n_hw > 0, ", ".join(walls))
+	var widths := PackedStringArray()
+	var narrow := PackedStringArray()
+	for cat: String in ["highway", "main", "secondary", "rural"]:
+		var pr := MasterSectorDefinition.profile_for(cat)
+		var base: RoadProfile
+		match cat:
+			"highway": base = RoadProfile.highway()
+			"main": base = RoadProfile.main_road()
+			"secondary": base = RoadProfile.secondary()
+			_: base = RoadProfile.rural()
+		widths.append("%s %.1f m (base %.1f m)" % [cat, pr.paved_half_width() * 2.0, base.paved_half_width() * 2.0])
+		if pr.paved_half_width() < base.paved_half_width() * 1.05:
+			narrow.append(cat)
+	check("roads widened: every category wider than its base profile (%s)" % ", ".join(widths), narrow.is_empty(), ", ".join(narrow))
 
 
 ## Roads that leave the test zone: the graph goes on into the neighbouring sectors; here they end
@@ -1016,15 +1131,20 @@ func _drive_run(label: String, rd: RoadPath, s0: float, s1: float, lat: float, v
 ## Seconds from the environment variable VIDEO_S (default 60).
 func video_drive() -> void:
 	var secs := float(OS.get_environment("VIDEO_S")) if OS.has_environment("VIDEO_S") else 60.0
-	wd.tod.hour = 10.5
+	wd.tod.hour = float(OS.get_environment("VIDEO_HOUR")) if OS.has_environment("VIDEO_HOUR") else 10.5
 	wd.tod.apply()
 	var r := reg.spawn_xf
+	if OS.has_environment("VIDEO_AT"): # "x,z" in map metres: the road nearest to it
+		var xz := OS.get_environment("VIDEO_AT").split(",")
+		var q := MasterSectorDefinition.to_local(Vector2(float(xz[0]), float(xz[1])))
+		r = Transform3D(Basis(), Vector3(q.x, 0.0, q.y))
 	var hw: RoadPath = null
 	var bd := INF
 	for rd in reg.roads:
 		var o := rd.frame_at(rd.nearest(r.origin).x).origin
-		if o.distance_to(r.origin) < bd:
-			bd = o.distance_to(r.origin)
+		var dd := Vector2(o.x - r.origin.x, o.z - r.origin.z).length()
+		if dd < bd:
+			bd = dd
 			hw = rd
 	var s0 := hw.nearest(r.origin).x
 	var lat := hw.profile.lane_offset(hw.profile.lanes_per_side - 1, 1)
@@ -1209,6 +1329,16 @@ func master_shots(dir: String) -> void:
 	await _frames(10)
 	await shot(dir, "s20_mapa_completo.jpg")
 	wd.full_map.close()
+	await test_map_modes()
+	# dusk and night with the headlights (forest road)
+	for hh: float in [18.6, 19.3, 21.5]:
+		place(reg.spawn_xf)
+		md.tod.hour = hh
+		md.tod.apply()
+		main.lights.set_headlights(hh > 19.0)
+		await _seconds(1.0)
+		await shot(dir, "s23_noche_%02d%02d.jpg" % [int(hh), int(fmod(hh, 1.0) * 60.0)])
+	main.lights.set_headlights(false)
 
 
 ## A wide perspective photo from the air (eye height above the ground at the eye), fog kept.

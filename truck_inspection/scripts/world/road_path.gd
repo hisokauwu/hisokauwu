@@ -285,6 +285,30 @@ func height_at(s: float) -> float:
 		+ (-2.0 * t3 + 3.0 * t2) * _vh[lo + 1] + (t3 - t2) * dx * _vm[lo + 1]
 
 
+## height_at for increasing s (build_rows): the key interval found from the last one, not by a
+## binary search. hint[0] holds the interval index between calls.
+func _height_seq(s: float, hint: PackedInt32Array) -> float:
+	if _vs.is_empty() or closed:
+		return height_at(s)
+	var m := _vs.size()
+	if s <= _vs[0]:
+		return _vh[0]
+	if s >= _vs[m - 1]:
+		return _vh[m - 1]
+	var lo := clampi(hint[0], 0, m - 2)
+	if _vs[lo] > s:
+		lo = 0
+	while lo < m - 2 and _vs[lo + 1] <= s:
+		lo += 1
+	hint[0] = lo
+	var dx := _vs[lo + 1] - _vs[lo]
+	var t := (s - _vs[lo]) / dx
+	var t2 := t * t
+	var t3 := t2 * t
+	return (2.0 * t3 - 3.0 * t2 + 1.0) * _vh[lo] + (t3 - 2.0 * t2 + t) * dx * _vm[lo] \
+		+ (-2.0 * t3 + 3.0 * t2) * _vh[lo + 1] + (t3 - t2) * dx * _vm[lo + 1]
+
+
 func grade_at(s: float) -> float:
 	return (height_at(s + 0.5) - height_at(s - 0.5)) if (closed or (s > 0.5 and s < length - 0.5)) \
 		else (height_at(minf(s + 1.0, length)) - height_at(maxf(s - 1.0, 0.0))) * 0.5
@@ -321,6 +345,7 @@ func build_rows() -> void:
 	row_up.resize(count); row_bank.resize(count); row_curv.resize(count); row_flags.resize(count)
 	var dirs := PackedVector2Array()
 	dirs.resize(count)
+	var hint := PackedInt32Array([0])
 	for i in count:
 		var s := step * i
 		if closed and i == n:
@@ -328,37 +353,48 @@ func build_rows() -> void:
 		var ev := eval_xz(s)
 		var p: Vector2 = ev[0]
 		row_s[i] = step * i
-		row_pos[i] = Vector3(p.x, height_at(s), p.y)
+		row_pos[i] = Vector3(p.x, _height_seq(s, hint), p.y)
 		dirs[i] = ev[1]
 		row_curv[i] = ev[2]
-	# flags
-	for i in count:
-		var s := row_s[i]
+	# flags: each span ORs its bits into the rows it covers (rows found from s; the same rows as
+	# in_span(row_s[i], span) gives, without testing every span on every row)
+	row_flags.fill(0)
+	for sp in spans:
+		var side: int = sp["side"]
 		var f := 0
-		for sp in spans:
-			if not in_span(s, sp):
-				continue
-			var side: int = sp["side"]
-			match sp["kind"]:
-				"bridge":
-					f |= BRIDGE | NO_VERGE_L | NO_VERGE_R | SOLID_CENTER
-				"tunnel":
-					f |= TUNNEL | NO_VERGE_L | NO_VERGE_R | NO_GUARD_L | NO_GUARD_R | SOLID_CENTER
-				"no_verge":
-					f |= (NO_VERGE_L if side <= 0 else 0) | (NO_VERGE_R if side >= 0 else 0)
-				"no_edge":
-					f |= (NO_EDGE_L if side <= 0 else 0) | (NO_EDGE_R if side >= 0 else 0)
-				"no_guard":
-					f |= (NO_GUARD_L if side <= 0 else 0) | (NO_GUARD_R if side >= 0 else 0)
-				"flat":
-					f |= FLAT
-				"no_markings":
-					f |= NO_MARKINGS
-				"solid":
-					f |= SOLID_CENTER
-				"median_gap":
-					f |= NO_MEDIAN
-		row_flags[i] = f
+		match sp["kind"]:
+			"bridge":
+				f = BRIDGE | NO_VERGE_L | NO_VERGE_R | SOLID_CENTER
+			"tunnel":
+				f = TUNNEL | NO_VERGE_L | NO_VERGE_R | NO_GUARD_L | NO_GUARD_R | SOLID_CENTER
+			"no_verge":
+				f = (NO_VERGE_L if side <= 0 else 0) | (NO_VERGE_R if side >= 0 else 0)
+			"no_edge":
+				f = (NO_EDGE_L if side <= 0 else 0) | (NO_EDGE_R if side >= 0 else 0)
+			"no_guard":
+				f = (NO_GUARD_L if side <= 0 else 0) | (NO_GUARD_R if side >= 0 else 0)
+			"flat":
+				f = FLAT
+			"no_markings":
+				f = NO_MARKINGS
+			"solid":
+				f = SOLID_CENTER
+			"median_gap":
+				f = NO_MEDIAN
+		if f == 0:
+			continue
+		if closed:
+			for i in count:
+				if in_span(row_s[i], sp):
+					row_flags[i] |= f
+			continue
+		var a: float = sp["from"]
+		var b: float = sp["to"]
+		var i0 := maxi(int(floor(a / step)) - 1, 0)
+		var i1 := mini(int(ceil(b / step)) + 1, count - 1)
+		for i in range(i0, i1 + 1):
+			if row_s[i] >= a and row_s[i] <= b:
+				row_flags[i] |= f
 	# no-passing zones: tight curves, extended 60 m before and after
 	var tight := 1.0 / profile.no_passing_radius
 	var ext := int(60.0 / step)
@@ -387,9 +423,11 @@ func build_rows() -> void:
 	for i in count:
 		row_bank[i] = bank[i] * m2[i]
 	# frames
+	var hint_a := PackedInt32Array([0])
+	var hint_b := PackedInt32Array([0])
 	for i in count:
 		var s := row_s[i]
-		var g := grade_at(s)
+		var g := grade_at(s) if closed or s <= 0.5 or s >= length - 0.5 else _height_seq(s + 0.5, hint_b) - _height_seq(s - 0.5, hint_a)
 		var d := dirs[i]
 		var tan3 := Vector3(d.x, g, d.y).normalized()
 		var right_h := Vector3(-d.y, 0.0, d.x)

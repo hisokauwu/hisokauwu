@@ -33,6 +33,7 @@ const NEW_TRUNKS := 32 ## at most this many trunk shapes moved per ring rebuild 
 const TREELINE := 880.0
 const TREE_CLEAR := 7.0 ## no tree trunk within this of the road's flat zone (m)
 const BUSH_CLEAR := 4.0
+const BRIDGE_CLEAR := 9.0 ## nothing grows within this of a bridge deck's edge (m)
 const GRASS_CLEAR := 1.2
 const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved area
 const JUNCTION_SIGHT := 50.0 ## only grass this close to a junction's centre
@@ -73,8 +74,11 @@ func _init() -> void:
 				mi.name = "%s_lod%d" % [id, lod] if kind == "grass" else "%s_lod%d_q%d" % [id, lod, q]
 				mi.multimesh = mm
 				mi.visible = false # until it has instances
-				# shadows: only the trees' models (the lighter copies and the pictures cast none)
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if lod == 0 and kind in ["pine", "leafy"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# no shadows from the vegetation: the sun's shadow map reaches only 35 m from the camera,
+				# so the trees' shadows appeared on the ground as the truck came near and their leaf
+				# cards shimmered in it while driving (the flicker seen on the phone); it also saves the
+				# shadow pass over every near tree
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mi)
 				quads.append(mi)
 			pair[lod] = quads
@@ -442,7 +446,7 @@ static func _append_row(buf: PackedFloat32Array, t: Transform3D) -> void:
 ## The trees and bushes of one sector (data only). paved: MasterSectorRegion._areas_near pairs
 ## (paved areas, junction fillets, the airfield's no-build area); junction_pts: the junctions'
 ## centres (no tree or bush within JUNCTION_SIGHT m: the drivers see the crossing traffic).
-static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2Array = PackedVector2Array()) -> VegSector:
+static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2Array = PackedVector2Array(), roads: Array = []) -> VegSector:
 	var v := VegSector.new()
 	v.sector = t.sector
 	v.origin = t.origin
@@ -454,6 +458,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 		far_rows.append(PackedFloat32Array())
 	_mask(t, paved, v)
 	_sight(t, junction_pts, v)
+	_bridges(t, roads, v)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(t.sector) ^ 0x7ee5
 	var biome := FastNoiseLite.new()
@@ -638,6 +643,30 @@ static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows:
 	var b1 := float(sp["bands"][2]) / 10000.0
 	var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) # free basis entries: the picture's tint
 	buf.append_array(PackedFloat32Array([w, b0, tn.b, px, tn.r, hh, 0.0, y, tn.g, b1, w, pz, r.r, r.g, r.b, r.a]))
+
+
+## Nothing under or beside a bridge (mask 1): the terrain's road distance leaves the bridges out
+## (the ground is not shaped under them), so a valley's trees grew up through the decks. Clear
+## to BRIDGE_CLEAR beyond the deck's edge: a crown is up to about 6 m across its trunk.
+static func _bridges(t: MasterTileTerrain, roads: Array, v: VegSector) -> void:
+	var area := t.rect().grow(40.0)
+	for road: RoadPath in roads:
+		var hw := road.profile.paved_half_width() + BRIDGE_CLEAR
+		for i in road.rows():
+			if not (road.row_flags[i] & RoadPath.BRIDGE):
+				continue
+			var c := Vector2(road.row_pos[i].x, road.row_pos[i].z)
+			if not area.has_point(c):
+				continue
+			var i0 := clampi(int((c.x - hw - t.origin.x) / t.spacing), 0, t.n - 1)
+			var i1 := clampi(int((c.x + hw - t.origin.x) / t.spacing) + 1, 0, t.n - 1)
+			var j0 := clampi(int((c.y - hw - t.origin.y) / t.spacing), 0, t.n - 1)
+			var j1 := clampi(int((c.y + hw - t.origin.y) / t.spacing) + 1, 0, t.n - 1)
+			for j in range(j0, j1 + 1):
+				for ii in range(i0, i1 + 1):
+					var q := Vector2(t.origin.x + ii * t.spacing, t.origin.y + j * t.spacing)
+					if q.distance_to(c) < hw + 6.0: # (rows ~8 m apart: the circles overlap)
+						v.mask[j * t.n + ii] = 1
 
 
 ## Grass only within JUNCTION_SIGHT of a junction's centre (mask 2 where not already 1).

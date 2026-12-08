@@ -107,6 +107,12 @@ const ES := {
 	"Secondary road": "Carretera secundaria",
 	"Mountain pass": "Puerto de montaña",
 	"Legend": "Leyenda",
+	"Routes map": "Mapa de rutas",
+	"Tap the map where you want to go": "Toca el mapa donde quieras ir",
+	"Teleport": "Teletransporte",
+	"TELEPORT…": "TELETRANSPORTE…",
+	"ROUTES MAP": "MAPA DE RUTAS",
+	"Teleported": "Teletransportado",
 }
 static var _tr_done := false
 
@@ -598,6 +604,7 @@ class _MapContent extends Node2D:
 	var map: WorldMinimap
 	var big := false ## the full map: draws the region's big picture (IMAGE 3) when it has one
 	var k_override := 0.0 ## px per m when used by the full map (0 = the minimap's own)
+	var routes_only := false ## the routes map: roads only, over a see-through background
 	var _polys := [] ## per road: _road_points(), built on the first draw
 
 	func redraw_all() -> void:
@@ -611,10 +618,14 @@ class _MapContent extends Node2D:
 		if k <= 0.0:
 			return
 		var px := 1.0 / k # one pixel in metres
-		draw_rect(Rect2(-1e5, -1e5, 2e5, 2e5), Color(0.3, 0.36, 0.25))
-		draw_texture_rect(map._tex_big if big and map._tex_big else map._tex, map._tex_rect, false)
 		var pictured := map._tex_big != null
-		for lake: Dictionary in reg.def.lakes():
+		if not routes_only:
+			# the full map draws the landscape colours (IMAGE 1 without its symbols) under the game's
+			# own roads, like the minimap: IMAGE 3's painted roads did not lie exactly on the roads
+			# of the 3D world and showed as a second, offset road network
+			draw_rect(Rect2(-1e5, -1e5, 2e5, 2e5), Color(0.3, 0.36, 0.25))
+			draw_texture_rect(map._tex, map._tex_rect, false)
+		for lake: Dictionary in ([] if routes_only else reg.def.lakes()):
 			var c: Vector2 = lake["centre"]
 			var rr: Vector2 = lake["radii"]
 			var poly := PackedVector2Array()
@@ -622,12 +633,12 @@ class _MapContent extends Node2D:
 				var a := TAU * q / 40.0
 				poly.append(c + Vector2(cos(a) * rr.x, sin(a) * rr.y))
 			draw_colored_polygon(poly, C_WATER)
-		for rv: Dictionary in reg.def.rivers():
+		for rv: Dictionary in ([] if routes_only else reg.def.rivers()):
 			var pts := PackedVector2Array()
 			for p: Vector3 in rv["points"]:
 				pts.append(Vector2(p.x, p.z))
 			draw_polyline(pts, C_WATER, maxf(float(rv["width"]) * 0.8, 2.0 * px))
-		for lb: Dictionary in reg.lay_bys:
+		for lb: Dictionary in ([] if routes_only else reg.lay_bys):
 			if not lb.has("frame"):
 				continue
 			var fr: Transform3D = lb["frame"]
@@ -647,18 +658,18 @@ class _MapContent extends Node2D:
 		for q in reg.roads.size():
 			var r: RoadPath = reg.roads[q]
 			var w := r.profile.paved_half_width() * 2.0
-			draw_polyline(polys[q][0], C_ROAD_EDGE, maxf(w + 3.0, 5.0 * px))
+			draw_polyline(polys[q][0], C_ROAD_EDGE, maxf(w + 3.0, (_min_px(r) + 2.4) * px))
 		for q in reg.roads.size():
 			var r: RoadPath = reg.roads[q]
 			var w := r.profile.paved_half_width() * 2.0
 			var col := C_HIGHWAY if r.id == "highway" else C_ROAD
 			if pictured:
 				col = C_IMG_ROAD.get(r.profile.name, C_ROAD)
-			draw_polyline(polys[q][0], col, maxf(w, 3.4 * px))
+			draw_polyline(polys[q][0], col, maxf(w, _min_px(r) * px))
 			for seg: PackedVector2Array in polys[q][1]:
-				draw_polyline(seg, C_BRIDGE, maxf(w, 3.4 * px))
+				draw_polyline(seg, C_BRIDGE if not pictured else col.darkened(0.15), maxf(w, _min_px(r) * px))
 			for seg: PackedVector2Array in polys[q][2]:
-				draw_polyline(seg, C_TUNNEL, maxf(w + 3.0, 5.0 * px))
+				draw_polyline(seg, C_TUNNEL, maxf(w + 3.0, (_min_px(r) + 2.4) * px))
 		# lane markings where the road is wide enough on screen to show them
 		for q in reg.roads.size():
 			var w := (reg.roads[q] as RoadPath).profile.paved_half_width() * 2.0
@@ -669,6 +680,20 @@ class _MapContent extends Node2D:
 			if w * k >= 3.0:
 				for seg: PackedVector2Array in polys[q][4]:
 					draw_polyline(seg, C_LINE, maxf(0.4, 0.9 * px))
+
+	## Smallest drawn width of a road on screen, in pixels: on the full and routes maps the road
+	## classes stay readable when zoomed out (highway widest); the minimap keeps 3.4 px.
+	func _min_px(r: RoadPath) -> float:
+		if not big:
+			return 3.4
+		match r.profile.name:
+			"highway":
+				return 7.0
+			"main":
+				return 5.5
+			"secondary":
+				return 4.2
+		return 3.4
 
 	## [whole polyline, bridge segments, tunnel segments, lane-line dashes (pairs), median segments]
 	## Undivided roads dash the centre line; divided roads dash the lane dividers of each

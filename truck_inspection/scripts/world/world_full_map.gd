@@ -13,12 +13,17 @@
 class_name WorldFullMap
 extends Control
 
+## Teleport mode: the point of the map the player tapped (world x, z).
+signal teleport_requested(w: Vector2)
+
 const MIN_ZOOM := 0.02 ## px per m (whole region on a phone)
 const MAX_ZOOM := 2.0 ## px per m (individual lanes)
 const BUTTON := 58.0 ## units
 const REDRAW_ZOOM := 1.35 ## redraw the map (line widths) once the zoom changed by this factor
 const TAP_SLOP := 12.0 ## units: a press that moved less than this is a tap
 const C_BG := Color(0.06, 0.07, 0.08, 0.97)
+const C_BG_ROUTES := Color(0.02, 0.03, 0.05, 0.32) ## the routes map: the game shows through
+const LABEL_EVERY := 1600.0 ## m between road-number labels along a road (shown when far apart on screen)
 
 const KINDS := {
 	"city": ["City", Color(0.86, 0.1, 0.1)],
@@ -35,6 +40,10 @@ var region: WorldRegion
 var zoom := 0.1 ## px per m
 var centre := Vector2.ZERO ## world (x, z) at the centre of the view
 var is_open := false
+## "full": the map with the landscape; "routes": only the roads, their numbers and the place
+## names over a see-through background; "teleport": the full map, a tap moves the truck there.
+var mode := "full"
+var _labels := [] ## road-number anchors: [world point, text, road profile name]
 
 var _clip: Control
 var _content: Node2D ## WorldMinimap._MapContent
@@ -89,13 +98,45 @@ func setup(p_minimap: WorldMinimap, p_driving: Node) -> void:
 	_zout.pressed.connect(func() -> void: zoom_by(1.0 / 1.6, _clip.size * 0.5))
 	_follow = _button("centre", "truck", "Centre on the truck")
 	_follow.pressed.connect(centre_on_truck)
-	minimap.full_map_requested.connect(open)
+	minimap.full_map_requested.connect(func() -> void: open_mode("full"))
 	hide()
 	resized.connect(_layout)
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), C_BG)
+	draw_rect(Rect2(Vector2.ZERO, size), C_BG_ROUTES if mode == "routes" else C_BG)
+
+
+## Opens the map in one of its modes ("full", "routes", "teleport").
+func open_mode(m: String) -> void:
+	if is_open:
+		close()
+	mode = m
+	_content.set("routes_only", m == "routes")
+	queue_redraw()
+	open()
+
+
+## Short road number for the labels: the first word of the display name ("41 Julierpass" -> "41").
+static func road_number(r: RoadPath) -> String:
+	var d := r.display_name.strip_edges()
+	if d == "":
+		return ""
+	return d.split(" ")[0]
+
+
+func road_labels() -> Array:
+	if _labels.is_empty():
+		for r: RoadPath in region.roads:
+			var num := road_number(r)
+			if num == "" or r.length < 400.0:
+				continue
+			var s := minf(LABEL_EVERY * 0.5, r.length * 0.5)
+			while s < r.length:
+				var o := r.frame_at(s).origin
+				_labels.append([Vector2(o.x, o.z), num, r.profile.name])
+				s += LABEL_EVERY
+	return _labels
 
 
 ## A wide button at the bottom left of the map that closes it and runs `action` (switching world).
@@ -332,6 +373,11 @@ func tap(p: Vector2) -> void:
 		if d < bd and int(pl.get("destination", -1)) >= 0:
 			bd = d
 			best = int(pl["destination"])
+	if mode == "teleport":
+		var w := screen_to_world(p)
+		close()
+		teleport_requested.emit(w)
+		return
 	if best >= 0:
 		minimap.set_destination(best)
 		_route.queue_redraw()
@@ -359,15 +405,46 @@ class _Marks extends Control:
 			var col: Color = (KINDS.get(kind, ["", Color.WHITE]) as Array)[1]
 			WorldFullMap.draw_place_icon(self, p, kind, col, 11.0 * u)
 			var label := I18n.t(str(pl["name"]))
-			# the map picture (IMAGE 3) has the names printed: no second label over them
-			var printed := fm.minimap._tex_big != null and kind in ["city", "town", "viewpoint"]
-			if not printed and (fm.zoom > fm._fit_zoom() * 1.6 or kind != "rest"):
+			# the names are drawn here (the map no longer shows IMAGE 3's printed names)
+			if fm.zoom > fm._fit_zoom() * 1.6 or kind != "rest":
 				var ts := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 				var tp := p + Vector2(14.0 * u, ts.y * 0.32)
 				draw_rect(Rect2(tp - Vector2(3.0 * u, ts.y * 0.8), Vector2(ts.x + 6.0 * u, ts.y * 1.05)), Color(0, 0, 0, 0.5))
 				draw_string(font, tp, label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.95))
 			if int(pl.get("destination", -1)) == dest_i:
 				draw_arc(p, 16.0 * u, 0.0, TAU, 32, WorldMinimap.C_ROUTE, 2.5 * u, true)
+		# road numbers along the roads (shields in the road's colour), kept apart on screen
+		var placed: Array[Vector2] = []
+		var gap := 150.0 * u
+		var lfs := int(round(13.0 * u))
+		for lb: Array in fm.road_labels():
+			var lp := fm.world_to_screen(lb[0])
+			if not Rect2(Vector2.ZERO, size).grow(-20.0 * u).has_point(lp):
+				continue
+			var near := false
+			for q in placed:
+				if q.distance_to(lp) < gap:
+					near = true
+					break
+			if near:
+				continue
+			placed.append(lp)
+			var txt: String = lb[1]
+			var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs)
+			var rc := Rect2(lp - Vector2(ts.x * 0.5 + 5.0 * u, 10.0 * u), Vector2(ts.x + 10.0 * u, 20.0 * u))
+			var bg: Color = {"highway": Color(0.1, 0.45, 0.2), "main": Color(0.15, 0.3, 0.75)}.get(lb[2], Color(0.95, 0.95, 0.92))
+			var ink2 := Color.WHITE if lb[2] in ["highway", "main"] else Color(0.1, 0.1, 0.1)
+			draw_rect(rc, bg)
+			draw_rect(rc, Color(1, 1, 1, 0.9) if lb[2] in ["highway", "main"] else Color(0.2, 0.2, 0.2), false, 1.5 * u)
+			draw_string(font, Vector2(rc.position.x + 5.0 * u, lp.y + ts.y * 0.32), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, lfs, ink2)
+		# teleport mode: what to do, at the top
+		if fm.mode == "teleport":
+			var msg := I18n.t("Tap the map where you want to go")
+			var mfs := int(round(20.0 * u))
+			var ms := font.get_string_size(msg, HORIZONTAL_ALIGNMENT_LEFT, -1, mfs)
+			var mr := Rect2(Vector2((size.x - ms.x) * 0.5 - 14.0 * u, 14.0 * u), Vector2(ms.x + 28.0 * u, 40.0 * u))
+			draw_rect(mr, Color(0.05, 0.25, 0.6, 0.9))
+			draw_string(font, Vector2(mr.position.x + 14.0 * u, mr.position.y + 27.0 * u), msg, HORIZONTAL_ALIGNMENT_LEFT, -1, mfs, Color.WHITE)
 		# destination flag
 		if not fm.minimap.destination().is_empty():
 			var dp := fm.world_to_screen(fm.minimap.destination_point())
@@ -395,7 +472,11 @@ class _Marks extends Control:
 		# legend (top left)
 		var rows := []
 		var pictured := fm.minimap._tex_big != null
-		if pictured:
+		if fm.mode == "routes":
+			rows.append(["line", I18n.t("Roads"), WorldMinimap.C_IMG_ROAD["highway"]])
+			rows.append(["line", I18n.t("Main road"), WorldMinimap.C_IMG_ROAD["main"]])
+			rows.append(["line", I18n.t("Secondary road"), WorldMinimap.C_IMG_ROAD["secondary"]])
+		elif pictured:
 			# the legend of IMAGE 3: cities, villages, roads by class, then the game's own marks
 			for k: String in ["city", "town"]:
 				rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
@@ -420,7 +501,8 @@ class _Marks extends Control:
 		draw_rect(box, Color(0.97, 0.97, 0.95, 0.94) if pictured else Color(0, 0, 0, 0.6))
 		if pictured:
 			draw_rect(box, Color(0.2, 0.2, 0.2), false, 1.5 * u)
-		draw_string(font, box.position + Vector2(10.0 * u, 20.0 * u), I18n.t("Legend") if pictured else I18n.t("Full map"), HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(16.0 * u)), ink)
+		var title := I18n.t("Routes map") if fm.mode == "routes" else (I18n.t("Legend") if pictured else I18n.t("Full map"))
+		draw_string(font, box.position + Vector2(10.0 * u, 20.0 * u), title, HORIZONTAL_ALIGNMENT_LEFT, -1, int(round(16.0 * u)), ink)
 		for i in rows.size():
 			var r: Array = rows[i]
 			var y := box.position.y + 34.0 * u + lh * (i + 0.5)

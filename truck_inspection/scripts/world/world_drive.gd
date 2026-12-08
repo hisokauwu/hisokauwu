@@ -85,6 +85,7 @@ func _ready() -> void:
 	var cam := driving.get_node("Camera3D") as Camera3D
 	cam.far = CAMERA_FAR
 	_closer_chase_camera(cam)
+	_brighter_headlights()
 	tod = TimeOfDay.new()
 	tod.name = "TimeOfDay"
 	add_child(tod)
@@ -103,6 +104,9 @@ func _ready() -> void:
 	full_map = WorldFullMap.new()
 	map_layer.add_child(full_map)
 	full_map.setup(minimap, driving)
+	full_map.teleport_requested.connect(teleport_to)
+	driving.set("extra_menu_items", [["teleport", "TELEPORT…"], ["routes_map", "ROUTES MAP"]])
+	(driving.get("menu") as UiMenu).chosen.connect(_on_menu)
 	dust = WheelDust.new()
 	dust.name = "WheelDust"
 	driving.add_child(dust)
@@ -143,6 +147,74 @@ func _closer_chase_camera(cam: Camera3D) -> void:
 	cam.set("chase_distance", CHASE_DISTANCE)
 	cam.set("chase_height", CHASE_HEIGHT)
 	cam.set("_distance", CHASE_DISTANCE)
+
+
+## Stronger, longer, wider low beams for night driving on the open map (the owner asked for more
+## light, 8 Dec 2026): only the two SpotLight3D the truck's light script made are retuned here, at
+## runtime (truck_lights.gd and its switching are untouched; still no shadows).
+const HEADLIGHT_RANGE := 95.0
+const HEADLIGHT_ANGLE := 32.0
+const HEADLIGHT_ENERGY := 11.0
+
+
+func _brighter_headlights() -> void:
+	var l = driving.get("lights")
+	if l == null:
+		return
+	for s: SpotLight3D in l.spots:
+		s.spot_range = HEADLIGHT_RANGE
+		s.spot_angle = HEADLIGHT_ANGLE
+		s.spot_attenuation = 0.55
+		s.spot_angle_attenuation = 0.8
+		s.light_energy = HEADLIGHT_ENERGY
+
+
+## Pause menu: "teleport" opens the map in teleport mode (a tap there moves the truck), "routes
+## map" opens the see-through map of the roads with their numbers and the place names.
+func _on_menu(item: String) -> void:
+	match item:
+		"teleport", "routes_map":
+			(driving.get("menu") as UiMenu).hide() # the map keeps the game paused
+			full_map.open_mode("teleport" if item == "teleport" else "routes")
+
+
+## Moves the truck to the lane of the road nearest to the map point `w` (world x, z), facing
+## along the road, stopped, parking brake on. The sectors there are built first (a short wait).
+func teleport_to(w: Vector2) -> void:
+	var tr := truck() as TruckVehicle
+	var p := Vector3(w.x, 0.0, w.y)
+	var best: RoadPath = null
+	var best_s := 0.0
+	var best_d := INF
+	for r: RoadPath in mregion.roads:
+		if r.rows() < 2:
+			continue
+		var sl := r.nearest(p)
+		var c := r.frame_at(sl.x).origin
+		var d := Vector2(c.x - p.x, c.z - p.z).length()
+		if d < best_d:
+			best_d = d
+			best = r
+			best_s = sl.x
+	if best == null:
+		return
+	best_s = clampf(best_s, 15.0, maxf(best.length - 15.0, 15.0))
+	var xf := best.frame_at(best_s, best.profile.drive_lane(1), 1)
+	mregion.stream_now(xf.origin)
+	tr.place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.3, 0)))
+	tr.handbrake = true
+	tr.drivetrain.set_selector("N", 0.0)
+	var assists: Variant = driving.get("assists")
+	if assists:
+		assists.reset()
+	tr.reset_physics_interpolation()
+	(driving.get("camera") as Node).call("reset_physics_interpolation")
+	minimap.update_now()
+	driving.call("flash", I18n.t("Teleported") + ": " + best.display_name)
+	last_teleport = xf.origin
+
+
+var last_teleport := Vector3.INF
 
 
 func truck() -> Node3D:

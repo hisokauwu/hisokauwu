@@ -27,6 +27,9 @@ const DEFAULT_FPS_CAP := 30
 var controls: DrivingControls
 var message_label: Label
 var menu: UiMenu
+## Items a world adds to the pause menu (before "reset"): [id, label]; it handles them itself
+## through menu.chosen (the open map's teleport and routes map).
+var extra_menu_items: Array = []
 var input: VehicleInput
 var sound: EngineAudio
 var lights: TruckLights
@@ -176,6 +179,7 @@ func open_menu(title := "PAUSED") -> void:
 		["controls", "CONTROLS…"],
 		["fps", I18n.t("FRAME CAP: %d FPS") % Engine.max_fps],
 		["language", I18n.t("LANGUAGE: %s") % I18n.SHORT_NAMES[I18n.current()]],
+	] + extra_menu_items + [
 		["reset", "RESET TRUCK…"],
 		["inspect", "BACK TO INSPECTION"],
 	])
