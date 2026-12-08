@@ -66,7 +66,17 @@ Esto es lo que pediste y lo que se hizo, punto por punto.
   - sin muro central;
   - carreteras más anchas.
 - **Una prueba se ajustó:** en la boca de una unión, donde el asfalto de un camino entra sobre el de la carretera principal, la prueba de superficie ahora acepta hasta 0,35 m de diferencia. Es la misma tolerancia que ya usa la prueba de uniones. En el caso medido es una rampa suave de 0,20 m en 8 m, no un escalón.
-- Resultado de la batería completa: ver el mensaje con el resultado final.
+- **Mundo suizo:** 51 de 51 pruebas aprobadas en la batería completa.
+  - En una corrida anterior falló una sola: la vegetación a 144 km/h se retrasó 17,3 m (límite 16 m).
+  - Sola pasó dos veces (12,7 y 14,7 m) y en la batería final dio 12,7 m. Depende de cuánto trabaja la PC en ese momento.
+- **Conducción:** 197 de 197 aprobadas.
+- **Vista y controles:** 80 de 86. Los mismos 6 fallos, con los mismos valores, aparecen también en la versión anterior a estos cambios: ya existían y no los causó este trabajo. Son:
+  - el regreso de la mirada;
+  - el tono del interior V2;
+  - el cambio manual + / −;
+  - el modo de dirección con flechas;
+  - el volante dibujado;
+  - las flechas progresivas.
 
 ## Lo que falta confirmar en tu teléfono
 - Que los árboles ya no parpadeen ni aparezcan de golpe.
