@@ -128,10 +128,6 @@ func _ready() -> void:
 		t.run.call_deferred(self)
 
 
-## The exterior (chase) view closer to the truck and lower, for a more immersive view like the
-## mobile truck simulators: only the camera's exported settings are changed here, at runtime (the
-## driving camera script, the truck and its size are untouched; pinch / wheel zoom still works,
-## from 6 to 22 m; the cabin and wheel views are unchanged).
 ## Closed while still loading (the region is not in the tree yet): its sectors still computing on
 ## worker threads are waited for here, while the pool is alive, and the region is freed. Left
 ## for the engine's exit, the wait came after the pool had stopped and the game never closed.
@@ -142,6 +138,13 @@ func _exit_tree() -> void:
 		mregion = null
 
 
+## The exterior (chase) view closer to the truck and lower, for a more immersive view like the
+## mobile truck simulators: only the camera's exported settings are changed here, at runtime (the
+## driving camera script, the truck and its size are untouched; pinch / wheel zoom still works,
+## from 6 to 22 m; the cabin and wheel views are unchanged).
+## The view the driver turns with a finger stays where it was left (the owner, 8 Dec 2026: it
+## eased back behind the truck 1.5 s after the finger was lifted): return_delay never reached.
+## Changing the view with the camera button still starts it straight.
 func _closer_chase_camera(cam: Camera3D) -> void:
 	if cam.get("chase_distance") == null:
 		return
@@ -149,6 +152,7 @@ func _closer_chase_camera(cam: Camera3D) -> void:
 	cam.set("chase_distance", CHASE_DISTANCE)
 	cam.set("chase_height", CHASE_HEIGHT)
 	cam.set("_distance", CHASE_DISTANCE)
+	cam.set("return_delay", INF)
 
 
 ## Stronger, longer, wider low beams for night driving on the open map (the owner asked for more

@@ -94,7 +94,9 @@ buildings on 2026-12-06.
 |---|---|---|
 | Metal055A, Metal059A, Fabric049, Fingerprints007 | Naming matches ambientCG (published as CC0) | **Unverified** – no licence/source file in the archive |
 | rubber-tire-tread-block-pattern-black-matte | Unknown | **Unknown** |
-| GroundDirtRocky020 (`assets/textures/ground_dirt_rocky020/`, colour and normal map, supplied 2026-12-08; on the bare ground of the master map) | Naming matches Poliigon's free textures | **Unverified** – no licence/source file in the archive |
+| GroundDirtRocky020 (`assets/textures/ground_dirt_rocky020/`, colour and normal map, supplied 2026-12-08; on all bare/brown ground and the mountains of the master map) | Naming matches Poliigon's free textures | **Unverified** – no licence/source file in the archive |
+| Poliigon_GrassPatchyGround_4585 (`assets/textures/grass_patchy_ground_4585/`, base colour and normal map, supplied 2026-12-08; on all green ground of the master map) | Poliigon (file names and .mtlx say Poliigon) | **Unverified** – Poliigon free textures are usable in games, but no licence file was in the archive |
+| Sky panorama "cielo.exr" (`assets/textures/sky/cielo_panorama.png`: its upper half as an 8-bit PNG, supplied 2026-12-08) | Probably Poly Haven (CC0) | **Unverified** – no source or licence file came with it |
 
 ## Audio – licence mostly NOT supplied
 

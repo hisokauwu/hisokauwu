@@ -2,6 +2,7 @@
 ## procedural sky, ambient light and fog, and switches lamps, lit windows and the few night
 ## lights on. Updates once per second (sky changes re-render the small radiance map, so they are
 ## kept rare). One game day = day_minutes real minutes (default 24: one game hour per minute).
+## The sky is the cielo.exr panorama (panorama_sky.gdshader, set here at setup); the cycle tints it.
 ## Prepared for later: sunrise / sunset tints are here; weather would scale daylight and fog.
 class_name TimeOfDay
 extends Node
@@ -10,6 +11,8 @@ const UPDATE_INTERVAL := 1.0
 const FAST_INTERVAL := 0.25 ## at the fast cycle speed, so dusk still changes in small steps
 const MOON_ENERGY := 0.16
 const SPEEDS := [1.0, 20.0, 0.0] ## cycle speed multipliers offered by the HUD (x1, x20, paused)
+const SKY_SHADER := "res://materials/world/panorama_sky.gdshader"
+const SKY_PANORAMA := "res://assets/textures/sky/cielo_panorama.png"
 
 var hour := 10.0
 var speed_index := 0
@@ -18,7 +21,8 @@ var night_factor := 0.0
 
 var sun: DirectionalLight3D
 var env: Environment
-var sky: ProceduralSkyMaterial
+var sky: ProceduralSkyMaterial ## only when the panorama could not be loaded
+var pano_sky: ShaderMaterial
 var region: WorldRegion
 var _accum := 0.0
 var _base_energy := 1.5
@@ -30,6 +34,13 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment, p_region: WorldRegion)
 	env = p_env
 	region = p_region
 	sky = (env.sky.sky_material as ProceduralSkyMaterial) if env and env.sky else null
+	if env and env.sky:
+		pano_sky = make_panorama_sky()
+		if pano_sky:
+			# a copy of the Sky, so the driving scene's own resource is left as it is
+			env.sky = env.sky.duplicate()
+			env.sky.sky_material = pano_sky
+			sky = null
 	_base_energy = sun.light_energy
 	_base_ambient = env.ambient_light_energy
 	hour = region.def.start_hour
@@ -104,6 +115,12 @@ func _apply(with_sky: bool) -> void:
 	var night_hor := Color(0.05, 0.07, 0.12)
 	var top := night_top.lerp(def.sky_top, daylight)
 	var hor := night_hor.lerp(def.sky_horizon, daylight).lerp(Color(0.95, 0.62, 0.4), golden * 0.7)
+	if pano_sky and with_sky:
+		pano_sky.set_shader_parameter("daylight", daylight)
+		pano_sky.set_shader_parameter("golden", golden)
+		pano_sky.set_shader_parameter("night_top", night_top)
+		pano_sky.set_shader_parameter("night_horizon", night_hor)
+		pano_sky.set_shader_parameter("ground_color", def.ground_horizon)
 	if sky and with_sky:
 		sky.sky_top_color = top
 		sky.sky_horizon_color = hor
@@ -118,3 +135,13 @@ func _apply(with_sky: bool) -> void:
 	var lights_on := night_factor > 0.5
 	for l in region.structures.night_lights:
 		l.visible = lights_on
+
+
+## The panorama sky material (null if the shader or the image is missing).
+static func make_panorama_sky() -> ShaderMaterial:
+	if not ResourceLoader.exists(SKY_SHADER) or not ResourceLoader.exists(SKY_PANORAMA):
+		return null
+	var m := ShaderMaterial.new()
+	m.shader = load(SKY_SHADER)
+	m.set_shader_parameter("panorama", load(SKY_PANORAMA))
+	return m

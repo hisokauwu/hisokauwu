@@ -418,6 +418,19 @@ func test_camera() -> void:
 	check("exterior camera closer (8 m, was 11) and lower (2.7, was 3.6); the cabin eye and the truck's scale unchanged",
 		is_equal_approx(d, WorldDrive.CHASE_DISTANCE) and is_equal_approx(h, WorldDrive.CHASE_HEIGHT) and eye.is_equal_approx(wd.cabin_eye_before) and tsize.is_equal_approx(Vector3.ONE),
 		"chase %.1f m / %.1f, cabin eye %s (before %s), truck scale %s" % [d, h, eye, wd.cabin_eye_before, tsize])
+	# the view turned by the driver stays (5 s of camera updates after the finger is lifted)
+	var y0: float = cam.get("look_yaw")
+	var p0: float = cam.get("look_pitch")
+	cam.set("look_yaw", 0.8)
+	cam.set("look_pitch", -0.2)
+	for _i in 50:
+		cam.call("_process", 0.1)
+	var y1: float = cam.get("look_yaw")
+	var p1: float = cam.get("look_pitch")
+	cam.set("look_yaw", y0)
+	cam.set("look_pitch", p0)
+	check("camera: the view the driver turns stays where it was left (no easing back behind the truck)",
+		is_equal_approx(y1, 0.8) and is_equal_approx(p1, -0.2), "after 5 s: yaw %.3f (set 0.800), pitch %.3f (set -0.200)" % [y1, p1])
 
 
 ## The vegetation: only the user's three packs; pine, leafy and mixed forests, riverside, park,
