@@ -75,6 +75,7 @@ func _init() -> void:
 				var mi := MultiMeshInstance3D.new()
 				mi.name = "%s_lod%d" % [id, lod] if kind == "grass" else "%s_lod%d_q%d" % [id, lod, q]
 				mi.multimesh = mm
+				_no_interpolation(mi)
 				mi.visible = false # until it has instances
 				# no shadows from the vegetation: the sun's shadow map reaches only 35 m from the camera,
 				# so the trees' shadows appeared on the ground as the truck came near and their leaf
@@ -138,9 +139,20 @@ func build_far(v: VegSector, node: Node3D, c0: int, c1: int) -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "FarTrees_%d" % c
 		mi.multimesh = mm
+		_no_interpolation(mi)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 4000.0
 		node.add_child(mi)
+
+
+## The cause of the flicker of the trees and plants (the user's phone video, 8 Dec 2026): while
+## driving the game smooths every node between physics ticks (physics interpolation), and a
+## MultiMeshInstance3D follows its node, so Godot drew every instance between its transform of
+## the last tick and of this one. When the rings or the grass cells are cut out again, instance i
+## becomes another plant: for one frame it was drawn half-way between the two (clumps on the
+## asphalt, trees jumping). The vegetation never moves: no smoothing.
+static func _no_interpolation(mi: MultiMeshInstance3D) -> void:
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
 ## Every frame with the truck's position: the shaders' focus; the near and middle rings when the
@@ -403,13 +415,15 @@ func _grass_cell(v: VegSector, c: Vector2i) -> Dictionary:
 	var k := _vertex(t, mid)
 	if k < 0:
 		return rows
-	var density := 0.42 # clumps per m² on open green land
+	# clumps per m² on open green land (the grama clumps: pictures on crossed cards, 6–42
+	# triangles; the lawn patches 1.2–2.4 m across)
+	var density := 0.22
 	if t.forest[k] > 0.3:
-		density = 0.14
+		density = 0.08
 	elif t.field[k] > 0.5:
-		density = 0.1
+		density = 0.06
 	elif t.urban[k] > 0.45:
-		density = 0.3
+		density = 0.16
 	var n := int(GRASS_CELL * GRASS_CELL * density)
 	for q in n:
 		var x := base.x + rng.randf() * GRASS_CELL
@@ -419,11 +433,13 @@ func _grass_cell(v: VegSector, c: Vector2i) -> Dictionary:
 			continue
 		if (not t.blocked.is_empty() and t.blocked[kq] == 1) or v.mask[kq] == 1:
 			continue
-		if t.distance_to_road(x, z) < GRASS_CLEAR:
-			continue
 		var id := a if rng.randf() < 0.6 else b
 		var hr: Array = VegLibrary.SPECIES[id]["h"]
 		var h := rng.randf_range(hr[0], hr[1])
+		# the whole clump off the asphalt (the lawn cuts are wide)
+		var half := float(VegLibrary.info.get(id, {}).get("width", 1.0)) * h * 0.5
+		if t.road_distance_at(x, z) < GRASS_CLEAR + half:
+			continue
 		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(h, h, h)), Vector3(x, t.height_at(x, z) - 0.03, z))
 		if not rows.has(id):
 			rows[id] = PackedFloat32Array()

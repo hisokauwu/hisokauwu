@@ -426,7 +426,7 @@ func test_camera() -> void:
 func test_vegetation() -> void:
 	# 1. the models
 	var bad := PackedStringArray()
-	var packs := ["pinos.glb", "realistic_trees_collection.glb", "plantas.glb"]
+	var packs := ["pinos.glb", "realistic_trees_collection.glb", "plantas.glb", "grass.glb"]
 	for id in VegLibrary.SPECIES:
 		var src := str(VegLibrary.info.get(id, {}).get("source", ""))
 		var lods: Array = VegLibrary.meshes.get(id, [null, null])
@@ -436,8 +436,8 @@ func test_vegetation() -> void:
 	for id in VegLibrary.SPECIES:
 		var pk := str(VegLibrary.info.get(id, {}).get("source", "")).get_slice(":", 0)
 		srcs[pk] = int(srcs.get(pk, 0)) + 1
-	check("vegetation: the user's models only (pinos.glb, realistic_trees_collection.glb, plantas.glb), every species loaded with its lighter copy and far picture",
-		bad.is_empty() and VegLibrary.SPECIES.size() == 16 and srcs.size() == 3 and VegLibrary.impostor_rect.size() == 10,
+	check("vegetation: the user's models only (pinos.glb, realistic_trees_collection.glb, plantas.glb, grama grass.glb), every species loaded with its lighter copy and far picture",
+		bad.is_empty() and VegLibrary.SPECIES.size() == 16 and srcs.size() == 4 and VegLibrary.impostor_rect.size() == 10,
 		"%d species by pack %s; far pictures %d; problems %s" % [VegLibrary.SPECIES.size(), srcs, VegLibrary.impostor_rect.size(), ", ".join(bad)])
 	# 2. variety over every sector built in this run
 	var places: Dictionary = reg.stats.get("veg_places", {})
@@ -665,6 +665,49 @@ func test_vegetation_lod() -> void:
 	info("vegetation while driving: " + "; ".join(parts) + "; worker thread max %.1f ms, main thread max %.2f ms per rebuild" % [float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"])])
 	check("vegetation while driving (36/90/144 km/h): rings cut out on the worker thread, never more than %.0f m behind the truck, under 4 ms on the main thread" % (MasterVegetation.SLACK + 4.0),
 		lag <= MasterVegetation.SLACK + 4.0 and float(vs.stats["apply_ms_max"]) < 4.0, ", ".join(parts))
+	# 4. the grama clumps near the truck: none reaches the asphalt (the lawn cuts are wide)
+	var gn := 0
+	var on_asphalt := 0
+	var worst_g := INF
+	var near_roads := [] # [road, rect of its rows]
+	for rd: RoadPath in reg.roads:
+		var rr := Rect2(Vector2(rd.row_pos[0].x, rd.row_pos[0].z), Vector2.ZERO)
+		for q in rd.row_pos:
+			rr = rr.expand(Vector2(q.x, q.z))
+		if rr.grow(MasterVegetation.GRASS_R + 40.0).has_point(Vector2(truck.global_position.x, truck.global_position.z)):
+			near_roads.append([rd, rr.grow(8.0)])
+	for c in vs._grass_cells:
+		var cell: Dictionary = vs._grass_cells[c]
+		for id in cell:
+			var buf: PackedFloat32Array = cell[id]
+			var wr := float(VegLibrary.info.get(id, {}).get("width", 1.0))
+			for o in range(0, buf.size(), 12):
+				var gp := Vector2(buf[o + 3], buf[o + 11])
+				var h := Vector3(buf[o], buf[o + 4], buf[o + 8]).length()
+				var edge := INF # from the clump's outer edge to the paved edge of the nearest road
+				for e in near_roads:
+					if not (e[1] as Rect2).has_point(gp):
+						continue
+					var rd: RoadPath = e[0]
+					var nl := rd.nearest(Vector3(gp.x, 0.0, gp.y))
+					edge = minf(edge, absf(nl.y) - rd.profile.paved_half_width() - wr * h * 0.5)
+				gn += 1
+				worst_g = minf(worst_g, edge)
+				if edge < 0.0:
+					on_asphalt += 1
+	check("grass: the user's grama clumps near the truck, none reaching the asphalt",
+		gn > 50 and on_asphalt == 0, "%d clumps, %d over the road, closest edge %.2f m from the road" % [gn, on_asphalt, worst_g])
+	# 5. no smoothing between physics ticks (the flicker in the user's video: re-cut instances were
+	# drawn half-way between two plants for a frame)
+	var smoothed := PackedStringArray()
+	var mmis := 0
+	for n in get_tree().root.find_children("*", "MultiMeshInstance3D", true, false):
+		mmis += 1
+		if (n as Node).is_physics_interpolated():
+			smoothed.append(str(n.name))
+	check("vegetation: no plant, grass clump or far tree is smoothed between physics ticks while driving (no plants drawn half-way between two places)",
+		get_tree().physics_interpolation and mmis > 0 and smoothed.is_empty(),
+		"tree smoothing %s, %d MultiMeshInstance3D, smoothed: %s" % [get_tree().physics_interpolation, mmis, ", ".join(smoothed.slice(0, 8))])
 
 
 ## Every 3D road follows a road of the master graph (no invented roads): its centreline is never

@@ -372,6 +372,7 @@ func _multimesh(mesh: Mesh, xfs: Array, node_name: String) -> MultiMeshInstance3
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = node_name
 	mmi.multimesh = mm
+	mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # static: never smoothed (MasterVegetation._no_interpolation)
 	stats["multimeshes"] += 1
 	return mmi
 

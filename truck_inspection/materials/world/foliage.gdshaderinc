@@ -57,8 +57,6 @@ vec4 foliage_albedo(vec2 uv) {
 	return a;
 }
 
-const float HEADLIGHT_ON_LEAVES = 0.33; // share of a headlight / lamp that the leaves take
-
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	if (tree_light > 0.5) {
@@ -71,13 +69,9 @@ void light() {
 			// headlights, lamps: their distance fall-off and cone (ATTENUATION) count. Without it
 			// every leaf within a headlight's range was lit at full strength, cone or not: the
 			// woods and bushes glared white at night.
-			// Leaf cards and plant blades face the truck, the ground beside them is lit at a grazing
-			// angle: at full strength they glowed yellow in the dark (phone, 8 Dec 2026). A third.
-			DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (max(ndl, 0.0) * 0.8 + back * 0.3) * (HEADLIGHT_ON_LEAVES / PI);
+			DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (max(ndl, 0.0) * 0.8 + back * 0.5) / PI;
 		}
-	} else if (LIGHT_IS_DIRECTIONAL) {
-		DIFFUSE_LIGHT += LIGHT_COLOR * max(ndl, 0.0) * ATTENUATION / PI;
 	} else {
-		DIFFUSE_LIGHT += LIGHT_COLOR * max(ndl, 0.0) * ATTENUATION * (HEADLIGHT_ON_LEAVES / PI);
+		DIFFUSE_LIGHT += LIGHT_COLOR * max(ndl, 0.0) * ATTENUATION / PI;
 	}
 }

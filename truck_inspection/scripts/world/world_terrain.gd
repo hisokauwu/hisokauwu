@@ -133,6 +133,23 @@ func distance_to_road(x: float, z: float) -> float:
 	return road_dist[j * n + i]
 
 
+## distance_to_road() between the vertices (bilinear): the nearest vertex is up to 0.7 of a cell
+## off, which let wide grass clumps reach the asphalt.
+func road_distance_at(x: float, z: float) -> float:
+	var fx := clampf((x - origin.x) / spacing, 0.0, n - 1.001)
+	var fz := clampf((z - origin.y) / spacing, 0.0, n - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - i
+	var tz := fz - j
+	var k := j * n + i
+	var a := minf(road_dist[k], 1e6)
+	var b := minf(road_dist[k + 1], 1e6)
+	var c := minf(road_dist[k + n], 1e6)
+	var d := minf(road_dist[k + n + 1], 1e6)
+	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), tz)
+
+
 func normal_at(x: float, z: float) -> Vector3:
 	var d := spacing
 	return Vector3(height_at(x - d, z) - height_at(x + d, z), 2.0 * d, height_at(x, z - d) - height_at(x, z + d)).normalized()

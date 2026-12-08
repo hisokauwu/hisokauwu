@@ -59,7 +59,7 @@ the driving scene as the backup model (`VehicleConfig.visual_model = "tractor_un
 
 ## Vegetation models of the master map (2026-12-06) – licence known
 
-All three are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The GLB
+All four are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The GLB
 files in `assets/models/vegetation/` are the files of the supplied archives, unchanged (SHA-256
 checked); their textures were extracted next to them; each folder keeps a `creditos.txt` with the
 original credit line. They are the only models used for the trees, bushes, plants and grass of the
@@ -72,8 +72,13 @@ master map.
   (`leafy_0_large`, `leafy_0_medium010`, `leafy_0_medium011`, `leafy_1_large001`,
   `leafy_1_large009`, `leafy_1_medium002`, `bush_1_bush006`).
 * **"Plants Scene Free!"** (https://skfb.ly/oCXru) by **Nicholas-3D** – `plantas/plantas.glb`
-  (SHA-256 `aba3b613c93c…`). Four grass clumps (`grass_a`…`grass_d`) and two plants
-  (`small_plant`, `yellow_plant`); its rocks and ground are not used.
+  (SHA-256 `aba3b613c93c…`). Two plants (`small_plant`, `yellow_plant`); its grass clumps were
+  used until 2026-12-08; its rocks and ground are not used.
+* **"Grass"** (https://skfb.ly/p6tJE) by **Cosmic_dust** – `grama/grass.glb` (SHA-256
+  `2ab4858f668a…`, supplied 2026-12-08). The four grass clumps (`grass_a`…`grass_d`): its tuft, its small
+  autumn tuft and its lawn patch (two cuts by blade material). Changes: each is rendered from the
+  side by `tools/build_vegetation.gd` into a picture (`data/vegetation/grass_card_*.res`, colour
+  scaled to the game's grass green) drawn on crossed cards.
 * Changes (made by `tools/build_vegetation.gd` into `data/vegetation/`, the GLB files untouched):
   each species baked on its own (base at the origin, 1 m tall), alpha blending changed to a
   cut-out, a lighter copy for middle distances (part of the model's own leaf cards, simplified
@@ -89,6 +94,7 @@ buildings on 2026-12-06.
 |---|---|---|
 | Metal055A, Metal059A, Fabric049, Fingerprints007 | Naming matches ambientCG (published as CC0) | **Unverified** – no licence/source file in the archive |
 | rubber-tire-tread-block-pattern-black-matte | Unknown | **Unknown** |
+| GroundDirtRocky020 (`assets/textures/ground_dirt_rocky020/`, colour and normal map, supplied 2026-12-08; on the bare ground of the master map) | Naming matches Poliigon's free textures | **Unverified** – no licence/source file in the archive |
 
 ## Audio – licence mostly NOT supplied
 

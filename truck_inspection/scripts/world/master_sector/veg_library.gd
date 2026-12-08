@@ -32,10 +32,12 @@ const SPECIES := {
 	"bush_1_bush006": {"kind": "bush", "h": [1.6, 3.2], "bands": [26.0, 80.0, 700.0], "trunk": 0.0},
 	"yellow_plant": {"kind": "plant", "h": [1.0, 2.0], "bands": [45.0, 120.0, 0.0], "trunk": 0.0},
 	"small_plant": {"kind": "plant", "h": [0.6, 1.3], "bands": [40.0, 100.0, 0.0], "trunk": 0.0},
-	"grass_a": {"kind": "grass", "h": [0.35, 0.75], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_b": {"kind": "grass", "h": [0.35, 0.8], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_c": {"kind": "grass", "h": [0.3, 0.7], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_d": {"kind": "grass", "h": [0.3, 0.7], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	# grass clumps: the user's grama pack (grass.glb, 8 Dec 2026): a tuft, a small autumn tuft and
+	# two cuts of its lawn patch (about 4 times wider than tall: 1.2–2.4 m across)
+	"grass_a": {"kind": "grass", "h": [0.35, 0.7], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_b": {"kind": "grass", "h": [0.25, 0.45], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_c": {"kind": "grass", "h": [0.3, 0.55], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_d": {"kind": "grass", "h": [0.3, 0.55], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
 }
 ## Colour factor of the far pictures per kind (1 = the picture as rendered). Measured under the
 ## game's sun and sky (four sun directions, 150 m): with the leaves lit along their own card
@@ -46,6 +48,7 @@ const SPECIES := {
 const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.85, 0.87, 0.92), "bush": Color(0.86, 0.86, 0.95)}
 ## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; grass and plants: 0).
 const CROWN_LIGHT := 0.8
+const GRASS_CARD_LIGHT := 2.0 ## card normals point up; the back face flips them: + 2 × up brings them up again
 ## colour of the leaf textures kept a little richer: deep green pines, healthy leafy trees
 const SATURATION := {"pine": 1.08, "leafy": 1.15, "bush": 1.1, "plant": 1.05, "grass": 1.1}
 const PINES := ["pine_a", "pine_b", "pine_c"]
@@ -86,7 +89,9 @@ static func load_all() -> void:
 				continue
 			var fd := Vector2(fade_width(b0) if b0 > 0.0 else 0.0, fade_width(b1))
 			var kind: String = SPECIES[id]["kind"]
-			var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else 0.0
+			# the grama clumps (pictures on crossed cards) are lit like a crown too: the back of a
+			# card was dark with its own normal
+			var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
 			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0)))
 		meshes[id] = lods
 		var imp: Dictionary = info.get(id, {}).get("impostor", {})

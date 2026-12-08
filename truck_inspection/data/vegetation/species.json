@@ -21,39 +21,39 @@
   },
   "grass_a": {
     "kind": "grass",
-    "native_height": 0.278277575969696,
-    "source": "plantas.glb: Grass_Jumbled_Low_Dense",
+    "native_height": 0.607069075107574,
+    "source": "grass.glb: Grass1 (Grass1_Grass_Mat_0, Grass1_Grass2_Mat_0, Grass1_Grass1_Mat_0)",
     "surfaces": 1,
-    "tris_lod0": 40,
-    "tris_lod1": 40,
-    "width": 1.35872495174408
+    "tris_lod0": 6,
+    "tris_lod1": 6,
+    "width": 1.26992130279541
   },
   "grass_b": {
     "kind": "grass",
-    "native_height": 0.370032399892807,
-    "source": "plantas.glb: Grass_jumbled_Low_Spread_1",
+    "native_height": 0.180286511778831,
+    "source": "grass.glb: GrassAutumn3 (GrassAutumn3_Grass2_Mat3_0, GrassAutumn3_Grass1_Mat3_0)",
     "surfaces": 1,
-    "tris_lod0": 24,
-    "tris_lod1": 24,
-    "width": 0.969107449054718
+    "tris_lod0": 6,
+    "tris_lod1": 6,
+    "width": 1.4833607673645
   },
   "grass_c": {
     "kind": "grass",
-    "native_height": 0.317708879709244,
-    "source": "plantas.glb: Grass_jumbled_Low_Dense_1",
+    "native_height": 0.74457585811615,
+    "source": "grass.glb: GrassLawnAutumn (GrassLawnAutumn_Grass_Mat1_0, GrassLawnAutumn_Grass1_Mat1_0)",
     "surfaces": 1,
-    "tris_lod0": 30,
-    "tris_lod1": 30,
-    "width": 1.50760817527771
+    "tris_lod0": 54,
+    "tris_lod1": 54,
+    "width": 4.43372440338135
   },
   "grass_d": {
     "kind": "grass",
-    "native_height": 0.317708879709244,
-    "source": "plantas.glb: Grass_jumbled_Low_Spread",
+    "native_height": 0.993527352809906,
+    "source": "grass.glb: GrassLawnAutumn (GrassLawnAutumn_Grass2_Mat1_0, GrassLawnAutumn_Grass3_Mat_0)",
     "surfaces": 1,
-    "tris_lod0": 30,
-    "tris_lod1": 30,
-    "width": 1.53359949588776
+    "tris_lod0": 54,
+    "tris_lod1": 54,
+    "width": 3.85072493553162
   },
   "leafy_0_large": {
     "impostor": {

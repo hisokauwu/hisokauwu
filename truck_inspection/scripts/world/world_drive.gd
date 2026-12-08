@@ -166,7 +166,7 @@ func _brighter_headlights() -> void:
 	for s: SpotLight3D in l.spots:
 		s.spot_range = HEADLIGHT_RANGE
 		s.spot_angle = HEADLIGHT_ANGLE
-		s.spot_attenuation = 1.0 # the normal fall-off: flatter (0.55) lit plants 90 m away as brightly as the road ahead
+		s.spot_attenuation = 0.55
 		s.spot_angle_attenuation = 0.8
 		s.light_energy = HEADLIGHT_ENERGY
 
