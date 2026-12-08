@@ -113,6 +113,8 @@ const ES := {
 	"TELEPORT…": "TELETRANSPORTE…",
 	"ROUTES MAP": "MAPA DE RUTAS",
 	"Teleported": "Teletransportado",
+	"Teleporting": "Teletransportando",
+	"Loading": "Cargando",
 }
 static var _tr_done := false
 

@@ -280,7 +280,12 @@ func test_map_modes() -> void:
 	await shot_maybe("s22_teletransporte.jpg")
 	fm.tap(fm.world_to_screen(target))
 	await _frames(2)
-	var closed := not fm.is_open and not get_tree().paused
+	var shown: bool = not fm.is_open and get_tree().paused and wd._loading != null # the progress panel
+	await shot_maybe("s22b_teletransportando.jpg")
+	var t_end := Time.get_ticks_msec() + 120000 # wall time: the sectors compute on worker threads
+	while wd.last_teleport == Vector3.INF and Time.get_ticks_msec() < t_end:
+		await get_tree().process_frame
+	var closed: bool = shown and not get_tree().paused and wd._loading == null
 	await _seconds(3.0)
 	var tp := truck.global_position
 	var land := wd.last_teleport
@@ -292,9 +297,20 @@ func test_map_modes() -> void:
 	var ground := land.y # the lane's surface (the road may be on a bridge or an embankment)
 	check("teleport: pause menu -> map, a tap near Arosa moves the truck onto the nearest road's lane, upright and settled (%.0f m from the tapped point)" % Vector2(tp.x, tp.z).distance_to(target),
 		has_items and tmode and closed and full_ok and land != Vector3.INF and Vector2(tp.x, tp.z).distance_to(Vector2(land.x, land.z)) < 6.0 and near_road < 8.0 and absf(tp.y - ground) < 3.0 and truck.global_transform.basis.y.y > 0.95,
-		"mode %s, closed %s, %.1f m from the lane centre, %.2f m above the lane, up %.2f" % [tmode, closed, near_road, tp.y - ground, truck.global_transform.basis.y.y])
-	place(reg.spawn_xf)
-	await _seconds(1.0)
+		"mode %s, map closed + progress panel + resumed %s, %.1f m from the lane centre, %.2f m above the lane, up %.2f, ground built in %d ms" % [tmode, closed, near_road, tp.y - ground, truck.global_transform.basis.y.y, wd.teleport_ms])
+	# reset to the start from the menu, far from here now: its ground is loaded first
+	main.open_menu("PAUSED")
+	await _frames(2)
+	menu.chosen.emit("reset_yes")
+	await _frames(2)
+	var t2_end := Time.get_ticks_msec() + 120000
+	while (get_tree().paused or wd._loading != null) and Time.get_ticks_msec() < t2_end:
+		await get_tree().process_frame
+	await _seconds(2.0)
+	var rp := truck.global_position
+	var sp := reg.spawn_xf.origin
+	check("reset after a teleport: back at the start, its ground loaded first, the truck settles there (%.1f m from the start, %.2f m above it)" % [Vector2(rp.x, rp.z).distance_to(Vector2(sp.x, sp.z)), rp.y - sp.y],
+		not get_tree().paused and Vector2(rp.x, rp.z).distance_to(Vector2(sp.x, sp.z)) < 3.0 and absf(rp.y - sp.y) < 1.5 and truck.global_transform.basis.y.y > 0.95, "")
 
 
 func shot_maybe(file: String) -> void:

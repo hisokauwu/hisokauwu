@@ -173,6 +173,10 @@ func _brighter_headlights() -> void:
 ## map" opens the see-through map of the roads with their numbers and the place names.
 func _on_menu(item: String) -> void:
 	match item:
+		"reset_yes":
+			# back at the start, maybe far from here (after a teleport or a long drive): its ground
+			# first (instant when it is still loaded)
+			load_around(truck().global_position, "Loading")
 		"teleport", "routes_map":
 			(driving.get("menu") as UiMenu).hide() # the map keeps the game paused
 			full_map.open_mode("teleport" if item == "teleport" else "routes")
@@ -200,7 +204,9 @@ func teleport_to(w: Vector2) -> void:
 		return
 	best_s = clampf(best_s, 15.0, maxf(best.length - 15.0, 15.0))
 	var xf := best.frame_at(best_s, best.profile.drive_lane(1), 1)
-	mregion.stream_now(xf.origin)
+	var t0 := Time.get_ticks_msec()
+	await load_around(xf.origin, "Teleporting")
+	teleport_ms = Time.get_ticks_msec() - t0
 	tr.place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.3, 0)))
 	tr.handbrake = true
 	tr.drivetrain.set_selector("N", 0.0)
@@ -215,8 +221,42 @@ func teleport_to(w: Vector2) -> void:
 
 
 var last_teleport := Vector3.INF
-var _last_pos := Vector3.INF
-const JUMP := 150.0 ## m in one frame: the truck was moved, not driven
+var _jump_loading := false
+
+
+## The ground around `p` built before the game goes on (after a teleport or a reset to the start):
+## the game is paused behind a see-through panel with a progress bar while the sectors there are
+## computed on the worker threads (the road pieces read several sectors: about 26 on the PC,
+## ~14 s), then they are put in place. The screen never freezes.
+func load_around(p: Vector3, what: String) -> void:
+	while _jump_loading: # one at a time
+		await get_tree().process_frame
+	_jump_loading = true
+	var was_paused := get_tree().paused
+	driving.call("set_paused", true)
+	_show_loading(true)
+	var wanted := mregion.wanted_sectors(p, JUMP_RADIUS)
+	for sct in wanted:
+		mregion._need(sct)
+	while true:
+		mregion._poll()
+		var done := 0
+		for sct in mregion.tiles:
+			if mregion.tiles[sct]["computed"]:
+				done += 1
+		_label.text = "%s… %d / %d" % [I18n.t(what), done, mregion.tiles.size()]
+		_bar.value = 100.0 * done / maxf(mregion.tiles.size(), 1)
+		if done == mregion.tiles.size():
+			break
+		await get_tree().process_frame
+	mregion.stream_now(p, JUMP_RADIUS) # everything computed: only puts the sectors in place
+	_loading.queue_free()
+	_loading = null
+	if not was_paused:
+		driving.call("set_paused", false)
+	_jump_loading = false
+var teleport_ms := 0 ## how long the last teleport waited for the ground
+const JUMP_RADIUS := 900.0 ## sectors built at once after a jump (the full LOAD_RADIUS took ~13 s)
 
 
 func truck() -> Node3D:
@@ -228,11 +268,6 @@ func _process(_delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	var p := truck().global_position
-	# a jump (teleport, reset to the start): the ground there is built at once, before the truck
-	# can fall through ground that is not loaded yet
-	if _last_pos != Vector3.INF and Vector2(p.x - _last_pos.x, p.z - _last_pos.z).length() > JUMP:
-		mregion.stream_now(p)
-	_last_pos = p
 	mregion.stream(p)
 	frame_ms.append((Time.get_ticks_usec() - t0) / 1000.0)
 	# the sector under the truck must already be built (streaming keeps ahead of the truck)
@@ -244,12 +279,13 @@ func _process(_delta: float) -> void:
 		frame_ms.clear()
 
 
-func _show_loading() -> void:
+func _show_loading(see_through := false) -> void:
 	_loading = CanvasLayer.new()
 	_loading.layer = 10
+	_loading.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_loading)
 	var bg := ColorRect.new()
-	bg.color = Color(0.07, 0.08, 0.09)
+	bg.color = Color(0.07, 0.08, 0.09, 0.75 if see_through else 1.0)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_loading.add_child(bg)
 	_label = Label.new()

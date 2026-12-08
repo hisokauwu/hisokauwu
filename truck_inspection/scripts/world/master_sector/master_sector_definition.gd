@@ -397,6 +397,14 @@ func _trim_branches(r: WorldRegion, chains: Array, branches: Array, paths: Array
 		# point of the centre line, near sm only: not on the other leg of a hairpin)
 		for _it in 4:
 			edge = _closest_near(main_r, edge, sm, 40.0) + away * hw
+		# then exactly hw from the centre line along the true normal there (on a bend, an offset
+		# along the junction's own direction ended up to 1.3 m inside the paving of a wider road)
+		for _it in 4:
+			var cc := _closest_near(main_r, edge, sm, 40.0)
+			var dv := edge - cc
+			if dv.length() < 0.01:
+				break
+			edge = cc + dv.normalized() * hw
 		# the branch is cut back until it is clear of the main road (it can run beside it for a
 		# while before it turns away)
 		var need := hw + profile_for(c["category"]).paved_half_width() + 4.0
