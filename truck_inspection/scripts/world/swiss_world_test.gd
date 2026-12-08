@@ -544,6 +544,23 @@ func test_look() -> void:
 	check("trees: darker, less saturated greens and a rounded crown (sunlit and shaded side) on every tree and bush",
 		leaves > 0 and tinted == leaves and VegLibrary.LEAF_TINT.has("pine") and VegLibrary.LEAF_TINT.has("leafy"), "%d of %d leaf materials" % [tinted, leaves])
 	var env := (main.get_node("WorldEnvironment") as WorldEnvironment).environment
+	# the far forests keep their green: every plant material (models, lighter copies, far
+	# pictures) has the scene's fog colour and density, and takes only part of it
+	var fogged := 0
+	var plant_mats := 0
+	for m in VegLibrary.materials:
+		var sm := m as ShaderMaterial
+		if sm == null or sm.get_shader_parameter("veg_fog_density") == null:
+			continue
+		plant_mats += 1
+		var c: Color = sm.get_shader_parameter("veg_fog_color")
+		var keep = sm.get_shader_parameter("veg_fog_keep")
+		var k: float = 0.55 if keep == null else float(keep) # (left at the shader's default)
+		if is_equal_approx(float(sm.get_shader_parameter("veg_fog_density")), env.fog_density) and c.is_equal_approx(env.fog_light_color) and k > 0.3 and k < 0.8:
+			fogged += 1
+	check("far trees: the plants take the scene's fog colour and density, but only part of it (far forests stay green, the rest of the scene keeps its haze)",
+		plant_mats == VegLibrary.materials.size() and fogged == plant_mats and env.fog_enabled,
+		"%d of %d plant materials (of %d), fog %.5f" % [fogged, plant_mats, VegLibrary.materials.size(), env.fog_density])
 	check("picture: the world's realistic grade (AgX tonemap, a little more contrast, a little less saturation)",
 		env.tonemap_mode == Environment.TONE_MAPPER_AGX and env.adjustment_enabled and env.adjustment_contrast > 1.0 and env.adjustment_saturation < 1.0,
 		"tonemap %d, contrast %.2f, saturation %.2f" % [env.tonemap_mode, env.adjustment_contrast, env.adjustment_saturation])
@@ -566,25 +583,31 @@ func test_shadows_and_wind() -> void:
 		sun != null and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		and is_equal_approx(sun.directional_shadow_max_distance, WorldDrive.SHADOW_DISTANCE) and sun.directional_shadow_fade_start < 1.0,
 		"mode %d, %.0f m, split %.2f, fade from %.2f" % [sun.directional_shadow_mode, sun.directional_shadow_max_distance, sun.directional_shadow_split_1, sun.directional_shadow_fade_start] if sun else "no sun")
-	var trees_on := 0
-	var trees_off := 0
-	var grass_on := 0
+	# (forest frame rate, 8 Dec 2026) the levels the camera sees cast nothing; one shadow-only level
+	# per tree, bush and plant species casts for them, out to the sun's shadow distance + 10 m
+	var seen_casting := 0
+	var shadow_lv := 0
+	var shadow_wrong := 0
+	var species_shadow := {}
 	for mi in reg.find_children("*", "MultiMeshInstance3D", true, false):
 		var nm := String(mi.name)
 		if not nm.contains("_lod"):
 			continue
-		var casts: bool = (mi as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if nm.begins_with("grass_"):
-			grass_on += 1 if casts else 0
-		elif (nm.begins_with("bush") or nm.contains("plant")) and nm.contains("_lod1"):
-			# the far level of bushes and plants does not cast (phone frame rate, 8 Dec 2026)
-			trees_off += 1 if casts else 0
-		elif casts:
-			trees_on += 1
-		else:
-			trees_off += 1
-	check("shadows: every tree level and the near bushes cast the sun's shadow, the grass clumps and the far bushes do not",
-		trees_on > 0 and trees_off == 0 and grass_on == 0, "trees / bushes casting %d, not casting %d; grass casting %d" % [trees_on, trees_off, grass_on])
+		var cs := (mi as GeometryInstance3D).cast_shadow
+		if nm.contains("_lod1shadow_"):
+			shadow_lv += 1
+			species_shadow[nm.get_slice("_lod", 0)] = true
+			if cs != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				shadow_wrong += 1
+		elif cs != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			seen_casting += 1
+	var reach_ok := is_equal_approx(VegLibrary.shadow_reach, sun.directional_shadow_max_distance + 10.0)
+	for m in VegLibrary.shadow_materials:
+		var b: Vector2 = (m as ShaderMaterial).get_shader_parameter("band")
+		reach_ok = reach_ok and is_equal_approx(b.y, VegLibrary.shadow_reach)
+	check("shadows: the trees, bushes and plants cast through a shadow-only level (their lighter copy, out to the sun's shadow distance + 10 m); the levels drawn for the camera and the grass cast nothing",
+		seen_casting == 0 and shadow_wrong == 0 and species_shadow.size() == VegLibrary.TREES_AND_BUSHES.size() and reach_ok,
+		"camera levels casting %d; shadow levels %d (%d species, %d not shadow-only); reach %.0f m for a shadow of %.0f m" % [seen_casting, shadow_lv, species_shadow.size(), shadow_wrong, VegLibrary.shadow_reach, sun.directional_shadow_max_distance])
 	var windy := 0
 	var still := 0
 	var flutter := 0
@@ -725,10 +748,10 @@ func test_vegetation() -> void:
 		if c is MultiMeshInstance3D and (c as MultiMeshInstance3D).visible and (c as MultiMeshInstance3D).multimesh.instance_count > 0:
 			mm_nodes += 1
 	var vsec := maxi(int(reg.stats.get("veg_sectors", 0)), 1)
-	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds; on the worker thread max %.1f ms, put in place max %.1f ms), near models %d, middle %d, grass %d in %d cells, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
-		float(reg.stats.get("veg_ms_sum", 0.0)) / vsec, float(reg.stats.get("veg_ms_max", 0.0)), float(vs.stats["rebuild_ms_max"]), int(vs.stats["rebuilds"]), float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"]), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["grass"]), int(vs.stats["grass_cells"]), int(vs.stats["trunks"]), mm_nodes, far_nodes, far_inst])
+	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds; on the worker thread max %.1f ms, put in place max %.1f ms), near models %d, middle %d, shadow level %d, grass %d in %d cells, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
+		float(reg.stats.get("veg_ms_sum", 0.0)) / vsec, float(reg.stats.get("veg_ms_max", 0.0)), float(vs.stats["rebuild_ms_max"]), int(vs.stats["rebuilds"]), float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"]), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["shadow"]), int(vs.stats["grass"]), int(vs.stats["grass_cells"]), int(vs.stats["trunks"]), mm_nodes, far_nodes, far_inst])
 	check("vegetation: streamed with the sectors in few nodes (per species and level one per quadrant around the truck, far pictures per 1 km chunk), ring rebuild under 12 ms on the main thread",
-		mm_nodes <= 30 * MasterVegetation.QUADS and far_nodes <= reg.tiles.size() * MasterVegetation.FAR_CHUNKS and float(vs.stats["rebuild_ms_max"]) < 12.0,
+		mm_nodes <= 40 * MasterVegetation.QUADS and far_nodes <= reg.tiles.size() * MasterVegetation.FAR_CHUNKS and float(vs.stats["rebuild_ms_max"]) < 12.0,
 		"%d species meshes, %d far nodes for %d sectors, rebuild max %.1f ms" % [mm_nodes, far_nodes, reg.tiles.size(), float(vs.stats["rebuild_ms_max"])])
 
 
@@ -1898,3 +1921,111 @@ func spot_shots() -> void:
 			var a := k * PI * 0.5 + 0.4
 			await _cam_shot(dir, "%s_%d.jpg" % [n["name"], k], c + Vector2(cos(a), sin(a)) * dist, h + 18.0, c, h)
 
+
+
+## What a dense forest costs to draw (--mtonly=forest_cost, in a window: xvfb-run): the truck on the
+## road with the most trees within 60 m, in the densest pine and leafy woods of the places the run
+## visits, chase camera, with the phone's shadows (WorldDrive.PHONE_SHADOW_*). Per pass (camera and
+## sun shadow) the objects, triangles and draw calls the renderer reports, and per vegetation
+## MultiMesh that casts a shadow the instances and triangles it sends. FOREST_DIR: pictures.
+var forest_cost_out := {}
+
+
+func forest_cost() -> void:
+	var dir := OS.get_environment("FOREST_DIR")
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var sun := wd.find_child("Sun", true, false) as DirectionalLight3D
+	if sun == null:
+		for n in wd.find_children("*", "DirectionalLight3D", true, false):
+			sun = n
+	sun.directional_shadow_max_distance = WorldDrive.PHONE_SHADOW_DISTANCE
+	sun.directional_shadow_split_1 = WorldDrive.PHONE_SHADOW_SPLIT
+	VegLibrary.set_shadow_reach(WorldDrive.PHONE_SHADOW_DISTANCE + 10.0)
+	md.streaming = false
+	var seeds: Array[Vector2] = []
+	for p in sdef.places_in_zone:
+		seeds.append(Vector2(float(p["x"]), float(p["z"])))
+	var step := maxi(1, seeds.size() / 10)
+	for k in range(0, seeds.size(), step):
+		var lc := MasterSectorDefinition.to_local(seeds[k])
+		for s in reg.tiles.keys():
+			if reg._distance(s, seeds[k]) > 3000.0:
+				reg._free_tile(s)
+		place(_road_xf_near(lc))
+		reg.stream_now(_v3(lc), 2000.0)
+		await _ticks(2)
+	var pine := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) >= 0.9 else -1.0)
+	var leafy := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) <= 0.1 else -1.0)
+	var vp := get_viewport()
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	for sp in [["pinar", pine, VegLibrary.PINES], ["frondoso", leafy, VegLibrary.LEAFY]]:
+		var c: Vector2 = sp[1]
+		if c == Vector2.INF:
+			continue
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(_v3(c))) > 3000.0:
+				reg._free_tile(s)
+		place(_road_xf_near(c))
+		reg.stream_now(_v3(c), 1500.0)
+		var xf := _road_among(sp[2], c, 3000.0)
+		place(xf)
+		reg.stream_now(xf.origin, 1500.0)
+		main.camera.current = true
+		md.streaming = true
+		await _seconds(2.0)
+		var sums := {}
+		var frames := 20
+		for fr in frames:
+			await get_tree().process_frame
+			for t in [["cam", Viewport.RENDER_INFO_TYPE_VISIBLE], ["shadow", Viewport.RENDER_INFO_TYPE_SHADOW]]:
+				for m in [["objects", Viewport.RENDER_INFO_OBJECTS_IN_FRAME], ["triangles", Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME], ["draws", Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME]]:
+					var key: String = t[0] + "_" + m[0]
+					sums[key] = float(sums.get(key, 0.0)) + vp.get_render_info(t[1], m[1])
+			sums["gpu_ms"] = float(sums.get("gpu_ms", 0.0)) + RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+			sums["cpu_ms"] = float(sums.get("cpu_ms", 0.0)) + RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
+		var res := {}
+		for k in sums:
+			res[k] = snappedf(float(sums[k]) / frames, 0.1)
+		# per vegetation MultiMesh that casts: instances sent and triangles
+		var casting := 0
+		var cast_tris := 0
+		var groups := {} # kind and level (the quadrants together) -> [instances, triangles], camera and shadow
+		for mi in reg.veg_stream.find_children("*", "MultiMeshInstance3D", true, false):
+			var m := mi as MultiMeshInstance3D
+			if not m.visible:
+				continue
+			var mm := m.multimesh
+			var n := mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+			var tris := 0
+			for si in mm.mesh.get_surface_count():
+				var a := mm.mesh.surface_get_arrays(si)
+				tris += (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 if a[Mesh.ARRAY_INDEX] != null else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+			var nm := str(m.name)
+			var id := nm.get_slice("_lod", 0)
+			var kind: String = VegLibrary.SPECIES[id]["kind"] if VegLibrary.SPECIES.has(id) else "far"
+			var g := "%s_%s%s" % [kind, nm.get_slice("_", nm.get_slice_count("_") - 2) if kind != "grass" and kind != "far" else "", " (shadow only)" if m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY else ""]
+			var e: Array = groups.get(g, [0, 0])
+			groups[g] = [e[0] + n, e[1] + n * tris]
+			if m.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				casting += 1
+				cast_tris += n * tris
+		res["casting_meshes"] = casting
+		res["casting_tris_per_pass"] = cast_tris
+		info("forest cost %s at master %s: %s; by kind and level [instances, triangles] %s" % [sp[0], MasterSectorDefinition.to_master(xf.origin), res, groups])
+		forest_cost_out[sp[0]] = res
+		if dir != "":
+			# one tree close up from the ground, the sun to the side: lit and shaded side of the crown
+			var t := _nearest_instance(Vector2(xf.origin.x, xf.origin.z) + Vector2(25, 0), sp[2])
+			await _veg_cam(dir, "forest_%s_arbol.jpg" % sp[0], t + Vector2(0.8, 0.6) * 24.0, 1.8, t, 7.0)
+			main.camera.current = true
+			await shot(dir, "forest_%s.jpg" % sp[0])
+			main.camera.set_mode(DrivingCamera.Mode.CABIN)
+			await _seconds(1.0)
+			await shot(dir, "forest_%s_cabina.jpg" % sp[0])
+			main.camera.set_mode(DrivingCamera.Mode.CHASE)
+		md.streaming = false
+	if dir != "" and pine != Vector2.INF:
+		await _veg_cam(dir, "forest_lejano.jpg", pine + Vector2(-2200, 2600), 650.0, pine, 0.0, 60.0)
+		await _veg_cam(dir, "forest_lejano_bajo.jpg", pine + Vector2(-1200, 1400), 120.0, pine, 0.0, 60.0)
+	md.streaming = true

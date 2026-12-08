@@ -26,7 +26,7 @@ uniform float tree_light = 0.0;
 uniform float crown_light = 0.0; // normal bent towards the sky by this much (trees)
 uniform float saturation = 1.0; // colour of the texture kept (VegLibrary.SATURATION)
 uniform vec3 leaf_tint = vec3(1.0); // darker, deeper green of the leaves (VegLibrary.LEAF_TINT)
-uniform float wrap = 0.35; // (0.5 until 8 Dec 2026: crowns looked flat, lit the same all round)
+uniform float wrap = 0.25; // (0.5, then 0.35 until 8 Dec 2026: crowns looked flat, lit the same all round; the shaded side is now deeper)
 uniform float translucency = 0.22; // light through the leaves from behind (was 0.35: crowns glowed light green against the sun)
 uniform float crown_ao = 0.55; // sky light at the foot of the crown: 1 - crown_ao
 uniform float crown_round = 0.0; // leaf normals turned this much towards the crown's rounded shape (trees, bushes)
@@ -38,6 +38,7 @@ uniform float wind_flutter = 0.0; // leaves' own quick movement (model units; le
 uniform vec2 wind_dir = vec2(0.8, 0.6); // where the wind blows to (world XZ)
 
 #include "res://materials/world/cloud_shadow.gdshaderinc"
+#include "res://materials/world/veg_fog.gdshaderinc"
 varying float v_keep;
 varying vec2 v_k; // keep fading in / fading out
 varying flat float v_tri; // random per triangle (leaf card): the cross-fade

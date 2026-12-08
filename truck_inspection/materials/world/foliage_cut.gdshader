@@ -22,6 +22,7 @@ void fragment() {
 	}
 	ALBEDO = a.rgb * cloud_shade((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	ROUGHNESS = 1.0;
+	FOG = veg_fog(VERTEX);
 	if (tree_light > 0.5) {
 		// the leaf cards' own normals point every way: bent towards the sky, both sides alike
 		NORMAL = normalize(NORMAL * (FRONT_FACING ? 1.0 : -1.0) + (VIEW_MATRIX * vec4(0.0, crown_light, 0.0, 0.0)).xyz);

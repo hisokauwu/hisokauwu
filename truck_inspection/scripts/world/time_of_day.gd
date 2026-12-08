@@ -175,6 +175,8 @@ func _apply(with_sky: bool) -> void:
 		sky.sky_energy_multiplier = lerpf(0.25, 1.0, daylight)
 	env.ambient_light_energy = lerpf(0.35, _base_ambient, daylight)
 	env.fog_light_color = def.fog_color.lerp(night_hor, 1.0 - daylight).lerp(Color(0.95, 0.68, 0.5), golden * 0.5)
+	# the plants' own haze follows the scene's (materials/world/veg_fog.gdshaderinc)
+	VegLibrary.set_fog(env.fog_light_color, env.fog_density)
 	if not with_sky:
 		return
 	region.mats.set_night(night_factor)

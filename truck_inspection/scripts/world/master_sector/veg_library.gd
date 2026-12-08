@@ -53,7 +53,7 @@ const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.85, 0.87, 0.92)
 const CROWN_LIGHT := 0.8
 ## leaf normals turned towards the crown's rounded shape: a sunlit and a shaded side (8 Dec 2026,
 ## "los árboles se ven poco realistas por la iluminación")
-const CROWN_ROUND := 0.55
+const CROWN_ROUND := 0.7 ## (0.55 until the second pass of 8 Dec 2026: crowns still read a little flat)
 const GRASS_CARD_LIGHT := 2.0 ## card normals point up; the back face flips them: + 2 × up brings them up again
 ## colour of the leaf textures: a little less saturated than the textures for the trees and
 ## bushes (the owner, 8 Dec 2026: "los árboles se ven demasiado verde claro, no se ve realista")
@@ -61,15 +61,32 @@ const SATURATION := {"pine": 0.95, "leafy": 0.9, "bush": 0.92, "plant": 1.0, "gr
 ## and darker, deeper greens (less red and less light): real crowns, seen from the road, are a
 ## dark green, far darker than the light yellow-green of the textures. The far pictures
 ## (IMPOSTOR_TINT) take the same factor, so the change of level keeps the colour.
-const LEAF_TINT := {"pine": Color(0.74, 0.82, 0.78), "leafy": Color(0.66, 0.76, 0.66), "bush": Color(0.7, 0.78, 0.68)}
+## (8 Dec 2026, "deep green pines, natural green deciduous trees, no artificial yellow-green":
+## the leaf colours after this tint, measured on the textures: pines hue 101° -> 113°, a deep
+## blue-green like spruce (brightness 0.33 -> 0.30); leafy trees 93-98° -> 99-104°; the bush
+## 85° -> 91°. The yellow and the small plant keep their own colours.)
+const LEAF_TINT := {"pine": Color(0.58, 0.74, 0.85), "leafy": Color(0.62, 0.76, 0.70), "bush": Color(0.64, 0.78, 0.72)}
 const PINES := ["pine_a", "pine_b", "pine_c"]
 const LEAFY := ["leafy_0_large", "leafy_1_large001", "leafy_1_large009", "leafy_0_medium010", "leafy_0_medium011", "leafy_1_medium002"]
 const BUSHES := ["bush_1_bush006", "yellow_plant", "small_plant"]
 const GRASS := ["grass_a", "grass_b", "grass_c", "grass_d"]
 const TREES_AND_BUSHES := ["pine_a", "pine_b", "pine_c", "leafy_0_large", "leafy_1_large001", "leafy_1_large009", "leafy_0_medium010", "leafy_0_medium011", "leafy_1_medium002", "bush_1_bush006", "yellow_plant", "small_plant"]
 
+## The sun's shadow of the plants (8 Dec 2026, forest frame rate): the levels the camera sees
+## cast no shadow. A third level per species, drawn only into the shadow map, casts it: the
+## lighter copy (lod1), for the plants within shadow_reach m of the truck. Before, every level
+## cast, and a MultiMesh casts all its instances: the leafy models (up to 42 000 triangles each)
+## and the lighter copies out to 110 m (leafy) and 260 m (pines) were drawn into both shadow
+## splits although the shadow ends at 60 m: in the densest leafy wood 5.6 million triangles per
+## frame for the shadow against 3.2 million for the picture itself. The shadow of the lighter
+## copy has the same outline (the same crown and trunk, fewer leaf cards).
+## WorldDrive._world_shadows sets the reach to the sun's shadow distance + 10 m (a tree a little
+## beyond it still throws its shadow into it).
+static var shadow_reach := 70.0
+static var shadow_materials := [] ## the shadow level's materials (their band follows shadow_reach)
+
 static var loaded := false
-static var meshes := {} ## id -> [lod0 ArrayMesh, lod1 ArrayMesh] with the band materials of each level
+static var meshes := {} ## id -> [lod0 ArrayMesh, lod1 ArrayMesh, shadow ArrayMesh] with the band materials of each level
 static var materials := [] ## every ShaderMaterial (the focus is set on all of them each frame)
 static var impostor_mat: ShaderMaterial
 static var impostor_quad: ArrayMesh
@@ -91,6 +108,8 @@ static func load_all() -> void:
 	for id in SPECIES:
 		var bands: Array = SPECIES[id]["bands"]
 		var lods := []
+		var kind: String = SPECIES[id]["kind"]
+		var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
 		for lod in 2:
 			var src := load(DIR + "%s_lod%d.res" % [id, lod]) as ArrayMesh
 			var b0 := 0.0 if lod == 0 else float(bands[0])
@@ -99,11 +118,16 @@ static func load_all() -> void:
 				lods.append(null)
 				continue
 			var fd := Vector2(fade_width(b0) if b0 > 0.0 else 0.0, fade_width(b1))
-			var kind: String = SPECIES[id]["kind"]
-			# the grama clumps (pictures on crossed cards) are lit like a crown too: the back of a
-			# card was dark with its own normal
-			var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
+			# (crown: the grama clumps, pictures on crossed cards, are lit like a crown too: the back
+			# of a card was dark with its own normal)
 			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
+		# the shadow level (not for the grass, which casts none): the lighter copy from the truck
+		# out to shadow_reach, with the same wind, so the shadows sway with the plants
+		var light := load(DIR + "%s_lod1.res" % id) as ArrayMesh
+		if kind != "grass" and light != null:
+			var n0 := materials.size()
+			lods.append(_with_band(light, Vector2(0.0, shadow_reach), Vector2(0.0, fade_width(shadow_reach)), cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
+			shadow_materials.append_array(materials.slice(n0))
 		meshes[id] = lods
 		var imp: Dictionary = info.get(id, {}).get("impostor", {})
 		if not imp.is_empty():
@@ -208,6 +232,28 @@ static func levels(id: String) -> Array:
 ## Outer reach of a band ending at d (the fade zone's far half included).
 static func reach(d: float) -> float:
 	return d + fade_width(d) * 0.5
+
+
+## The shadow level's reach (m from the truck): WorldDrive._world_shadows.
+static func set_shadow_reach(r: float) -> void:
+	shadow_reach = r
+	for m in shadow_materials:
+		(m as ShaderMaterial).set_shader_parameter("band", Vector2(0.0, r))
+		(m as ShaderMaterial).set_shader_parameter("fade", Vector2(0.0, fade_width(r)))
+
+
+## The scene's fog, every frame (TimeOfDay): the plants take its colour and veg_fog_keep of its
+## density (materials/world/veg_fog.gdshaderinc).
+static var _fog := [Color(), -1.0]
+
+
+static func set_fog(color: Color, density: float) -> void:
+	if _fog[0] == color and is_equal_approx(_fog[1], density):
+		return # (TimeOfDay calls every frame; the colour changes only slowly)
+	_fog = [color, density]
+	for m in materials:
+		(m as ShaderMaterial).set_shader_parameter("veg_fog_color", color)
+		(m as ShaderMaterial).set_shader_parameter("veg_fog_density", density)
 
 
 static func set_focus(p: Vector3) -> void:

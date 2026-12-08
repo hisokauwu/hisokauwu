@@ -227,6 +227,8 @@ func _world_shadows(sun: DirectionalLight3D) -> void:
 	sun.directional_shadow_split_1 = PHONE_SHADOW_SPLIT if phone else SHADOW_SPLIT
 	sun.directional_shadow_fade_start = 0.75
 	sun.directional_shadow_blend_splits = false
+	# the plants cast their shadow only this far from the truck (VegLibrary.shadow_reach)
+	VegLibrary.set_shadow_reach(sun.directional_shadow_max_distance + 10.0)
 
 
 ## The phone got hot (8 Dec 2026). The 3D picture is drawn at 75 % of the screen's resolution on

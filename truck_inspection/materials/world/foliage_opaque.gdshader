@@ -11,6 +11,7 @@ void fragment() {
 	}
 	ALBEDO = foliage_albedo(UV).rgb * cloud_shade((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	ROUGHNESS = 1.0;
+	FOG = veg_fog(VERTEX);
 	if (tree_light > 0.5) {
 		AO = mix(1.0 - crown_ao, 1.0, v_h);
 		AO_LIGHT_AFFECT = 0.0;

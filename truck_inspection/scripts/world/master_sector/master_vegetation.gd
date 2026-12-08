@@ -51,8 +51,8 @@ const JUNCTION_SIGHT := 50.0 ## only grass this close to a junction's centre
 var sectors := {} ## Vector2i -> VegSector
 const CAP_STEP := 256 ## MultiMesh capacity steps (instances)
 var _trunk_at := PackedVector3Array() ## the trunk each collision shape stands on
-var stats := {"rebuilds": 0, "rebuild_ms_max": 0.0, "gather_ms_max": 0.0, "apply_ms_max": 0.0, "grass_cells": 0, "near": 0, "middle": 0, "grass": 0, "trunks": 0}
-var _mmi := {} ## species id -> [lod0 quadrant MultiMeshInstance3Ds (QUADS) or null, lod1 or null]
+var stats := {"rebuilds": 0, "rebuild_ms_max": 0.0, "gather_ms_max": 0.0, "apply_ms_max": 0.0, "grass_cells": 0, "near": 0, "middle": 0, "shadow": 0, "grass": 0, "trunks": 0}
+var _mmi := {} ## species id -> [lod0 quadrant MultiMeshInstance3Ds (QUADS) or null, lod1 or null, shadow level or null]
 var _grass_mmi := {} ## species id -> MultiMeshInstance3D
 var _grass_cells := {} ## Vector2i -> {species id: PackedFloat32Array}
 var _grass_dirty := false
@@ -70,8 +70,8 @@ func _init() -> void:
 	for id in VegLibrary.SPECIES:
 		var lods: Array = VegLibrary.meshes.get(id, [null, null])
 		var kind: String = VegLibrary.SPECIES[id]["kind"]
-		var pair := [null, null]
-		for lod in 2:
+		var pair := [null, null] if lods.size() < 3 else [null, null, null]
+		for lod in lods.size():
 			if lods[lod] == null:
 				continue
 			# grass: one node (55 m); the rings: one per quadrant around the truck
@@ -81,7 +81,7 @@ func _init() -> void:
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.mesh = lods[lod]
 				var mi := MultiMeshInstance3D.new()
-				mi.name = "%s_lod%d" % [id, lod] if kind == "grass" else "%s_lod%d_q%d" % [id, lod, q]
+				mi.name = "%s_lod%d" % [id, lod] if kind == "grass" else ("%s_lod%d_q%d" % [id, lod, q] if lod < 2 else "%s_lod1shadow_q%d" % [id, q])
 				mi.multimesh = mm
 				_no_interpolation(mi)
 				mi.visible = false # until it has instances
@@ -92,9 +92,13 @@ func _init() -> void:
 				# leaf cards do not shimmer. The wind moves the shadows with the plants. The grass
 				# clumps (thousands of small cards near the road) do not cast: the shadow pass over
 				# them would cost more than it shows, on a phone that already runs warm.
-				# (bushes and plants: only their near level; their far one is small and many)
-				var casts := kind in ["pine", "leafy"] or (kind in ["bush", "plant"] and lod == 0)
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# Since 8 Dec 2026 (forest frame rate) the levels the camera sees cast nothing: the
+				# third level (VegLibrary.shadow_reach) casts for them, drawn only into the shadow map
+				# (the lighter copy, for the plants near enough for their shadow to show).
+				if lod == 2:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				else:
+					mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mi)
 				quads.append(mi)
 			pair[lod] = quads
@@ -211,13 +215,15 @@ func _gather_all(p: Vector2, secs: Array) -> Dictionary:
 	var res := {"p": p}
 	for id in _mmi:
 		var bands: Array = VegLibrary.SPECIES[id]["bands"]
-		var pair := [null, null]
-		for lod in 2:
+		var pair := []
+		pair.resize(_mmi[id].size())
+		for lod in _mmi[id].size():
 			if _mmi[id][lod] == null:
 				continue
-			var b0 := 0.0 if lod == 0 else float(bands[0])
-			var r_in := 0.0 if lod == 0 else b0 - VegLibrary.fade_width(b0) * 0.5
-			var r_out := VegLibrary.reach(float(bands[lod]))
+			var b0 := 0.0 if lod != 1 else float(bands[0])
+			var r_in := 0.0 if lod != 1 else b0 - VegLibrary.fade_width(b0) * 0.5
+			# (level 2: the shadow level, from the truck out to the shadow's reach)
+			var r_out := VegLibrary.reach(float(bands[lod]) if lod < 2 else VegLibrary.shadow_reach)
 			var bufs := []
 			for q in QUADS:
 				var buf := PackedFloat32Array()
@@ -266,10 +272,11 @@ func _apply(res: Dictionary, timed_with_gather := false) -> void:
 	ring_p = p
 	var near := 0
 	var mid := 0
+	var shadow := 0
 	for id in _mmi:
 		if not res.has(id):
 			continue
-		for lod in 2:
+		for lod in _mmi[id].size():
 			var quads = _mmi[id][lod]
 			var bufs = res[id][lod]
 			if quads == null or bufs == null:
@@ -285,8 +292,10 @@ func _apply(res: Dictionary, timed_with_gather := false) -> void:
 				if bufs[q][2]:
 					if lod == 0:
 						near += n
-					else:
+					elif lod == 1:
 						mid += n
+					else:
+						shadow += n
 					continue
 				var mm := mi.multimesh
 				if mm.instance_count != buf.size() / 12:
@@ -296,13 +305,16 @@ func _apply(res: Dictionary, timed_with_gather := false) -> void:
 				mi.visible = true
 				if lod == 0:
 					near += n
-				else:
+				elif lod == 1:
 					mid += n
+				else:
+					shadow += n
 	_place_trunks(res.get("trunks", []), MAX_TRUNKS if timed_with_gather else NEW_TRUNKS)
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	stats["rebuilds"] += 1
 	stats["near"] = near
 	stats["middle"] = mid
+	stats["shadow"] = shadow
 	stats["gather_ms_max"] = maxf(float(stats["gather_ms_max"]), float(res.get("ms", 0.0)))
 	if not timed_with_gather:
 		# a rebuild while driving (a forced one, after a jump, places every trunk at once: it is

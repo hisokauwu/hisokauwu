@@ -31,6 +31,7 @@ varying vec3 v_tint;
 
 #include "res://materials/world/veg_dither.gdshaderinc"
 #include "res://materials/world/cloud_shadow.gdshaderinc"
+#include "res://materials/world/veg_fog.gdshaderinc"
 
 float veg_fade_width(float d) {
 	return clamp(d * 0.15, 6.0, 300.0); // as VegLibrary.fade_width
@@ -80,4 +81,5 @@ void fragment() {
 	ALPHA = a.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	ROUGHNESS = 0.95;
+	FOG = veg_fog(VERTEX);
 }
