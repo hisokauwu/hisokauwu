@@ -68,21 +68,24 @@ static func profile_for(category: String) -> RoadProfile:
 	match category:
 		"highway":
 			p = RoadProfile.highway()
-			# (already 21.8 m wide: kept; 4 m lanes made the cut slopes of the wide branches'
-			# starting curves sweep over their paved edge)
+			# same 21.8 m paved (wider made the cut slopes of the wide branches' starting curves
+			# sweep over their paved edge), but wider lanes and narrower hard shoulders
+			p.lane_width = 4.15
+			p.shoulder = 2.0
 			p.median_barrier = false
 		"main":
+			# the width goes into the lanes (the edge lines move out), not into the shoulders
 			p = RoadProfile.main_road()
-			p.lane_width = 4.0
-			p.shoulder = 2.8 # 13.6 m paved (was 12.3)
+			p.lane_width = 5.2
+			p.shoulder = 1.6 # 13.6 m paved (was 12.3, with 3.65 m lanes)
 		"secondary":
 			p = RoadProfile.secondary()
-			p.lane_width = 4.8
-			p.shoulder = 0.8 # 11.2 m paved (was 9.5)
+			p.lane_width = 5.0
+			p.shoulder = 0.6 # 11.2 m paved (was 9.5)
 		_:
 			p = RoadProfile.rural()
-			p.lane_width = 4.2
-			p.shoulder = 0.6 # 9.6 m paved (was 8.0)
+			p.lane_width = 4.4
+			p.shoulder = 0.4 # 9.6 m paved (was 8.0)
 	return p
 
 

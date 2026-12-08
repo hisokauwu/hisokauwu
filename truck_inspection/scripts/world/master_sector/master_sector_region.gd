@@ -368,6 +368,13 @@ func _can_build(s: Vector2i) -> bool:
 	return true
 
 
+## Sectors started while this is set use every worker thread (high priority): the loading screen
+## and a teleport wait for them. While driving they stay low priority (Godot lets those use only
+## about 30 % of the threads: one of four on the PC), so the game and the vegetation rings keep
+## the rest. At low priority the start took ~11 s on the PC.
+var urgent := false
+
+
 func _start_tile(s: Vector2i) -> void:
 	var t := MasterTileTerrain.new()
 	t.setup_tile(s, MasterSectorDefinition.ORIGIN)
@@ -386,7 +393,7 @@ func _start_tile(s: Vector2i) -> void:
 		t.town_ms = (Time.get_ticks_usec() - b0) / 1000.0
 		var v0 := Time.get_ticks_usec()
 		t.veg = MasterVegetation.plan(t, paved, jpts, rs)
-		t.veg_ms = (Time.get_ticks_usec() - v0) / 1000.0, false, "master sector %s" % s)
+		t.veg_ms = (Time.get_ticks_usec() - v0) / 1000.0, urgent, "master sector %s" % s)
 	tiles[s] = {"terrain": t, "node": null, "task": task, "computed": false, "ready": false, "ms": 0.0}
 
 

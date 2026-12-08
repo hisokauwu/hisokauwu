@@ -23,14 +23,16 @@ class_name MasterVegetation
 extends Node3D
 
 const FAR_CHUNKS := VegSector.CHUNKS * VegSector.CHUNKS
-const SLACK := 12.0 ## the rings are cut out again when the truck has moved this far
+const SLACK := 20.0 ## the rings are cut out again when the truck has moved this far
 const QUADS := 4 ## ring nodes per species and level: one per quadrant around the truck
 const GRASS_CELL := 16.0
 const GRASS_R := 55.0
 const COLLIDE_R := 45.0
 const MAX_TRUNKS := 160
 const NEW_TRUNKS := 32 ## at most this many trunk shapes moved per ring rebuild (nearest first)
-const TREELINE := 880.0
+## the Swiss tree line (the terrain model's: forests up to about 1 950 m). It was still 880 m,
+## from an older map: nothing grew on most of the Alps.
+const TREELINE := MasterTerrainModel.TREELINE
 const TREE_CLEAR := 7.0 ## no tree trunk within this of the road's flat zone (m)
 const BUSH_CLEAR := 4.0
 const BRIDGE_CLEAR := 9.0 ## nothing grows within this of a bridge deck's edge (m)
@@ -159,7 +161,9 @@ func update(local: Vector3, force := false) -> void:
 		_apply(_gather_all(p, sectors.values()), true)
 	elif _task < 0 and p.distance_to(_last) > SLACK * 0.75:
 		_last = p
-		_task = WorkerThreadPool.add_task(_gather_task.bind(p, sectors.values()), false, "vegetation rings")
+		# high priority: at low priority the cut waited behind the sectors being computed (seconds
+		# on the phone) while the truck drove on, and the plants near it went missing or popped in
+		_task = WorkerThreadPool.add_task(_gather_task.bind(p, sectors.values()), true, "vegetation rings")
 	_update_grass(p, 64 if force else 3)
 
 
@@ -546,7 +550,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 				place = "open"
 				p_tree = 0.02 + (0.55 if cl > 0.42 else 0.0)
 				p_bush = 0.035 + (0.08 if cl > 0.3 else 0.0)
-			if hgt > 650.0:
+			if hgt > TREELINE - 250.0:
 				p_tree *= 0.55 # thin pines towards the tree line
 			if up < 0.85:
 				p_tree *= 0.8

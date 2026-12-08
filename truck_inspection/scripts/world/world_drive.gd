@@ -54,8 +54,10 @@ func _ready() -> void:
 	var t1 := Time.get_ticks_msec()
 	var sp := mregion.spawn_xf.origin
 	var wanted := mregion.wanted_sectors(sp, START_RADIUS) # the rest streams in while driving
+	mregion.urgent = true # every worker thread while the loading screen waits
 	for s in wanted:
 		mregion._need(s)
+	mregion.urgent = false
 	while true:
 		mregion._poll()
 		var done := 0
@@ -164,7 +166,7 @@ func _brighter_headlights() -> void:
 	for s: SpotLight3D in l.spots:
 		s.spot_range = HEADLIGHT_RANGE
 		s.spot_angle = HEADLIGHT_ANGLE
-		s.spot_attenuation = 0.55
+		s.spot_attenuation = 1.0 # the normal fall-off: flatter (0.55) lit plants 90 m away as brightly as the road ahead
 		s.spot_angle_attenuation = 0.8
 		s.light_energy = HEADLIGHT_ENERGY
 
@@ -236,8 +238,10 @@ func load_around(p: Vector3, what: String) -> void:
 	driving.call("set_paused", true)
 	_show_loading(true)
 	var wanted := mregion.wanted_sectors(p, JUMP_RADIUS)
+	mregion.urgent = true
 	for sct in wanted:
 		mregion._need(sct)
+	mregion.urgent = false
 	while true:
 		mregion._poll()
 		var done := 0
