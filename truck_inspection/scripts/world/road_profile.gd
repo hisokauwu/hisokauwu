@@ -30,6 +30,8 @@ var dash_gap := 7.5
 var no_passing_radius := 450.0 ## curves tighter than this get a solid centre line
 var center_color := Color(0.93, 0.93, 0.9) ## white centre line (most of South America and Europe)
 var edge_color := Color(0.93, 0.93, 0.9)
+var edge_inset := 0.22 ## centre of the white line along the outer asphalt edge, from that edge (m)
+var edge_width := 0.2 ## its width (European roads: 0.15-0.30 m)
 var guardrail_fill := 2.5 ## guardrails where the road is this high above the natural ground (m)
 var guardrail_curve_radius := 0.0 ## and on the outside of curves tighter than this (0 = never)
 var delineator_spacing := 50.0 ## white roadside posts (0 = none)

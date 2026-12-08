@@ -59,7 +59,7 @@ the driving scene as the backup model (`VehicleConfig.visual_model = "tractor_un
 
 ## Vegetation models of the master map (2026-12-06) – licence known
 
-All four are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The GLB
+The pine, plant and grass packs are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The GLB
 files in `assets/models/vegetation/` are the files of the supplied archives, unchanged (SHA-256
 checked); their textures were extracted next to them; each folder keeps a `creditos.txt` with the
 original credit line. They are the only models used for the trees, bushes, plants and grass of the
@@ -67,10 +67,12 @@ master map.
 
 * **"Low Poly Trees Free"** (https://skfb.ly/oJPDy) by **Nicholas-3D** – `pinos/pinos.glb`
   (SHA-256 `1e6993157736…`). Its three conifers are `pine_a`, `pine_b`, `pine_c`.
-* **"Realistic Trees Collection"** (https://skfb.ly/pDzJR) by **Jungle Jim** –
-  `arboles/realistic_trees_collection.glb` (SHA-256 `773324d3894d…`). Six leafy trees and one bush
-  (`leafy_0_large`, `leafy_0_medium010`, `leafy_0_medium011`, `leafy_1_large001`,
-  `leafy_1_large009`, `leafy_1_medium002`, `bush_1_bush006`).
+* **"Tree Elm"** (https://sketchfab.com/3d-models/tree-elm-6282055c4c0b42feafd3b5ab4cd919e4) by
+  **High Quality Work** (https://sketchfab.com/Varleyhal), **Sketchfab Standard licence**
+  (https://sketchfab.com/licenses) – `olmo/tree_elm.glb` (SHA-256 `4e74ee040904…`), supplied by the
+  project owner on 2026-12-08. The broadleaf trees `elm_a`, `elm_b` (mirrored, 88 % of the leaf
+  cards) and `elm_c` (narrower crown). It replaced "Realistic Trees Collection" by Jungle Jim
+  (CC BY 4.0), whose files were removed from the project the same day.
 * **"Plants Scene Free!"** (https://skfb.ly/oCXru) by **Nicholas-3D** – `plantas/plantas.glb`
   (SHA-256 `aba3b613c93c…`). Two plants (`small_plant`, `yellow_plant`); its grass clumps were
   used until 2026-12-08; its rocks and ground are not used.

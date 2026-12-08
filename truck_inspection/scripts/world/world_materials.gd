@@ -181,6 +181,8 @@ func road(p: RoadProfile) -> ShaderMaterial:
 	m.set_shader_parameter("dash_period", p.dash_length + p.dash_gap)
 	m.set_shader_parameter("center_color", p.center_color)
 	m.set_shader_parameter("edge_color", p.edge_color)
+	m.set_shader_parameter("edge_inset", p.edge_inset)
+	m.set_shader_parameter("edge_width", p.edge_width)
 	road_materials[p.name] = m
 	wet_materials.append(m)
 	return m

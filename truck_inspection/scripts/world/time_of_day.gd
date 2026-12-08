@@ -9,7 +9,12 @@ extends Node
 
 const UPDATE_INTERVAL := 1.0
 const FAST_INTERVAL := 0.25 ## at the fast cycle speed, so dusk still changes in small steps
-const MOON_ENERGY := 0.16
+const MOON_ENERGY := 0.22 ## full moon light (cool blue); it casts soft shadows (8 Dec 2026)
+const MOON_COLOR := Color(0.62, 0.72, 1.0)
+## the sun near the horizon: golden, then orange-red in the last degrees (8 Dec 2026)
+const SUN_GOLD := Color(1.0, 0.76, 0.5)
+const SUN_LOW := Color(1.0, 0.52, 0.27)
+const SUN_SCATTER := 0.35 ## warm haze in the fog towards a low sun
 const SPEEDS := [1.0, 20.0, 0.0] ## cycle speed multipliers offered by the HUD (x1, x20, paused)
 const SKY_SHADER := "res://materials/world/panorama_sky.gdshader"
 const SKY_PANORAMA := "res://assets/textures/sky/cielo_panorama.png"
@@ -143,20 +148,25 @@ func _apply(with_sky: bool) -> void:
 	var golden := (1.0 - smoothstep(3.0, 24.0, elev)) * smoothstep(-12.0, 1.0, elev)
 	night_factor = 1.0 - smoothstep(-12.0, 6.0, elev)
 	_cloud_shadows(CLOUD_SHADE * smoothstep(2.0, 14.0, elev))
+	# the moon's path: rises in the east at dusk, highest after midnight, low in the west at dawn
+	var mphase := fposmod(hour - 18.0, 24.0) / 12.0
+	var moon_rot := Vector3(-30.0 * sin(clampf(mphase, 0.0, 1.0) * PI) - 28.0, lerpf(-80.0, 80.0, clampf(mphase, 0.0, 1.0)), 0.0)
+	var az := lerpf(-110.0, 110.0, clampf(phase, 0.0, 1.0))
 	if elev > -3.0:
-		var az := lerpf(-110.0, 110.0, clampf(phase, 0.0, 1.0))
 		sun.rotation_degrees = Vector3(-maxf(elev, 1.0), az, 0.0)
 		sun.light_energy = _base_energy * smoothstep(-3.0, 10.0, elev)
-		sun.light_color = Color(1.0, 0.98, 0.94).lerp(Color(1.0, 0.62, 0.36), golden)
+		# golden, then orange-red in the last degrees above the horizon (long warm shadows)
+		var low := 1.0 - smoothstep(0.0, 8.0, elev)
+		sun.light_color = Color(1.0, 0.98, 0.94).lerp(SUN_GOLD, golden).lerp(SUN_LOW, golden * low * 0.85)
 		sun.shadow_enabled = elev > 2.0
 	else:
-		# moon: opposite side, dim and blue, no shadows. The sun has faded to 0 at -3 degrees and
-		# the moon fades in from 0 there, so the light never jumps when it changes side.
-		var mphase := fposmod(hour - 18.0, 24.0) / 12.0
-		sun.rotation_degrees = Vector3(-30.0 * sin(clampf(mphase, 0.0, 1.0) * PI) - 28.0, lerpf(-80.0, 80.0, clampf(mphase, 0.0, 1.0)), 0.0)
+		# moon: opposite side, dim and blue, with soft shadows. The sun has faded to 0 at -3
+		# degrees and the moon fades in from 0 there, so the light never jumps when it changes side.
+		sun.rotation_degrees = moon_rot
 		sun.light_energy = MOON_ENERGY * smoothstep(-3.0, -14.0, elev)
-		sun.light_color = Color(0.6, 0.7, 1.0)
-		sun.shadow_enabled = false
+		sun.light_color = MOON_COLOR
+		sun.shadow_enabled = sun.light_energy > 0.03
+	env.fog_sun_scatter = SUN_SCATTER * golden * smoothstep(-4.0, 2.0, elev)
 	var night_top := Color(0.02, 0.03, 0.07)
 	var night_hor := Color(0.05, 0.07, 0.12)
 	var top := night_top.lerp(def.sky_top, daylight)
@@ -167,6 +177,9 @@ func _apply(with_sky: bool) -> void:
 		pano_sky.set_shader_parameter("night_top", night_top)
 		pano_sky.set_shader_parameter("night_horizon", night_hor)
 		pano_sky.set_shader_parameter("ground_color", def.ground_horizon)
+		pano_sky.set_shader_parameter("sun_dir", light_dir(Vector3(-elev, az, 0.0)))
+		pano_sky.set_shader_parameter("moon_dir", light_dir(moon_rot))
+		pano_sky.set_shader_parameter("moon_vis", moon_visibility())
 	if sky and with_sky:
 		sky.sky_top_color = top
 		sky.sky_horizon_color = hor
@@ -183,6 +196,16 @@ func _apply(with_sky: bool) -> void:
 	var lights_on := night_factor > 0.5
 	for l in region.structures.night_lights:
 		l.visible = lights_on
+
+
+## Direction towards a directional light with these rotation degrees (its +Z axis).
+static func light_dir(rot_deg: Vector3) -> Vector3:
+	return Basis.from_euler(rot_deg * (PI / 180.0)).z.normalized()
+
+
+## How much of the moon shows in the sky: none by day, fading in through dusk.
+func moon_visibility() -> float:
+	return 1.0 - smoothstep(-8.0, 4.0, sun_elevation())
 
 
 ## The panorama sky material (null if the shader or the image is missing).

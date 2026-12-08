@@ -892,8 +892,22 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 			var h := main.surface_height(on_main.x, clampf(on_main.y, -main.profile.paved_half_width(), main.profile.paved_half_width()))
 			var v := Vector3(q.x, h, q.z)
 			md.add_vertex(v, Vector3.UP, Vector2(0.0, 0.0), Color(0, 0, 0, 0))
-		for k in range(1, pts.size() - 1):
+		for k in range(1, first_arc):
 			PropMeshes.tri_facing(md, base, base + k, base + k + 1, Vector3.UP)
+		# the curved outer edge carries the white edge line (COLOR.a 0.5; UV.x = metres from that
+		# edge: 0 on the arc, the corner's distance from each arc segment at the corner)
+		var cv := md.verts[base]
+		for k in range(first_arc, pts.size() - 1):
+			var p0 := md.verts[base + k]
+			var p1 := md.verts[base + k + 1]
+			var seg := Vector2(p1.x - p0.x, p1.z - p0.z)
+			var rel := Vector2(cv.x - p0.x, cv.z - p0.z)
+			var d := absf(seg.normalized().cross(rel)) if seg.length() > 0.001 else rel.length()
+			var fb := md.verts.size()
+			md.add_vertex(cv, Vector3.UP, Vector2(d, 0.0), Color(0, 1, 0, 0.5))
+			md.add_vertex(p0, Vector3.UP, Vector2(0.0, 0.0), Color(0, 1, 0, 0.5))
+			md.add_vertex(p1, Vector3.UP, Vector2(0.0, 0.0), Color(0, 1, 0, 0.5))
+			PropMeshes.tri_facing(md, fb, fb + 1, fb + 2, Vector3.UP)
 		polys.append(poly)
 		# skirt (verge) along the arc, falling away from the corner
 		# a level gravel band (a wheel that cuts the corner stays on the ground), then the verge

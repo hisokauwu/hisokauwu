@@ -26,13 +26,13 @@ const SPECIES := {
 	"pine_a": {"kind": "pine", "h": [13.0, 22.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
 	"pine_b": {"kind": "pine", "h": [12.0, 21.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
 	"pine_c": {"kind": "pine", "h": [11.0, 19.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
-	"leafy_0_large": {"kind": "leafy", "h": [16.0, 23.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.022},
-	"leafy_1_large001": {"kind": "leafy", "h": [15.0, 22.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.022},
-	"leafy_1_large009": {"kind": "leafy", "h": [15.0, 21.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.024},
-	"leafy_0_medium010": {"kind": "leafy", "h": [10.0, 15.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.022},
-	"leafy_0_medium011": {"kind": "leafy", "h": [8.0, 13.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.022},
-	"leafy_1_medium002": {"kind": "leafy", "h": [9.0, 14.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.02},
-	"bush_1_bush006": {"kind": "bush", "h": [1.6, 3.2], "bands": [26.0, 80.0, 700.0], "trunk": 0.0},
+	# the broadleaf trees: the owner's elm (tree_elm.glb, 8 Dec 2026; it replaced the six trees
+	# and the bush of realistic_trees_collection.glb) in three variants: full, mirrored with 88 %
+	# of its leaf cards, and a narrower crown (0.8) for the younger trees. Heights as the trees
+	# it replaced (large 14-23 m, medium 9-15 m); trunk: 48 cm thick on a 23 m tree.
+	"elm_a": {"kind": "leafy", "h": [16.0, 23.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.014},
+	"elm_b": {"kind": "leafy", "h": [14.0, 21.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.014},
+	"elm_c": {"kind": "leafy", "h": [9.0, 15.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.016},
 	"yellow_plant": {"kind": "plant", "h": [1.0, 2.0], "bands": [45.0, 120.0, 0.0], "trunk": 0.0},
 	"small_plant": {"kind": "plant", "h": [0.6, 1.3], "bands": [40.0, 100.0, 0.0], "trunk": 0.0},
 	# grass clumps: the user's grama pack (grass.glb, 8 Dec 2026): a tuft, a small autumn tuft and
@@ -65,12 +65,16 @@ const SATURATION := {"pine": 0.95, "leafy": 0.9, "bush": 0.92, "plant": 1.0, "gr
 ## the leaf colours after this tint, measured on the textures: pines hue 101° -> 113°, a deep
 ## blue-green like spruce (brightness 0.33 -> 0.30); leafy trees 93-98° -> 99-104°; the bush
 ## 85° -> 91°. The yellow and the small plant keep their own colours.)
-const LEAF_TINT := {"pine": Color(0.58, 0.74, 0.85), "leafy": Color(0.62, 0.76, 0.70), "bush": Color(0.64, 0.78, 0.72)}
+## (the elm, 8 Dec 2026: its photographed leaves are already a dark natural green, hue 86°,
+## brightness 0.32; the tint made for the old pack's light textures left them at 0.24, darker
+## than the pines. Now a rich green: hue 101°, saturation 0.55, brightness 0.34, lighter than
+## the deep pines (0.30), as broadleaf crowns are next to spruce.)
+const LEAF_TINT := {"pine": Color(0.58, 0.74, 0.85), "leafy": Color(0.85, 1.07, 0.9), "bush": Color(0.64, 0.78, 0.72)}
 const PINES := ["pine_a", "pine_b", "pine_c"]
-const LEAFY := ["leafy_0_large", "leafy_1_large001", "leafy_1_large009", "leafy_0_medium010", "leafy_0_medium011", "leafy_1_medium002"]
-const BUSHES := ["bush_1_bush006", "yellow_plant", "small_plant"]
+const LEAFY := ["elm_a", "elm_b", "elm_c"]
+const BUSHES := ["yellow_plant", "small_plant"] ## (the bush of the old pack is gone: hedges and undergrowth of the plants pack)
 const GRASS := ["grass_a", "grass_b", "grass_c", "grass_d"]
-const TREES_AND_BUSHES := ["pine_a", "pine_b", "pine_c", "leafy_0_large", "leafy_1_large001", "leafy_1_large009", "leafy_0_medium010", "leafy_0_medium011", "leafy_1_medium002", "bush_1_bush006", "yellow_plant", "small_plant"]
+const TREES_AND_BUSHES := ["pine_a", "pine_b", "pine_c", "elm_a", "elm_b", "elm_c", "yellow_plant", "small_plant"]
 
 ## The sun's shadow of the plants (8 Dec 2026, forest frame rate): the levels the camera sees
 ## cast no shadow. A third level per species, drawn only into the shadow map, casts it: the

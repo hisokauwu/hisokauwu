@@ -613,7 +613,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 					_put(t, v, rows, far_rows, id, x, z, rng, TREE_CLEAR, 3.6, place, remote)
 			elif rng.randf() < p_bush and rd >= BUSH_CLEAR:
 				var r := rng.randf()
-				var bid := "bush_1_bush006" if r < 0.4 else ("yellow_plant" if r < 0.75 else "small_plant")
+				var bid := "yellow_plant" if r < 0.6 else "small_plant" # (the old pack's bush is gone)
 				_put(t, v, rows, far_rows, bid, x, z, rng, BUSH_CLEAR, 3.0, place)
 			# small plants under the trees and in the parks
 			if not remote and (place in ["pine", "leafy", "mixed", "park", "riparian"]) and rng.randf() < 0.06 and rd >= BUSH_CLEAR and v.mask[k] == 0:
@@ -650,11 +650,11 @@ static func _tree_species(region: String, rng: RandomNumberGenerator) -> String:
 	var pine := rng.randf() < ({"pine": 0.96, "leafy": 0.04, "mixed": 0.5}[region] as float)
 	if pine:
 		return VegLibrary.PINES[rng.randi() % VegLibrary.PINES.size()]
-	# the large leafy trees a little rarer than the medium ones
+	# the elm's variants: the two large ones a little rarer than the younger, narrower one
 	var r := rng.randf()
 	if r < 0.42:
-		return VegLibrary.LEAFY[rng.randi() % 3]
-	return VegLibrary.LEAFY[3 + rng.randi() % 3]
+		return VegLibrary.LEAFY[rng.randi() % 2]
+	return VegLibrary.LEAFY[2]
 
 
 ## One instance near (x, z) (jitter up to `jit` m: no grid), when its exact spot is still clear of

@@ -14,7 +14,12 @@ uniform float golden = 0.0;
 uniform vec3 night_top : source_color = vec3(0.02, 0.03, 0.07);
 uniform vec3 night_horizon : source_color = vec3(0.05, 0.07, 0.12);
 uniform vec3 ground_color : source_color = vec3(0.45, 0.47, 0.45);
-uniform vec3 golden_tint : source_color = vec3(0.95, 0.62, 0.4);
+uniform vec3 golden_tint : source_color = vec3(1.0, 0.56, 0.28); // the horizon towards the sun at sunset
+uniform vec3 pink_tint : source_color = vec3(0.92, 0.56, 0.62); // the horizon away from the sun (belt of Venus)
+uniform vec3 sun_dir = vec3(0.0, 0.5, -0.8); // towards the sun (also below the horizon: the afterglow)
+// the moon (8 Dec 2026): a disc with soft grey seas, a faint cool halo; moon_vis fades it in at dusk
+uniform vec3 moon_dir = vec3(0.0, 0.6, 0.8);
+uniform float moon_vis = 0.0;
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -23,20 +28,49 @@ void sky() {
 	float vt = min(v, 0.5) * pano_rows_ratio;
 	vec3 pano = textureLod(panorama, vec2(u, vt), 0.0).rgb * 2.5 * pano_gain;
 	float up = clamp(d.y, 0.0, 1.0);
-	// warm horizon at sunrise / sunset
-	float low = 1.0 - smoothstep(0.0, 0.45, up);
-	vec3 day = pano * mix(vec3(1.0), golden_tint * 1.25, golden * low * 0.75);
-	day *= mix(1.0, 0.8, golden);
-	// night: dark gradient with the clouds barely visible
+	// sunrise / sunset: golden-orange towards the sun, pink away from it, both low in the sky;
+	// the clouds of the panorama take the same tint
+	float low = 1.0 - smoothstep(0.0, 0.55, up);
+	vec2 hd = d.xz / max(length(d.xz), 1e-4);
+	vec2 hs = sun_dir.xz / max(length(sun_dir.xz), 1e-4);
+	float toward = dot(hd, hs) * 0.5 + 0.5;
+	vec3 tint = mix(pink_tint, golden_tint, smoothstep(0.25, 0.95, toward));
+	vec3 day = pano * mix(vec3(1.0), tint * 1.4, golden * low * 0.9);
+	// a warm band on the horizon under the sun
+	day += golden_tint * pow(toward, 5.0) * low * low * golden * 0.28;
+	day *= mix(1.0, 0.82, golden);
+	// night: dark blue gradient with the clouds barely visible
 	float lum = dot(pano, vec3(0.3, 0.5, 0.2));
 	vec3 night = mix(night_horizon, night_top, smoothstep(0.0, 0.5, up)) + vec3(0.25, 0.3, 0.45) * lum * 0.05;
 	vec3 col = mix(night, day, daylight);
-	// the sun: soft glow plus a small disc, only where the light is the sun (above the horizon)
-	if (LIGHT0_ENABLED && daylight > 0.05) {
+	// afterglow: just after sunset (and before sunrise) a red-orange glow stays on the horizon
+	// above where the sun went down, fading as the sky darkens
+	float glow_h = pow(toward, 4.0) * pow(low, 3.0);
+	col += vec3(0.9, 0.38, 0.2) * glow_h * golden * (1.0 - daylight) * 0.8;
+	// the sun: soft glow plus a small disc, only where the light is the sun (above the horizon);
+	// at sunset a wider warm haze around it (cheap light shafts: the haze, not geometry)
+	if (LIGHT0_ENABLED && daylight > 0.05 && sun_dir.y > -0.05) {
 		float sd = dot(d, LIGHT0_DIRECTION);
-		float glow = pow(max(sd, 0.0), 300.0) * 0.6 + pow(max(sd, 0.0), 12.0) * 0.08;
+		float glow = pow(max(sd, 0.0), 300.0) * 0.6 + pow(max(sd, 0.0), 12.0) * 0.08 + pow(max(sd, 0.0), 5.0) * 0.12 * golden;
 		float disc = smoothstep(0.99985, 0.99995, sd);
 		col += LIGHT0_COLOR * (glow + disc * 6.0) * daylight * min(LIGHT0_ENERGY, 1.5);
+	}
+	// the moon
+	if (moon_vis > 0.001) {
+		float md = dot(d, moon_dir);
+		float r_cos = 0.99976; // about 1.25 degrees across: a little larger than the real moon, as in photos
+		if (md > 0.999) {
+			vec3 t = normalize(cross(moon_dir, vec3(0.0, 1.0, 0.0)));
+			vec3 b = cross(t, moon_dir);
+			vec2 q = vec2(dot(d, t), dot(d, b)) / 0.0219;
+			float r = length(q);
+			float seas = 0.84 + 0.16 * smoothstep(-0.3, 0.6, sin(q.x * 4.1 + 1.7) * sin(q.y * 3.3 - 0.4) + 0.5 * sin((q.x + q.y) * 7.0));
+			float limb = pow(max(1.0 - r * r, 0.0), 0.25);
+			float disc = smoothstep(r_cos - 0.00004, r_cos + 0.00004, md);
+			col = mix(col, vec3(0.93, 0.95, 1.0) * 1.5 * seas * limb, disc * moon_vis);
+		}
+		float halo = pow(max(md, 0.0), 1800.0) * 0.18 + pow(max(md, 0.0), 90.0) * 0.035;
+		col += vec3(0.55, 0.65, 0.9) * halo * moon_vis;
 	}
 	// below the horizon: ground colour (the terrain hides this almost everywhere)
 	float below = smoothstep(0.0, -0.06, d.y);

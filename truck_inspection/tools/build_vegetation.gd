@@ -1,7 +1,9 @@
 ## Prepares the user's vegetation models for the master map (run once, after the packs change):
 ##   xvfb-run -a godot --path . --rendering-method mobile --script res://tools/build_vegetation.gd
 ## (needs a real renderer: the far pictures are rendered, and the LOD indices of the import are read
-## from the RenderingServer). For every species of the three packs in assets/models/vegetation/:
+## from the RenderingServer). For every species of the packs in assets/models/vegetation/ (pines:
+## pinos.glb; broadleaf trees: olmo/tree_elm.glb, the owner's new tree pack of 8 Dec 2026, which
+## replaced realistic_trees_collection.glb; plants: plantas.glb; grass: grama/grass.glb):
 ##   data/vegetation/<id>_lod0.res   the model itself, baked: base centred on the origin, 1 m tall
 ##                                   (the game scales it to the species' height), its own materials
 ##                                   and textures (translucent leaves switched to alpha scissor)
@@ -16,7 +18,21 @@ extends SceneTree
 
 const OUT := "res://data/vegetation/"
 const PINOS := "res://assets/models/vegetation/pinos/pinos.glb"
-const ARBOLES := "res://assets/models/vegetation/arboles/realistic_trees_collection.glb"
+const OLMO := "res://assets/models/vegetation/olmo/tree_elm.glb"
+## The elm (one tree, 22.9 m tall, 23 m wide: 34 096 bark triangles and 550 leaf cards of 8
+## triangles) in three variants so a wood is not one tree repeated: [id, mirrored, share of the
+## leaf cards kept, horizontal scale of the crown]. Its 12-triangle "bark for small bottom
+## branch (circle)" caps (their own texture: one more draw call per tree level) are left out.
+const ELMS := [["elm_a", false, 1.0, 1.0], ["elm_b", true, 0.88, 1.0], ["elm_c", false, 0.92, 0.8]]
+## The elm's bark is 155 separate tubes (trunk, limbs, twigs): the simplifier cannot join them
+## (their open ends are kept), it stops near 7 600 triangles. The thinnest pieces are dropped
+## first (twigs inside the crown, hidden by the leaf cards): thinner than 3 cm in the near
+## model, thinner than 9 cm in the lighter copy (the trunk is 48 cm thick, the main limbs 11-40 cm).
+const ELM_TWIG_M := [0.03, 0.09]
+## the elm's bark and branches in its near model, simplified (meshoptimizer) to about this many
+## triangles: the full 34 096 cost more than its leaves and a pine wood together, and from the
+## road the simplified branches look the same
+const ELM_BARK_LOD0 := 7000
 const PLANTAS := "res://assets/models/vegetation/plantas/plantas.glb"
 const GRAMA := "res://assets/models/vegetation/grama/grass.glb"
 ## The grass clumps (2026-12-08, the user's grama pack): its patches are dense (1 100 to 55 000
@@ -39,7 +55,8 @@ const CELL := 512 ## atlas cell (px)
 const ATLAS_COLS := 4
 
 ## leaf share kept in LOD1 and the branch triangle budget, per species kind
-const LOD1 := {"pine": [0.3, 200], "leafy": [0.1, 500], "bush": [0.08, 400], "plant": [0.25, 300], "grass": [1.0, 100]}
+## (leafy: the elm has few, large leaf cards: a quarter of them, larger, keep its crown full)
+const LOD1 := {"pine": [0.3, 200], "leafy": [0.25, 600], "bush": [0.08, 400], "plant": [0.25, 300], "grass": [1.0, 100]}
 
 var species := [] ## [{id, kind, parts: [[MeshInstance3D, Transform3D]], ...}]
 var info := {}
@@ -85,21 +102,18 @@ func _collect() -> Array:
 	keys.sort()
 	for q in keys.size():
 		species.append({"id": "pine_%s" % "abcdefgh"[q], "kind": "pine", "src": "pinos.glb: " + str(keys[q]), "parts": groups[keys[q]]})
-	# leafy trees and the bush: one group per tree node
-	var ar := (load(ARBOLES) as PackedScene).instantiate()
-	roots.append(ar)
-	groups = {}
-	for e in _meshes(ar):
-		var key := str((e[0] as Node).get_parent().name)
-		if not groups.has(key):
-			groups[key] = []
-		groups[key].append(e)
-	keys = groups.keys()
-	keys.sort()
-	for key in keys:
-		var tag := str(key).replace("Tree EZTree", "").to_lower()
-		var kind := "bush" if "bush" in tag else "leafy"
-		species.append({"id": ("bush_" if kind == "bush" else "leafy_") + tag, "kind": kind, "src": "realistic_trees_collection.glb: " + str(key), "parts": groups[key]})
+	# broadleaf trees: the elm (every mesh but the branch-end caps), in its variants
+	var er := (load(OLMO) as PackedScene).instantiate()
+	roots.append(er)
+	var elm_parts := []
+	for e in _meshes(er):
+		var mat := (e[0] as MeshInstance3D).mesh.surface_get_material(0)
+		if mat != null and "circle" in mat.resource_name:
+			continue
+		elm_parts.append(e)
+	for v in ELMS:
+		species.append({"id": v[0], "kind": "leafy", "src": "tree_elm.glb: Tree Elm%s%s%s" % [" (mirrored)" if v[1] else "", ", %d %% of the leaf cards" % roundi(v[2] * 100) if v[2] < 1.0 else "", ", crown x%.2f" % v[3] if v[3] != 1.0 else ""],
+			"parts": elm_parts, "mirror": v[1], "keep": v[2], "crown": v[3], "bark0": ELM_BARK_LOD0, "twig_m": ELM_TWIG_M})
 	# grass clumps: the user's grama pack (grass.glb): its three patches, the large lawn in two
 	# (by its blade materials)
 	var gr := (load(GRAMA) as PackedScene).instantiate()
@@ -159,9 +173,11 @@ func _material(mat: Material) -> Material:
 	return mat
 
 
-## The surfaces of the parts, baked by `bake` (base at the origin, 1 m tall), into one ArrayMesh.
-## lod1: keep `share` of the leaf cards (larger) and the import's lowest LOD of the other surfaces
-## within `budget` triangles.
+## The surfaces of the parts, baked by `bake` (base at the origin, 1 m tall), into one ArrayMesh
+## with one surface per material (the elm's 550 leaf cards are 550 meshes in its pack: merged,
+## one draw call). lod1: keep `share` of the leaf cards (larger) and the import's lowest LOD of
+## the other surfaces within `budget` triangles. Variants (sp "keep", "mirror", "crown"): part of
+## the leaf cards, mirrored, a narrower crown; sp "bark0": the near model's bark simplified too.
 func _bake(sp: Dictionary, bake: Transform3D, lod1: bool) -> ArrayMesh:
 	var out := ArrayMesh.new()
 	var share: float = LOD1[sp["kind"]][0]
@@ -169,33 +185,120 @@ func _bake(sp: Dictionary, bake: Transform3D, lod1: bool) -> ArrayMesh:
 	var grow := 2.2
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(sp["id"])
+	var keep: float = sp.get("keep", 1.0)
+	var shape := Basis().scaled(Vector3(-1.0 if sp.get("mirror", false) else 1.0, 1.0, 1.0) * Vector3(sp.get("crown", 1.0), 1.0, sp.get("crown", 1.0)))
+	var bake2 := Transform3D(shape, Vector3.ZERO) * bake
+	var buckets := {} # material -> merged arrays
+	var order := []
 	for e in sp["parts"]:
 		var mi := e[0] as MeshInstance3D
-		var xf := bake * (e[1] as Transform3D)
+		var xf := bake2 * (e[1] as Transform3D)
 		var nb := xf.basis.inverse().transposed()
-		for s in mi.mesh.get_surface_count():
-			var mat := mi.mesh.surface_get_material(s)
-			var src := mi.mesh.surface_get_arrays(s)
-			var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX]
-			var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
-			var nrm = src[Mesh.ARRAY_NORMAL]
-			if lod1 and _is_leaf(mat) and share < 1.0:
-				idx = _cards(idx, v, share, rng, grow)
-				v = _grown
-			elif lod1 and not _is_leaf(mat):
-				idx = _import_lod(mi.mesh, s, idx, budget)
+		for si in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(si)
+			if not lod1 and keep < 1.0 and _is_leaf(mat) and rng.randf() >= keep:
+				continue # a variant: part of the leaf cards (a card is one mesh in the elm pack)
+			var src := mi.mesh.surface_get_arrays(si)
 			var a := []
 			a.resize(Mesh.ARRAY_MAX)
-			a[Mesh.ARRAY_VERTEX] = v
-			a[Mesh.ARRAY_NORMAL] = nrm
-			a[Mesh.ARRAY_TANGENT] = src[Mesh.ARRAY_TANGENT]
+			a[Mesh.ARRAY_VERTEX] = (src[Mesh.ARRAY_VERTEX] as PackedVector3Array).duplicate()
+			a[Mesh.ARRAY_NORMAL] = src[Mesh.ARRAY_NORMAL].duplicate() if src[Mesh.ARRAY_NORMAL] != null else null
+			a[Mesh.ARRAY_TANGENT] = src[Mesh.ARRAY_TANGENT].duplicate() if src[Mesh.ARRAY_TANGENT] != null else null
 			a[Mesh.ARRAY_TEX_UV] = src[Mesh.ARRAY_TEX_UV]
-			a[Mesh.ARRAY_INDEX] = idx
+			a[Mesh.ARRAY_INDEX] = src[Mesh.ARRAY_INDEX]
 			_transform(a, xf, nb)
-			_compact(a)
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-			out.surface_set_material(out.get_surface_count() - 1, _material(mat))
+			if shape.determinant() < 0.0: # mirrored: keep the triangles' winding
+				var ix: PackedInt32Array = (a[Mesh.ARRAY_INDEX] as PackedInt32Array).duplicate()
+				for t in range(0, ix.size(), 3):
+					var tmp := ix[t + 1]
+					ix[t + 1] = ix[t + 2]
+					ix[t + 2] = tmp
+				a[Mesh.ARRAY_INDEX] = ix
+			if not buckets.has(mat):
+				buckets[mat] = a
+				order.append(mat)
+			else:
+				_append(buckets[mat], a)
+	for mat in order:
+		var a: Array = buckets[mat]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		if lod1 and _is_leaf(mat) and share * keep < 1.0:
+			# (a variant keeps a matching share of its own lighter copy's cards)
+			a[Mesh.ARRAY_INDEX] = _cards(idx, a[Mesh.ARRAY_VERTEX], share, rng, grow)
+			a[Mesh.ARRAY_VERTEX] = _grown
+		elif not _is_leaf(mat) and (lod1 or sp.has("bark0")):
+			if sp.has("twig_m"):
+				# (bake: 1 unit = the native height)
+				a[Mesh.ARRAY_INDEX] = _drop_thin(a, float(sp["twig_m"][1 if lod1 else 0]) / float(sp["native_h"]))
+			a[Mesh.ARRAY_INDEX] = _import_lod(a, budget if lod1 else int(sp["bark0"]))
+		_compact(a)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		out.surface_set_material(out.get_surface_count() - 1, _material(mat))
 	return out
+
+
+## The triangles of the pieces (connected by position) at least min_d thick: a piece's thickness
+## is its surface area over its length / pi (a tube's diameter).
+func _drop_thin(a: Array, min_d: float) -> PackedInt32Array:
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var key := {}
+	var wid := PackedInt32Array()
+	wid.resize(v.size())
+	for i in v.size():
+		var k := Vector3i(roundi(v[i].x * 1e5), roundi(v[i].y * 1e5), roundi(v[i].z * 1e5))
+		if not key.has(k):
+			key[k] = key.size()
+		wid[i] = key[k]
+	var parent := PackedInt32Array()
+	parent.resize(key.size())
+	for i in parent.size():
+		parent[i] = i
+	var find := func(x: int) -> int:
+		while parent[x] != x:
+			parent[x] = parent[parent[x]]
+			x = parent[x]
+		return x
+	for t in range(0, idx.size(), 3):
+		var r0: int = find.call(wid[idx[t]])
+		for c in [1, 2]:
+			var r1: int = find.call(wid[idx[t + c]])
+			if r1 != r0:
+				parent[r1] = r0
+	var area := {}
+	var box := {}
+	for t in range(0, idx.size(), 3):
+		var r: int = find.call(wid[idx[t]])
+		var p0 := v[idx[t]]
+		area[r] = float(area.get(r, 0.0)) + (v[idx[t + 1]] - p0).cross(v[idx[t + 2]] - p0).length() * 0.5
+		var b: AABB = box.get(r, AABB(p0, Vector3.ZERO))
+		for k in 3:
+			b = b.expand(v[idx[t + k]])
+		box[r] = b
+	var out := PackedInt32Array()
+	for t in range(0, idx.size(), 3):
+		var r: int = find.call(wid[idx[t]])
+		if float(area[r]) / maxf((box[r] as AABB).get_longest_axis_size(), 1e-6) / PI >= min_d:
+			out.append_array(idx.slice(t, t + 3))
+	return out if out.size() > 0 else idx
+
+
+## Appends surface arrays b to a (same format; indices shifted).
+func _append(a: Array, b: Array) -> void:
+	var n := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var ib: PackedInt32Array = (b[Mesh.ARRAY_INDEX] as PackedInt32Array).duplicate()
+	for i in ib.size():
+		ib[i] += n
+	var ia: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+	ia.append_array(ib)
+	a[Mesh.ARRAY_INDEX] = ia
+	for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TANGENT, Mesh.ARRAY_TEX_UV]:
+		if a[slot] == null or b[slot] == null:
+			a[slot] = null if slot == Mesh.ARRAY_TANGENT else a[slot]
+			continue
+		var x = a[slot]
+		x.append_array(b[slot])
+		a[slot] = x
 
 
 func _transform(a: Array, xf: Transform3D, nb: Basis) -> void:
@@ -310,11 +413,12 @@ func _cards(idx: PackedInt32Array, v: PackedVector3Array, share: float, rng: Ran
 
 ## A simplified version of a surface (meshoptimizer, through ImporterMesh.generate_lods): the most
 ## detailed LOD within `budget` triangles, else the lightest one.
-func _import_lod(mesh: Mesh, s: int, idx: PackedInt32Array, budget: int) -> PackedInt32Array:
+func _import_lod(a: Array, budget: int) -> PackedInt32Array:
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
 	if idx.size() / 3 <= budget:
 		return idx
 	var im := ImporterMesh.new()
-	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(s))
+	im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a)
 	im.generate_lods(25.0, 60.0, [])
 	var best := idx
 	for k in im.get_surface_lod_count(0):
@@ -365,6 +469,7 @@ func _run() -> void:
 		if tfirst:
 			trunk = bb
 		var h := bb.size.y
+		sp["native_h"] = h
 		var base := Vector3(trunk.get_center().x, bb.position.y, trunk.get_center().z)
 		var bake := Transform3D(Basis().scaled(Vector3.ONE / h), Vector3.ZERO) * Transform3D(Basis(), -base)
 		var m0 := _bake(sp, bake, false)

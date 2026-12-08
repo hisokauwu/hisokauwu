@@ -90,9 +90,11 @@ func checks_master() -> void:
 	test_camera()
 	test_shadows_and_wind()
 	test_junction_depth()
+	test_edge_lines()
 	test_look()
 	test_median_barrier()
 	test_night_light()
+	test_sunset_and_moon()
 	test_vegetation()
 	test_bridge_vegetation()
 	await test_vegetation_lod()
@@ -507,6 +509,122 @@ func test_junction_depth() -> void:
 		pairs.size() > 0 and ties.is_empty(), "ties %s" % [ties])
 
 
+## The owner's notes of 8 Dec 2026: a continuous white line along each outer edge of the asphalt
+## on every road class, following the junction corners.
+func test_edge_lines() -> void:
+	var road_mats := 0
+	var bad := []
+	for pname in reg.mats.road_materials:
+		var m: ShaderMaterial = reg.mats.road_materials[pname]
+		m.resource_name = str(pname)
+		road_mats += 1
+		var inset: float = m.get_shader_parameter("edge_inset")
+		var w: float = m.get_shader_parameter("edge_width")
+		var hw: float = m.get_shader_parameter("half_width")
+		var col: Color = m.get_shader_parameter("edge_color")
+		if inset - w * 0.5 < 0.05 or inset + w * 0.5 > 0.45 or w < 0.15 or w > 0.3 or inset > hw * 0.1:
+			bad.append("%s inset %.2f width %.2f" % [m.resource_name, inset, w])
+		if minf(col.r, minf(col.g, col.b)) < 0.85 or maxf(col.r, maxf(col.g, col.b)) - minf(col.r, minf(col.g, col.b)) > 0.05:
+			bad.append("%s colour %s" % [m.resource_name, col])
+	# rows with the edge line on (both sides), per road class; the breaks are junction mouths
+	var classes := {}
+	for r: RoadPath in reg.roads:
+		var pn: String = r.profile.name
+		if not classes.has(pn):
+			classes[pn] = Vector2i.ZERO
+		var v: Vector2i = classes[pn]
+		for i in r.rows():
+			var f: int = r.row_flags[i]
+			if f & (RoadPath.NO_MARKINGS | RoadPath.TUNNEL):
+				continue
+			v.y += 2
+			v.x += (0 if f & RoadPath.NO_EDGE_L else 1) + (0 if f & RoadPath.NO_EDGE_R else 1)
+		classes[pn] = v
+	var share := []
+	var low := false
+	for pn in classes:
+		var v: Vector2i = classes[pn]
+		var sh := float(v.x) / maxf(float(v.y), 1.0)
+		share.append("%s %.1f %%" % [pn, sh * 100.0])
+		if v.y > 0 and sh < 0.9:
+			low = true
+	# junction corners: their curved edge carries the line (UV.x 0 on the edge)
+	var corner_tris := 0
+	var junctions := 0
+	for mi: MeshInstance3D in wd.find_children("Junction_*", "MeshInstance3D", true, false):
+		junctions += 1
+		var arr := mi.mesh.surface_get_arrays(0)
+		var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+		for c in cols:
+			if absf(c.a - 0.5) < 0.05 and c.g > 0.5:
+				corner_tris += 1
+	corner_tris /= 3
+	info("edge lines: %d road materials, rows with the line %s, %d junction meshes, %d corner triangles with the line" % [road_mats, ", ".join(share), junctions, corner_tris])
+	check("roads: a continuous white edge line near each outer edge of the asphalt on every road class (inset 0.05-0.45 m, 0.15-0.3 m wide), over 90 % of each class (breaks only at junction mouths), and around the junction corners",
+		road_mats >= 3 and bad.is_empty() and not low and junctions > 0 and corner_tris >= junctions * 8,
+		"%s; %s" % [bad, ", ".join(share)])
+
+
+## The owner's notes of 8 Dec 2026: a golden-orange sunset with a pink horizon, a visible moon
+## and cool moonlight, all changing gradually.
+func test_sunset_and_moon() -> void:
+	var tod := wd.tod
+	var keep := tod.hour
+	var sky := tod.pano_sky
+	# noon: white sun, no moon
+	tod.hour = 12.0
+	tod.apply()
+	var noon := tod.sun.light_color
+	var noon_moon: float = sky.get_shader_parameter("moon_vis") if sky else -1.0
+	# sunset: sun 2-3 degrees up
+	tod.hour = 17.8
+	tod.apply()
+	var low := tod.sun.light_color
+	var low_e := tod.sun.light_energy
+	var low_sh := tod.sun.shadow_enabled
+	var scatter := tod.env.fog_sun_scatter
+	var golden: float = sky.get_shader_parameter("golden") if sky else 0.0
+	var sd: Vector3 = sky.get_shader_parameter("sun_dir") if sky else Vector3.ZERO
+	var sun_fwd := tod.sun.global_transform.basis.z.normalized()
+	# night
+	tod.hour = 23.0
+	tod.apply()
+	var moon_c := tod.sun.light_color
+	var moon_e := tod.sun.light_energy
+	var moon_sh := tod.sun.shadow_enabled
+	var mvis: float = sky.get_shader_parameter("moon_vis") if sky else 0.0
+	var md: Vector3 = sky.get_shader_parameter("moon_dir") if sky else Vector3.ZERO
+	var moon_fwd := tod.sun.global_transform.basis.z.normalized()
+	# smooth: the moon's visibility and the light's colour over dusk and dawn in one-minute steps
+	var worst_c := 0.0
+	var worst_v := 0.0
+	for range_h: Vector2 in [Vector2(16.5, 20.5), Vector2(4.0, 7.5)]:
+		var prev_c := Color(-1, -1, -1)
+		var prev_v := -1.0
+		var h := range_h.x
+		while h < range_h.y:
+			tod.hour = h
+			tod.apply_light()
+			var c := tod.sun.light_color * tod.sun.light_energy
+			var v := tod.moon_visibility()
+			if prev_v >= 0.0:
+				worst_c = maxf(worst_c, maxf(absf(c.r - prev_c.r), maxf(absf(c.g - prev_c.g), absf(c.b - prev_c.b))))
+				worst_v = maxf(worst_v, absf(v - prev_v))
+			prev_c = c
+			prev_v = v
+			h += 1.0 / 60.0
+	tod.hour = keep
+	tod.apply()
+	info("sunset/moon: noon sun %s, sunset sun %s energy %.2f shadows %s, fog sun haze %.2f, golden %.2f; night moon %s energy %.2f shadows %s, moon visible %.2f (noon %.2f); worst one-minute change: light %.4f, moon %.4f" % [noon, low, low_e, low_sh, scatter, golden, moon_c, moon_e, moon_sh, mvis, noon_moon, worst_c, worst_v])
+	check("sunset: the sun turns golden-orange near the horizon (green/red < 0.7, blue/red < 0.45; white at noon), still casts long shadows, warm haze towards it, the sky's sunset tint on",
+		noon.b > 0.85 and low.g / low.r < 0.7 and low.b / low.r < 0.45 and low.g / low.r > 0.45 and low_e > 0.1 and low_sh and scatter > 0.1 and golden > 0.6 and sd.dot(sun_fwd) > 0.99, "")
+	check("moon: shown in the sky at night (none at noon), its disc where the moonlight comes from; the moonlight is cool blue, dim (0.15-0.35) and casts soft shadows",
+		sky != null and noon_moon < 0.01 and mvis > 0.95 and md.dot(moon_fwd) > 0.999 and moon_c.b > moon_c.r + 0.2 and moon_e > 0.15 and moon_e < 0.35 and moon_sh, "")
+	# one game minute is one second at the normal speed: under 0.06 a minute is under 0.002 a frame
+	check("sunset, dusk, night and sunrise change gradually (largest change in one game minute, i.e. one second: light %.4f, moon %.4f)" % [worst_c, worst_v],
+		worst_c < 0.06 and worst_v < 0.06, "")
+
+
 ## The owner's notes of 8 Dec 2026: cloud shadows, darker tree greens, a softer picture.
 func test_look() -> void:
 	var tod: TimeOfDay = wd.tod
@@ -530,19 +648,27 @@ func test_look() -> void:
 	check("cloud shadows: none at night", night_ok)
 	tod.hour = hour0
 	tod._apply(false)
+	# the leaves' colour as the shader makes it (mean of the texture x albedo colour, saturation,
+	# tint): natural greens, no yellow-green, pines deep, broadleaf trees a richer, lighter green
 	var tinted := 0
 	var leaves := 0
-	for m in VegLibrary.materials:
-		var sm := m as ShaderMaterial
-		if sm == null or sm.get_shader_parameter("tree_light") == null or sm.get_shader_parameter("crown_light") == null:
-			continue
-		if float(sm.get_shader_parameter("tree_light")) > 0.5 and float(sm.get_shader_parameter("crown_light")) < 1.0:
+	var col := {}
+	for id in VegLibrary.PINES + VegLibrary.LEAFY:
+		var mesh: ArrayMesh = VegLibrary.meshes[id][0]
+		for si in mesh.get_surface_count():
+			var sm := mesh.surface_get_material(si) as ShaderMaterial
+			if sm == null or not sm.shader.resource_path.contains("cut"):
+				continue
 			leaves += 1
-			var t = sm.get_shader_parameter("leaf_tint")
-			if t is Vector3 and t.x < 0.8 and t.y < 0.85 and float(sm.get_shader_parameter("saturation")) <= 1.0 and float(sm.get_shader_parameter("crown_round")) > 0.3:
+			var c := _leaf_colour(sm)
+			col[id] = "hue %.0f sat %.2f val %.2f" % [c.h * 360.0, c.s, c.v]
+			var deep := c.v >= 0.22 and c.v <= (0.33 if id in VegLibrary.PINES else 0.4)
+			if c.h * 360.0 >= 95.0 and c.h * 360.0 <= 125.0 and c.s >= 0.4 and c.s <= 0.7 and deep and float(sm.get_shader_parameter("crown_round")) > 0.3:
 				tinted += 1
-	check("trees: darker, less saturated greens and a rounded crown (sunlit and shaded side) on every tree and bush",
-		leaves > 0 and tinted == leaves and VegLibrary.LEAF_TINT.has("pine") and VegLibrary.LEAF_TINT.has("leafy"), "%d of %d leaf materials" % [tinted, leaves])
+	var pine_v := _leaf_colour(VegLibrary.meshes["pine_a"][0].surface_get_material(1)).v
+	var elm_v := _leaf_colour(VegLibrary.meshes["elm_a"][0].surface_get_material(1)).v
+	check("trees: natural greens (hue 95-125°, no yellow-green, no neon), deep pines, a richer lighter green on the broadleaf trees, a rounded crown (sunlit and shaded side)",
+		leaves > 0 and tinted == leaves and elm_v > pine_v, "%d of %d leaf materials: %s" % [tinted, leaves, col])
 	var env := (main.get_node("WorldEnvironment") as WorldEnvironment).environment
 	# the far forests keep their green: every plant material (models, lighter copies, far
 	# pictures) has the scene's fog colour and density, and takes only part of it
@@ -569,6 +695,28 @@ func test_look() -> void:
 	check("picture: textures a little softer (mipmap bias), soft FSR sharpening on phones",
 		is_equal_approx(main.get_viewport().texture_mipmap_bias, WorldDrive.TEXTURE_MIP_BIAS) and WorldDrive.PHONE_FSR_SHARPNESS >= 1.5,
 		"bias %.2f" % main.get_viewport().texture_mipmap_bias)
+
+
+## The mean colour of a leaf material as the foliage shader makes it (before the light).
+func _leaf_colour(sm: ShaderMaterial) -> Color:
+	var img: Image = (sm.get_shader_parameter("albedo_tex") as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.resize(64, 64)
+	var acc := Vector3.ZERO
+	var n := 0
+	for y in 64:
+		for x in 64:
+			var p := img.get_pixel(x, y)
+			if p.a >= 0.5:
+				acc += Vector3(p.r, p.g, p.b)
+				n += 1
+	var ac: Color = sm.get_shader_parameter("albedo_color")
+	var c := Color(acc.x / n * ac.r, acc.y / n * ac.g, acc.z / n * ac.b)
+	var sat: float = sm.get_shader_parameter("saturation")
+	var t: Vector3 = sm.get_shader_parameter("leaf_tint")
+	var l := c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+	return Color(lerpf(l, c.r, sat) * t.x, lerpf(l, c.g, sat) * t.y, lerpf(l, c.b, sat) * t.z)
 
 
 func test_shadows_and_wind() -> void:
@@ -630,7 +778,8 @@ func test_shadows_and_wind() -> void:
 func test_vegetation() -> void:
 	# 1. the models
 	var bad := PackedStringArray()
-	var packs := ["pinos.glb", "realistic_trees_collection.glb", "plantas.glb", "grass.glb"]
+	# (8 Dec 2026: the owner's elm, tree_elm.glb, replaced realistic_trees_collection.glb)
+	var packs := ["pinos.glb", "tree_elm.glb", "plantas.glb", "grass.glb"]
 	for id in VegLibrary.SPECIES:
 		var src := str(VegLibrary.info.get(id, {}).get("source", ""))
 		var lods: Array = VegLibrary.meshes.get(id, [null, null])
@@ -640,8 +789,21 @@ func test_vegetation() -> void:
 	for id in VegLibrary.SPECIES:
 		var pk := str(VegLibrary.info.get(id, {}).get("source", "")).get_slice(":", 0)
 		srcs[pk] = int(srcs.get(pk, 0)) + 1
-	check("vegetation: the user's models only (pinos.glb, realistic_trees_collection.glb, plantas.glb, grama grass.glb), every species loaded with its lighter copy and far picture",
-		bad.is_empty() and VegLibrary.SPECIES.size() == 16 and srcs.size() == 4 and VegLibrary.impostor_rect.size() == 10,
+	# nothing of the old tree pack is loaded or drawn any more (its files are gone)
+	var old_pack := PackedStringArray()
+	for id in VegLibrary.SPECIES:
+		if str(VegLibrary.info.get(id, {}).get("source", "")).begins_with("realistic_trees_collection") or id.begins_with("leafy_") or id.begins_with("bush_"):
+			old_pack.append(id)
+	for m in VegLibrary.materials:
+		for p in ["albedo_tex", "normal_tex"]:
+			var t = (m as ShaderMaterial).get_shader_parameter(p)
+			if t is Texture2D and (t as Texture2D).resource_path.contains("realistic_trees"):
+				old_pack.append((t as Texture2D).resource_path)
+	if ResourceLoader.exists("res://assets/models/vegetation/arboles/realistic_trees_collection.glb"):
+		old_pack.append("realistic_trees_collection.glb still in the project")
+	bad.append_array(old_pack)
+	check("vegetation: the user's models only (pinos.glb, the elm tree_elm.glb, plantas.glb, grama grass.glb; nothing of the old realistic_trees_collection.glb), every species loaded with its lighter copy and far picture",
+		bad.is_empty() and VegLibrary.SPECIES.size() == 12 and srcs.size() == 4 and VegLibrary.impostor_rect.size() == 6,
 		"%d species by pack %s; far pictures %d; problems %s" % [VegLibrary.SPECIES.size(), srcs, VegLibrary.impostor_rect.size(), ", ".join(bad)])
 	# 2. variety over every sector built in this run
 	var places: Dictionary = reg.stats.get("veg_places", {})
@@ -787,7 +949,7 @@ func test_vegetation_lod() -> void:
 			var r_out := VegLibrary.reach(b.y)
 			if r_in > b.x - f.x * 0.5 + 0.01 or r_out < b.y + f.y * 0.5 - 0.01:
 				reach_bad.append(id)
-		if id in ["pine_a", "leafy_0_large", "bush_1_bush006", "grass_a"]:
+		if id in ["pine_a", "elm_a", "yellow_plant", "grass_a"]:
 			var parts := PackedStringArray()
 			for e in lv:
 				parts.append("%.0f–%.0f m (fade %.0f/%.0f)" % [e[0].x, e[0].y, e[1].x, e[1].y])
@@ -812,7 +974,7 @@ func test_vegetation_lod() -> void:
 	var total := 0
 	if corner != Vector2.INF:
 		var res := vs._gather_all(corner, vs.sectors.values())
-		for id in ["pine_a", "leafy_0_large", "bush_1_bush006"]:
+		for id in ["pine_a", "elm_a", "yellow_plant"]:
 			var lv: Array = VegLibrary.levels(id)
 			for k in 2:
 				var b: Vector2 = lv[k][0]
@@ -1850,6 +2012,83 @@ func median_shots(dir: String) -> void:
 		done[pname] = true
 		var sm := r.length * 0.5
 		await _road_cam(dir, "m05_carretera_%s_sin_muro.jpg" % ("nacional" if pname == "main" else "secundaria"), r, sm + 500.0, r.frame_at(sm - 60.0, 1.5).origin + Vector3(0, 3.5, 0), r.frame_at(sm + 40.0).origin + Vector3(0, 1.0, 0))
+	md.streaming = true
+
+
+## Pictures of the edge lines (EDGE_DIR): a sharp curve of each class, a junction from above and
+## from the driver's height.
+func edge_shots() -> void:
+	var dir := OS.get_environment("EDGE_DIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	md.streaming = false
+	var done := {}
+	for r: RoadPath in reg.roads:
+		var pn: String = r.profile.name
+		if done.has(pn) or r.length < 800.0:
+			continue
+		var bi := -1
+		var bc := 0.0
+		for i in range(20, r.rows() - 20):
+			var c := absf(r.row_curv[i])
+			if c > bc and c < 1.0 / 60.0 and not (r.row_flags[i] & (RoadPath.BRIDGE | RoadPath.TUNNEL | RoadPath.NO_EDGE_L | RoadPath.NO_EDGE_R)):
+				bc = c
+				bi = i
+		if bi < 0:
+			continue
+		done[pn] = true
+		var sc := r.row_s[bi]
+		await _road_cam(dir, "e_curva_%s.jpg" % pn, r, sc + 600.0, r.frame_at(sc - 45.0, 1.0).origin + Vector3(0, 2.6, 0), r.frame_at(sc + 15.0).origin)
+		await _road_cam(dir, "e_curva_%s_aerea.jpg" % pn, r, sc + 600.0, r.frame_at(sc - 15.0, 0.0).origin + Vector3(0, 28.0, 0), r.frame_at(sc + 5.0).origin)
+	var n := 0
+	for j in reg.junctions:
+		var mr: RoadPath = j["main"]
+		var sj: float = j["s"]
+		if mr.profile.median_barrier or n >= 2:
+			continue
+		n += 1
+		var hw := mr.profile.paved_half_width()
+		await _road_cam(dir, "e_cruce_%d_aereo.jpg" % n, mr, sj + 600.0, mr.frame_at(sj - 18.0, 0.0).origin + Vector3(0, 32.0, 0), mr.frame_at(sj).origin)
+		await _road_cam(dir, "e_cruce_%d.jpg" % n, mr, sj + 600.0, mr.frame_at(sj - 45.0, -hw * 0.4).origin + Vector3(0, 2.6, 0), mr.frame_at(sj + 5.0).origin)
+	md.streaming = true
+
+
+## Pictures of the sky over the day's end (SKY_DIR): golden hour, sunset, afterglow, the moon at
+## night and sunrise, looking towards the sun or the moon from the driver's height.
+func sky_shots() -> void:
+	var dir := OS.get_environment("SKY_DIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	md.streaming = false
+	var xf := reg.spawn_xf
+	place(xf)
+	reg.stream_now(xf.origin, 1500.0)
+	xf.origin -= xf.basis.z * 30.0 # clear of the signs at the start
+	await _seconds(1.0)
+	var cam := Camera3D.new()
+	cam.far = 9000.0
+	cam.fov = 65.0
+	main.add_child(cam)
+	for hh: float in [17.2, 17.75, 18.25, 18.8, 21.5, 5.75]:
+		wd.tod.hour = hh
+		wd.tod.apply()
+		var night := hh > 18.5 or hh < 5.5
+		var to_light := wd.tod.sun.global_transform.basis.z
+		var flat := Vector3(to_light.x, 0.0, to_light.z).normalized()
+		var eye := xf.origin + Vector3(0, 3.0, 0)
+		var look := eye + flat * 100.0 + Vector3(0, (to_light.y / maxf(Vector2(to_light.x, to_light.z).length(), 0.1)) * 100.0 * (0.8 if night else 0.0) + 8.0, 0)
+		cam.global_transform = Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
+		cam.current = true
+		main.lights.set_headlights(night)
+		await _ticks(10)
+		await shot(dir, "c_%02d%02d.jpg" % [int(hh), int(fmod(hh, 1.0) * 60.0 + 0.5)])
+		# the same moment looking away from the light: the lit landscape and the long shadows
+		cam.global_transform = Transform3D(Basis(), eye).looking_at(eye - flat * 100.0 + Vector3(0, -6.0, 0), Vector3.UP)
+		await _ticks(6)
+		await shot(dir, "c_%02d%02d_paisaje.jpg" % [int(hh), int(fmod(hh, 1.0) * 60.0 + 0.5)])
+	main.lights.set_headlights(false)
+	cam.queue_free()
+	main.camera.current = true
 	md.streaming = true
 
 
