@@ -83,9 +83,9 @@ func _apply(with_sky: bool) -> void:
 	var phase := (hour - 6.0) / 12.0
 	# wide, gentle twilight bands (dusk takes about an in-game hour and a half): sky, fog, ambient
 	# and the night materials all follow the same smooth curves, so nothing changes in one step
-	var daylight := smoothstep(-10.0, 12.0, elev)
-	var golden := (1.0 - smoothstep(3.0, 24.0, elev)) * smoothstep(-9.0, 1.0, elev)
-	night_factor = 1.0 - smoothstep(-8.0, 6.0, elev)
+	var daylight := smoothstep(-18.0, 12.0, elev)
+	var golden := (1.0 - smoothstep(3.0, 24.0, elev)) * smoothstep(-12.0, 1.0, elev)
+	night_factor = 1.0 - smoothstep(-12.0, 6.0, elev)
 	if elev > -3.0:
 		var az := lerpf(-110.0, 110.0, clampf(phase, 0.0, 1.0))
 		sun.rotation_degrees = Vector3(-maxf(elev, 1.0), az, 0.0)
@@ -96,7 +96,7 @@ func _apply(with_sky: bool) -> void:
 		# moon: opposite side, dim and blue, no shadows. The sun has faded to 0 at -3 degrees and
 		# the moon fades in from 0 there, so the light never jumps when it changes side.
 		var mphase := fposmod(hour - 18.0, 24.0) / 12.0
-		sun.rotation_degrees = Vector3(-35.0 * sin(clampf(mphase, 0.0, 1.0) * PI) - 8.0, lerpf(-80.0, 80.0, clampf(mphase, 0.0, 1.0)), 0.0)
+		sun.rotation_degrees = Vector3(-30.0 * sin(clampf(mphase, 0.0, 1.0) * PI) - 28.0, lerpf(-80.0, 80.0, clampf(mphase, 0.0, 1.0)), 0.0)
 		sun.light_energy = MOON_ENERGY * smoothstep(-3.0, -14.0, elev)
 		sun.light_color = Color(0.6, 0.7, 1.0)
 		sun.shadow_enabled = false

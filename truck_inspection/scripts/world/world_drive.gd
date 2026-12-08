@@ -215,6 +215,8 @@ func teleport_to(w: Vector2) -> void:
 
 
 var last_teleport := Vector3.INF
+var _last_pos := Vector3.INF
+const JUMP := 150.0 ## m in one frame: the truck was moved, not driven
 
 
 func truck() -> Node3D:
@@ -226,6 +228,11 @@ func _process(_delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	var p := truck().global_position
+	# a jump (teleport, reset to the start): the ground there is built at once, before the truck
+	# can fall through ground that is not loaded yet
+	if _last_pos != Vector3.INF and Vector2(p.x - _last_pos.x, p.z - _last_pos.z).length() > JUMP:
+		mregion.stream_now(p)
+	_last_pos = p
 	mregion.stream(p)
 	frame_ms.append((Time.get_ticks_usec() - t0) / 1000.0)
 	# the sector under the truck must already be built (streaming keeps ahead of the truck)
