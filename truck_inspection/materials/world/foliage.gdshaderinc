@@ -24,9 +24,10 @@ uniform vec2 fade = vec2(0.0, 0.0);
 uniform vec3 focus = vec3(0.0);
 uniform float tree_light = 0.0;
 uniform float crown_light = 0.0; // normal bent towards the sky by this much (trees)
-uniform float saturation = 1.0; // colour of the texture kept, a little richer for the leaves
+uniform float saturation = 1.0; // colour of the texture kept (VegLibrary.SATURATION)
+uniform vec3 leaf_tint = vec3(1.0); // darker, deeper green of the leaves (VegLibrary.LEAF_TINT)
 uniform float wrap = 0.5;
-uniform float translucency = 0.35;
+uniform float translucency = 0.22; // light through the leaves from behind (was 0.35: crowns glowed light green against the sun)
 uniform float crown_ao = 0.45; // sky light at the foot of the crown: 1 - crown_ao
 // Wind (8 Dec 2026): the plant bends with the wind, more towards its top (the models are one unit
 // high: VERTEX.y 0 at the foot, 1 at the top), in gusts that travel across the land; leaf cards
@@ -35,6 +36,7 @@ uniform float wind_sway = 0.022; // bend at the top (model units) in a mean gust
 uniform float wind_flutter = 0.0; // leaves' own quick movement (model units; leaf cards only)
 uniform vec2 wind_dir = vec2(0.8, 0.6); // where the wind blows to (world XZ)
 
+#include "res://materials/world/cloud_shadow.gdshaderinc"
 varying float v_keep;
 varying vec2 v_k; // keep fading in / fading out
 varying flat float v_tri; // random per triangle (leaf card): the cross-fade
@@ -72,7 +74,7 @@ void vertex() {
 vec4 foliage_albedo(vec2 uv) {
 	vec4 a = has_tex ? texture(albedo_tex, uv) * albedo_color : albedo_color;
 	float l = dot(a.rgb, vec3(0.2126, 0.7152, 0.0722));
-	a.rgb = max(mix(vec3(l), a.rgb, saturation), vec3(0.0));
+	a.rgb = max(mix(vec3(l), a.rgb, saturation), vec3(0.0)) * leaf_tint;
 	return a;
 }
 

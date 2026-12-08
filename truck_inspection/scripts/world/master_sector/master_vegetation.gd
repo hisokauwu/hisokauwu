@@ -35,6 +35,14 @@ const NEW_TRUNKS := 32 ## at most this many trunk shapes moved per ring rebuild 
 const TREELINE := MasterTerrainModel.TREELINE
 const TREE_CLEAR := 7.0 ## no tree trunk within this of the road's flat zone (m)
 const BUSH_CLEAR := 4.0
+## Woods this far from every road can only be seen from afar (as pictures: the models are drawn
+## within 260 m of the truck): no models are kept for them, the trees stand 40 % further apart
+## (their pictures a little bigger, so the forest stays closed) and there are no bushes or small
+## plants. The phone has fewer instances to keep and draw (8 Dec 2026: "los árboles que están a
+## mucha distancia y difícil acceso no lo hagas detallado").
+const REMOTE_ROAD_DIST := 350.0
+const REMOTE_KEEP := 0.6
+const REMOTE_GROW := 1.2
 const BRIDGE_CLEAR := 9.0 ## nothing grows within this of a bridge deck's edge (m)
 const GRASS_CLEAR := 1.2
 const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved area
@@ -533,6 +541,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 			var fld := t.field[k]
 			var riparian := sdf < 45.0 and t.level[k] >= 1.0 and hgt < t.level[k] + 25.0 # rivers and lakes, not the sea
 			var no_trees := blk == 2 or v.mask[k] == 2 or rd < TREE_CLEAR
+			var remote := t.terrain_model != null and t.terrain_model.road_distance(mx, mz) > REMOTE_ROAD_DIST
 			# the region: pines / leafy / mixed
 			# Swiss heights: leafy and mixed woods on the low valley floors (350-900 m), mixed on the
 			# lower slopes, spruce and pine above about 1 300 m up to the tree line
@@ -581,19 +590,22 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 					p_tree = 0.1 if rd >= TREE_CLEAR + 2.0 else 0.0 # a few trees in the hedges
 			if v.mask[k] == 2:
 				p_bush = 0.0
+			if remote:
+				p_tree *= REMOTE_KEEP
+				p_bush = 0.0
 			if not no_trees and rng.randf() < p_tree:
 				var extra := 1 if region == "pine" and f > 0.4 and rng.randf() < 0.35 else 0
 				for _q in 1 + extra:
 					var id := _tree_species(region, rng)
 					if VegLibrary.SPECIES[id]["kind"] == "leafy" and place != "park" and rng.randf() < 0.3:
 						continue # broad crowns: leafy woods a little sparser than the pines (and lighter to draw)
-					_put(t, v, rows, far_rows, id, x, z, rng, TREE_CLEAR, 3.6, place)
+					_put(t, v, rows, far_rows, id, x, z, rng, TREE_CLEAR, 3.6, place, remote)
 			elif rng.randf() < p_bush and rd >= BUSH_CLEAR:
 				var r := rng.randf()
 				var bid := "bush_1_bush006" if r < 0.4 else ("yellow_plant" if r < 0.75 else "small_plant")
 				_put(t, v, rows, far_rows, bid, x, z, rng, BUSH_CLEAR, 3.0, place)
 			# small plants under the trees and in the parks
-			if (place in ["pine", "leafy", "mixed", "park", "riparian"]) and rng.randf() < 0.06 and rd >= BUSH_CLEAR and v.mask[k] == 0:
+			if not remote and (place in ["pine", "leafy", "mixed", "park", "riparian"]) and rng.randf() < 0.06 and rd >= BUSH_CLEAR and v.mask[k] == 0:
 				_put(t, v, rows, far_rows, "small_plant", x, z, rng, BUSH_CLEAR, 3.6, place)
 	v.finish(rows)
 	_regions(v)
@@ -636,7 +648,7 @@ static func _tree_species(region: String, rng: RandomNumberGenerator) -> String:
 
 ## One instance near (x, z) (jitter up to `jit` m: no grid), when its exact spot is still clear of
 ## the road and dry; its far picture for trees.
-static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows: Array, id: String, x: float, z: float, rng: RandomNumberGenerator, clear: float, jit: float, place: String) -> void:
+static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows: Array, id: String, x: float, z: float, rng: RandomNumberGenerator, clear: float, jit: float, place: String, far_only := false) -> void:
 	var px := x + rng.randf_range(-jit, jit)
 	var pz := z + rng.randf_range(-jit, jit)
 	if t.distance_to_road(px, pz) < clear:
@@ -651,8 +663,11 @@ static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows:
 	var yaw := rng.randf() * TAU
 	var lean := Basis(Vector3(1, 0, 0), rng.randf_range(-0.03, 0.03))
 	var xf := Transform3D(Basis(Vector3.UP, yaw) * lean * Basis().scaled(Vector3(h * rng.randf_range(0.92, 1.08), h, h * rng.randf_range(0.92, 1.08))), Vector3(px, y, pz))
-	var cell := v.cell_of(Vector2(px, pz))
-	rows[id].append([cell.y * VegSector.CELLS + cell.x, xf])
+	if far_only:
+		h *= REMOTE_GROW
+	else:
+		var cell := v.cell_of(Vector2(px, pz))
+		rows[id].append([cell.y * VegSector.CELLS + cell.x, xf])
 	v.biomes[place] = int(v.biomes.get(place, 0)) + 1
 	var imp: Array = VegLibrary.impostor_rect.get(id, [])
 	if imp.is_empty() or float(sp["bands"][2]) <= 0.0:
@@ -664,7 +679,7 @@ static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows:
 	var r: Color = imp[0]
 	var b0 := float(sp["bands"][1]) / 10000.0 # drawn from where the lighter model ends (veg_impostor.gdshader)
 	var b1 := float(sp["bands"][2]) / 10000.0
-	var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) # free basis entries: the picture's tint
+	var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) * VegLibrary.LEAF_TINT.get(sp["kind"], Color.WHITE) # free basis entries: the picture's tint
 	buf.append_array(PackedFloat32Array([w, b0, tn.b, px, tn.r, hh, 0.0, y, tn.g, b1, w, pz, r.r, r.g, r.b, r.a]))
 
 

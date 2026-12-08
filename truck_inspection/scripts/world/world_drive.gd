@@ -134,6 +134,7 @@ func _ready() -> void:
 ## worker threads are waited for here, while the pool is alive, and the region is freed. Left
 ## for the engine's exit, the wait came after the pool had stopped and the game never closed.
 func _exit_tree() -> void:
+	get_viewport().texture_mipmap_bias = 0.0
 	if OS.has_feature("mobile"): # the other scenes draw at full resolution
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		get_viewport().scaling_3d_scale = 1.0
@@ -206,13 +207,23 @@ func _world_shadows(sun: DirectionalLight3D) -> void:
 const PHONE_RENDER_SCALE := 0.75
 
 
+## The picture looked over-sharp (8 Dec 2026: "la hierba, los árboles se ven con mucha nitidez":
+## grass and leaf textures glittering). FSR's sharpening is now soft (0 = sharpest, 2 = softest),
+## and the textures use slightly blurrier mipmaps: Godot lowers the mipmap bias by log2(scale)
+## (-0.4 at 75 %) when the picture is scaled up, which made them sharper than at full resolution.
+const PHONE_FSR_SHARPNESS := 1.6
+const TEXTURE_MIP_BIAS := 0.25 ## the world's textures a little softer (all platforms)
+
+
 func _phone_render_scale() -> void:
+	var vp := get_viewport()
+	vp.texture_mipmap_bias = TEXTURE_MIP_BIAS
 	if not OS.has_feature("mobile"):
 		return
-	var vp := get_viewport()
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
 	vp.scaling_3d_scale = PHONE_RENDER_SCALE
-	vp.fsr_sharpness = 0.4
+	vp.fsr_sharpness = PHONE_FSR_SHARPNESS
+	vp.texture_mipmap_bias = TEXTURE_MIP_BIAS - log(PHONE_RENDER_SCALE) / log(2.0) # cancels the -0.4
 
 
 ## Pause menu: "teleport" opens the map in teleport mode (a tap there moves the truck), "routes

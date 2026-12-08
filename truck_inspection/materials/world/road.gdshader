@@ -25,11 +25,20 @@ uniform float line_width = 0.15;
 uniform float dash_length = 4.5;
 uniform float dash_period = 12.0;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0; // prepared for rain (0 = dry)
+// Depth priority of this mesh where road pieces overlap at the same height (junctions, where a
+// branch runs onto the main road): road_builder sets it per mesh, higher wins. The vertex is
+// slid along its view ray, so the picture does not move, only the depth test changes; without
+// it the two surfaces' lines flickered against each other (z-fighting).
+instance uniform float depth_rank = 0.0;
 
+#include "res://materials/world/cloud_shadow.gdshaderinc"
 varying vec3 world_pos;
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vp.xyz *= 1.0 - depth_rank * 2.5e-4;
+	POSITION = PROJECTION_MATRIX * vp;
 }
 
 float band(float x, float centre, float w) {
@@ -72,7 +81,7 @@ void fragment() {
 	float m = max(c, max(el, er)) * COLOR.a;
 	m *= smoothstep(0.05, 0.4, texture(grain_tex, w * 0.9 + vec2(0.31, 0.17)).r + 0.32);
 	vec3 paint = mix(edge_color, center_color, step(max(el, er), c));
-	ALBEDO = mix(col, paint * 0.95, m);
+	ALBEDO = mix(col, paint * 0.95, m) * cloud_shade(world_pos);
 	float wet = wetness * (0.6 + 0.4 * mac);
 	ALBEDO *= 1.0 - wet * 0.35;
 	ROUGHNESS = mix(mix(0.92 - tracks * 0.1, 0.62, m), 0.12, wet);

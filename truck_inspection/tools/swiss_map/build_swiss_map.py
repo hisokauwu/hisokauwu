@@ -123,13 +123,15 @@ ROADS = [
 # searched freely (no via points): along IMAGE 2's white lines and valley floors where it can,
 # kept off the roads already traced (no road on top of another), away from the map's border and
 # out of the lakes. (id, from node, to node, category)
-LINKS = [
-    ("S35", "W_EDGE2", "W_EDGE", "secondary"),
-    ("S36", "N_EDGE2", "N_END4", "secondary"), ("S37", "N_EDGE3", "N_EDGE5", "secondary"),
-    ("S38", "N_EDGE7", "NE_EDGE", "secondary"), ("S39", "E_EDGE3", "N_END_DV", "secondary"),
-    ("S40", "E_EDGE2", "DAVOS_S", "secondary"), ("S41", "E_EDGE", "S_EDGE3", "secondary"),
-    ("S42", "S_EDGE2", "S_END1", "secondary"), ("S43", "ZERMATT", "S_EDGE1", "rural"),
-    ("S44", "W_END_S", "J_ZM", "secondary"), ("S45", "W_EDGE3", "ZERMATT", "secondary"),
+LINKS = [  # each link takes the category of the road it continues at its end that was a dead end
+    # (Godot joins two road ends at a node only when they are of the same kind; otherwise the two
+    # ends stopped short of each other, a gap of earth in the road: the player's picture at N_END4)
+    ("S35", "W_EDGE2", "W_EDGE", "main"),
+    ("S36", "N_EDGE2", "N_END4", "rural"), ("S37", "N_EDGE3", "N_EDGE5", "secondary"),
+    ("S38", "N_EDGE7", "NE_EDGE", "highway"), ("S39", "E_EDGE3", "N_END_DV", "rural"),
+    ("S40", "E_EDGE2", "DAVOS_S", "secondary"), ("S41", "E_EDGE", "S_EDGE3", "main"),
+    ("S42", "S_EDGE2", "S_END1", "rural"), ("S43", "ZERMATT", "S_EDGE1", "secondary"),
+    ("S44", "W_END_S", "J_ZM", "main"), ("S45", "W_EDGE3", "ZERMATT", "secondary"),
     ("S46", "J_ALT_E", "FURKA", "secondary"),
 ]
 # Tunnels drawn on IMAGE 1 / named on IMAGE 3: road, portal points (image px)
@@ -765,7 +767,10 @@ def build_heights(im1, valley, roads, lakes, rivers):
     hl, hn = ndi.label(holes)
     hs = ndi.sum(holes, hl, range(1, hn + 1))
     valley |= np.isin(hl, 1 + np.nonzero(hs < 60)[0])
-    vmask = valley | lakes
+    # every road runs in a valley floor of its own, 2 px (64 m) each side: a road that leaves IMAGE 2's
+    # grey valleys (a link over a saddle) would otherwise have the full mountain relief rising right
+    # beside it, a wall over the road (the player's picture, 8 Dec 2026, at N_END4)
+    vmask = valley | lakes | ndi.binary_dilation(has, iterations=2)
     # mountains: rise with the distance from the valley floor; higher where IMAGE 1 shows snow / rock
     R, G, B = im1[..., 0], im1[..., 1], im1[..., 2]
     lum = (R + G + B) / 3
@@ -783,6 +788,20 @@ def build_heights(im1, valley, roads, lakes, rivers):
     edge_d = ndi.distance_transform_edt(vmask) * cell
     land = np.where(vmask, floor + 0.03 * np.minimum(dist_road * cell, 400.0), land)
     land = ndi.gaussian_filter(land, 0.8)
+    # report: road pixels with ground much higher than the road within 64 m (a wall over the road)
+    walls = {}
+    mx = ndi.maximum_filter(land, size=5)
+    for rid, r in roads.items():
+        n = sum(1 for (x, y), hh in zip(r["px"], r["h"]) if mx[int(y), int(x)] - hh > 80.0)
+        if n:
+            walls[rid] = n
+    print("road pixels with ground > 80 m above the road within 64 m:", walls)
+    on = {}
+    for rid, r in roads.items():
+        n = sum(1 for (x, y), hh in zip(r["px"], r["h"]) if land[int(y), int(x)] - hh > 20.0)
+        if n:
+            on[rid] = n
+    print("road pixels with ground > 20 m above the road on the road itself:", on)
     return land, high, snow, rock, dist_road * cell, floor
 
 
@@ -910,8 +929,24 @@ def grid(arr, typ, scale, about):
             "bytes": len(raw), "about": about, "gzip_b64": base64.b64encode(gzip.compress(raw, 9)).decode()}
 
 
+LINK_END_INSET = 10  # px (320 m)
+
+
+def pull_link_ends_inside():
+    """A link that starts at a node on the map's border (a road that ran off the map, continued
+    by a link back into it): the game stops every road 120 m inside the border, so both roads
+    stopped short of their shared node and never met (a gap of grass between them, e.g. A1 and
+    S38 at NE_EDGE). Such nodes move LINK_END_INSET inside the border."""
+    for _rid, na, nb, _cat in LINKS:
+        for n in (na, nb):
+            x, y = NODES[n]
+            NODES[n] = (min(max(x, LINK_END_INSET), W_PX - 1 - LINK_END_INSET),
+                        min(max(y, LINK_END_INSET), H_PX - 1 - LINK_END_INSET))
+
+
 def main():
     src, out_dir, docs = sys.argv[1], sys.argv[2], sys.argv[3]
+    pull_link_ends_inside()
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(docs, exist_ok=True)
     im1, r2, band, valley, hw, yl = load_masks(src)

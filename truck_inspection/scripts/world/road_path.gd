@@ -37,6 +37,7 @@ var closed := false
 var length := 0.0
 var auto_signs := true ## curve warnings / chevrons / km markers (off for roundabouts)
 var level := NAN ## if set, the road is level at this height (roundabouts)
+var depth_offset := -1 ## tie-break of the surface's depth rank (RoadBuilder.assign_depth_ranks)
 var auto_bridges := true ## false: high sections become embankments instead of bridges (mountain roads)
 
 # horizontal elements

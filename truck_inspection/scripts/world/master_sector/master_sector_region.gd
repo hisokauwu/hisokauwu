@@ -205,6 +205,7 @@ func _step_junctions() -> void:
 ## Every road cut into pieces, one per sector it runs through (cuts moved out of bridges and
 ## tunnels); each piece belongs to the sector of its middle row.
 func _step_pieces() -> void:
+	RoadBuilder.assign_depth_ranks(roads)
 	for road in roads:
 		var count := road.rows()
 		var start := 0

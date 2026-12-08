@@ -125,6 +125,7 @@ func _step_terrain_mesh() -> void:
 func _step_roads() -> void:
 	road_builder._ground_at = func(x: float, z: float) -> float: return terrain.height_at(x, z, true)
 	road_builder._terrain_at = func(x: float, z: float) -> float: return terrain.height_at(x, z)
+	RoadBuilder.assign_depth_ranks(roads)
 	for road in roads:
 		road_builder.build_road(road, _roads_node)
 		road_builder.build_bridges(road, _roads_node, terrain)

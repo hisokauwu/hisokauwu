@@ -25,8 +25,53 @@ var sky: ProceduralSkyMaterial ## only when the panorama could not be loaded
 var pano_sky: ShaderMaterial
 var region: WorldRegion
 var _accum := 0.0
+static var _cloud_tex: NoiseTexture2D
 var _base_energy := 1.5
 var _base_ambient := 0.9
+
+
+## Shadows of the clouds (cloud_shadow.gdshaderinc) on the ground, the roads and the trees: how
+## dark the shade is in full daylight; it fades out with the sun (none at night).
+const CLOUD_SHADE := 0.36
+
+
+## The clouds' noise: one small seamless texture shared by every material.
+static func cloud_texture() -> NoiseTexture2D:
+	if _cloud_tex == null:
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.012
+		n.fractal_octaves = 4
+		n.fractal_gain = 0.55
+		n.seed = 7
+		_cloud_tex = NoiseTexture2D.new()
+		_cloud_tex.width = 256
+		_cloud_tex.height = 256
+		_cloud_tex.seamless = true
+		_cloud_tex.noise = n
+	return _cloud_tex
+
+
+## The materials that show the clouds' shadows: the ground, every road and every plant.
+func cloud_materials() -> Array:
+	var out := []
+	if region == null or region.mats == null:
+		return out
+	out.append(region.mats.terrain)
+	out.append_array(region.mats.road_materials.values())
+	out.append_array(VegLibrary.materials)
+	return out
+
+
+func _cloud_shadows(amount: float) -> void:
+	var tex := cloud_texture()
+	for m in cloud_materials():
+		var sm := m as ShaderMaterial
+		if sm == null:
+			continue
+		if sm.get_shader_parameter("cloud_tex") == null:
+			sm.set_shader_parameter("cloud_tex", tex)
+		sm.set_shader_parameter("cloud_shadow", amount)
 
 
 func setup(p_sun: DirectionalLight3D, p_env: Environment, p_region: WorldRegion) -> void:
@@ -97,6 +142,7 @@ func _apply(with_sky: bool) -> void:
 	var daylight := smoothstep(-18.0, 12.0, elev)
 	var golden := (1.0 - smoothstep(3.0, 24.0, elev)) * smoothstep(-12.0, 1.0, elev)
 	night_factor = 1.0 - smoothstep(-12.0, 6.0, elev)
+	_cloud_shadows(CLOUD_SHADE * smoothstep(2.0, 14.0, elev))
 	if elev > -3.0:
 		var az := lerpf(-110.0, 110.0, clampf(phase, 0.0, 1.0))
 		sun.rotation_degrees = Vector3(-maxf(elev, 1.0), az, 0.0)

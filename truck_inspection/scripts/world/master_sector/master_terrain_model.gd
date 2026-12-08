@@ -121,6 +121,11 @@ func _fg(a: PackedFloat32Array, x: float, z: float) -> float:
 	return lerpf(lerpf(a[j0 + i0], a[j0 + i1], tx), lerpf(a[j1 + i0], a[j1 + i1], tx), tz)
 
 
+## Distance to the nearest road of the map (m, from the baked 32 m grid; master coordinates).
+func road_distance(x: float, z: float) -> float:
+	return _fg(_rd, x, z)
+
+
 ## Places get level ground: cities and the industrial area broadly, villages a little.
 func _setup_flats() -> void:
 	for p in world.places:

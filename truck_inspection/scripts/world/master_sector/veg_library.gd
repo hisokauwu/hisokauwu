@@ -52,8 +52,13 @@ const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.85, 0.87, 0.92)
 ## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; grass and plants: 0).
 const CROWN_LIGHT := 0.8
 const GRASS_CARD_LIGHT := 2.0 ## card normals point up; the back face flips them: + 2 × up brings them up again
-## colour of the leaf textures kept a little richer: deep green pines, healthy leafy trees
-const SATURATION := {"pine": 1.08, "leafy": 1.15, "bush": 1.1, "plant": 1.05, "grass": 1.1}
+## colour of the leaf textures: a little less saturated than the textures for the trees and
+## bushes (the owner, 8 Dec 2026: "los árboles se ven demasiado verde claro, no se ve realista")
+const SATURATION := {"pine": 0.95, "leafy": 0.9, "bush": 0.92, "plant": 1.0, "grass": 1.05}
+## and darker, deeper greens (less red and less light): real crowns, seen from the road, are a
+## dark green, far darker than the light yellow-green of the textures. The far pictures
+## (IMPOSTOR_TINT) take the same factor, so the change of level keeps the colour.
+const LEAF_TINT := {"pine": Color(0.74, 0.82, 0.78), "leafy": Color(0.66, 0.76, 0.66), "bush": Color(0.7, 0.78, 0.68)}
 const PINES := ["pine_a", "pine_b", "pine_c"]
 const LEAFY := ["leafy_0_large", "leafy_1_large001", "leafy_1_large009", "leafy_0_medium010", "leafy_0_medium011", "leafy_1_medium002"]
 const BUSHES := ["bush_1_bush006", "yellow_plant", "small_plant"]
@@ -95,7 +100,7 @@ static func load_all() -> void:
 			# the grama clumps (pictures on crossed cards) are lit like a crown too: the back of a
 			# card was dark with its own normal
 			var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
-			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03)))
+			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
 		meshes[id] = lods
 		var imp: Dictionary = info.get(id, {}).get("impostor", {})
 		if not imp.is_empty():
@@ -110,7 +115,7 @@ static func load_all() -> void:
 
 ## A copy of the mesh whose materials draw only in the band (m from the truck): the model's own
 ## textures and colours on the foliage shaders.
-static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader, opaque: Shader, crown := 0.0, sat := 1.0, sway := 0.03) -> ArrayMesh:
+static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader, opaque: Shader, crown := 0.0, sat := 1.0, sway := 0.03, tint := Color.WHITE) -> ArrayMesh:
 	var out := src.duplicate() as ArrayMesh
 	for s in out.get_surface_count():
 		var m := src.surface_get_material(s)
@@ -136,6 +141,7 @@ static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader
 				# near the road. The trees still cast their shadows on the ground.
 				sm.set_shader_parameter("tree_light", 1.0 if crown > 0.0 else 0.0)
 				sm.set_shader_parameter("saturation", sat)
+				sm.set_shader_parameter("leaf_tint", Vector3(tint.r, tint.g, tint.b))
 		sm.set_shader_parameter("band", band)
 		sm.set_shader_parameter("fade", fade)
 		# wind: the whole plant sways (trunk and leaves alike, so they stay together); leaf cards

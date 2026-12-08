@@ -37,6 +37,7 @@ uniform float rock_lo = 0.62;
 uniform float rock_hi = 0.80;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 
+#include "res://materials/world/cloud_shadow.gdshaderinc"
 varying vec3 wpos;
 varying vec3 wnorm;
 
@@ -109,7 +110,7 @@ void fragment() {
 	float hsnow = smoothstep(snow_height - 120.0, snow_height + 200.0, wpos.y + (d2 - 0.5) * 220.0);
 	float snow_f = clamp(max(hsnow, is_snow * smoothstep(1500.0, 1900.0, wpos.y)), 0.0, 1.0) * smoothstep(0.45, 0.72, wnorm.y);
 	col = mix(col, snow * (0.9 + d1 * 0.1), snow_f);
-	ALBEDO = col * (1.0 - wetness * 0.25);
+	ALBEDO = col * (1.0 - wetness * 0.25) * cloud_shade(wpos);
 	ROUGHNESS = mix(0.95 - snow_f * 0.35 - rock_f * 0.1, 0.35, wetness);
 	SPECULAR = 0.25;
 	vec3 nm = mix(texture(normal_tex, w * 0.13).rgb, mix(texture(grass_nrm, guv).rgb, texture(grass_nrm, guv2).rgb, 0.4), is_green);

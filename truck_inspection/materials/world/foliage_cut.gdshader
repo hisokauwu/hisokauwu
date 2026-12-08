@@ -20,7 +20,7 @@ void fragment() {
 	if (a.a < alpha_cut || veg_fade_cut(v_k, v_tri)) {
 		discard;
 	}
-	ALBEDO = a.rgb;
+	ALBEDO = a.rgb * cloud_shade((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	ROUGHNESS = 1.0;
 	if (tree_light > 0.5) {
 		// the leaf cards' own normals point every way: bent towards the sky, both sides alike

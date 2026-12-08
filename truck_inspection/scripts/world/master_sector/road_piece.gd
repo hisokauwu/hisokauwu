@@ -20,6 +20,7 @@ static func cut(road: RoadPath, r0: int, r1: int, index: int) -> RoadPiece:
 	p.id = "%s~%d" % [road.id, index]
 	p.display_name = road.display_name
 	p.profile = road.profile
+	p.depth_offset = road.depth_offset
 	p.auto_signs = false
 	p.s_offset = road.row_s[r0]
 	p.length = road.row_s[r1] - road.row_s[r0]

@@ -42,6 +42,70 @@ func build_road(road: RoadPath, parent: Node3D) -> void:
 		k += 1
 
 
+## Depth priority of a road's surface where it overlaps another (see road.gdshader): the bigger
+## road wins (its lines stay whole through the junction); roads of the same kind that overlap get
+## different ranks from assign_depth_ranks. 1..16; 0 is for the unmarked junction fillets.
+static func depth_rank(road: RoadPath) -> float:
+	var off := road.depth_offset if road.depth_offset >= 0 else posmod(road.id.hash(), 4)
+	return 1.0 + _depth_prio(road) * 4 + off
+
+
+static func _depth_prio(road: RoadPath) -> int:
+	return {"highway": 3, "main": 2, "secondary": 1}.get(road.profile.name, 0) as int
+
+
+## Gives every road a depth_offset (0..3) so that no two roads of the same kind whose surfaces
+## overlap at the same height (a branch running onto another road) share a depth rank: greedy
+## colouring of the overlap graph, bigger roads first.
+static func assign_depth_ranks(roads: Array) -> void:
+	var cells := {}
+	for ri in roads.size():
+		var r: RoadPath = roads[ri]
+		for i in range(0, r.rows(), 2):
+			var p := r.row_pos[i]
+			var key := Vector2i(floori(p.x / 20.0), floori(p.z / 20.0))
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(Vector2i(ri, i))
+	var near := {}
+	for key in cells:
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var nk := Vector2i(key.x + dx, key.y + dz)
+				if not cells.has(nk):
+					continue
+				for a in cells[key]:
+					for b in cells[nk]:
+						if a.x == b.x:
+							continue
+						var ra: RoadPath = roads[a.x]
+						var rb: RoadPath = roads[b.x]
+						var pa := ra.row_pos[a.y]
+						var pb := rb.row_pos[b.y]
+						var reach := ra.profile.paved_half_width() + rb.profile.paved_half_width() + 4.0
+						if absf(pa.y - pb.y) < 1.0 and Vector2(pa.x, pa.z).distance_to(Vector2(pb.x, pb.z)) < reach:
+							if not near.has(a.x):
+								near[a.x] = {}
+							near[a.x][b.x] = true
+	var order := range(roads.size())
+	order.sort_custom(func(i: int, j: int) -> bool:
+		var pi := _depth_prio(roads[i])
+		var pj := _depth_prio(roads[j])
+		return pi > pj if pi != pj else str(roads[i].id) < str(roads[j].id))
+	for r in roads:
+		r.depth_offset = -1
+	for i in order:
+		var used := {}
+		for j in near.get(i, {}):
+			var o: RoadPath = roads[j]
+			if o.depth_offset >= 0 and _depth_prio(o) == _depth_prio(roads[i]):
+				used[o.depth_offset] = true
+		var off := 0
+		while used.has(off) and off < 3:
+			off += 1
+		roads[i].depth_offset = off
+
+
 func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) -> void:
 	var p := road.profile
 	var w := p.paved_half_width()
@@ -110,6 +174,7 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 	mi.name = "%s_%03d" % [road.id, index]
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_instance_shader_parameter("depth_rank", depth_rank(road))
 	mi.visibility_range_end = ROAD_RANGE
 	parent.add_child(mi)
 	var faces := paved.collision_faces()
@@ -875,6 +940,7 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 	mi.name = "Junction_%s_%s" % [main.id, branch.id]
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_instance_shader_parameter("depth_rank", 0.0) # unmarked fillets go under every road
 	mi.visibility_range_end = ROAD_RANGE
 	parent.add_child(mi)
 	var faces := md.collision_faces()

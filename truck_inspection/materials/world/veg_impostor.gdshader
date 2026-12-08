@@ -30,6 +30,7 @@ varying float v_shade;
 varying vec3 v_tint;
 
 #include "res://materials/world/veg_dither.gdshaderinc"
+#include "res://materials/world/cloud_shadow.gdshaderinc"
 
 float veg_fade_width(float d) {
 	return clamp(d * 0.15, 6.0, 300.0); // as VegLibrary.fade_width
@@ -75,7 +76,7 @@ void fragment() {
 	if (veg_fade_cut(v_k, veg_hash(vec3(cell, v_seed)))) {
 		discard;
 	}
-	ALBEDO = a.rgb * tint * v_tint * v_shade;
+	ALBEDO = a.rgb * tint * v_tint * v_shade * cloud_shade((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	ALPHA = a.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	ROUGHNESS = 0.95;

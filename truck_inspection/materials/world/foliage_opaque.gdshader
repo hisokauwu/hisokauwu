@@ -9,7 +9,7 @@ void fragment() {
 	if (veg_fade_cut(v_k, v_inst)) {
 		discard;
 	}
-	ALBEDO = foliage_albedo(UV).rgb;
+	ALBEDO = foliage_albedo(UV).rgb * cloud_shade((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	ROUGHNESS = 1.0;
 	if (tree_light > 0.5) {
 		AO = mix(1.0 - crown_ao, 1.0, v_h);

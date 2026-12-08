@@ -14,6 +14,7 @@ const TILE_FAR_STEP := 5 ## the far level of detail uses every 5th vertex (40 m)
 
 var sector := Vector2i.ZERO
 var master_origin := Vector2.ZERO ## master position of local (0, 0)
+var terrain_model: MasterTerrainModel ## the model the tile was computed from (compute)
 var level := PackedFloat32Array() ## water surface of the nearest water at each vertex
 var urban := PackedFloat32Array()
 var quarry := PackedFloat32Array()
@@ -46,6 +47,7 @@ func rect() -> Rect2:
 ## Natural layers from the model, conform to the roads and flat areas, render meshes (data only).
 func compute(model: MasterTerrainModel, roads: Array, areas: Array) -> void:
 	var t0 := Time.get_ticks_usec()
+	terrain_model = model
 	# the model at every 2nd vertex (16 m; both edges are on it, so neighbours share them), the
 	# vertices between interpolated (the model's finest relief is 160 m)
 	for j in range(0, n, 2):

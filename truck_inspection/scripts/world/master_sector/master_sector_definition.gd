@@ -12,6 +12,7 @@ const ZONE := Rect2(0.0, 0.0, 42368.0, 38016.0)
 const ORIGIN := Vector2(21184.0, 19008.0) ## world position of local (0, 0): the map's centre
 const EDGE_INSET := 120.0 ## roads stop this far inside the map's edge
 const RADII := {"highway": 450.0, "main": 220.0, "secondary": 120.0, "rural": 60.0}
+const HAIRPIN_RADIUS := 30.0
 const RANK := {"highway": 4, "main": 3, "secondary": 2, "rural": 1}
 
 var world: MasterWorld
@@ -242,52 +243,62 @@ func layout(r: WorldRegion) -> void:
 			if not inc.has(k):
 				inc[k] = []
 			inc[k].append({"chain": ci, "at": at, "d": float(nd["d"])})
-	# 1. nodes where only road ends meet: the straightest pair of the same class becomes one road
-	var merged_into := {}
-	for k in inc:
-		var list: Array = inc[k]
-		if list.size() < 2 or list.any(func(e: Dictionary) -> bool: return e["at"] == "mid"):
-			continue
-		var best := []
-		var best_score := -INF
-		for a in list:
-			for b in list:
-				if a == b or chains[a["chain"]]["category"] != chains[b["chain"]]["category"]:
-					continue
-				var ca: Dictionary = chains[a["chain"]]
-				var cb: Dictionary = chains[b["chain"]]
-				var da := _dir_at(ca["pts"], a["d"], a["at"] == "start")
-				var db := _dir_at(cb["pts"], b["d"], b["at"] == "start")
-				var score: float = -da.dot(db) + float(RANK[ca["category"]]) # straight on: the two point away from each other
-				if score > best_score:
-					best_score = score
-					best = [a, b]
-		if best.is_empty():
-			continue
-		var a: Dictionary = best[0]
-		var b: Dictionary = best[1]
-		if merged_into.has(a["chain"]) or merged_into.has(b["chain"]) or a["chain"] == b["chain"]:
-			continue
-		var ca: Dictionary = chains[a["chain"]]
-		var cb: Dictionary = chains[b["chain"]]
-		# orient: ca ends at the node, cb starts at it
-		if a["at"] == "start":
-			_reverse(ca)
-		if b["at"] == "end":
-			_reverse(cb)
-		var La := _plen(ca["pts"])
-		var joined: Array = ca["pts"].duplicate()
-		for q in range(1, cb["pts"].size()):
-			joined.append(cb["pts"][q])
-		ca["pts"] = joined
-		for nd in cb["nodes"]:
-			ca["nodes"].append({"node": nd["node"], "d": float(nd["d"]) + La})
-		for sg in cb["segs"]:
-			ca["segs"].append({"id": sg["id"], "d0": float(sg["d0"]) + La, "d1": float(sg["d1"]) + La})
-		ca["road"] = "%s+%s" % [ca["road"], cb["road"]]
-		merged_into[b["chain"]] = a["chain"]
-		cb["pts"] = PackedVector2Array()
-		node_report.append({"node": k, "kind": "joined", "roads": ca["road"]})
+	# 1. nodes where only road ends meet: the straightest pair of the same class becomes one road.
+	# Where just two ends meet (a road continued by a link to another), they are joined even if
+	# they are of different classes (the joined road takes the bigger class): two ends that stayed
+	# apart left a gap of earth between them (the player's picture at N_END4). One join at a time,
+	# with the incidences found again after each (a road can be joined at both of its ends).
+	var joining := true
+	while joining:
+		joining = false
+		inc = _incidences(chains)
+		for k in inc:
+			var list: Array = inc[k]
+			if list.size() < 2 or list.any(func(e: Dictionary) -> bool: return e["at"] == "mid"):
+				continue
+			var best := []
+			var best_score := -INF
+			for a in list:
+				for b in list:
+					if a == b or a["chain"] == b["chain"]:
+						continue
+					var ca: Dictionary = chains[a["chain"]]
+					var cb: Dictionary = chains[b["chain"]]
+					if ca["category"] != cb["category"] and list.size() > 2:
+						continue
+					var da := _dir_at(ca["pts"], a["d"], a["at"] == "start")
+					var db := _dir_at(cb["pts"], b["d"], b["at"] == "start")
+					var score: float = -da.dot(db) + float(RANK[ca["category"]]) # straight on: the two point away from each other
+					if score > best_score:
+						best_score = score
+						best = [a, b]
+			if best.is_empty():
+				continue
+			var a: Dictionary = best[0]
+			var b: Dictionary = best[1]
+			var ca: Dictionary = chains[a["chain"]]
+			var cb: Dictionary = chains[b["chain"]]
+			# orient: ca ends at the node, cb starts at it
+			if a["at"] == "start":
+				_reverse(ca)
+			if b["at"] == "end":
+				_reverse(cb)
+			var La := _plen(ca["pts"])
+			var joined: Array = ca["pts"].duplicate()
+			for q in range(1, cb["pts"].size()):
+				joined.append(cb["pts"][q])
+			ca["pts"] = PackedVector2Array(joined)
+			for nd in cb["nodes"]:
+				ca["nodes"].append({"node": nd["node"], "d": float(nd["d"]) + La})
+			for sg in cb["segs"]:
+				ca["segs"].append({"id": sg["id"], "d0": float(sg["d0"]) + La, "d1": float(sg["d1"]) + La})
+			ca["road"] = "%s+%s" % [ca["road"], cb["road"]]
+			if RANK[cb["category"]] > RANK[ca["category"]]:
+				ca["category"] = cb["category"]
+			chains.remove_at(b["chain"])
+			node_report.append({"node": k, "kind": "joined", "roads": ca["road"]})
+			joining = true
+			break
 	chains = chains.filter(func(c: Dictionary) -> bool: return (c["pts"] as PackedVector2Array).size() >= 2)
 	# 2. junctions: the main road passes through; every other road meeting it ends at its edge.
 	# A minor road that crosses it is split into two roads (a crossroads = two T-junctions). The
@@ -602,6 +613,15 @@ func _radii(pts: PackedVector2Array, cat: String) -> PackedFloat32Array:
 	var r := PackedFloat32Array()
 	r.resize(pts.size())
 	r.fill(RADII[cat])
+	# a hairpin (the road turns back by more than 100 degrees at one point: where a road that
+	# ended at the map's edge is continued by a link back into the map) is a tight bend: with
+	# the class's radius the curve was clamped to the long straights beside it and cut the
+	# corner by hundreds of metres, away from where the link began
+	for i in range(1, pts.size() - 1):
+		var d_in := (pts[i] - pts[i - 1]).normalized()
+		var d_out := (pts[i + 1] - pts[i]).normalized()
+		if d_in.dot(d_out) < cos(deg_to_rad(100.0)):
+			r[i] = minf(r[i], HAIRPIN_RADIUS)
 	return r
 
 

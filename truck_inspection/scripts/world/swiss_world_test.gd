@@ -89,6 +89,8 @@ func checks_master() -> void:
 	await test_map_modes()
 	test_camera()
 	test_shadows_and_wind()
+	test_junction_depth()
+	test_look()
 	test_median_barrier()
 	test_night_light()
 	test_vegetation()
@@ -438,6 +440,108 @@ func test_camera() -> void:
 ## roadside and open-land vegetation; nothing on a road, a paved area, water or a junction's
 ## sight lines; trunks collide near the truck; the rings and the far pictures stay light.
 ## 8 Dec 2026: no road ends in nothing; dynamic shadows of trees and bushes out to 90 m; wind.
+## Where two roads overlap at the same height (a branch running onto another road), their
+## surfaces must not tie in the depth test, or their lines flicker (the player's video, J_N4).
+func test_junction_depth() -> void:
+	var cells := {}
+	for ri in reg.roads.size():
+		var r: RoadPath = reg.roads[ri]
+		for i in r.rows():
+			var p := r.row_pos[i]
+			var key := Vector2i(floori(p.x / 20.0), floori(p.z / 20.0))
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(Vector3i(ri, i, 0))
+	var pairs := {}
+	for key in cells:
+		var here: Array = cells[key]
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var nk := Vector2i(key.x + dx, key.y + dz)
+				if not cells.has(nk):
+					continue
+				for a in here:
+					for b in cells[nk]:
+						if a.x >= b.x:
+							continue
+						var ra: RoadPath = reg.roads[a.x]
+						var rb: RoadPath = reg.roads[b.x]
+						var pa := ra.row_pos[a.y]
+						var pb := rb.row_pos[b.y]
+						var reach := (ra.profile.paved_half_width() + rb.profile.paved_half_width()) * 0.8
+						if absf(pa.y - pb.y) < 0.3 and Vector2(pa.x, pa.z).distance_to(Vector2(pb.x, pb.z)) < reach:
+							pairs[Vector2i(a.x, b.x)] = true
+	var ties := []
+	for pr in pairs:
+		var ra: RoadPath = reg.roads[pr.x]
+		var rb: RoadPath = reg.roads[pr.y]
+		if RoadBuilder.depth_rank(ra) == RoadBuilder.depth_rank(rb):
+			ties.append("%s/%s" % [ra.id, rb.id])
+	info("junction overlaps: %d road pairs" % pairs.size())
+	# every node of the map where roads meet has a 3D road through it (two road ends that stay
+	# apart, or that stop at the edge inset before their node, leave a gap of grass)
+	var unjoined := []
+	for nr in sdef.node_report:
+		if str(nr.get("kind", "")).begins_with("road ends meet") and (nr["roads"] as Array).size() == 2:
+			unjoined.append(str(nr["node"]))
+	var far := []
+	for n in sdef.world.data["nodes"]:
+		if int(n["degree"]) < 2:
+			continue
+		var c := MasterSectorDefinition.to_local(Vector2(float(n["x"]), float(n["z"])))
+		var best := INF
+		for r in reg.roads:
+			for i in range(0, r.rows(), 2):
+				best = minf(best, Vector2(r.row_pos[i].x, r.row_pos[i].z).distance_to(c))
+		if best > 80.0: # a hairpin bend cuts its corner by up to ~60 m; a gap was 120 m and more
+			far.append("%s %.0f m" % [n["name"], best])
+	check("roads: where roads meet on the map, a 3D road runs through (no gap of grass between them)",
+		unjoined.is_empty() and far.is_empty(), "unjoined %s, nodes with no road within 80 m %s" % [unjoined, far])
+	check("junctions: overlapping road surfaces never tie in depth (no flickering lines)",
+		pairs.size() > 0 and ties.is_empty(), "ties %s" % [ties])
+
+
+## The owner's notes of 8 Dec 2026: cloud shadows, darker tree greens, a softer picture.
+func test_look() -> void:
+	var tod: TimeOfDay = wd.tod
+	var hour0 := tod.hour
+	tod.hour = 11.0 # daylight (earlier checks may have left the clock at night: no clouds' shade then)
+	tod._apply(false)
+	var mats := tod.cloud_materials()
+	var missing := 0
+	for m in mats:
+		var sm := m as ShaderMaterial
+		if sm == null or sm.get_shader_parameter("cloud_tex") == null or float(sm.get_shader_parameter("cloud_shadow")) <= 0.0:
+			missing += 1
+	check("cloud shadows: drifting shade on the ground, the roads and the plants in daylight",
+		mats.size() > 20 and missing == 0, "%d materials, %d without clouds, shade %.2f" % [mats.size(), missing, TimeOfDay.CLOUD_SHADE])
+	tod.hour = 22.0
+	tod._apply(false)
+	var night_ok := true
+	for m in mats:
+		if m is ShaderMaterial and float((m as ShaderMaterial).get_shader_parameter("cloud_shadow")) > 0.0:
+			night_ok = false
+	check("cloud shadows: none at night", night_ok)
+	tod.hour = hour0
+	tod._apply(false)
+	var tinted := 0
+	var leaves := 0
+	for m in VegLibrary.materials:
+		var sm := m as ShaderMaterial
+		if sm == null or sm.get_shader_parameter("tree_light") == null or sm.get_shader_parameter("crown_light") == null:
+			continue
+		if float(sm.get_shader_parameter("tree_light")) > 0.5 and float(sm.get_shader_parameter("crown_light")) < 1.0:
+			leaves += 1
+			var t = sm.get_shader_parameter("leaf_tint")
+			if t is Vector3 and t.x < 0.8 and t.y < 0.85 and float(sm.get_shader_parameter("saturation")) <= 1.0:
+				tinted += 1
+	check("trees: darker, less saturated greens on every tree and bush (models and far pictures alike)",
+		leaves > 0 and tinted == leaves and VegLibrary.LEAF_TINT.has("pine") and VegLibrary.LEAF_TINT.has("leafy"), "%d of %d leaf materials" % [tinted, leaves])
+	check("picture: textures a little softer (mipmap bias), soft FSR sharpening on phones",
+		is_equal_approx(main.get_viewport().texture_mipmap_bias, WorldDrive.TEXTURE_MIP_BIAS) and WorldDrive.PHONE_FSR_SHARPNESS >= 1.5,
+		"bias %.2f" % main.get_viewport().texture_mipmap_bias)
+
+
 func test_shadows_and_wind() -> void:
 	var ends := []
 	for n in sdef.world.data["nodes"]:
@@ -985,8 +1089,10 @@ func test_zone_edges() -> void:
 		parts.append("%s leaves towards sector %s (%.0f m from a built road end)" % [c["seg"], c["next_sector"], best])
 	info("zone edge: " + "; ".join(parts))
 	var tunnel_end := ends.any(func(e: Dictionary) -> bool: return e["tunnel"])
-	check("zone edges: every graph road that leaves the zone has a 3D road end (barrier) where it continues into the neighbouring sector",
-		matched == crossings.size() and crossings.size() > 0, "%d graph crossings of the zone edge, %d matched, %d barriers (one inside the A4 tunnel: %s)" % [
+	# (since the links of 8 Dec 2026 no road runs off the map any more: every one is joined to
+	# another inside the zone, so there may be no crossing at all)
+	check("zone edges: every graph road that leaves the zone (none since the links joined them all) has a 3D road end (barrier) there",
+		matched == crossings.size(), "%d graph crossings of the zone edge, %d matched, %d barriers (one inside the A4 tunnel: %s)" % [
 		crossings.size(), matched, ends.size(), tunnel_end])
 
 
@@ -1758,3 +1864,19 @@ func _veg_cam(dir: String, file: String, eye: Vector2, eye_h: float, look: Vecto
 	cam.queue_free()
 	main.camera.current = true
 
+
+
+## Debug pictures around named graph nodes (SPOT_NODES, comma separated; SPOT_DIR the folder):
+## --mtonly=spot_shots. Four views from 35 m away and 18 m up, towards the node.
+func spot_shots() -> void:
+	var dir := OS.get_environment("SPOT_DIR")
+	var names := OS.get_environment("SPOT_NODES").split(",")
+	for n in sdef.world.data["nodes"]:
+		if not names.has(str(n["name"])):
+			continue
+		var c := Vector2(float(n["x"]), float(n["z"]))
+		var h := reg.model.height(c.x, c.y)
+		var dist := float(OS.get_environment("SPOT_DIST")) if OS.get_environment("SPOT_DIST") != "" else 35.0
+		for k in 4:
+			var a := k * PI * 0.5 + 0.4
+			await _cam_shot(dir, "%s_%d.jpg" % [n["name"], k], c + Vector2(cos(a), sin(a)) * dist, h + 18.0, c, h)
