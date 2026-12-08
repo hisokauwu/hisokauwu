@@ -57,6 +57,7 @@ func _run_all() -> void:
 	await test_hill_park()
 	await test_creep_and_idle()
 	await test_acceleration_and_limiter()
+	await test_throttle_levels()
 	await test_braking()
 	await test_reverse()
 	await test_reverse_while_moving()
@@ -713,8 +714,55 @@ func test_acceleration_and_limiter() -> void:
 	check("engine stays below the governor", max_rpm <= truck.config.max_rpm + 60.0, "max %.0f rpm" % max_rpm)
 	check("ASR keeps wheelspin short", max_spin < 3.0 and spin_time < 0.5,
 		"max wheel slip %.2f m/s, %.2f s above 1 m/s in 50 s at full throttle" % [max_spin, spin_time])
-	check("speed limiter holds 90 km/h", v_max > 85.0 and v_max < 91.5, "max %.1f km/h after 35 s" % v_max)
+	# (8 Dec 2026) the limiter is a configurable ceiling (120 km/h): after 35 s of full throttle the
+	# truck is still gaining speed, past the old 90 km/h stop, and never above the ceiling
+	check("full throttle keeps gaining speed past 90 km/h (no stop at 80–90), never above the speed ceiling",
+		v_max > 95.0 and v_max <= truck.config.speed_limit_kmh + 1.5, "max %.1f km/h after 35 s (ceiling %.0f)" % [v_max, truck.config.speed_limit_kmh])
 	truck.throttle_input = 0.0
+
+
+## (8 Dec 2026) More pedal, more pull: from rest in D at 25 %, 50 % and 100 % throttle for 25 s,
+## the speed reached rises with the pedal, every run upshifts in order, the engine stays under the
+## governor, and the gain in the last 5 s is smaller at the higher speeds (air drag).
+func test_throttle_levels() -> void:
+	var d := truck.drivetrain
+	var v25 := []
+	var ok_shift := true
+	var max_rpm := 0.0
+	var detail := []
+	for thr: float in [0.25, 0.5, 1.0]:
+		place(Vector3(0.0, 0.0, -950.0))
+		drive_off()
+		await _seconds(0.5)
+		truck.throttle_input = thr
+		var t := 0.0
+		var dt := 1.0 / Engine.physics_ticks_per_second
+		var gears: Array[int] = []
+		var v10 := 0.0
+		var v20 := 0.0
+		while t < 25.0:
+			await get_tree().physics_frame
+			t += dt
+			if not d.shifting and d.clutch_locked and (gears.is_empty() or gears[-1] != d.gear):
+				gears.append(d.gear)
+			max_rpm = maxf(max_rpm, d.rpm)
+			if v10 == 0.0 and t >= 10.0:
+				v10 = truck.speed_kmh()
+			if v20 == 0.0 and t >= 20.0:
+				v20 = truck.speed_kmh()
+		var v := truck.speed_kmh()
+		for i in range(1, gears.size()):
+			if gears[i] < gears[i - 1]:
+				ok_shift = false
+		if gears.size() < 3:
+			ok_shift = false
+		v25.append(v)
+		detail.append("%d %%: %.0f km/h at 10 s, %.0f at 20 s, %.0f at 25 s, gears %s" % [int(thr * 100.0), v10, v20, v, gears])
+		truck.throttle_input = 0.0
+	print("DRIVETEST: info throttle levels: ", "; ".join(detail))
+	check("more throttle, more speed: 25 % < 50 % < 100 % after 25 s, each upshifting in order, under the governor",
+		v25[0] + 5.0 < v25[1] and v25[1] + 5.0 < v25[2] and ok_shift and max_rpm <= truck.config.max_rpm + 60.0,
+		"; ".join(detail))
 
 
 func test_braking() -> void:
@@ -1663,7 +1711,7 @@ func _m_accel() -> void:
 	drive_off()
 	await _seconds(0.5)
 	truck.throttle_input = 1.0
-	var marks := [30.0, 50.0, 60.0, 80.0, 88.0]
+	var marks := [30.0, 50.0, 60.0, 80.0, 88.0, 100.0]
 	var times := {}
 	var t := 0.0
 	var dt := 1.0 / Engine.physics_ticks_per_second
@@ -2108,10 +2156,10 @@ func test_handling() -> void:
 	await _m_setup()
 	await _m_accel()
 	var t80: float = _mres["t80"]
-	check("0–80 km/h, tractor alone: 18–25 s", t80 >= 18.0 and t80 <= 25.0, "%.1f s (was 12.9 s)" % t80)
+	check("0–80 km/h, tractor alone: 13–20 s (stronger engine, 8 Dec 2026)", t80 >= 13.0 and t80 <= 20.0, "%.1f s (was 20.4 s)" % t80)
 	await _m_top_speed(true)
 	var top: float = _mres["top_limited"]
-	check("speed limiter: top speed on the flat 90 ± 2 km/h", top > 88.0 and top < 92.0, "%.1f km/h" % top)
+	check("top speed on the flat: well above the old 90 km/h, at most the configurable ceiling + 1 km/h", top > 105.0 and top <= truck.config.speed_limit_kmh + 1.0, "%.1f km/h (ceiling %.0f)" % [top, truck.config.speed_limit_kmh])
 	await _m_downhill()
 	check("long 7 % downhill (3.5 km) without the pedals: the retarder holds ≤ 92 km/h",
 		float(_mres["down_max"]) <= 92.0 and float(_mres["down_retarder"]) > 0.1 and float(_mres["down_dist"]) > 3400.0,

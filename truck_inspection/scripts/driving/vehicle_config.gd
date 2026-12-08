@@ -111,10 +111,11 @@ extends Resource
 @export_group("Engine")
 ## rpm -> full-load torque (N·m). Generic heavy diesel curve.
 @export var torque_rpm := PackedFloat32Array([500.0, 800.0, 1000.0, 1400.0, 1700.0, 2000.0, 2200.0])
-## Peak 1800 N·m at 1000 rpm, about 240 kW: 0–80 km/h in about 21 s for the tractor alone (F2
-## measured 12.9 s with 2500 N·m / 400 kW; target 18–25 s). Most of the cut is above 1400 rpm, so
-## pulling away and hill starts keep their low-speed torque.
-@export var torque_nm := PackedFloat32Array([960.0, 1650.0, 1800.0, 1650.0, 1350.0, 1000.0, 0.0])
+## Peak 2200 N·m at 1000 rpm, about 320 kW at 1700 rpm (8 Dec 2026, the owner: acceleration
+## too weak; was 1800 N·m / 242 kW, 0–80 km/h in 20.4 s and only 88 km/h after 23 s): a 13-litre
+## truck diesel's curve. 0–80 km/h about 16 s for the tractor alone; above that the air drag
+## makes every km/h harder to gain.
+@export var torque_nm := PackedFloat32Array([960.0, 1650.0, 2100.0, 2200.0, 1800.0, 1350.0, 0.0])
 @export var idle_rpm := 600.0
 @export var max_rpm := 2100.0 ## governor cut-off
 @export var stall_rpm := 350.0
@@ -127,7 +128,7 @@ extends Resource
 @export var reverse_ratio := 13.0
 @export var final_drive := 2.85
 @export var driveline_efficiency := 0.92
-@export var clutch_max_torque := 2500.0 ## at the gearbox input; ~1.4 × the engine peak, as before (was 3500 with 2500 N·m); pulling away in 1st stays within the jerk limit
+@export var clutch_max_torque := 2700.0 ## at the gearbox input (2500 with the 1800 N·m engine; 3100 gave a 26–31 m/s³ jerk pulling away from rolling backwards); pulling away in 1st stays within the jerk limit
 @export var launch_rpm := 1200.0 ## engine speed the automatic clutch holds while pulling away at full throttle
 @export var shift_time := 0.7 ## torque interruption of an automated truck gearbox (was 0.45 s; 0.9 s nearly stopped the truck on an 8 % hill start)
 @export var auto_up_rpm_light := 1250.0 ## upshift point at light throttle
@@ -161,12 +162,19 @@ extends Resource
 @export_group("Retarder")
 ## Hydraulic transmission retarder on the gearbox output (N·m there; × final drive at the axle).
 ## Automatic downhill speed control with the accelerator released: comes in at
-## speed_limit_kmh + retarder_start_kmh, full retarder_band_kmh higher. 0 = no retarder.
+## retarder_set_kmh + retarder_start_kmh, full retarder_band_kmh higher. 0 = no retarder.
 @export var retarder_torque := 2500.0
+## The downhill speed the retarder holds with the pedals released (it was the speed limit, 90 km/h,
+## before the limit became a separate setting). 0 = the speed limit.
+@export var retarder_set_kmh := 90.0
 @export var retarder_start_kmh := 0.5
 @export var retarder_band_kmh := 2.5
 @export var retarder_response := 0.6 ## s from off to full
 
 @export_group("Limits")
-@export var speed_limit_kmh := 90.0
+## Top-speed ceiling in D (8 Dec 2026, the owner: the truck seemed stuck near 80–90 km/h; the cause
+## was this limiter at 90 km/h, which starts closing the throttle 3 km/h before it). Now a
+## configurable testing ceiling: the engine, gears and air drag decide how fast the truck really
+## goes; set 90 for a European truck's legal limiter.
+@export var speed_limit_kmh := 120.0
 @export var reverse_limit_kmh := 12.0

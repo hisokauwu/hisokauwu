@@ -78,6 +78,7 @@ func checks_master() -> void:
 	await test_spawn_settles()
 	test_sector_edges()
 	await test_surface_loaded()
+	test_terrain_under_roads()
 	await test_drive_highway()
 	await test_drive_to("Zermatt", "S15")
 	test_buildings()
@@ -522,10 +523,14 @@ func test_edge_lines() -> void:
 		var w: float = m.get_shader_parameter("edge_width")
 		var hw: float = m.get_shader_parameter("half_width")
 		var col: Color = m.get_shader_parameter("edge_color")
-		if inset - w * 0.5 < 0.05 or inset + w * 0.5 > 0.45 or w < 0.15 or w > 0.3 or inset > hw * 0.1:
+		if inset - w * 0.5 < 0.03 or inset + w * 0.5 > 0.3 or w < 0.15 or w > 0.3 or inset > hw * 0.1:
 			bad.append("%s inset %.2f width %.2f" % [m.resource_name, inset, w])
 		if minf(col.r, minf(col.g, col.b)) < 0.85 or maxf(col.r, maxf(col.g, col.b)) - minf(col.r, minf(col.g, col.b)) > 0.05:
 			bad.append("%s colour %s" % [m.resource_name, col])
+	# the old lane-edge line is gone from the road shader (one edge line per side)
+	var src := (load("res://materials/world/road.gdshader") as Shader).code
+	if src.contains("band(x, shoulder") or src.contains("2.0 * half_width - shoulder"):
+		bad.append("the old lane-edge line is still drawn")
 	# rows with the edge line on (both sides), per road class; the breaks are junction mouths
 	var classes := {}
 	for r: RoadPath in reg.roads:
@@ -560,7 +565,7 @@ func test_edge_lines() -> void:
 				corner_tris += 1
 	corner_tris /= 3
 	info("edge lines: %d road materials, rows with the line %s, %d junction meshes, %d corner triangles with the line" % [road_mats, ", ".join(share), junctions, corner_tris])
-	check("roads: a continuous white edge line near each outer edge of the asphalt on every road class (inset 0.05-0.45 m, 0.15-0.3 m wide), over 90 % of each class (breaks only at junction mouths), and around the junction corners",
+	check("roads: one continuous white edge line at each outer edge of the asphalt on every road class (all of it 0.03-0.3 m inside the edge, 0.15-0.3 m wide; no second line at the lane edge), over 90 % of each class (breaks only at junction mouths), and around the junction corners",
 		road_mats >= 3 and bad.is_empty() and not low and junctions > 0 and corner_tris >= junctions * 8,
 		"%s; %s" % [bad, ", ".join(share)])
 
@@ -1473,6 +1478,81 @@ func test_surface_loaded() -> void:
 							at = "%s row %d lat %.1f" % [pc.id, i, lat]
 	check("road surface: the collision lies on the road surface of every built piece (no holes, no terrain through it)",
 		rays > 1000 and bad == 0, "%d rays, %d off by > 0.12 m, worst %.2f m at %s; %d rays on another road's mouth (worst %.2f m)" % [rays, bad, worst, at, overlaps, overlap_worst])
+
+
+## Height of the rendered terrain mesh of a tile at local (x, z): the same two triangles per cell
+## as MasterTileTerrain._tile_chunk, on the fine grid (step 1) or the far grid (step 5). NAN off
+## the tile or in a hole.
+static func mesh_height(tt: MasterTileTerrain, x: float, z: float, step: int) -> float:
+	var fx := (x - tt.origin.x) / (tt.spacing * step)
+	var fz := (z - tt.origin.y) / (tt.spacing * step)
+	var cells := (tt.n - 1) / step
+	if fx < 0.0 or fz < 0.0 or fx > cells or fz > cells:
+		return NAN
+	var ci := mini(int(fx), cells - 1)
+	var cj := mini(int(fz), cells - 1)
+	var u := fx - ci
+	var v := fz - cj
+	var i := ci * step
+	var j := cj * step
+	var k00 := j * tt.n + i
+	var k10 := k00 + step
+	var k01 := k00 + step * tt.n
+	var k11 := k01 + step
+	if step == 1 and (tt.hole[k00] or tt.hole[k10] or tt.hole[k01] or tt.hole[k11]):
+		return NAN
+	var hs := tt.heights if step == 1 or tt.far_h.is_empty() else tt.far_h
+	var h00 := hs[k00]
+	var h10 := hs[k10]
+	var h01 := hs[k01]
+	var h11 := hs[k11]
+	if u + v <= 1.0:
+		return h00 + u * (h10 - h00) + v * (h01 - h00)
+	return h11 + (1.0 - u) * (h01 - h11) + (1.0 - v) * (h10 - h11)
+
+
+## (8 Dec 2026, the owner: ground showing through the asphalt) The rendered terrain, near (8 m
+## grid) and far (40 m grid) level, stays under the paved surface of every built road piece. The
+## height comes from the mesh's own triangles, not the collision, so a triangle that rises between
+## its corners is caught too.
+func test_terrain_under_roads() -> void:
+	var pts := 0
+	var over := [0, 0]
+	var worst := [0.0, 0.0]
+	var at := ["", ""]
+	for sct: Vector2i in reg.tiles:
+		var tile: Dictionary = reg.tiles[sct]
+		if not tile["ready"]:
+			continue
+		var tt: MasterTileTerrain = tile["terrain"]
+		for pc: RoadPiece in reg.pieces.get(sct, []):
+			var w := pc.profile.paved_half_width()
+			for i in range(0, pc.rows(), 2):
+				if pc.row_flags[i] & (RoadPath.TUNNEL | RoadPath.BRIDGE):
+					continue
+				for f: float in [-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0]:
+					var p := pc.row_point(i, f * (w - 0.05))
+					var owner: MasterTileTerrain = null
+					for s2: Vector2i in [sct, sct + Vector2i(1, 0), sct + Vector2i(-1, 0), sct + Vector2i(0, 1), sct + Vector2i(0, -1), sct + Vector2i(1, 1), sct + Vector2i(-1, -1), sct + Vector2i(1, -1), sct + Vector2i(-1, 1)]:
+						if reg.tiles.has(s2) and reg.tiles[s2]["ready"] and (reg.tiles[s2]["terrain"] as MasterTileTerrain).rect().has_point(Vector2(p.x, p.z)):
+							owner = reg.tiles[s2]["terrain"]
+							break
+					if owner == null:
+						continue
+					pts += 1
+					for lv in 2:
+						var h := mesh_height(owner, p.x, p.z, 1 if lv == 0 else MasterTileTerrain.TILE_FAR_STEP)
+						if is_nan(h):
+							continue
+						var up := h - p.y
+						if up > -0.02:
+							over[lv] += 1
+							if up > worst[lv]:
+								worst[lv] = up
+								at[lv] = "%s s %.0f lat %.1f" % [pc.id, pc.row_s[i] + pc.s_offset, f * w]
+	info("terrain under roads: %d points; near mesh above the asphalt at %d (worst %.2f m at %s); far mesh at %d (worst %.2f m at %s)" % [pts, over[0], worst[0], at[0], over[1], worst[1], at[1]])
+	check("terrain: the rendered ground (near 8 m and far 40 m meshes) stays under the asphalt of every built road (no ground through the road)",
+		pts > 2000 and over[0] == 0 and over[1] == 0, "%d points; near %d over (worst %.2f m), far %d over (worst %.2f m)" % [pts, over[0], worst[0], over[1], worst[1]])
 
 
 func _not_ready_before() -> int:

@@ -5,9 +5,9 @@
 // COLOR: r = solid centre line (else dashed), g = left edge line, b = right edge line,
 //        a = markings on (0 for lay-bys and unmarked fillets; 0.5 = a junction corner fillet whose
 //        curved outer edge carries the edge line: there UV.x = metres from that edge)
-// Edge lines (8 Dec 2026): a continuous white line along each outer edge of the asphalt, on
-// every road class (centre edge_inset m from the paved edge); where the hard shoulder is wider
-// than 1 m (trunk roads) the line at the lane edge stays as well.
+// Edge lines (8 Dec 2026): one continuous white line along each outer edge of the asphalt, on
+// every road class (centre edge_inset m from the paved edge, all of it on the asphalt). The older
+// line at the lane edge (at `shoulder` from the paved edge) is gone: no road has two edge lines.
 // Divided roads (median_half > 0): a solid line on each side of the median instead of the
 // centre line, and dashed lane dividers between the `lanes` lanes of each direction.
 shader_type spatial;
@@ -49,7 +49,8 @@ void vertex() {
 
 float band(float x, float centre, float w) {
 	float fw = max(fwidth(x), 0.002);
-	return 1.0 - smoothstep(w * 0.5 - fw, w * 0.5 + fw, abs(x - centre));
+	// (the soft border lies inside the line's width: a line drawn at the edge never spreads past it)
+	return 1.0 - smoothstep(w * 0.5 - 2.0 * fw, w * 0.5, abs(x - centre));
 }
 
 void fragment() {
@@ -82,10 +83,8 @@ void fragment() {
 	// dashed dividers between the lanes of one direction
 	float k = clamp(round(lat_m / lane_width), 1.0, max(float(lanes) - 1.0, 1.0));
 	c = max(c, band(lat_m, k * lane_width, line_width) * dash * step(2.0, float(lanes)));
-	// the lane-edge line only where a wide hard shoulder lies outside it
-	float inner = step(1.0, shoulder);
-	float el = max(band(x, shoulder, line_width) * inner, band(x, edge_inset, edge_width)) * step(0.5, COLOR.g);
-	float er = max(band(x, 2.0 * half_width - shoulder, line_width) * inner, band(x, 2.0 * half_width - edge_inset, edge_width)) * step(0.5, COLOR.b);
+	float el = band(x, edge_inset, edge_width) * step(0.5, COLOR.g);
+	float er = band(x, 2.0 * half_width - edge_inset, edge_width) * step(0.5, COLOR.b);
 	float marked = step(0.75, COLOR.a);
 	float fillet = step(0.25, COLOR.a) * (1.0 - marked);
 	el *= marked;

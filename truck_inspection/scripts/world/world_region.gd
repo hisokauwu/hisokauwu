@@ -281,7 +281,9 @@ func add_junction(main: RoadPath, s: float, side: int, branch: RoadPath, at_star
 	var mouth := branch.profile.paved_half_width() + radius + 1.0
 	main.add_span("flat", s - 70.0, s + 70.0)
 	main.add_span("no_verge", s - mouth, s + mouth, side)
-	main.add_span("no_edge", s - mouth, s + mouth, side)
+	# the edge line stops where the corner fillet's curve begins (branch half width + radius), and
+	# the fillet carries it round the corner: no gap, no overlap
+	main.add_span("no_edge", s - mouth + 1.0, s + mouth - 1.0, side)
 	main.add_span("no_guard", s - mouth - 40.0, s + mouth + 40.0, side)
 	if main.profile.median_barrier:
 		main.add_span("median_gap", s - mouth - MEDIAN_GAP_EXTRA, s + mouth + MEDIAN_GAP_EXTRA)

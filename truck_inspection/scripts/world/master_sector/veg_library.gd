@@ -15,7 +15,7 @@ const DIR := "res://data/vegetation/"
 ## levels cross-fade over fade_width(end) m centred on it. trunk: collision radius per metre of
 ## height (0 = no collision).
 ## Distances (measured, docs/informes/2026-12-06_optimizacion_vegetacion_mediana.md): the pines
-## are light (450–600 triangles) and keep their model to 90 m, the lighter copy to 260 m; the
+## are light (450–600 triangles) and keep their model to 90 m, the lighter copy to 200 m (260 m until 8 Dec 2026, round 7: the pine forest's largest cost); the
 ## leafy trees weigh 7 000–42 000 triangles (lighter copy 1 000–5 800), model to 22 m, copy to
 ## 90 m. The pictures end at 2.4 km and are gone (dissolved) by 2.55 km, inside the 2.6 km of
 ## loaded sectors, so no tree appears at the edge of a sector being loaded.
@@ -23,9 +23,9 @@ const DIR := "res://data/vegetation/"
 ## are one unit high, so x the plant's height in metres): pines are stiff, grass bends most.
 const WIND := {"pine": 0.016, "leafy": 0.024, "bush": 0.03, "grass": 0.11}
 const SPECIES := {
-	"pine_a": {"kind": "pine", "h": [13.0, 22.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
-	"pine_b": {"kind": "pine", "h": [12.0, 21.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
-	"pine_c": {"kind": "pine", "h": [11.0, 19.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
+	"pine_a": {"kind": "pine", "h": [13.0, 22.0], "bands": [90.0, 200.0, 2400.0], "trunk": 0.018},
+	"pine_b": {"kind": "pine", "h": [12.0, 21.0], "bands": [90.0, 200.0, 2400.0], "trunk": 0.018},
+	"pine_c": {"kind": "pine", "h": [11.0, 19.0], "bands": [90.0, 200.0, 2400.0], "trunk": 0.018},
 	# the broadleaf trees: the owner's elm (tree_elm.glb, 8 Dec 2026; it replaced the six trees
 	# and the bush of realistic_trees_collection.glb) in three variants: full, mirrored with 88 %
 	# of its leaf cards, and a narrower crown (0.8) for the younger trees. Heights as the trees

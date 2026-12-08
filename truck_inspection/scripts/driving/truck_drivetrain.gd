@@ -34,7 +34,7 @@ var traction_factor := 1.0 ## ASR (anti-slip regulation): 1 = full torque, set b
 ## Transmission retarder, 0..1 of retarder_torque. It works on the gearbox output shaft, so it brakes
 ## the driven wheels through the final drive whatever the clutch does, without wearing the service
 ## brakes. Automatic downhill speed control: with the accelerator released in a forward gear it comes
-## in from speed_limit_kmh + retarder_start_kmh and is full retarder_band_kmh above that.
+## in from retarder_set_kmh + retarder_start_kmh and is full retarder_band_kmh above that.
 var retarder := 0.0
 ## Direction change in progress: -1 = R selected while rolling forward, +1 = D selected while
 ## rolling backward, 0 = none. Neutral is held and the service brakes are applied
@@ -312,7 +312,8 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 func _retarder_wheel_torque(dt: float, speed_ms: float) -> float:
 	var want := 0.0
 	if c.retarder_torque > 0.0 and gear > 0 and selector == "D" and throttle < 0.05 and speed_ms > 1.0:
-		var over := speed_ms * 3.6 - (c.speed_limit_kmh + c.retarder_start_kmh)
+		var set_kmh := c.retarder_set_kmh if c.retarder_set_kmh > 0.0 else c.speed_limit_kmh
+		var over := speed_ms * 3.6 - (set_kmh + c.retarder_start_kmh)
 		want = clampf(over / maxf(c.retarder_band_kmh, 0.1), 0.0, 1.0)
 	retarder = move_toward(retarder, want, dt / maxf(c.retarder_response, 0.01))
 	if retarder <= 0.0:

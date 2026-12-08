@@ -347,16 +347,33 @@ func build_rows() -> void:
 	var dirs := PackedVector2Array()
 	dirs.resize(count)
 	var hint := PackedInt32Array([0])
+	# (8 Dec 2026, loading time) eval_xz inline: the element found from the previous row, no
+	# temporary array per row
+	var e := 0
+	var ne := _el_s0.size()
 	for i in count:
 		var s := step * i
 		if closed and i == n:
 			s = 0.0
-		var ev := eval_xz(s)
-		var p: Vector2 = ev[0]
+		var sc := clampf(fposmod(s, length) if closed else s, 0.0, length)
+		if sc < _el_s0[e]:
+			e = _element_at(sc)
+		while e < ne - 1 and _el_s0[e + 1] <= sc:
+			e += 1
+		var t := sc - _el_s0[e]
+		var p: Vector2
+		if _el_type[e] == 0:
+			p = _el_a[e] + _el_b[e] * t
+			dirs[i] = _el_b[e]
+			row_curv[i] = 0.0
+		else:
+			var rad := _el_r[e]
+			var rv := _el_b[e].rotated(t / rad * _el_sgn[e])
+			p = _el_a[e] + rv
+			dirs[i] = Vector2(-rv.y, rv.x).normalized() * _el_sgn[e]
+			row_curv[i] = _el_turn[e] / rad
 		row_s[i] = step * i
 		row_pos[i] = Vector3(p.x, _height_seq(s, hint), p.y)
-		dirs[i] = ev[1]
-		row_curv[i] = ev[2]
 	# flags: each span ORs its bits into the rows it covers (rows found from s; the same rows as
 	# in_span(row_s[i], span) gives, without testing every span on every row)
 	row_flags.fill(0)
@@ -399,17 +416,31 @@ func build_rows() -> void:
 	# no-passing zones: tight curves, extended 60 m before and after
 	var tight := 1.0 / profile.no_passing_radius
 	var ext := int(60.0 / step)
-	var solid := PackedByteArray()
-	solid.resize(count)
-	for i in count:
-		if absf(row_curv[i]) > tight:
-			for j in range(i - ext, i + ext + 1):
-				var jj := _wrap_row(j, count)
-				if jj >= 0:
-					solid[jj] = 1
-	for i in count:
-		if solid[i]:
-			row_flags[i] |= SOLID_CENTER
+	if closed:
+		var solid := PackedByteArray()
+		solid.resize(count)
+		for i in count:
+			if absf(row_curv[i]) > tight:
+				for j in range(i - ext, i + ext + 1):
+					var jj := _wrap_row(j, count)
+					if jj >= 0:
+						solid[jj] = 1
+		for i in count:
+			if solid[i]:
+				row_flags[i] |= SOLID_CENTER
+	else:
+		# (8 Dec 2026, loading time) one pass: a running count of the tight rows within ±ext
+		var diff := PackedInt32Array()
+		diff.resize(count + 1)
+		for i in count:
+			if absf(row_curv[i]) > tight:
+				diff[maxi(i - ext, 0)] += 1
+				diff[mini(i + ext + 1, count)] -= 1
+		var run := 0
+		for i in count:
+			run += diff[i]
+			if run > 0:
+				row_flags[i] |= SOLID_CENTER
 	# superelevation: from curvature, smoothed over ±30 m, zero on flat spans (eroded, then smoothed)
 	var raw := PackedFloat32Array()
 	raw.resize(count)
@@ -456,6 +487,17 @@ func _smooth(a: PackedFloat32Array, half: int) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var count := a.size()
 	out.resize(count)
+	if not closed:
+		# (8 Dec 2026, loading time) the same window mean from prefix sums: one pass, not 2·half+1
+		var pre := PackedFloat64Array()
+		pre.resize(count + 1)
+		for i in count:
+			pre[i + 1] = pre[i] + a[i]
+		for i in count:
+			var j0 := maxi(i - half, 0)
+			var j1 := mini(i + half, count - 1)
+			out[i] = (pre[j1 + 1] - pre[j0]) / (j1 - j0 + 1)
+		return out
 	for i in count:
 		var sum := 0.0
 		var cnt := 0
@@ -472,6 +514,25 @@ func _erode(a: PackedFloat32Array, half: int) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	var count := a.size()
 	out.resize(count)
+	if not closed:
+		# (8 Dec 2026, loading time) window minimum in one pass (a monotonic queue of indices)
+		var q := PackedInt32Array()
+		q.resize(count)
+		var qh := 0
+		var qt := 0
+		var nxt := 0
+		for i in count:
+			var hi := mini(i + half, count - 1)
+			while nxt <= hi:
+				while qt > qh and a[q[qt - 1]] >= a[nxt]:
+					qt -= 1
+				q[qt] = nxt
+				qt += 1
+				nxt += 1
+			while q[qh] < i - half:
+				qh += 1
+			out[i] = minf(1.0, a[q[qh]])
+		return out
 	for i in count:
 		var v := 1.0
 		for j in range(i - half, i + half + 1):
@@ -526,11 +587,25 @@ func nearest(p: Vector3) -> Vector2:
 	var best := INF
 	var bi := 0
 	var count := row_s.size()
-	for i in count:
-		var d := Vector2(row_pos[i].x - p.x, row_pos[i].z - p.z).length_squared()
-		if d < best:
-			best = d
-			bi = i
+	# (8 Dec 2026, loading time) rows in blocks of 16: a row is never farther from the first row
+	# of its block than the distance along the road between them, so a block whose first row is
+	# farther than the best so far plus that length cannot hold a nearer row and is skipped. The
+	# same row is found as by testing every row.
+	var i := 0
+	var best_d := INF
+	while i < count:
+		var e := mini(i + 16, count)
+		var d0 := Vector2(row_pos[i].x - p.x, row_pos[i].z - p.z).length()
+		if d0 - (row_s[e - 1] - row_s[i]) > best_d:
+			i = e
+			continue
+		for k in range(i, e):
+			var d := Vector2(row_pos[k].x - p.x, row_pos[k].z - p.z).length_squared()
+			if d < best:
+				best = d
+				bi = k
+		best_d = sqrt(best)
+		i = e
 	var best_s := row_s[bi]
 	var best_lat := 0.0
 	best = INF

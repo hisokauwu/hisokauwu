@@ -27,6 +27,7 @@ var minimap: WorldMinimap
 var full_map: WorldFullMap
 var dust: WheelDust
 var build_ms := 0.0
+var playable_ms := 0.0 ## program start -> the loading screen closes (the truck can drive)
 var start_ms := 0.0 ## sectors around the spawn, built before the truck is placed
 var frame_ms := PackedFloat32Array() ## main-thread stream() time per frame while driving
 var streaming := true
@@ -38,6 +39,9 @@ var _bar: ProgressBar
 
 func _ready() -> void:
 	_show_loading()
+	# (8 Dec 2026, loading time) the truck scene loads on a background thread while the roads
+	# are laid out on this one
+	ResourceLoader.load_threaded_request(DRIVING_SCENE, "PackedScene", true)
 	var args := OS.get_cmdline_user_args()
 	var t0 := Time.get_ticks_msec()
 	mregion = MasterSectorRegion.new()
@@ -75,7 +79,9 @@ func _ready() -> void:
 	start_ms = Time.get_ticks_msec() - t1
 	print("WORLD: built %s in %.0f ms (static), start sectors %.0f ms (%d)" % [mregion.def.id, build_ms, start_ms, wanted.size()])
 	remove_child(mregion)
-	var packed: PackedScene = load(DRIVING_SCENE)
+	var packed := ResourceLoader.load_threaded_get(DRIVING_SCENE) as PackedScene
+	if packed == null:
+		packed = load(DRIVING_SCENE)
 	driving = packed.instantiate()
 	var track := driving.get_node_or_null("TestTrack")
 	if track:
@@ -121,6 +127,8 @@ func _ready() -> void:
 	add_child(recovery)
 	recovery.setup(driving, mregion)
 	_loading.queue_free()
+	playable_ms = Time.get_ticks_msec()
+	print("WORLD: playable %.1f s after the start of the program" % (playable_ms / 1000.0))
 	var testing := "--worldtest" in args
 	for a in args:
 		if a.begins_with("--worldshots=") or a.begins_with("--vegshots=") or a.begins_with("--medianshots=") or a.begins_with("--mtonly="):

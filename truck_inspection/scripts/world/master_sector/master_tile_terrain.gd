@@ -25,6 +25,7 @@ var town: TownLayout = null ## town streets and plots, planned on the worker thr
 var veg: VegSector = null ## the vegetation of the sector, planned on the worker thread after the town
 var town_ms := 0.0
 var veg_ms := 0.0
+var far_h := PackedFloat32Array() ## heights of the far (40 m) mesh: lowered near the roads (_far_heights)
 var _meshes := [] ## [near MeshData, far MeshData, centre] per chunk, made in compute()
 
 
@@ -81,6 +82,7 @@ func compute(model: MasterTerrainModel, roads: Array, areas: Array) -> void:
 	for road: RoadPath in roads:
 		if not RoadBuilder.tunnel_ranges(road).is_empty():
 			cut_portals(road)
+	_far_heights()
 	var chunks := (n - 1) / TILE_CHUNK
 	for cj in chunks:
 		for ci in chunks:
@@ -91,6 +93,50 @@ func compute(model: MasterTerrainModel, roads: Array, areas: Array) -> void:
 	_ceiling = PackedFloat32Array()
 	_floor = PackedFloat32Array()
 	compute_ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## (8 Dec 2026, the owner: green ground crossing the roads in the distance) The far mesh's 40 m
+## triangles cut the corners of the 8 m ground, and where a road runs in a cut they rose up to 4 m
+## over the asphalt. Near the roads (a 40 m cell holding a vertex the roads reshaped) each far
+## vertex takes the lowest height of the 8 m vertices in the four cells around it: every point of
+## a far triangle is then at or under the 8 m ground, which is under the road. Elsewhere (hills,
+## mountains) the far mesh keeps its heights.
+func _far_heights() -> void:
+	far_h = heights.duplicate()
+	var st := TILE_FAR_STEP
+	var cells := (n - 1) / st
+	var shaped := PackedByteArray()
+	shaped.resize(cells * cells)
+	var cell_min := PackedFloat32Array()
+	cell_min.resize(cells * cells)
+	for cj in cells:
+		for ci in cells:
+			var lo := INF
+			var any := false
+			for j in range(cj * st, cj * st + st + 1):
+				for i in range(ci * st, ci * st + st + 1):
+					var k := j * n + i
+					lo = minf(lo, heights[k])
+					if absf(heights[k] - natural[k]) > 0.05:
+						any = true
+			cell_min[cj * cells + ci] = lo
+			shaped[cj * cells + ci] = 1 if any else 0
+	for vj in cells + 1:
+		for vi in cells + 1:
+			var lo := INF
+			var near := false
+			for dj in [-1, 0]:
+				for di in [-1, 0]:
+					var ci: int = vi + di
+					var cj: int = vj + dj
+					if ci < 0 or cj < 0 or ci >= cells or cj >= cells:
+						continue
+					if shaped[cj * cells + ci]:
+						near = true
+					lo = minf(lo, cell_min[cj * cells + ci])
+			if near:
+				var k := vj * st * n + vi * st
+				far_h[k] = minf(far_h[k], lo)
 
 
 ## Fills the vertices between the even ones (sampled) by linear / bilinear interpolation.
@@ -196,7 +242,7 @@ func _tile_chunk(ci: int, cj: int, step: int, skirts: bool) -> MeshData:
 			var i := i0 + a * step
 			var j := j0 + b * step
 			var k := j * n + i
-			var p := Vector3(origin.x + i * spacing, heights[k], origin.y + j * spacing)
+			var p := Vector3(origin.x + i * spacing, heights[k] if step == 1 or far_h.is_empty() else far_h[k], origin.y + j * spacing)
 			# uv in master metres (seamless texture across sectors)
 			md.add_vertex(p, _normal(i, j), Vector2(p.x + master_origin.x, p.z + master_origin.y),
 				Color(dirt[k], forest[k], wet[k], 1.0 - field[k] * (1.0 - dirt[k])))

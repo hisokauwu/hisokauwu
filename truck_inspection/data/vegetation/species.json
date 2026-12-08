@@ -16,7 +16,7 @@
     "source": "tree_elm.glb: Tree Elm",
     "surfaces": 2,
     "tris_lod0": 8152,
-    "tris_lod1": 2384,
+    "tris_lod1": 1188,
     "width": 1.01916813850403
   },
   "elm_b": {
@@ -36,7 +36,7 @@
     "source": "tree_elm.glb: Tree Elm (mirrored), 88 % of the leaf cards",
     "surfaces": 2,
     "tris_lod0": 7524,
-    "tris_lod1": 2290,
+    "tris_lod1": 1164,
     "width": 1.01916813850403
   },
   "elm_c": {
@@ -56,7 +56,7 @@
     "source": "tree_elm.glb: Tree Elm, 92 % of the leaf cards, crown x0.80",
     "surfaces": 2,
     "tris_lod0": 9844,
-    "tris_lod1": 2230,
+    "tris_lod1": 978,
     "width": 1.01916813850403
   },
   "grass_a": {

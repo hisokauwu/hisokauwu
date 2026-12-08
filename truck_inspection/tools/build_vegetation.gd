@@ -28,7 +28,7 @@ const ELMS := [["elm_a", false, 1.0, 1.0], ["elm_b", true, 0.88, 1.0], ["elm_c",
 ## (their open ends are kept), it stops near 7 600 triangles. The thinnest pieces are dropped
 ## first (twigs inside the crown, hidden by the leaf cards): thinner than 3 cm in the near
 ## model, thinner than 9 cm in the lighter copy (the trunk is 48 cm thick, the main limbs 11-40 cm).
-const ELM_TWIG_M := [0.03, 0.09]
+const ELM_TWIG_M := [0.03, 0.14]
 ## the elm's bark and branches in its near model, simplified (meshoptimizer) to about this many
 ## triangles: the full 34 096 cost more than its leaves and a pine wood together, and from the
 ## road the simplified branches look the same
@@ -56,7 +56,7 @@ const ATLAS_COLS := 4
 
 ## leaf share kept in LOD1 and the branch triangle budget, per species kind
 ## (leafy: the elm has few, large leaf cards: a quarter of them, larger, keep its crown full)
-const LOD1 := {"pine": [0.3, 200], "leafy": [0.25, 600], "bush": [0.08, 400], "plant": [0.25, 300], "grass": [1.0, 100]}
+const LOD1 := {"pine": [0.3, 200], "leafy": [0.15, 400], "bush": [0.08, 400], "plant": [0.25, 300], "grass": [1.0, 100]}
 
 var species := [] ## [{id, kind, parts: [[MeshInstance3D, Transform3D]], ...}]
 var info := {}
