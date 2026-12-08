@@ -68,7 +68,8 @@ static func profile_for(category: String) -> RoadProfile:
 	match category:
 		"highway":
 			p = RoadProfile.highway()
-			p.lane_width = 4.0 # 23.2 m paved (was 21.8)
+			# (already 21.8 m wide: kept; 4 m lanes made the cut slopes of the wide branches'
+			# starting curves sweep over their paved edge)
 			p.median_barrier = false
 		"main":
 			p = RoadProfile.main_road()

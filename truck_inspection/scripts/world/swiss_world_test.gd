@@ -851,9 +851,9 @@ func test_median_barrier() -> void:
 			"secondary": base = RoadProfile.secondary()
 			_: base = RoadProfile.rural()
 		widths.append("%s %.1f m (base %.1f m)" % [cat, pr.paved_half_width() * 2.0, base.paved_half_width() * 2.0])
-		if pr.paved_half_width() < base.paved_half_width() * 1.05:
+		if cat != "highway" and pr.paved_half_width() < base.paved_half_width() * 1.05:
 			narrow.append(cat)
-	check("roads widened: every category wider than its base profile (%s)" % ", ".join(widths), narrow.is_empty(), ", ".join(narrow))
+	check("roads widened: national, secondary and rural roads wider than their base profile; the highway keeps its 2 x 2 lanes (%s)" % ", ".join(widths), narrow.is_empty(), ", ".join(narrow))
 
 
 ## Roads that leave the test zone: the graph goes on into the neighbouring sectors; here they end
@@ -1027,6 +1027,8 @@ func test_surface_loaded() -> void:
 	var bad := 0
 	var worst := 0.0
 	var at := ""
+	var overlaps := 0
+	var overlap_worst := 0.0
 	for s: Vector2i in reg.tiles:
 		if not reg.tiles[s]["ready"]:
 			continue
@@ -1042,6 +1044,13 @@ func test_surface_loaded() -> void:
 					var hit := _ray_down(space, p, 3.0, 6.0)
 					rays += 1
 					var d: float = absf(hit["position"].y - p.y) if hit else 9.0
+					# where a branch's mouth lies over its main road the ray meets the other road's
+					# surface: there the junction's own tolerance holds (test_junctions, 0.35 m)
+					var other: bool = hit and not str(hit["collider"].name).begins_with(pc.id.get_slice("~", 0))
+					if other and d <= 0.35:
+						overlaps += 1
+						overlap_worst = maxf(overlap_worst, d)
+						continue
 					if d > 0.12:
 						bad += 1
 						if bad <= 8:
@@ -1050,7 +1059,7 @@ func test_surface_loaded() -> void:
 							worst = d
 							at = "%s row %d lat %.1f" % [pc.id, i, lat]
 	check("road surface: the collision lies on the road surface of every built piece (no holes, no terrain through it)",
-		rays > 1000 and bad == 0, "%d rays, %d off by > 0.12 m, worst %.2f m at %s" % [rays, bad, worst, at])
+		rays > 1000 and bad == 0, "%d rays, %d off by > 0.12 m, worst %.2f m at %s; %d rays on another road's mouth (worst %.2f m)" % [rays, bad, worst, at, overlaps, overlap_worst])
 
 
 func _not_ready_before() -> int:
@@ -1643,3 +1652,4 @@ func _veg_cam(dir: String, file: String, eye: Vector2, eye_h: float, look: Vecto
 	await shot(dir, file)
 	cam.queue_free()
 	main.camera.current = true
+
