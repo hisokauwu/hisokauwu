@@ -141,7 +141,10 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 			var rh := _horizontal(road.row_right[i]) * side
 			var outer := edge + rh * vw - Vector3(0, p.verge_drop, 0)
 			var pts := [edge, edge + rh * 1.0 - Vector3(0, 0.06, 0), outer, _verge_batter_foot(road, i, side, outer, rh)]
-			var dirt := [1.0, 0.85, 0.35, 0.0]
+			# a thin strip of gravel at the asphalt, then the terrain's own ground: the verge used to
+			# be dirt over half its width and darkened (COLOR.b) all over, a band of another colour
+			# along every road (the owner's picture, 8 Dec 2026: "ese borde verde ... se ve feo")
+			var dirt := [0.9, 0.2, 0.0, 0.0]
 			if side < 0:
 				pts.reverse()
 				dirt.reverse()
@@ -156,7 +159,7 @@ func _build_chunk(road: RoadPath, r0: int, r1: int, parent: Node3D, index: int) 
 				var nrm := ((b3 - a3).normalized()).cross(tan).normalized()
 				if nrm.y < 0.0:
 					nrm = -nrm
-				verge.add_vertex(pts[q], nrm, Vector2.ZERO, Color(dirt[q], 0.0, 0.0, 1.0))
+				verge.add_vertex(pts[q], nrm, Vector2.ZERO, Color(dirt[q], 0.0, 0.0, 0.0))
 		# Also under junction mouths and lay-bys (no_verge): there the branch, the fillets or the
 		# paved area lie at road height above this falling verge and hide it, and beyond their ends
 		# it closes the 0.6 m drop the bare paved edge used to leave. Not on bridges or in tunnels.

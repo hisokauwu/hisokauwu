@@ -26,9 +26,10 @@ uniform float tree_light = 0.0;
 uniform float crown_light = 0.0; // normal bent towards the sky by this much (trees)
 uniform float saturation = 1.0; // colour of the texture kept (VegLibrary.SATURATION)
 uniform vec3 leaf_tint = vec3(1.0); // darker, deeper green of the leaves (VegLibrary.LEAF_TINT)
-uniform float wrap = 0.5;
+uniform float wrap = 0.35; // (0.5 until 8 Dec 2026: crowns looked flat, lit the same all round)
 uniform float translucency = 0.22; // light through the leaves from behind (was 0.35: crowns glowed light green against the sun)
-uniform float crown_ao = 0.45; // sky light at the foot of the crown: 1 - crown_ao
+uniform float crown_ao = 0.55; // sky light at the foot of the crown: 1 - crown_ao
+uniform float crown_round = 0.0; // leaf normals turned this much towards the crown's rounded shape (trees, bushes)
 // Wind (8 Dec 2026): the plant bends with the wind, more towards its top (the models are one unit
 // high: VERTEX.y 0 at the foot, 1 at the top), in gusts that travel across the land; leaf cards
 // also flutter a little on their own. In model units, so a tall tree sways more than a bush.
@@ -42,6 +43,7 @@ varying vec2 v_k; // keep fading in / fading out
 varying flat float v_tri; // random per triangle (leaf card): the cross-fade
 varying float v_inst; // random per instance: the cross-fade of trunks and branches
 varying float v_h; // height in the model (0 foot, 1 top)
+varying vec3 v_crown; // view-space normal of the crown as one rounded mass (crown_round)
 
 #include "res://materials/world/veg_dither.gdshaderinc"
 
@@ -53,6 +55,11 @@ void vertex() {
 	v_tri = veg_hash(VERTEX * 97.0 + o);
 	v_inst = veg_hash(o * 1.37);
 	v_h = clamp(VERTEX.y, 0.0, 1.0);
+	// the crown as one rounded volume around its middle (models are 1 high, crowns about half as
+	// wide as tall): the side towards the sun lit, the far side and the underside in shade
+	vec3 cn = VERTEX - vec3(0.0, 0.62, 0.0);
+	cn.y *= 0.6;
+	v_crown = normalize((MODELVIEW_MATRIX * vec4(cn, 0.0)).xyz);
 	// wind: a gust wave crossing the land (about 60 m long, at 7 m/s), the plant's own rocking and
 	// the leaves' flutter; bent mostly downwind, with a little side to side
 	float ph = v_inst * 6.2831;

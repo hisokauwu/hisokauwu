@@ -26,7 +26,7 @@ const FAR_CHUNKS := VegSector.CHUNKS * VegSector.CHUNKS
 const SLACK := 20.0 ## the rings are cut out again when the truck has moved this far
 const QUADS := 4 ## ring nodes per species and level: one per quadrant around the truck
 const GRASS_CELL := 16.0
-const GRASS_R := 55.0
+const GRASS_R := 78.0 ## (was 55: the owner wants the grass to show further, 8 Dec 2026)
 const COLLIDE_R := 45.0
 const MAX_TRUNKS := 160
 const NEW_TRUNKS := 32 ## at most this many trunk shapes moved per ring rebuild (nearest first)
@@ -92,7 +92,9 @@ func _init() -> void:
 				# leaf cards do not shimmer. The wind moves the shadows with the plants. The grass
 				# clumps (thousands of small cards near the road) do not cast: the shadow pass over
 				# them would cost more than it shows, on a phone that already runs warm.
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "grass" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				# (bushes and plants: only their near level; their far one is small and many)
+				var casts := kind in ["pine", "leafy"] or (kind in ["bush", "plant"] and lod == 0)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				add_child(mi)
 				quads.append(mi)
 			pair[lod] = quads
@@ -495,7 +497,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 	var biome := FastNoiseLite.new()
 	biome.seed = 1913
 	biome.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	biome.frequency = 1.0 / 6000.0 # regions several km across
+	biome.frequency = 1.0 / 8000.0 # zones 3-6 km across: pine woods and leafy woods take turns along the roads
 	biome.fractal_octaves = 3
 	var clump := FastNoiseLite.new()
 	clump.seed = 77
@@ -543,14 +545,12 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 			var no_trees := blk == 2 or v.mask[k] == 2 or rd < TREE_CLEAR
 			var remote := t.terrain_model != null and t.terrain_model.road_distance(mx, mz) > REMOTE_ROAD_DIST
 			# the region: pines / leafy / mixed
-			# Swiss heights: leafy and mixed woods on the low valley floors (350-900 m), mixed on the
-			# lower slopes, spruce and pine above about 1 300 m up to the tree line
-			var score := biome.get_noise_2d(mx, mz) * 2.4 + clampf((hgt - 750.0) / 420.0, -0.4, 1.4) - (0.9 if riparian else 0.0)
-			var region := "mixed"
-			if score > 0.22 or hgt > 1300.0:
-				region = "pine"
-			elif score < -0.22:
-				region = "leafy"
+			# Swiss heights: big zones of pine woods and of leafy woods, chosen by a slow noise and
+			# a little by height; only spruce and pine above 1 500 m up to the tree line
+			var score := biome.get_noise_2d(mx, mz) * 3.0 + clampf((hgt - 900.0) / 900.0, -0.3, 0.5)
+			# zones of pines and zones of leafy trees, not the two mixed (the owner, 8 Dec 2026: "los
+			# pinos no los coloques donde están los árboles, divídelos por zonas")
+			var region := "pine" if score > 0.0 or hgt > 1500.0 else "leafy"
 			# how likely a tree stands at this vertex, and what kind of place it is
 			var p_tree := 0.0
 			var p_bush := 0.03
@@ -560,7 +560,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 				place = "park"
 				p_tree = 0.05 + maxf(cl, 0.0) * 0.25
 				p_bush = 0.1
-				region = "leafy" if region != "pine" else "mixed"
+				region = "leafy"
 			elif f >= 0.25:
 				place = region
 				p_tree = clampf(0.5 + f * 0.45, 0.0, 0.93)
@@ -568,8 +568,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 			elif riparian:
 				place = "riparian"
 				p_tree = 0.5
-				p_bush = 0.16
-				region = "leafy"
+				p_bush = 0.16 # the river banks keep their zone's trees (spruce by alpine streams)
 			elif fld >= 0.5:
 				place = "open"
 				p_tree = 0.008

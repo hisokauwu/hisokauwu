@@ -90,6 +90,7 @@ func _ready() -> void:
 	_brighter_headlights()
 	_world_shadows(driving.get_node("Sun") as DirectionalLight3D)
 	_phone_render_scale()
+	_realistic_grade(driving.get_node("WorldEnvironment") as WorldEnvironment)
 	tod = TimeOfDay.new()
 	tod.name = "TimeOfDay"
 	add_child(tod)
@@ -188,14 +189,42 @@ func _brighter_headlights() -> void:
 ## left as they are in the scene; this is set at runtime for the world only.
 const SHADOW_DISTANCE := 90.0
 const SHADOW_SPLIT := 0.25
+## On phones the shadow reaches 60 m (the frame rate fell to 15 FPS in the forests, 8 Dec 2026:
+## every tree within the shadow's reach is drawn a second time, into the shadow map)
+const PHONE_SHADOW_DISTANCE := 60.0
+const PHONE_SHADOW_SPLIT := 0.33
+
+
+## A more natural picture for the world (8 Dec 2026: "hazlo más realista por filtros realistas"):
+## AgX instead of Filmic (closer to a camera: bright skies and sunlit leaves keep their colour
+## instead of turning yellow-white, darks stay soft), then a light grade: a little more contrast,
+## a little less saturation (the greens were too vivid). On a copy of the driving scene's
+## Environment, so the scene itself is left as it is.
+const GRADE_EXPOSURE := 1.15 ## AgX is darker than Filmic at the same light
+const GRADE_CONTRAST := 1.08
+const GRADE_SATURATION := 0.9
+
+
+func _realistic_grade(we: WorldEnvironment) -> void:
+	if we == null or we.environment == null:
+		return
+	var env := we.environment.duplicate() as Environment
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = GRADE_EXPOSURE
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = GRADE_CONTRAST
+	env.adjustment_saturation = GRADE_SATURATION
+	we.environment = env
 
 
 func _world_shadows(sun: DirectionalLight3D) -> void:
 	if sun == null:
 		return
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = SHADOW_DISTANCE
-	sun.directional_shadow_split_1 = SHADOW_SPLIT
+	var phone := OS.has_feature("mobile")
+	sun.directional_shadow_max_distance = PHONE_SHADOW_DISTANCE if phone else SHADOW_DISTANCE
+	sun.directional_shadow_split_1 = PHONE_SHADOW_SPLIT if phone else SHADOW_SPLIT
 	sun.directional_shadow_fade_start = 0.75
 	sun.directional_shadow_blend_splits = false
 
@@ -204,7 +233,7 @@ func _world_shadows(sun: DirectionalLight3D) -> void:
 ## phones and scaled up with AMD FSR 1 (sharpened), the HUD and the menus stay at full resolution.
 ## On a 2800 x 1260 screen that is about 44 % fewer pixels to shade every frame, which pays for the
 ## longer shadows and the wind with room to spare. The frame cap stays at 30 FPS.
-const PHONE_RENDER_SCALE := 0.75
+const PHONE_RENDER_SCALE := 0.7 ## (0.75 until 8 Dec 2026: the forests fell to 15 FPS)
 
 
 ## The picture looked over-sharp (8 Dec 2026: "la hierba, los árboles se ven con mucha nitidez":

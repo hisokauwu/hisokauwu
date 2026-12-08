@@ -25,7 +25,9 @@ void fragment() {
 	if (tree_light > 0.5) {
 		// the leaf cards' own normals point every way: bent towards the sky, both sides alike
 		NORMAL = normalize(NORMAL * (FRONT_FACING ? 1.0 : -1.0) + (VIEW_MATRIX * vec4(0.0, crown_light, 0.0, 0.0)).xyz);
+		// (trees and bushes) the crown's rounded volume: a lit side and a shaded side, like a real tree
+		NORMAL = normalize(mix(NORMAL, v_crown, crown_round));
 		AO = mix(1.0 - crown_ao, 1.0, v_h);
-		AO_LIGHT_AFFECT = 0.0;
+		AO_LIGHT_AFFECT = crown_round * 0.5; // the lower crown also a little darker in the sun
 	}
 }

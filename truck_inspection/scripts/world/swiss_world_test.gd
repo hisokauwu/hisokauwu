@@ -264,6 +264,12 @@ func test_map_modes() -> void:
 	fm.close()
 	check("routes map: opened from the pause menu, see-through (background alpha %.2f), roads only, road numbers along the roads (%d labels: %s)" % [WorldFullMap.C_BG_ROUTES.a, labels, ", ".join(sample)],
 		has_items and routes_ok and labels > 20, "menu items %s, open %s" % [has_items, routes_ok])
+	# a tap on the minimap opens the routes map (the owner's ask, 8 Dec 2026)
+	wd.minimap.full_map_requested.emit()
+	await _frames(4)
+	var tap_routes := fm.is_open and fm.mode == "routes" and bool(fm._content.get("routes_only"))
+	fm.close()
+	check("minimap: a tap on it opens the routes map", tap_routes, "mode %s" % fm.mode)
 	fm.open_mode("full")
 	await _frames(4)
 	var full_ok := fm.mode == "full" and not bool(fm._content.get("routes_only"))
@@ -533,10 +539,16 @@ func test_look() -> void:
 		if float(sm.get_shader_parameter("tree_light")) > 0.5 and float(sm.get_shader_parameter("crown_light")) < 1.0:
 			leaves += 1
 			var t = sm.get_shader_parameter("leaf_tint")
-			if t is Vector3 and t.x < 0.8 and t.y < 0.85 and float(sm.get_shader_parameter("saturation")) <= 1.0:
+			if t is Vector3 and t.x < 0.8 and t.y < 0.85 and float(sm.get_shader_parameter("saturation")) <= 1.0 and float(sm.get_shader_parameter("crown_round")) > 0.3:
 				tinted += 1
-	check("trees: darker, less saturated greens on every tree and bush (models and far pictures alike)",
+	check("trees: darker, less saturated greens and a rounded crown (sunlit and shaded side) on every tree and bush",
 		leaves > 0 and tinted == leaves and VegLibrary.LEAF_TINT.has("pine") and VegLibrary.LEAF_TINT.has("leafy"), "%d of %d leaf materials" % [tinted, leaves])
+	var env := (main.get_node("WorldEnvironment") as WorldEnvironment).environment
+	check("picture: the world's realistic grade (AgX tonemap, a little more contrast, a little less saturation)",
+		env.tonemap_mode == Environment.TONE_MAPPER_AGX and env.adjustment_enabled and env.adjustment_contrast > 1.0 and env.adjustment_saturation < 1.0,
+		"tonemap %d, contrast %.2f, saturation %.2f" % [env.tonemap_mode, env.adjustment_contrast, env.adjustment_saturation])
+	check("grass: clumps out to %.0f m around the truck (drawn to %.0f m)" % [MasterVegetation.GRASS_R, float(VegLibrary.SPECIES["grass_a"]["bands"][0])],
+		MasterVegetation.GRASS_R >= 75.0 and float(VegLibrary.SPECIES["grass_a"]["bands"][0]) >= 70.0)
 	check("picture: textures a little softer (mipmap bias), soft FSR sharpening on phones",
 		is_equal_approx(main.get_viewport().texture_mipmap_bias, WorldDrive.TEXTURE_MIP_BIAS) and WorldDrive.PHONE_FSR_SHARPNESS >= 1.5,
 		"bias %.2f" % main.get_viewport().texture_mipmap_bias)
@@ -564,11 +576,14 @@ func test_shadows_and_wind() -> void:
 		var casts: bool = (mi as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if nm.begins_with("grass_"):
 			grass_on += 1 if casts else 0
+		elif (nm.begins_with("bush") or nm.contains("plant")) and nm.contains("_lod1"):
+			# the far level of bushes and plants does not cast (phone frame rate, 8 Dec 2026)
+			trees_off += 1 if casts else 0
 		elif casts:
 			trees_on += 1
 		else:
 			trees_off += 1
-	check("shadows: every tree and bush level casts the sun's shadow, the grass clumps do not",
+	check("shadows: every tree level and the near bushes cast the sun's shadow, the grass clumps and the far bushes do not",
 		trees_on > 0 and trees_off == 0 and grass_on == 0, "trees / bushes casting %d, not casting %d; grass casting %d" % [trees_on, trees_off, grass_on])
 	var windy := 0
 	var still := 0
@@ -610,17 +625,19 @@ func test_vegetation() -> void:
 	var species: Dictionary = reg.stats.get("veg_species", {})
 	var regions: Dictionary = reg.stats.get("veg_regions", {})
 	var missing := PackedStringArray()
-	for k in ["pine", "leafy", "mixed", "riparian", "park", "roadside", "open"]:
+	for k in ["pine", "leafy", "riparian", "park", "roadside", "open"]:
 		if int(places.get(k, 0)) == 0:
 			missing.append(k)
 	for id in VegLibrary.TREES_AND_BUSHES:
 		if int(species.get(id, 0)) == 0:
 			missing.append(id)
 	info("vegetation in every sector built in this run (%d sectors): trees %d; by place %s; by species %s; 1 km regions %s" % [int(reg.stats.get("veg_sectors", 0)), int(reg.stats.get("trees", 0)), places, species, regions])
-	check("vegetation: pine forests, leafy forests, mixed forests, riverside, parks, roadside hedges and open land, every tree and bush species used",
+	check("vegetation: pine forests, leafy forests, riverside, parks, roadside hedges and open land, every tree and bush species used",
 		missing.is_empty(), "missing: %s" % ", ".join(missing))
-	check("vegetation: whole 1 km regions of pines only (>= 90 %), of leafy trees only (<= 10 % pines) and mixed ones",
-		int(regions.get("pine", 0)) >= 3 and int(regions.get("leafy", 0)) >= 3 and int(regions.get("mixed", 0)) >= 3, "%s" % regions)
+	# (zones, the owner's ask of 8 Dec 2026: the mixed 1 km regions are only where two zones meet)
+	var zoned := int(regions.get("pine", 0)) + int(regions.get("leafy", 0))
+	check("vegetation: zones of pines only (>= 90 %) and of leafy trees only (<= 10 % pines); mixed 1 km regions only where two zones meet (fewer than a third)",
+		int(regions.get("pine", 0)) >= 3 and int(regions.get("leafy", 0)) >= 3 and int(regions.get("mixed", 0)) * 2 < zoned, "%s" % regions)
 	# 3. where it grows (every instance of the loaded sectors)
 	var on_road := 0
 	var on_water := 0
@@ -1880,3 +1897,4 @@ func spot_shots() -> void:
 		for k in 4:
 			var a := k * PI * 0.5 + 0.4
 			await _cam_shot(dir, "%s_%d.jpg" % [n["name"], k], c + Vector2(cos(a), sin(a)) * dist, h + 18.0, c, h)
+

@@ -32,7 +32,7 @@ var _base_ambient := 0.9
 
 ## Shadows of the clouds (cloud_shadow.gdshaderinc) on the ground, the roads and the trees: how
 ## dark the shade is in full daylight; it fades out with the sun (none at night).
-const CLOUD_SHADE := 0.36
+const CLOUD_SHADE := 0.42
 
 
 ## The clouds' noise: one small seamless texture shared by every material.
@@ -40,9 +40,9 @@ static func cloud_texture() -> NoiseTexture2D:
 	if _cloud_tex == null:
 		var n := FastNoiseLite.new()
 		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		n.frequency = 0.012
-		n.fractal_octaves = 4
-		n.fractal_gain = 0.55
+		n.frequency = 0.014 # ~3.5 clouds per tile: patches 1-2 km
+		n.fractal_octaves = 2 # no small detail: small dark specks read as stains, not clouds
+		n.fractal_gain = 0.4
 		n.seed = 7
 		_cloud_tex = NoiseTexture2D.new()
 		_cloud_tex.width = 256

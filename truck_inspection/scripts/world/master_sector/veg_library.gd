@@ -37,10 +37,10 @@ const SPECIES := {
 	"small_plant": {"kind": "plant", "h": [0.6, 1.3], "bands": [40.0, 100.0, 0.0], "trunk": 0.0},
 	# grass clumps: the user's grama pack (grass.glb, 8 Dec 2026): a tuft, a small autumn tuft and
 	# two cuts of its lawn patch (about 4 times wider than tall: 1.2–2.4 m across)
-	"grass_a": {"kind": "grass", "h": [0.35, 0.7], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_b": {"kind": "grass", "h": [0.25, 0.45], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_c": {"kind": "grass", "h": [0.3, 0.55], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_d": {"kind": "grass", "h": [0.3, 0.55], "bands": [48.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_a": {"kind": "grass", "h": [0.35, 0.7], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_b": {"kind": "grass", "h": [0.25, 0.45], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_c": {"kind": "grass", "h": [0.3, 0.55], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
+	"grass_d": {"kind": "grass", "h": [0.3, 0.55], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
 }
 ## Colour factor of the far pictures per kind (1 = the picture as rendered). Measured under the
 ## game's sun and sky (four sun directions, 150 m): with the leaves lit along their own card
@@ -51,6 +51,9 @@ const SPECIES := {
 const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.85, 0.87, 0.92), "bush": Color(0.86, 0.86, 0.95)}
 ## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; grass and plants: 0).
 const CROWN_LIGHT := 0.8
+## leaf normals turned towards the crown's rounded shape: a sunlit and a shaded side (8 Dec 2026,
+## "los árboles se ven poco realistas por la iluminación")
+const CROWN_ROUND := 0.55
 const GRASS_CARD_LIGHT := 2.0 ## card normals point up; the back face flips them: + 2 × up brings them up again
 ## colour of the leaf textures: a little less saturated than the textures for the trees and
 ## bushes (the owner, 8 Dec 2026: "los árboles se ven demasiado verde claro, no se ve realista")
@@ -142,6 +145,7 @@ static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader
 				sm.set_shader_parameter("tree_light", 1.0 if crown > 0.0 else 0.0)
 				sm.set_shader_parameter("saturation", sat)
 				sm.set_shader_parameter("leaf_tint", Vector3(tint.r, tint.g, tint.b))
+				sm.set_shader_parameter("crown_round", CROWN_ROUND if crown > 0.0 and crown < GRASS_CARD_LIGHT else 0.0)
 		sm.set_shader_parameter("band", band)
 		sm.set_shader_parameter("fade", fade)
 		# wind: the whole plant sways (trunk and leaves alike, so they stay together); leaf cards

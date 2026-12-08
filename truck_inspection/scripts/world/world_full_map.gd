@@ -43,6 +43,7 @@ var is_open := false
 ## "full": the map with the landscape; "routes": only the roads, their numbers and the place
 ## names over a see-through background; "teleport": the full map, a tap moves the truck there.
 var mode := "full"
+const MINIMAP_OPENS := "routes" ## the mode a tap on the minimap opens
 var _labels := [] ## road-number anchors: [world point, text, road profile name]
 
 var _clip: Control
@@ -98,7 +99,9 @@ func setup(p_minimap: WorldMinimap, p_driving: Node) -> void:
 	_zout.pressed.connect(func() -> void: zoom_by(1.0 / 1.6, _clip.size * 0.5))
 	_follow = _button("centre", "truck", "Centre on the truck")
 	_follow.pressed.connect(centre_on_truck)
-	minimap.full_map_requested.connect(func() -> void: open_mode("full"))
+	# a tap on the minimap opens the routes map (roads by kind with their numbers, the place names,
+	# the route; the owner's choice, 8 Dec 2026: "quiero que ese mapa sea el minimapa oficial")
+	minimap.full_map_requested.connect(func() -> void: open_mode(MINIMAP_OPENS))
 	hide()
 	resized.connect(_layout)
 
