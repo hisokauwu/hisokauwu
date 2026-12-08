@@ -44,7 +44,7 @@ W_PX, H_PX = 1324, 1188
 # Junctions, ends and places on the roads. Each road lists its nodes in order, with via points
 # (x, y) that keep the path search on the right line of IMAGE 2 where two lines run close.
 NODES = {
-    "W_EDGE": (0, 338), "J_SAM_W": (92, 297), "LAKE_S": (68, 190), "N_EDGE1": (42, 6), "W_EDGE2": (0, 164),
+    "W_EDGE": (0, 338), "J_SAM_W": (92, 297), "LAKE_S": (68, 190), "W_EDGE2": (0, 164),
     "SAMEDAN": (240, 322), "J_SAM_S": (248, 338), "LEIDICO": (250, 355), "J_LEI": (302, 345),
     "J_VALS_N": (405, 302), "VALS": (461, 356), "J_C1": (562, 478), "J_C2": (452, 558), "J_C3": (650, 515),
     "J_LEI_S": (322, 563), "APPERMATT": (350, 566),
@@ -77,7 +77,9 @@ ROADS = [
     ("N1", "", "main", ["W_EDGE", "J_SAM_W", (170, 318), "SAMEDAN"]),
     ("N3", "", "main", ["BIASCA", (850, 1005), "J_S0", "J_ZAMB", "J_S1", (1080, 1000), "J_EAST", "E_EDGE"]),
     ("N4", "", "main", ["J_BIASCA_N", "BIASCA", (767, 1074), (752, 1114), "SW_EDGE", (600, 1125), "W_END_S"]),
-    ("S01", "", "secondary", ["N_EDGE1", (78, 100), "LAKE_S", "J_SAM_W"]),
+    # S01 once began at N_EDGE1 (the map's north edge) and ran down the lake's east shore; that stub went
+    # nowhere and its link would cross S02 three times by the lake, so S01 starts at the lake now
+    ("S01", "", "secondary", ["LAKE_S", "J_SAM_W"]),
     ("S02", "", "secondary", ["W_EDGE2", (35, 178), "LAKE_S"]),
     ("S03", "", "secondary", ["SAMEDAN", "J_SAM_S", "LEIDICO", (225, 400), (130, 445), (75, 500), "LIS", (50, 600),
                               (90, 690), "VALE", (175, 690), "CUEZ", (300, 692), "J_GR1", (380, 760), "GRIMSEL",
@@ -116,6 +118,20 @@ ROADS = [
     ("S32", "", "rural", ["J_S0", (915, 1060), "S_END1"]),
     ("S33", "", "rural", ["J_C3", (645, 560), "ALTIGA_S"]),
 ]
+# Links (8 Dec 2026, the player's ask: "connect the roads that go nowhere"): every road that ended at
+# the edge of the map or in a dead end is joined to another end or a road near it. Their path is
+# searched freely (no via points): along IMAGE 2's white lines and valley floors where it can,
+# kept off the roads already traced (no road on top of another), away from the map's border and
+# out of the lakes. (id, from node, to node, category)
+LINKS = [
+    ("S35", "W_EDGE2", "W_EDGE", "secondary"),
+    ("S36", "N_EDGE2", "N_END4", "secondary"), ("S37", "N_EDGE3", "N_EDGE5", "secondary"),
+    ("S38", "N_EDGE7", "NE_EDGE", "secondary"), ("S39", "E_EDGE3", "N_END_DV", "secondary"),
+    ("S40", "E_EDGE2", "DAVOS_S", "secondary"), ("S41", "E_EDGE", "S_EDGE3", "secondary"),
+    ("S42", "S_EDGE2", "S_END1", "secondary"), ("S43", "ZERMATT", "S_EDGE1", "rural"),
+    ("S44", "W_END_S", "J_ZM", "secondary"), ("S45", "W_EDGE3", "ZERMATT", "secondary"),
+    ("S46", "J_ALT_E", "FURKA", "secondary"),
+]
 # Tunnels drawn on IMAGE 1 / named on IMAGE 3: road, portal points (image px)
 TUNNELS = [
     ("N2", "San Bernardino Tunnel", (903, 598), (944, 630)),
@@ -126,7 +142,7 @@ TUNNELS = [
 # Heights wanted at the nodes (m); the builder lowers / raises them until every road between two
 # nodes is drivable for a loaded truck (GRADE). Valleys low in the north and the south, passes high.
 NODE_H = {
-    "W_EDGE": 640, "J_SAM_W": 620, "LAKE_S": 640, "N_EDGE1": 900, "W_EDGE2": 760, "SAMEDAN": 600, "J_SAM_S": 605,
+    "W_EDGE": 640, "J_SAM_W": 620, "LAKE_S": 640, "W_EDGE2": 760, "SAMEDAN": 600, "J_SAM_S": 605,
     "LEIDICO": 620, "J_LEI": 640, "J_VALS_N": 700, "VALS": 820, "J_C1": 1180, "J_C2": 1150, "J_C3": 1260,
     "J_LEI_S": 1000, "APPERMATT": 1060, "J_N4": 590, "N_END4": 900, "J_N2": 580, "N_EDGE2": 1050,
     "J_AROSA_N": 700, "N_EDGE3": 950, "AROSA_C": 580, "J_AROSA_W": 570, "J_AROSA": 570, "GERISTEIN": 560,
@@ -653,6 +669,31 @@ def trace_roads(cost, band):
     return out
 
 
+def trace_links(cost, roads, lakes):
+    """The LINKS: a free path search from end to end. Cells near the traced roads cost much more
+    (fading out 16 px from them; not near the two ends), so a link never runs on or beside another
+    road, only crosses one where it must (the crossing becomes a junction). The map's border
+    (14 px) is avoided the same way, and the lakes are closed."""
+    H, W = cost.shape
+    rm = np.zeros((H, W), bool)
+    for r in roads.values():
+        for x, y in r["px"]:
+            rm[int(y), int(x)] = True
+    dr = ndi.distance_transform_edt(~rm)
+    yy, xx = np.ogrid[:H, :W]
+    border = np.minimum(np.minimum(xx, W - 1 - xx), np.minimum(yy, H - 1 - yy))
+    pen = 120.0 * np.clip((16.0 - dr) / 10.0, 0.0, 1.0) + np.where(border < 14, 200.0, 0.0)
+    out = {}
+    for rid, na, nb, cat in LINKS:
+        a, b = NODES[na], NODES[nb]
+        ends = (((xx - a[0]) ** 2 + (yy - a[1]) ** 2) < 6 ** 2) | (((xx - b[0]) ** 2 + (yy - b[1]) ** 2) < 6 ** 2)
+        c = (cost + np.where(ends, 0.0, pen)).astype(np.float32)
+        c[lakes] = 1e4
+        px = remove_loops(astar(c, a, b, np.ones((H, W), bool)))
+        out[rid] = {"name": "", "category": cat, "px": px, "node_at": {na: 0, nb: len(px) - 1}}
+    return out
+
+
 # ------------------------------------------------------------------ heights
 def node_heights(roads):
     """Wanted heights, then relaxed until every stretch between two nodes is within its grade."""
@@ -883,6 +924,9 @@ def main():
     cost[band] = 1.0
     cost[hw | yl] = 1.0
     roads = trace_roads(cost, band)
+    roads.update(trace_links(cost, roads, water_masks(im1, valley)[0]))
+    for rid, na, nb, cat in LINKS:
+        ROADS.append((rid, "", cat, [na, nb]))
     nh, edges = node_heights(roads)
     road_profiles(roads, nh)
     # roads mask (what is painted on the images): roads, towns

@@ -88,6 +88,8 @@ func _ready() -> void:
 	cam.far = CAMERA_FAR
 	_closer_chase_camera(cam)
 	_brighter_headlights()
+	_world_shadows(driving.get_node("Sun") as DirectionalLight3D)
+	_phone_render_scale()
 	tod = TimeOfDay.new()
 	tod.name = "TimeOfDay"
 	add_child(tod)
@@ -132,6 +134,9 @@ func _ready() -> void:
 ## worker threads are waited for here, while the pool is alive, and the region is freed. Left
 ## for the engine's exit, the wait came after the pool had stopped and the game never closed.
 func _exit_tree() -> void:
+	if OS.has_feature("mobile"): # the other scenes draw at full resolution
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		get_viewport().scaling_3d_scale = 1.0
 	if mregion != null and is_instance_valid(mregion) and not mregion.is_inside_tree():
 		mregion.finish_tasks()
 		mregion.free()
@@ -173,6 +178,41 @@ func _brighter_headlights() -> void:
 		s.spot_attenuation = 0.55
 		s.spot_angle_attenuation = 0.8
 		s.light_energy = HEADLIGHT_ENERGY
+
+
+## The sun's shadow on the open map (8 Dec 2026, the player asked for dynamic shadows on
+## everything): trees, bushes, buildings, bridges and the truck cast it (the grass does not, see
+## MasterVegetation). Two splits: the first 22 m sharp, then out to 90 m, fading out over the last
+## quarter so no shadow appears with a jump. The driving scene's own settings (35 m, one map) are
+## left as they are in the scene; this is set at runtime for the world only.
+const SHADOW_DISTANCE := 90.0
+const SHADOW_SPLIT := 0.25
+
+
+func _world_shadows(sun: DirectionalLight3D) -> void:
+	if sun == null:
+		return
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = SHADOW_DISTANCE
+	sun.directional_shadow_split_1 = SHADOW_SPLIT
+	sun.directional_shadow_fade_start = 0.75
+	sun.directional_shadow_blend_splits = false
+
+
+## The phone got hot (8 Dec 2026). The 3D picture is drawn at 75 % of the screen's resolution on
+## phones and scaled up with AMD FSR 1 (sharpened), the HUD and the menus stay at full resolution.
+## On a 2800 x 1260 screen that is about 44 % fewer pixels to shade every frame, which pays for the
+## longer shadows and the wind with room to spare. The frame cap stays at 30 FPS.
+const PHONE_RENDER_SCALE := 0.75
+
+
+func _phone_render_scale() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var vp := get_viewport()
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+	vp.scaling_3d_scale = PHONE_RENDER_SCALE
+	vp.fsr_sharpness = 0.4
 
 
 ## Pause menu: "teleport" opens the map in teleport mode (a tap there moves the truck), "routes

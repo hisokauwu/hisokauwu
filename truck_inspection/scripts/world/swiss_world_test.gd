@@ -88,6 +88,7 @@ func checks_master() -> void:
 	test_maps()
 	await test_map_modes()
 	test_camera()
+	test_shadows_and_wind()
 	test_median_barrier()
 	test_night_light()
 	test_vegetation()
@@ -436,6 +437,54 @@ func test_camera() -> void:
 ## The vegetation: only the user's three packs; pine, leafy and mixed forests, riverside, park,
 ## roadside and open-land vegetation; nothing on a road, a paved area, water or a junction's
 ## sight lines; trunks collide near the truck; the rings and the far pictures stay light.
+## 8 Dec 2026: no road ends in nothing; dynamic shadows of trees and bushes out to 90 m; wind.
+func test_shadows_and_wind() -> void:
+	var ends := []
+	for n in sdef.world.data["nodes"]:
+		if int(n["degree"]) <= 1:
+			ends.append(str(n["name"]))
+	check("roads: none ends in nothing (every end of the map's network is joined to another road)",
+		ends.is_empty() and int(sdef.world.data["components"]) == 1, "dead ends %s, networks %d" % [ends, int(sdef.world.data["components"])])
+	var sun := main.get_node("Sun") as DirectionalLight3D
+	check("sun shadow: two splits out to 90 m, fading out over its last quarter (no shadow pops in)",
+		sun != null and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		and is_equal_approx(sun.directional_shadow_max_distance, WorldDrive.SHADOW_DISTANCE) and sun.directional_shadow_fade_start < 1.0,
+		"mode %d, %.0f m, split %.2f, fade from %.2f" % [sun.directional_shadow_mode, sun.directional_shadow_max_distance, sun.directional_shadow_split_1, sun.directional_shadow_fade_start] if sun else "no sun")
+	var trees_on := 0
+	var trees_off := 0
+	var grass_on := 0
+	for mi in reg.find_children("*", "MultiMeshInstance3D", true, false):
+		var nm := String(mi.name)
+		if not nm.contains("_lod"):
+			continue
+		var casts: bool = (mi as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if nm.begins_with("grass_"):
+			grass_on += 1 if casts else 0
+		elif casts:
+			trees_on += 1
+		else:
+			trees_off += 1
+	check("shadows: every tree and bush level casts the sun's shadow, the grass clumps do not",
+		trees_on > 0 and trees_off == 0 and grass_on == 0, "trees / bushes casting %d, not casting %d; grass casting %d" % [trees_on, trees_off, grass_on])
+	var windy := 0
+	var still := 0
+	var flutter := 0
+	for m in VegLibrary.materials:
+		var sm := m as ShaderMaterial
+		if sm == null or sm.shader == null or not sm.shader.resource_path.contains("foliage"):
+			continue
+		var w = sm.get_shader_parameter("wind_sway")
+		if w != null and float(w) > 0.0:
+			windy += 1
+		else:
+			still += 1
+		var f = sm.get_shader_parameter("wind_flutter")
+		if f != null and float(f) > 0.0:
+			flutter += 1
+	check("wind: every plant material sways (trees, bushes, grass), the leaf cards also flutter",
+		windy > 0 and still == 0 and flutter > 0, "swaying %d, still %d, fluttering %d" % [windy, still, flutter])
+
+
 func test_vegetation() -> void:
 	# 1. the models
 	var bad := PackedStringArray()

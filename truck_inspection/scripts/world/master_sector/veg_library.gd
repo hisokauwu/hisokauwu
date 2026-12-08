@@ -19,6 +19,9 @@ const DIR := "res://data/vegetation/"
 ## leafy trees weigh 7 000–42 000 triangles (lighter copy 1 000–5 800), model to 22 m, copy to
 ## 90 m. The pictures end at 2.4 km and are gone (dissolved) by 2.55 km, inside the 2.6 km of
 ## loaded sectors, so no tree appears at the edge of a sector being loaded.
+## Wind (8 Dec 2026): how far each kind bends at its top in a mean gust, in model units (the models
+## are one unit high, so x the plant's height in metres): pines are stiff, grass bends most.
+const WIND := {"pine": 0.016, "leafy": 0.024, "bush": 0.03, "grass": 0.11}
 const SPECIES := {
 	"pine_a": {"kind": "pine", "h": [13.0, 22.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
 	"pine_b": {"kind": "pine", "h": [12.0, 21.0], "bands": [90.0, 260.0, 2400.0], "trunk": 0.018},
@@ -92,7 +95,7 @@ static func load_all() -> void:
 			# the grama clumps (pictures on crossed cards) are lit like a crown too: the back of a
 			# card was dark with its own normal
 			var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
-			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0)))
+			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03)))
 		meshes[id] = lods
 		var imp: Dictionary = info.get(id, {}).get("impostor", {})
 		if not imp.is_empty():
@@ -107,7 +110,7 @@ static func load_all() -> void:
 
 ## A copy of the mesh whose materials draw only in the band (m from the truck): the model's own
 ## textures and colours on the foliage shaders.
-static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader, opaque: Shader, crown := 0.0, sat := 1.0) -> ArrayMesh:
+static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader, opaque: Shader, crown := 0.0, sat := 1.0, sway := 0.03) -> ArrayMesh:
 	var out := src.duplicate() as ArrayMesh
 	for s in out.get_surface_count():
 		var m := src.surface_get_material(s)
@@ -135,6 +138,10 @@ static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader
 				sm.set_shader_parameter("saturation", sat)
 		sm.set_shader_parameter("band", band)
 		sm.set_shader_parameter("fade", fade)
+		# wind: the whole plant sways (trunk and leaves alike, so they stay together); leaf cards
+		# also flutter
+		sm.set_shader_parameter("wind_sway", sway)
+		sm.set_shader_parameter("wind_flutter", sway * 0.3 if leaf else 0.0)
 		out.surface_set_material(s, sm)
 		materials.append(sm)
 	return out

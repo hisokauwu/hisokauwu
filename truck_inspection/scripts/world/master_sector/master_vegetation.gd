@@ -77,11 +77,14 @@ func _init() -> void:
 				mi.multimesh = mm
 				_no_interpolation(mi)
 				mi.visible = false # until it has instances
-				# no shadows from the vegetation: the sun's shadow map reaches only 35 m from the camera,
-				# so the trees' shadows appeared on the ground as the truck came near and their leaf
-				# cards shimmered in it while driving (the flicker seen on the phone); it also saves the
-				# shadow pass over every near tree
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				# trees and bushes cast the sun's shadow (8 Dec 2026, the player's ask: dynamic shadows
+				# on everything). The sun's shadow now reaches 90 m in two splits and fades out over its
+				# last quarter (WorldDrive._world_shadows), so no shadow pops in as the truck comes
+				# near; the crowns do not receive it (their own light, foliage.gdshaderinc), so their
+				# leaf cards do not shimmer. The wind moves the shadows with the plants. The grass
+				# clumps (thousands of small cards near the road) do not cast: the shadow pass over
+				# them would cost more than it shows, on a phone that already runs warm.
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if kind == "grass" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				add_child(mi)
 				quads.append(mi)
 			pair[lod] = quads

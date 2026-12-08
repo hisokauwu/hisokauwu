@@ -9,9 +9,9 @@
 // Light (trees and bushes, `tree_light` 1): a custom light() so the crowns look the same at every
 // distance and keep their own greens: soft wrapped light through the crown, light shining
 // through backlit leaves (in the leaf's own colour), no glossy highlight, and no shadow received
-// from the sun (the sun's shadow map reaches only 35 m from the camera: a crown going dark when
-// it came within 35 m was a sudden brightness change while driving, and the far levels never
-// had it). Self-shading comes from the height in the crown instead (lower and inner parts get
+// from the sun (the sun's shadow map reaches 90 m from the camera: a crown going dark when it came
+// within it was a sudden brightness change while driving, the far levels never had it, and the
+// small leaf cards shimmered in it). The plants do cast their shadow on the ground. Self-shading comes from the height in the crown instead (lower and inner parts get
 // less sky light). Grass and plants (`tree_light` 0) take the sun's shadow like the ground.
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 albedo_color : source_color = vec4(1.0);
@@ -28,6 +28,12 @@ uniform float saturation = 1.0; // colour of the texture kept, a little richer f
 uniform float wrap = 0.5;
 uniform float translucency = 0.35;
 uniform float crown_ao = 0.45; // sky light at the foot of the crown: 1 - crown_ao
+// Wind (8 Dec 2026): the plant bends with the wind, more towards its top (the models are one unit
+// high: VERTEX.y 0 at the foot, 1 at the top), in gusts that travel across the land; leaf cards
+// also flutter a little on their own. In model units, so a tall tree sways more than a bush.
+uniform float wind_sway = 0.022; // bend at the top (model units) in a mean gust
+uniform float wind_flutter = 0.0; // leaves' own quick movement (model units; leaf cards only)
+uniform vec2 wind_dir = vec2(0.8, 0.6); // where the wind blows to (world XZ)
 
 varying float v_keep;
 varying vec2 v_k; // keep fading in / fading out
@@ -45,6 +51,19 @@ void vertex() {
 	v_tri = veg_hash(VERTEX * 97.0 + o);
 	v_inst = veg_hash(o * 1.37);
 	v_h = clamp(VERTEX.y, 0.0, 1.0);
+	// wind: a gust wave crossing the land (about 60 m long, at 7 m/s), the plant's own rocking and
+	// the leaves' flutter; bent mostly downwind, with a little side to side
+	float ph = v_inst * 6.2831;
+	float gust = 0.6 + 0.4 * sin(dot(o.xz, wind_dir) * 0.105 - TIME * 0.73 + ph * 0.15);
+	float rock = sin(TIME * 1.35 + ph) * 0.55 + sin(TIME * 2.9 + ph * 1.7) * 0.25;
+	float bend = wind_sway * v_h * v_h * gust * (0.65 + rock);
+	vec2 side = vec2(-wind_dir.y, wind_dir.x) * sin(TIME * 1.1 + ph * 2.3) * 0.35;
+	// the wind in world XZ, into the model's own axes (the instance may be turned and scaled)
+	// (rotation and scale only: the transpose over the squared scale is the inverse)
+	vec3 wdir_m = transpose(mat3(MODEL_MATRIX)) * vec3(wind_dir.x + side.x, 0.0, wind_dir.y + side.y) / max(dot(MODEL_MATRIX[0].xyz, MODEL_MATRIX[0].xyz), 1e-4);
+	wdir_m.y = 0.0;
+	VERTEX += wdir_m * length(MODEL_MATRIX[1].xyz) * bend;
+	VERTEX += vec3(sin(TIME * 7.0 + v_tri * 40.0), sin(TIME * 8.3 + v_tri * 29.0) * 0.5, cos(TIME * 6.1 + v_tri * 33.0)) * wind_flutter * v_h * gust;
 	if (v_keep <= 0.0) {
 		VERTEX = vec3(0.0);
 	}
