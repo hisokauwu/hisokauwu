@@ -536,6 +536,19 @@ func _timed(s: Vector2i, what: String, job: Callable) -> void:
 	t["max_job"] = maxf(float(t.get("max_job", 0.0)), ms)
 
 
+## Tree density or distance changed (graphics settings): the far pictures of every built sector
+## again, and the rings around the truck cut out again.
+func rebuild_far_trees() -> void:
+	for s in tiles:
+		var t: Dictionary = tiles[s]
+		var ter: MasterTileTerrain = t.get("terrain")
+		var nd: Node3D = t.get("node")
+		if ter and ter.veg and nd and t.get("ready", false):
+			veg_stream.rebuild_far(ter.veg, nd)
+	if veg_stream:
+		veg_stream.settings_changed()
+
+
 ## Frees a sector (never waits: one still computing is freed once its thread is done).
 func _free_tile(s: Vector2i) -> void:
 	if s == _jobs_for and not _jobs.is_empty():

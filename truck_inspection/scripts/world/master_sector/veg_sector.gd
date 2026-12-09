@@ -21,6 +21,28 @@ var chunk_pines := PackedInt32Array() ## of them pines
 var biomes := {} ## "pine" / "leafy" / "mixed" / "riparian" / "park" / "roadside" / "open" -> trees + bushes
 var terrain: MasterTileTerrain ## for the grass near the truck (heights, cover, roads)
 var mask := PackedByteArray() ## per terrain vertex: 1 = nothing grows (paved areas, airfield), 2 = no trees or bushes (junction sight lines)
+## Tree density (graphics settings, 9 Dec 2026): every tree has a fixed rank in 0..1 from its
+## position (rank()), and a density keeps the trees whose rank is below its fraction. Inside each
+## cell (and each far chunk) the trees are sorted by rank, so a fraction is the first k of them:
+## the same trees every time, wherever the truck is (the landscape does not change while
+## driving). keep[id][f] / far_keep[f]: per cell / chunk, how many trees are below DENSITY_FRACS[f].
+const DENSITY_FRACS := [0.3, 0.55, 0.6]
+var keep := {} ## species id (trees only) -> Array (per fraction) of PackedInt32Array (per cell)
+var far_keep := [] ## per fraction: PackedInt32Array (per far chunk)
+
+
+## The tree's fixed rank (0..1) from its position: the same for its model, its lighter copy, its
+## shadow and its far picture.
+static func rank(x: float, z: float) -> float:
+	var h := sin(x * 12.9898 + z * 78.233) * 43758.5453
+	return h - floor(h)
+
+
+static func frac_index(f: float) -> int:
+	for i in DENSITY_FRACS.size():
+		if is_equal_approx(f, DENSITY_FRACS[i]):
+			return i
+	return -1
 
 
 func tree_count() -> int:
@@ -39,6 +61,13 @@ func cell_of(p: Vector2) -> Vector2i:
 func finish(rows: Dictionary) -> void:
 	for id in rows:
 		var arr: Array = rows[id] # [cell index, Transform3D]
+		var is_tree: bool = VegLibrary.SPECIES[id]["kind"] in ["pine", "leafy"]
+		if is_tree:
+			# by cell, then by rank (the counting sort below keeps this order inside a cell)
+			for r in arr:
+				var tr: Transform3D = r[1]
+				r.append(rank(tr.origin.x, tr.origin.z))
+			arr.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2])
 		var cnt := PackedInt32Array()
 		cnt.resize(CELLS * CELLS + 1)
 		cnt.fill(0)
@@ -70,6 +99,46 @@ func finish(rows: Dictionary) -> void:
 		xf[id] = buf
 		start[id] = st
 		counts[id] = arr.size()
+		if is_tree:
+			var per := []
+			for f: float in DENSITY_FRACS:
+				var kc := PackedInt32Array()
+				kc.resize(CELLS * CELLS)
+				kc.fill(0)
+				for r in arr:
+					if float(r[2]) < f:
+						kc[int(r[0])] += 1
+				per.append(kc)
+			keep[id] = per
+
+
+## Sorts each far chunk's pictures by rank and counts them per density fraction (worker thread).
+func finish_far() -> void:
+	far_keep.clear()
+	for f in DENSITY_FRACS:
+		var a := PackedInt32Array()
+		a.resize(far.size())
+		a.fill(0)
+		far_keep.append(a)
+	for c in far.size():
+		var buf: PackedFloat32Array = far[c]
+		var n := buf.size() / 16
+		if n == 0:
+			continue
+		var order := []
+		for i in n:
+			order.append([rank(buf[i * 16 + 3], buf[i * 16 + 11]), i])
+		order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		var out := PackedFloat32Array()
+		out.resize(buf.size())
+		for j in n:
+			var i: int = order[j][1]
+			for q in 16:
+				out[j * 16 + q] = buf[i * 16 + q]
+			for fi in DENSITY_FRACS.size():
+				if float(order[j][0]) < DENSITY_FRACS[fi]:
+					far_keep[fi][c] += 1
+		far[c] = out
 
 
 ## The rows of species `id` between r_in and r_out (m) from p, appended to out: whole cells
@@ -78,11 +147,18 @@ func finish(rows: Dictionary) -> void:
 ## only the cells whose centre lies in that quadrant around p (x >= p.x: +1, z >= p.y: +2), so
 ## each quadrant's MultiMesh has a small box and the renderer leaves out the ones behind the
 ## camera; -1: all. Read-only: safe on a worker thread.
-func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat32Array, quad := -1) -> void:
+## frac: tree density (1 = all; else one of DENSITY_FRACS: only the first trees of each cell by
+## rank).
+func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat32Array, quad := -1, frac := 1.0) -> void:
 	if not xf.has(id):
 		return
 	var st: PackedInt32Array = start[id]
 	var buf: PackedFloat32Array = xf[id]
+	var kc := PackedInt32Array()
+	if frac < 1.0 and keep.has(id):
+		var fi := frac_index(frac)
+		if fi >= 0:
+			kc = keep[id][fi]
 	var lo := cell_of(p - Vector2(r_out, r_out))
 	var hi := cell_of(p + Vector2(r_out, r_out))
 	var diag := CELL_M * 0.7072
@@ -101,7 +177,15 @@ func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat3
 			if quad >= 0 and ((quad & 1) != 0) != (xc >= p.x):
 				continue
 			var d := Vector2(xc, zc).distance_to(p)
-			var whole := d + diag < r_out and d - diag >= r_in and st[c + 1] > st[c]
+			var c_end := st[c + 1] if kc.is_empty() else st[c] + kc[c]
+			var whole := d + diag < r_out and d - diag >= r_in and c_end > st[c]
+			if whole and not kc.is_empty():
+				# a thinned cell: its first trees only (runs of whole cells do not join up)
+				if run_a >= 0:
+					out.append_array(buf.slice(run_a * 12, run_b * 12))
+					run_a = -1
+				out.append_array(buf.slice(st[c] * 12, c_end * 12))
+				continue
 			if whole:
 				if run_a < 0:
 					run_a = st[c]
@@ -112,7 +196,7 @@ func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat3
 				run_a = -1
 			if d - diag >= r_out or d + diag < r_in:
 				continue
-			for k in range(st[c], st[c + 1]):
+			for k in range(st[c], c_end):
 				var o := k * 12
 				var dx := buf[o + 3] - p.x
 				var dz := buf[o + 11] - p.y

@@ -81,10 +81,31 @@ func _layout() -> void:
 	var h := top + 14.0 * u
 	for b in _buttons:
 		h += _row_h(b, bh) + gap
-	_panel_rect = Rect2((size - Vector2(bw + 48.0 * u, h)) * 0.5, Vector2(bw + 48.0 * u, h))
+	# (9 Dec 2026, the graphics menu: 13 buttons) too tall for the screen: two columns, side by
+	# side, the buttons as large as before (touch targets keep their size)
+	var cols := 1
+	if h > size.y - 16.0 * u and _buttons.size() > 4:
+		cols = 2
+		var half := ceili(_buttons.size() / 2.0)
+		var hc := 0.0
+		var hc2 := 0.0
+		for i in _buttons.size():
+			if i < half:
+				hc += _row_h(_buttons[i], bh) + gap
+			else:
+				hc2 += _row_h(_buttons[i], bh) + gap
+		h = top + 14.0 * u + maxf(hc, hc2)
+	var col_gap := 16.0 * u
+	var pw := bw * cols + col_gap * (cols - 1) + 48.0 * u
+	_panel_rect = Rect2((size - Vector2(pw, h)) * 0.5, Vector2(pw, h))
 	var y := _panel_rect.position.y + top
-	for b in _buttons:
-		b.position = Vector2(_panel_rect.position.x + 24.0 * u, y)
+	var half_n := ceili(_buttons.size() / 2.0) if cols == 2 else _buttons.size()
+	for i in _buttons.size():
+		var b := _buttons[i]
+		if i == half_n:
+			y = _panel_rect.position.y + top
+		var col := 0 if i < half_n else 1
+		b.position = Vector2(_panel_rect.position.x + 24.0 * u + col * (bw + col_gap), y)
 		b.size = Vector2(bw, _row_h(b, bh))
 		b.set("text_size", int(18 * u))
 		y += _row_h(b, bh) + gap

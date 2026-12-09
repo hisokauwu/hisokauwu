@@ -445,13 +445,19 @@ func test_every_control() -> void:
 	# menu button
 	await _tap_el("menu")
 	var opened: bool = main.menu.visible and get_tree().paused
-	var cap0 := Engine.max_fps
-	await _tap_menu("fps")
-	var cap1 := Engine.max_fps
-	await _tap_menu("fps")
+	# (9 Dec 2026) the frame cap cycles 30 -> 45 -> 60 -> 30 (the graphics settings' FPS limit)
+	var s0 := GraphicsSettings.get_value("fps")
+	var caps := []
+	for i in 3:
+		await _tap_menu("fps")
+		caps.append(Engine.max_fps)
+	var order := ["30", "45", "60"]
+	var want := []
+	for i in 3:
+		want.append(int(order[(order.find(s0) + 1 + i) % 3]))
 	await _tap_menu("resume")
-	check("menu button opens the menu (paused); frame cap 30 <-> 60; resume", opened and cap1 != cap0 and Engine.max_fps == cap0 and not main.menu.visible and not get_tree().paused,
-		"cap %d -> %d -> %d" % [cap0, cap1, Engine.max_fps])
+	check("menu button opens the menu (paused); frame cap 30 -> 45 -> 60 -> 30; resume", opened and caps == want and GraphicsSettings.get_value("fps") == s0
+		and not main.menu.visible and not get_tree().paused, "caps %s (expected %s), setting %s" % [caps, want, GraphicsSettings.get_value("fps")])
 	# reset truck, with confirmation
 	truck.place(Transform3D(Basis(Vector3.UP, 1.0), Vector3(20.0, 0.0, 50.0)))
 	await _frames(3)

@@ -8,13 +8,15 @@
 // Edge lines (8 Dec 2026): one continuous white line along each outer edge of the asphalt, on
 // every road class (centre edge_inset m from the paved edge, all of it on the asphalt). The older
 // line at the lane edge (at `shoulder` from the paved edge) is gone: no road has two edge lines.
-// Divided roads (median_half > 0): a solid line on each side of the median instead of the
-// centre line, and dashed lane dividers between the `lanes` lanes of each direction.
+// Divided roads (median_half > 0): ONE solid line exactly on the road's centre (x = half_width),
+// across the painted median (9 Dec 2026, the owner: the two parallel lines at the median's edges
+// are gone, not painted over), and dashed lane dividers between the `lanes` lanes of each
+// direction. The median strip itself is plain asphalt (no lighter tint left of the old lines).
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D grain_tex : filter_linear_mipmap, repeat_enable;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grain_tex : filter_linear_mipmap_anisotropic, repeat_enable; // (anisotropic: the graphics setting)
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
 uniform vec3 asphalt_dark : source_color = vec3(0.13, 0.13, 0.135);
 uniform vec3 asphalt_light : source_color = vec3(0.33, 0.325, 0.32);
@@ -69,14 +71,14 @@ void fragment() {
 	float tracks = band(abs(in_lane), 0.95, 0.75) * step(lat, half_width - shoulder) * step(0.0, lat_m);
 	col *= 1.0 - tracks * 0.12 * step(0.75, COLOR.a);
 	// shoulder slightly lighter, worn edge
-	float on_shoulder = max(step(half_width - shoulder, lat), step(lat, median_half - 0.01));
+	float on_shoulder = step(half_width - shoulder, lat);
 	col = mix(col, col * 1.12, on_shoulder * step(0.75, COLOR.a));
 	// markings
 	float dash = step(mod(s, dash_period), dash_length);
 	float solid = step(0.5, COLOR.r);
 	float c;
 	if (median_half > 0.0) {
-		c = max(band(x, half_width - median_half, line_width), band(x, half_width + median_half, line_width));
+		c = band(x, half_width, line_width); // one solid centre line, nothing at the median's edges
 	} else {
 		c = band(x, half_width, line_width) * max(dash, solid);
 	}

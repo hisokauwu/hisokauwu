@@ -143,8 +143,10 @@ func do_action(a: String) -> void:
 			camera.cycle_mode()
 			message.emit(I18n.t("%s view") % I18n.t(camera.mode_name()))
 		"fps":
-			# frame-rate cap: 30 (default, steady and cool on the phone) or 60
-			Engine.max_fps = 60 if Engine.max_fps == 30 else 30
+			# frame-rate cap: 30 (default, steady and cool on the phone), 45 or 60; the graphics
+			# settings' FPS limit (saved)
+			GraphicsSettings.cycle("fps")
+			Engine.max_fps = GraphicsSettings.target_fps()
 			message.emit(I18n.t("Frame-rate cap: %d FPS") % Engine.max_fps)
 		"horn_on":
 			horn.emit(true)

@@ -40,6 +40,7 @@ var _spawn := Transform3D()
 var _message_time := 0.0
 var _menu_title := "PAUSED"
 var _prev_max_fps := 0
+var auto_res: AutoResolution
 var _prev_quit_on_back := true
 
 
@@ -50,8 +51,10 @@ func _enter_tree() -> void:
 	_prev_max_fps = Engine.max_fps
 	_prev_quit_on_back = get_tree().quit_on_go_back
 	get_tree().quit_on_go_back = false
+	# the FPS limit of the graphics settings (30 by default; saved, 9 Dec 2026)
+	GraphicsSettings.setup()
 	if "--fixed-fps" not in OS.get_cmdline_args():
-		Engine.max_fps = DEFAULT_FPS_CAP
+		Engine.max_fps = GraphicsSettings.target_fps()
 
 
 func _notification(what: int) -> void:
@@ -67,6 +70,15 @@ func _ready() -> void:
 		camera.cabin_eye = truck.model.cabin_eye
 		camera.cabin_pitch = truck.model.cabin_pitch
 	I18n.setup() # saved language, Latin American Spanish by default
+	# levels of detail for the truck's heaviest meshes (the wheels: 146 000 triangles, drawn for
+	# the picture and the shadow; same model, simpler triangle lists when small on screen)
+	var tl := TruckLods.apply(truck)
+	print("DRIVING: truck LODs on %d meshes (%d triangles)" % [tl[0], tl[1]])
+	# graphics settings (9 Dec 2026): saved choices on this viewport; the world adds its own part
+	GraphicsSettings.register(get_viewport())
+	auto_res = AutoResolution.new()
+	auto_res.name = "AutoResolution"
+	add_child(auto_res)
 	_build_ui()
 	flash("Press ENGINE START/STOP, select D, then press the accelerator")
 	var args := OS.get_cmdline_user_args()
@@ -81,6 +93,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	GraphicsSettings.release(get_viewport())
 	get_tree().paused = false
 	get_tree().physics_interpolation = false
 	get_tree().quit_on_go_back = _prev_quit_on_back
@@ -177,7 +190,8 @@ func open_menu(title := "PAUSED") -> void:
 		["resume", "RESUME"],
 		["layout", "EDIT CONTROL LAYOUT"],
 		["controls", "CONTROLS…"],
-		["fps", I18n.t("FRAME CAP: %d FPS") % Engine.max_fps],
+		["graphics", "GRAPHICS…"],
+		["fps", I18n.t("FRAME CAP: %d FPS") % GraphicsSettings.target_fps()],
 		["language", I18n.t("LANGUAGE: %s") % I18n.SHORT_NAMES[I18n.current()]],
 	] + extra_menu_items + [
 		["reset", "RESET TRUCK…"],
@@ -209,6 +223,35 @@ func open_controls_menu() -> void:
 		["back", "BACK"],
 	])
 	_light_steer_mode()
+
+
+## Graphics settings (9 Dec 2026): three presets, then one button per setting; a tap moves to the
+## next value and takes effect at once (saved). The preset the values match is lit; after a
+## preset every setting can still be changed one by one.
+func open_graphics_menu() -> void:
+	set_paused(true)
+	var items := [
+		["gfx_preset_performance", "PRESET: PERFORMANCE"],
+		["gfx_preset_balanced", "PRESET: BALANCED"],
+		["gfx_preset_quality", "PRESET: QUALITY"],
+	]
+	for k in GraphicsSettings.KEYS:
+		items.append(["gfx_" + k, GraphicsSettings.label(k)])
+	items.append(["back", "BACK"])
+	menu.open("GRAPHICS", items)
+	_refresh_graphics_menu()
+
+
+func _refresh_graphics_menu() -> void:
+	var pr := GraphicsSettings.current_preset()
+	for p in GraphicsSettings.PRESETS:
+		var b := menu.item_button("gfx_preset_" + p)
+		if b:
+			b.set_lit(p == pr)
+	for k in GraphicsSettings.KEYS:
+		var b := menu.item_button("gfx_" + k)
+		if b:
+			b.set_text(GraphicsSettings.label(k))
 
 
 func _light_steer_mode() -> void:
@@ -258,7 +301,18 @@ func _on_menu(item: String) -> void:
 			input.do_action("fps")
 			var b := menu.item_button("fps")
 			if b:
-				b.set_text(I18n.t("FRAME CAP: %d FPS") % Engine.max_fps)
+				b.set_text(I18n.t("FRAME CAP: %d FPS") % GraphicsSettings.target_fps())
+		"graphics":
+			open_graphics_menu()
+		_ when item.begins_with("gfx_preset_"):
+			GraphicsSettings.apply_preset(item.substr(11))
+			_refresh_graphics_menu()
+		_ when item.begins_with("gfx_"):
+			var k := item.substr(4)
+			GraphicsSettings.cycle(k)
+			if k == "fps":
+				Engine.max_fps = GraphicsSettings.target_fps() # (also under --fixed-fps: the player's choice)
+			_refresh_graphics_menu()
 		"language":
 			open_language_menu()
 		"controls":

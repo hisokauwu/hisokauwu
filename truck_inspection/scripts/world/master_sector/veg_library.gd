@@ -90,6 +90,13 @@ static var shadow_reach := 70.0
 static var shadow_materials := [] ## the shadow level's materials (their band follows shadow_reach)
 
 static var loaded := false
+## Graphics settings (9 Dec 2026, GraphicsSettings): tree density near the truck (the models and
+## the lighter copies) and far away (the pictures), 1 or one of VegSector.DENSITY_FRACS; and the
+## tree distance: factors on the band ends [model, lighter copy, picture] of the trees.
+static var density_near := 1.0
+static var density_far := 1.0
+static var band_mul := Vector3(1.0, 1.0, 1.0)
+static var level_materials := {} ## id -> [[lod0 materials], [lod1 materials]]
 static var meshes := {} ## id -> [lod0 ArrayMesh, lod1 ArrayMesh, shadow ArrayMesh] with the band materials of each level
 static var materials := [] ## every ShaderMaterial (the focus is set on all of them each frame)
 static var impostor_mat: ShaderMaterial
@@ -110,21 +117,24 @@ static func load_all() -> void:
 	var cut := load("res://materials/world/foliage_cut.gdshader") as Shader
 	var opaque := load("res://materials/world/foliage_opaque.gdshader") as Shader
 	for id in SPECIES:
-		var bands: Array = SPECIES[id]["bands"]
+		var bb: Array = bands(id)
 		var lods := []
+		level_materials[id] = [[], []]
 		var kind: String = SPECIES[id]["kind"]
 		var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
 		for lod in 2:
 			var src := load(DIR + "%s_lod%d.res" % [id, lod]) as ArrayMesh
-			var b0 := 0.0 if lod == 0 else float(bands[0])
-			var b1 := float(bands[lod])
+			var b0 := 0.0 if lod == 0 else float(bb[0])
+			var b1 := float(bb[lod])
 			if src == null or b1 <= b0:
 				lods.append(null)
 				continue
 			var fd := Vector2(fade_width(b0) if b0 > 0.0 else 0.0, fade_width(b1))
 			# (crown: the grama clumps, pictures on crossed cards, are lit like a crown too: the back
 			# of a card was dark with its own normal)
+			var m0 := materials.size()
 			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
+			level_materials[id][lod] = materials.slice(m0)
 		# the shadow level (not for the grass, which casts none): the lighter copy from the truck
 		# out to shadow_reach, with the same wind, so the shadows sway with the plants
 		var light := load(DIR + "%s_lod1.res" % id) as ArrayMesh
@@ -140,6 +150,9 @@ static func load_all() -> void:
 	impostor_mat = ShaderMaterial.new()
 	impostor_mat.shader = load("res://materials/world/veg_impostor.gdshader")
 	impostor_mat.set_shader_parameter("atlas", load(DIR + "impostors.png"))
+	impostor_mat.set_shader_parameter("band_mul", Vector2(band_mul.y, band_mul.z))
+	impostor_mat.set_shader_parameter("thin_from", 1300.0 * band_mul.z)
+	impostor_mat.set_shader_parameter("thin_span", 600.0 * band_mul.z)
 	materials.append(impostor_mat)
 	impostor_quad = _quad()
 
@@ -219,13 +232,51 @@ static func band_keep(d: float, b: Vector2, f: Vector2) -> float:
 	return minf(k_in, k_out)
 
 
+## The band ends of a species with the tree-distance setting applied (only the trees: pines and
+## leafy; the model's own band never grows beyond SPECIES).
+static func bands(id: String) -> Array:
+	var b: Array = SPECIES[id]["bands"]
+	if SPECIES[id]["kind"] not in ["pine", "leafy"] or band_mul == Vector3.ONE:
+		return b
+	return [float(b[0]) * band_mul.x, float(b[1]) * band_mul.y, float(b[2]) * band_mul.z]
+
+
+## Where the trees' far pictures end (m from the truck, fade zone included).
+static func far_reach() -> float:
+	var r := 0.0
+	for id in PINES + LEAFY:
+		r = maxf(r, reach(float(bands(id)[2])))
+	return r
+
+
+## Tree density and distance (GraphicsSettings): the materials' bands follow at once; the
+## MultiMeshes are cut out again by MasterVegetation.settings_changed / rebuild_far.
+static func set_tree_quality(near: float, far: float, mul: Vector3) -> void:
+	density_near = near
+	density_far = far
+	band_mul = mul
+	if impostor_mat:
+		impostor_mat.set_shader_parameter("band_mul", Vector2(mul.y, mul.z))
+		impostor_mat.set_shader_parameter("thin_from", 1300.0 * mul.z)
+		impostor_mat.set_shader_parameter("thin_span", 600.0 * mul.z)
+	for id in level_materials:
+		var b := bands(id)
+		for lod in 2:
+			var b0 := 0.0 if lod == 0 else float(b[0])
+			var b1 := float(b[lod])
+			var fd := Vector2(fade_width(b0) if b0 > 0.0 else 0.0, fade_width(b1))
+			for m in level_materials[id][lod]:
+				(m as ShaderMaterial).set_shader_parameter("band", Vector2(b0, b1))
+				(m as ShaderMaterial).set_shader_parameter("fade", fd)
+
+
 ## The levels of a species: [band, fade] per level drawn (models, lighter copy, picture).
 static func levels(id: String) -> Array:
-	var bands: Array = SPECIES[id]["bands"]
+	var bb: Array = bands(id)
 	var out := []
 	var start := 0.0
 	for k in 3:
-		var e := float(bands[k])
+		var e := float(bb[k])
 		if e <= start:
 			break
 		out.append([Vector2(start, e), Vector2(fade_width(start) if start > 0.0 else 0.0, fade_width(e))])

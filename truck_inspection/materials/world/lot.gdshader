@@ -3,8 +3,8 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D grain_tex : filter_linear_mipmap, repeat_enable;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grain_tex : filter_linear_mipmap_anisotropic, repeat_enable; // (anisotropic: the graphics setting)
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
 uniform vec3 asphalt_dark : source_color = vec3(0.15, 0.15, 0.155);
 uniform vec3 asphalt_light : source_color = vec3(0.36, 0.355, 0.35);

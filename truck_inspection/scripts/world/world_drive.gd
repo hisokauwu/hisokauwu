@@ -39,6 +39,10 @@ var _bar: ProgressBar
 
 func _ready() -> void:
 	_show_loading()
+	# the saved tree density and distance before any sector is planned (no rebuild later)
+	GraphicsSettings.setup()
+	var dens := GraphicsSettings.density()
+	VegLibrary.set_tree_quality(float(dens[0]), float(dens[1]), GraphicsSettings.distance_mul())
 	# (8 Dec 2026, loading time) the truck scene loads on a background thread while the roads
 	# are laid out on this one
 	ResourceLoader.load_threaded_request(DRIVING_SCENE, "PackedScene", true)
@@ -143,10 +147,7 @@ func _ready() -> void:
 ## worker threads are waited for here, while the pool is alive, and the region is freed. Left
 ## for the engine's exit, the wait came after the pool had stopped and the game never closed.
 func _exit_tree() -> void:
-	get_viewport().texture_mipmap_bias = 0.0
-	if OS.has_feature("mobile"): # the other scenes draw at full resolution
-		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		get_viewport().scaling_3d_scale = 1.0
+	GraphicsSettings.release(get_viewport()) # the other scenes draw at full resolution
 	if mregion != null and is_instance_valid(mregion) and not mregion.is_inside_tree():
 		mregion.finish_tasks()
 		mregion.free()
@@ -229,14 +230,42 @@ func _realistic_grade(we: WorldEnvironment) -> void:
 func _world_shadows(sun: DirectionalLight3D) -> void:
 	if sun == null:
 		return
+	_sun = sun
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	var phone := OS.has_feature("mobile")
-	sun.directional_shadow_max_distance = PHONE_SHADOW_DISTANCE if phone else SHADOW_DISTANCE
-	sun.directional_shadow_split_1 = PHONE_SHADOW_SPLIT if phone else SHADOW_SPLIT
 	sun.directional_shadow_fade_start = 0.75
 	sun.directional_shadow_blend_splits = false
-	# the plants cast their shadow only this far from the truck (VegLibrary.shadow_reach)
-	VegLibrary.set_shadow_reach(sun.directional_shadow_max_distance + 10.0)
+	_apply_shadow_distance()
+
+
+var _sun: DirectionalLight3D
+
+
+## The shadow's reach from the graphics settings (9 Dec 2026; was: 90 m on computers, 60 m on
+## phones, now the "high" and "medium" shadows). The plants cast their shadow only this far from
+## the truck (VegLibrary.shadow_reach); "off": no sun shadow (TimeOfDay keeps it off).
+func _apply_shadow_distance() -> void:
+	var sh := GraphicsSettings.shadow()
+	_sun.directional_shadow_max_distance = float(sh[0])
+	_sun.directional_shadow_split_1 = float(sh[1])
+	if GraphicsSettings.shadows_on():
+		VegLibrary.set_shadow_reach(_sun.directional_shadow_max_distance + 10.0)
+	else:
+		VegLibrary.set_shadow_reach(0.0)
+		_sun.shadow_enabled = false
+
+
+## Graphics settings that belong to the world (GraphicsSettings.world_hook): the shadow, the tree
+## density and the tree distance. A change of trees cuts the rings out again and rebuilds the far
+## pictures of the loaded sectors (the game is paused in the menu meanwhile).
+func _apply_graphics() -> void:
+	if _sun:
+		_apply_shadow_distance()
+	var d := GraphicsSettings.density()
+	var mul := GraphicsSettings.distance_mul()
+	if not is_equal_approx(float(d[0]), VegLibrary.density_near) or not is_equal_approx(float(d[1]), VegLibrary.density_far) or mul != VegLibrary.band_mul:
+		VegLibrary.set_tree_quality(float(d[0]), float(d[1]), mul)
+		if mregion:
+			mregion.rebuild_far_trees()
 
 
 ## The phone got hot (8 Dec 2026). The 3D picture is drawn at 75 % of the screen's resolution on
@@ -254,15 +283,15 @@ const PHONE_FSR_SHARPNESS := 1.6
 const TEXTURE_MIP_BIAS := 0.25 ## the world's textures a little softer (all platforms)
 
 
+## (9 Dec 2026) The 3D scale, anti-aliasing, anisotropic filtering, texture bias and FPS limit are
+## the graphics settings' now (GraphicsSettings): the phone's default is the "balanced" preset
+## (75 %). FSR 1 never worked on the phone: the Mobile renderer refuses it ("FSR1 is only
+## available when using the Forward+ renderer"), so the phone drew bilinear all along; the
+## settings use bilinear there. The automatic resolution, when the player turns it on, lowers
+## the scale while the frames are slow.
 func _phone_render_scale() -> void:
-	var vp := get_viewport()
-	vp.texture_mipmap_bias = TEXTURE_MIP_BIAS
-	if not OS.has_feature("mobile"):
-		return
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-	vp.scaling_3d_scale = PHONE_RENDER_SCALE
-	vp.fsr_sharpness = PHONE_FSR_SHARPNESS
-	vp.texture_mipmap_bias = TEXTURE_MIP_BIAS - log(PHONE_RENDER_SCALE) / log(2.0) # cancels the -0.4
+	GraphicsSettings.world_hook = _apply_graphics
+	GraphicsSettings.register(get_viewport(), TEXTURE_MIP_BIAS) # (the driving scene runs the AutoResolution)
 
 
 ## Pause menu: "teleport" opens the map in teleport mode (a tap there moves the truck), "routes

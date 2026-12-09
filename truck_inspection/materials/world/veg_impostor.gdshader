@@ -21,6 +21,7 @@ uniform vec3 focus = vec3(0.0);
 uniform float thin_from = 1300.0;
 uniform float thin_span = 600.0;
 uniform vec3 tint = vec3(1.0); // on top of the per-instance tint
+uniform vec2 band_mul = vec2(1.0); // tree distance (graphics settings): factors on the band's start and end
 
 varying float v_keep;
 varying vec2 v_k; // keep fading in / fading out (thinning included)
@@ -41,7 +42,7 @@ void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float w = MODEL_MATRIX[0].x;
 	float h = MODEL_MATRIX[1].y;
-	vec2 band = vec2(MODEL_MATRIX[1].x, MODEL_MATRIX[1].z) * 10000.0;
+	vec2 band = vec2(MODEL_MATRIX[1].x, MODEL_MATRIX[1].z) * 10000.0 * band_mul;
 	float d = distance(o.xz, focus.xz);
 	float rnd = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	v_k = veg_band_keeps(d, band, vec2(veg_fade_width(band.x), veg_fade_width(band.y)));

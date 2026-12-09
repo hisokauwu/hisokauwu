@@ -2348,3 +2348,695 @@ func forest_cost() -> void:
 		await _veg_cam(dir, "forest_lejano.jpg", pine + Vector2(-2200, 2600), 650.0, pine, 0.0, 60.0)
 		await _veg_cam(dir, "forest_lejano_bajo.jpg", pine + Vector2(-1200, 1400), 120.0, pine, 0.0, 60.0)
 	md.streaming = true
+
+
+## The centre marking as drawn (in a window: xvfb-run; --mtonly=centre_line_check, pictures in
+## CENTRE_DIR if set). A camera 17 m straight above straight stretches of each road class; the
+## picture is read along lines across the road, 1 cm at a time, and the white runs are counted.
+## Divided highway: exactly ONE line, on the road's centre, 0.10–0.25 m wide; nothing where the
+## two old median lines were (±median/2); the edge lines and the dashed lane dividers still there.
+## Two-lane roads: one centre line (dashed or solid), none beside it.
+func centre_line_check() -> void:
+	var dir := OS.get_environment("CENTRE_DIR")
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	md.streaming = false
+	var done := {}
+	for r: RoadPath in reg.roads:
+		var pn: String = r.profile.name
+		if done.has(pn) or r.length < 1500.0:
+			continue
+		# a straight, plain stretch 40 m long (no junction, bridge or tunnel, edge lines on)
+		var bi := -1
+		for i in range(30, r.rows() - 60):
+			var ok := true
+			var s0 := r.row_s[i]
+			var j := i
+			while j < r.rows() and r.row_s[j] < s0 + 40.0:
+				if absf(r.row_curv[j]) > 1.0 / 2000.0 or r.row_flags[j] & (RoadPath.BRIDGE | RoadPath.TUNNEL | RoadPath.NO_MARKINGS | RoadPath.NO_EDGE_L | RoadPath.NO_EDGE_R):
+					ok = false
+					break
+				j += 1
+			if ok:
+				bi = i
+				break
+		if bi < 0:
+			info("centre line: no straight stretch on %s" % pn)
+			continue
+		done[pn] = true
+		var sc := r.row_s[bi] + 20.0
+		var hw := r.profile.paved_half_width()
+		var med := r.profile.median * 0.5
+		var c := r.frame_at(sc).origin
+		var fwd := (r.frame_at(sc + 5.0).origin - c).normalized()
+		var eye := c + Vector3(0, 17.0, 0)
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(eye)) > 3000.0:
+				reg._free_tile(s)
+		var txf := r.frame_at(clampf(sc + 600.0, 0.0, r.length))
+		place(Transform3D(txf.basis, txf.origin + Vector3(0, 0.6, 0)))
+		reg.stream_now(eye, 1500.0)
+		var cam := Camera3D.new()
+		cam.far = 3000.0
+		cam.fov = 60.0
+		main.add_child(cam)
+		cam.global_transform = Transform3D(Basis.looking_at(Vector3.DOWN, fwd), eye)
+		cam.current = true
+		main.controls.visible = false
+		await _ticks(8)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var img := get_viewport().get_texture().get_image()
+		if dir != "":
+			img.save_jpg(dir.path_join("centro_%s.jpg" % pn), 0.9)
+		var size := Vector2(img.get_size())
+		# one scan line across the road every 1.5 m over 12 m
+		var centre_runs := []
+		var bad_rows := 0
+		var edge_rows := 0
+		var divider_rows := 0
+		var rows := 0
+		for k in 9:
+			var ss := sc - 8.0 + k * 1.5
+			var lum := PackedFloat32Array()
+			var offs := PackedFloat32Array()
+			var o := -hw - 0.3
+			var off_screen := false
+			while o <= hw + 0.3:
+				var p := cam.unproject_position(r.frame_at(ss, o).origin)
+				# (the top fifth holds the minimap and the messages, over the picture)
+				if p.x < 1 or p.y < size.y * 0.22 or p.x >= size.x - 1 or p.y >= size.y - 1:
+					off_screen = true
+					break
+				var col := img.get_pixelv(Vector2i(p))
+				lum.append(col.r * 0.3 + col.g * 0.59 + col.b * 0.11)
+				offs.append(o)
+				o += 0.01
+			if off_screen:
+				continue
+			rows += 1
+			var sorted := lum.duplicate()
+			sorted.sort()
+			var asphalt := sorted[int(sorted.size() * 0.5)]
+			var thr := asphalt + maxf(0.2, (sorted[sorted.size() - 1] - asphalt) * 0.5)
+			# white runs (start, end offsets)
+			var runs := []
+			var start := -1.0
+			for q in lum.size():
+				if lum[q] > thr and start == -1.0:
+					start = offs[q]
+				elif lum[q] <= thr and start != -1.0:
+					runs.append(Vector2(start, offs[q - 1]))
+					start = -1.0
+			var near_centre := []
+			var at_old := 0
+			var edges := 0
+			var dividers := 0
+			for run: Vector2 in runs:
+				var mid := (run.x + run.y) * 0.5
+				if absf(mid) < 1.0:
+					near_centre.append(run)
+				elif med > 0.0 and absf(absf(mid) - med) < 0.12:
+					at_old += 1
+				if absf(absf(mid) - (hw - r.profile.edge_inset)) < 0.15:
+					edges += 1
+				if r.profile.lanes_per_side > 1 and absf(absf(mid) - (med + r.profile.lane_width)) < 0.2:
+					dividers += 1
+			if edges == 2:
+				edge_rows += 1
+			if dividers > 0:
+				divider_rows += 1
+			if near_centre.size() == 1:
+				centre_runs.append(near_centre[0])
+			if near_centre.size() > 1 or at_old > 0:
+				bad_rows += 1
+		cam.queue_free()
+		main.camera.current = true
+		main.controls.visible = true
+		var widths := []
+		var max_off := 0.0
+		for run: Vector2 in centre_runs:
+			widths.append(snappedf(run.y - run.x + 0.01, 0.01))
+			max_off = maxf(max_off, absf((run.x + run.y) * 0.5))
+		var w_ok := true
+		for wv: float in widths:
+			w_ok = w_ok and wv >= 0.08 and wv <= 0.27
+		var detail := "%d scan lines, centre line seen on %d (widths %s m, at most %.2f m off the centre), %d with a second line near the centre or at the old ±%.2f m median lines, edge lines on both sides on %d, lane dividers on %d" % [
+			rows, centre_runs.size(), widths, max_off, bad_rows, med, edge_rows, divider_rows]
+		if med > 0.0:
+			check("%s: exactly one solid white line on the road's centre, none left at the median's edges; edge lines and dashed lane dividers intact" % pn,
+				rows >= 7 and centre_runs.size() == rows and bad_rows == 0 and max_off < 0.06 and w_ok and edge_rows == rows and divider_rows > 0, detail)
+		else:
+			check("%s: one centre line (dashed or solid), never two side by side; edge lines intact" % pn,
+				rows >= 7 and centre_runs.size() >= 2 and bad_rows == 0 and max_off < 0.06 and w_ok and edge_rows == rows, detail)
+	md.streaming = true
+
+
+## Frame cost in fixed places with fixed cameras (in a window: xvfb-run; --mtonly=frame_profile).
+## The same places, cameras and graphics conditions every run, so a run before and after a change
+## compare. PROFILE_PRESET (performance / balanced / quality) applies a graphics preset first;
+## without it the phone's conditions as before 9 Dec 2026 (70 % FSR, 60 m shadow). Per place,
+## 60 frames uncapped: frame time, CPU process / physics time, render CPU / GPU time, draw calls,
+## objects and triangles for the camera and the shadow pass, texture and video memory, nodes;
+## then a 300 m drive through the streaming, 1.5 m per frame (worst frame, memory jumps).
+func frame_profile() -> void:
+	var preset := OS.get_environment("PROFILE_PRESET")
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var vp := get_viewport()
+	if preset != "":
+		var gs: Variant = load("res://scripts/graphics_settings.gd")
+		gs.apply_preset(preset)
+		info("profile preset %s: %s" % [preset, gs.describe()])
+	else:
+		var sun := _sun()
+		sun.directional_shadow_max_distance = WorldDrive.PHONE_SHADOW_DISTANCE
+		sun.directional_shadow_split_1 = WorldDrive.PHONE_SHADOW_SPLIT
+		VegLibrary.set_shadow_reach(WorldDrive.PHONE_SHADOW_DISTANCE + 10.0)
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR # (FSR: Forward+ only; the phone drew bilinear)
+		vp.scaling_3d_scale = WorldDrive.PHONE_RENDER_SCALE
+		# the rest as the project and the scene set it before 9 Dec 2026 (the same conditions in
+		# a run before and after the graphics settings existed)
+		vp.msaa_3d = Viewport.MSAA_2X
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		vp.anisotropic_filtering_level = int(ProjectSettings.get_setting("rendering/textures/default_filters/anisotropic_filtering_level", 2)) as Viewport.AnisotropicFiltering
+		vp.texture_mipmap_bias = WorldDrive.TEXTURE_MIP_BIAS
+		RenderingServer.directional_shadow_atlas_set_size(2048, true)
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
+		info("profile: phone conditions as before (70 %% bilinear, %.0f m shadow, MSAA %d)" % [WorldDrive.PHONE_SHADOW_DISTANCE, vp.msaa_3d])
+	Engine.max_fps = 0
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	md.streaming = false
+	# the forests (as forest_cost finds them)
+	var seeds: Array[Vector2] = []
+	for p in sdef.places_in_zone:
+		seeds.append(Vector2(float(p["x"]), float(p["z"])))
+	var step := maxi(1, seeds.size() / 10)
+	for k in range(0, seeds.size(), step):
+		var lc := MasterSectorDefinition.to_local(seeds[k])
+		for s in reg.tiles.keys():
+			if reg._distance(s, seeds[k]) > 3000.0:
+				reg._free_tile(s)
+		place(_road_xf_near(lc))
+		reg.stream_now(_v3(lc), 2000.0)
+		await _ticks(2)
+	var pine := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) >= 0.9 else -1.0)
+	var leafy := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) <= 0.1 else -1.0)
+	var places := [["salida", reg.spawn_xf, null], ["pinar", _road_among(VegLibrary.PINES, pine, 3000.0), null],
+		["frondoso", _road_among(VegLibrary.LEAFY, leafy, 3000.0), null],
+		["vista_montes", _road_xf_near(pine + Vector2(-1200, 1400)), [_v3(pine + Vector2(-1200, 1400)), 120.0, _v3(pine)]]]
+	var total := {}
+	for pl in places:
+		var xf: Transform3D = pl[1]
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+				reg._free_tile(s)
+		place(xf)
+		reg.stream_now(xf.origin, 1500.0)
+		var cam: Camera3D = null
+		if pl[2] != null:
+			var eye: Vector3 = pl[2][0]
+			eye.y = float(pl[2][1]) + xf.origin.y
+			cam = Camera3D.new()
+			cam.far = 9000.0
+			cam.fov = 60.0
+			main.add_child(cam)
+			var look: Vector3 = pl[2][2]
+			look.y = eye.y - 120.0
+			cam.global_transform = Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
+			cam.current = true
+		else:
+			main.camera.current = true
+		md.streaming = true
+		await _seconds(2.0)
+		var r := await _measure_frames(30)
+		r["by_group"] = await _breakdown()
+		total[pl[0]] = r
+		info("profile %s: %s" % [pl[0], r])
+		if cam:
+			cam.queue_free()
+			main.camera.current = true
+		md.streaming = false
+	# a drive: the truck moved along the road 1.5 m per frame for 200 frames
+	md.streaming = true
+	var road: RoadPath = null
+	var best := 0.0
+	for rd: RoadPath in reg.roads:
+		if rd.length > best and rd.profile.name == "main":
+			best = rd.length
+			road = rd
+	if road:
+		var s0 := road.length * 0.3
+		place(road.frame_at(s0, road.profile.drive_lane(1), 1))
+		reg.stream_now(road.frame_at(s0).origin, 1500.0)
+		await _seconds(1.0)
+		var worst := 0.0
+		var frames := PackedFloat32Array()
+		var mem0 := Performance.get_monitor(Performance.MEMORY_STATIC)
+		var mem_max := mem0
+		var jump := 0.0
+		var prev_mem := mem0
+		var t_prev := Time.get_ticks_usec()
+		for f in 200:
+			var xf := road.frame_at(minf(s0 + f * 1.5, road.length - 5.0), road.profile.drive_lane(1), 1)
+			truck.global_transform = Transform3D(xf.basis, xf.origin + Vector3(0, 0.6, 0))
+			truck.linear_velocity = Vector3.ZERO
+			await get_tree().process_frame
+			var t := Time.get_ticks_usec()
+			var ms := (t - t_prev) / 1000.0
+			t_prev = t
+			frames.append(ms)
+			worst = maxf(worst, ms)
+			var m := Performance.get_monitor(Performance.MEMORY_STATIC)
+			mem_max = maxf(mem_max, m)
+			jump = maxf(jump, m - prev_mem)
+			prev_mem = m
+		var sorted := frames.duplicate()
+		sorted.sort()
+		var drive := {"frame_ms_median": snappedf(sorted[sorted.size() / 2], 0.1), "frame_ms_p95": snappedf(sorted[int(sorted.size() * 0.95)], 0.1),
+			"frame_ms_worst": snappedf(worst, 0.1), "static_mem_mb_start": snappedf(mem0 / 1048576.0, 0.1), "static_mem_mb_max": snappedf(mem_max / 1048576.0, 0.1),
+			"largest_one_frame_alloc_mb": snappedf(jump / 1048576.0, 0.1)}
+		total["drive"] = drive
+		info("profile drive 300 m on %s: %s" % [road.display_name, drive])
+	profile_out = total
+	Engine.max_fps = 30
+
+
+var profile_out := {}
+
+
+func _sun() -> DirectionalLight3D:
+	for n in wd.find_children("*", "DirectionalLight3D", true, false):
+		return n
+	return null
+
+
+## Means over n frames (uncapped): see frame_profile.
+func _measure_frames(n: int) -> Dictionary:
+	var vp := get_viewport()
+	var sums := {}
+	var t_prev := Time.get_ticks_usec()
+	var worst := 0.0
+	for fr in n:
+		await get_tree().process_frame
+		var t := Time.get_ticks_usec()
+		var ms := (t - t_prev) / 1000.0
+		t_prev = t
+		worst = maxf(worst, ms)
+		sums["frame_ms"] = float(sums.get("frame_ms", 0.0)) + ms
+		sums["process_ms"] = float(sums.get("process_ms", 0.0)) + Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		sums["physics_ms"] = float(sums.get("physics_ms", 0.0)) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		sums["render_cpu_ms"] = float(sums.get("render_cpu_ms", 0.0)) + RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
+		sums["render_gpu_ms"] = float(sums.get("render_gpu_ms", 0.0)) + RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+		for tt in [["cam", Viewport.RENDER_INFO_TYPE_VISIBLE], ["shadow", Viewport.RENDER_INFO_TYPE_SHADOW]]:
+			for m in [["objects", Viewport.RENDER_INFO_OBJECTS_IN_FRAME], ["tris", Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME], ["draws", Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME]]:
+				var key: String = tt[0] + "_" + m[0]
+				sums[key] = float(sums.get(key, 0.0)) + vp.get_render_info(tt[1], m[1])
+	var res := {}
+	for k in sums:
+		res[k] = snappedf(float(sums[k]) / n, 0.01 if k.ends_with("_ms") else 1.0)
+	res["frame_ms_worst"] = snappedf(worst, 0.1)
+	res["texture_mem_mb"] = snappedf(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576.0, 0.1)
+	res["video_mem_mb"] = snappedf(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0, 0.1)
+	res["static_mem_mb"] = snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1)
+	res["nodes"] = Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+	res["physics_active"] = Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)
+	return res
+
+
+## Triangles and draw calls per group of the scene, camera and shadow pass: each group hidden in
+## turn, the drop is its share ("other": roads, junctions, water, furniture, sky…).
+func _breakdown() -> Dictionary:
+	var vp := get_viewport()
+	var groups := {"far_trees": [], "veg_rings": [reg.veg_stream], "terrain_near": [], "terrain_far": [], "truck": [truck]}
+	for n in reg.find_children("FarTrees_*", "MultiMeshInstance3D", true, false):
+		groups["far_trees"].append(n)
+	for n in reg.find_children("TerrainNear*", "MeshInstance3D", true, false):
+		groups["terrain_near"].append(n)
+	for n in reg.find_children("TerrainFar*", "MeshInstance3D", true, false):
+		groups["terrain_far"].append(n)
+	var base := await _tri_draws(vp)
+	var out := {"all": base}
+	var rest := base.duplicate()
+	for g in groups:
+		var was := []
+		for n: Node3D in groups[g]:
+			was.append(n.visible)
+			n.visible = false
+		var m := await _tri_draws(vp)
+		for i in groups[g].size():
+			(groups[g][i] as Node3D).visible = was[i]
+		var d := []
+		for i in 4:
+			d.append(base[i] - m[i])
+			rest[i] -= base[i] - m[i]
+		out[g] = d
+	out["other"] = rest
+	return out
+
+
+## [camera triangles, camera draws, shadow triangles, shadow draws] of the next frame.
+func _tri_draws(vp: Viewport) -> Array:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return [vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
+		vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME),
+		vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
+		vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)]
+
+
+## Graphics settings (9 Dec 2026), in the world (--mtonly=graphics_settings_check; headless or in
+## a window). Each option is set and its effect read back from the engine; the tree density is
+## counted in the rings and the far pictures (the same trees each time: stable); the distance in
+## the materials' bands; the presets; the automatic resolution fed with slow and fast frames.
+func graphics_settings_check() -> void:
+	var vp := get_viewport()
+	var keep := GraphicsSettings.values.duplicate()
+	GraphicsSettings.persist = false
+	var bad := []
+	# anisotropic filtering
+	for v in GraphicsSettings.CHOICES["aniso"]:
+		GraphicsSettings.set_value("aniso", v)
+		if vp.anisotropic_filtering_level != GraphicsSettings.ANISO[v]:
+			bad.append("aniso %s -> %d" % [v, vp.anisotropic_filtering_level])
+	# anti-aliasing
+	var aa_want := {"off": [Viewport.MSAA_DISABLED, Viewport.SCREEN_SPACE_AA_DISABLED], "fxaa": [Viewport.MSAA_DISABLED, Viewport.SCREEN_SPACE_AA_FXAA],
+		"msaa2": [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_DISABLED], "msaa4": [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_DISABLED]}
+	for v in aa_want:
+		GraphicsSettings.set_value("aa", v)
+		if vp.msaa_3d != aa_want[v][0] or vp.screen_space_aa != aa_want[v][1]:
+			bad.append("aa %s -> msaa %d ssaa %d" % [v, vp.msaa_3d, vp.screen_space_aa])
+	# 3D scale (the HUD: the viewport's own size and the 2D are untouched)
+	var size0 := vp.get_visible_rect().size
+	for v in ["50", "75", "100"]:
+		GraphicsSettings.set_value("scale", v)
+		if not is_equal_approx(vp.scaling_3d_scale, float(v) / 100.0) or vp.get_visible_rect().size != size0:
+			bad.append("scale %s -> %.2f" % [v, vp.scaling_3d_scale])
+		if GraphicsSettings.is_mobile_renderer() and vp.scaling_3d_mode != Viewport.SCALING_3D_MODE_BILINEAR:
+			bad.append("scale mode %d on the Mobile renderer" % vp.scaling_3d_mode)
+	# texture quality: mipmap bias rises as the quality falls
+	var biases := []
+	for v in ["high", "medium", "low"]:
+		GraphicsSettings.set_value("textures", v)
+		biases.append(snappedf(vp.texture_mipmap_bias, 0.01))
+	if not (biases[0] < biases[1] and biases[1] < biases[2]):
+		bad.append("texture bias %s" % [biases])
+	# FPS limit
+	for v in ["30", "45", "60"]:
+		GraphicsSettings.set_value("fps", v)
+		if not GraphicsSettings.fixed_fps and Engine.max_fps != int(v):
+			bad.append("fps %s -> %d" % [v, Engine.max_fps])
+		if GraphicsSettings.target_fps() != int(v):
+			bad.append("fps target %s" % v)
+	# shadows
+	var sun := _sun()
+	var sh := []
+	for v in ["off", "low", "medium", "high"]:
+		GraphicsSettings.set_value("shadows", v)
+		wd.tod.apply()
+		sh.append([v, sun.shadow_enabled, sun.directional_shadow_max_distance, VegLibrary.shadow_reach])
+		if v == "off" and (sun.shadow_enabled or VegLibrary.shadow_reach > 0.0):
+			bad.append("shadows off but on")
+		if v != "off" and (not sun.shadow_enabled or not is_equal_approx(sun.directional_shadow_max_distance, float(GraphicsSettings.SHADOW[v][0]))):
+			bad.append("shadows %s: %s %.0f" % [v, sun.shadow_enabled, sun.directional_shadow_max_distance])
+	check("graphics: anisotropic, anti-aliasing, 3D scale (HUD untouched, bilinear on Mobile), textures, FPS limit and shadows take effect at once",
+		bad.is_empty(), "%s; texture bias high/medium/low %s; shadows %s" % [bad, biases, sh])
+	# tree density: the trees in the rings and the far pictures; the same trees when set again
+	place(reg.spawn_xf)
+	reg.stream_now(reg.spawn_xf.origin, 1500.0)
+	await _ticks(2)
+	var counts := {}
+	var firsts := {}
+	for v in ["high", "medium", "low", "high"]:
+		GraphicsSettings.set_value("tree_density", v)
+		reg.veg_stream.update(truck.global_position, true)
+		await _ticks(2)
+		var near := 0
+		var far := 0
+		var trees := PackedVector3Array()
+		for id in VegLibrary.PINES + VegLibrary.LEAFY:
+			for lod in 2:
+				for mi: MultiMeshInstance3D in reg.veg_stream._mmi[id][lod]:
+					if mi.visible:
+						near += mi.multimesh.visible_instance_count
+						if lod == 0:
+							for i in mi.multimesh.visible_instance_count:
+								trees.append(mi.multimesh.get_instance_transform(i).origin)
+		for mi in reg.find_children("FarTrees_*", "MultiMeshInstance3D", true, false):
+			if not (mi as Node).is_queued_for_deletion():
+				far += (mi as MultiMeshInstance3D).multimesh.instance_count
+		var key: String = v if not counts.has(v) else v + "_again"
+		counts[key] = [near, far]
+		firsts[key] = trees
+	var c := counts
+	var same: bool = (firsts["high"] as PackedVector3Array).size() == (firsts["high_again"] as PackedVector3Array).size()
+	if same:
+		var a := Array(firsts["high"])
+		var b := Array(firsts["high_again"])
+		a.sort()
+		b.sort()
+		same = a == b
+	# the low trees are a subset of the medium ones (no tree appears when the density falls)
+	var hi := {}
+	for p in firsts["high"]:
+		hi[Vector2i(roundi(p.x * 10.0), roundi(p.z * 10.0))] = true
+	var subset := true
+	for p in firsts["low"]:
+		subset = subset and hi.has(Vector2i(roundi(p.x * 10.0), roundi(p.z * 10.0)))
+	check("graphics: tree density low < medium < high (near rings and far pictures); medium keeps every tree near the road; the same trees each time",
+		c["low"][0] < c["medium"][0] and c["medium"][0] == c["high"][0] and c["low"][1] < c["medium"][1] and c["medium"][1] < c["high"][1]
+		and c["low"][1] < c["high"][1] * 0.4 and c["high"] == c["high_again"] and same and subset,
+		"[near ring trees, far pictures] %s; same detailed trees when set again: %s; low ⊂ high: %s" % [c, same, subset])
+	# tree distance: the bands (materials) and the far chunks' reach
+	var dist := {}
+	for v in ["long", "medium", "short"]:
+		GraphicsSettings.set_value("tree_distance", v)
+		var m: ShaderMaterial = VegLibrary.level_materials["pine_a"][1][0]
+		dist[v] = [m.get_shader_parameter("band"), VegLibrary.impostor_mat.get_shader_parameter("band_mul"), snappedf(VegLibrary.far_reach(), 1.0)]
+	var m0: ShaderMaterial = VegLibrary.level_materials["pine_a"][0][0]
+	check("graphics: tree distance short < medium < long (pictures and lighter copies end sooner; the detailed trees near the road keep their band)",
+		float(dist["short"][2]) < float(dist["medium"][2]) and float(dist["medium"][2]) < float(dist["long"][2])
+		and (m0.get_shader_parameter("band") as Vector2).y == 90.0, "[lighter copy band, picture band factors, pictures end] %s" % [dist])
+	GraphicsSettings.set_value("tree_distance", "long")
+	GraphicsSettings.set_value("tree_density", "high")
+	# presets, then one setting changed by hand: custom
+	var pr := []
+	for p in ["performance", "balanced", "quality"]:
+		GraphicsSettings.apply_preset(p)
+		var ok: bool = GraphicsSettings.current_preset() == p
+		for k in GraphicsSettings.PRESETS[p]:
+			ok = ok and GraphicsSettings.get_value(k) == GraphicsSettings.PRESETS[p][k]
+		pr.append([p, ok, snappedf(vp.scaling_3d_scale, 0.01), vp.anisotropic_filtering_level, VegLibrary.density_far])
+	GraphicsSettings.set_value("aniso", "8x")
+	var custom := GraphicsSettings.current_preset() == "" and GraphicsSettings.get_value("tree_density") == "high"
+	check("graphics: the three presets set their values (scale 50 / 75 / 100 %, anisotropic 2x / 4x / 16x); a setting changed afterwards keeps the others",
+		pr[0][1] and pr[1][1] and pr[2][1] and custom and is_equal_approx(pr[0][2], 0.5) and is_equal_approx(pr[2][2], 1.0), "%s; custom after a change: %s" % [pr, custom])
+	# automatic resolution: fed with frames
+	var ar: AutoResolution = main.auto_res
+	GraphicsSettings.set_value("fps", "30")
+	GraphicsSettings.set_value("scale", "100")
+	GraphicsSettings.set_value("auto_res", "off")
+	var off_scale := vp.scaling_3d_scale
+	for i in 120:
+		ar.feed(0.06, 0.0) # slow, but the mode is off: feed() is only called while on
+	GraphicsSettings.set_value("auto_res", "on")
+	var trace := []
+	# one slow second (a spike): nothing
+	for i in 30:
+		ar.feed(0.05, 45.0)
+	var after_spike := vp.scaling_3d_scale
+	for sec in 30: # slow for 30 s
+		for i in 20:
+			ar.feed(0.05, 45.0)
+		trace.append(snappedf(vp.scaling_3d_scale, 0.01))
+	var low := vp.scaling_3d_scale
+	for sec in 60: # then plenty of room for 60 s
+		for i in 30:
+			ar.feed(1.0 / 30.0, 12.0)
+		trace.append(snappedf(vp.scaling_3d_scale, 0.01))
+	var back := vp.scaling_3d_scale
+	var steps_ok := true
+	for i in range(1, trace.size()):
+		steps_ok = steps_ok and absf(trace[i] - trace[i - 1]) <= 0.051
+	GraphicsSettings.set_value("auto_res", "off")
+	var chosen_kept := GraphicsSettings.get_value("scale") == "100" and is_equal_approx(vp.scaling_3d_scale, 1.0)
+	check("graphics: automatic resolution steps the 3D scale down 5 % at a time while slow (not on a single slow second, not below 50 %, at most once per 3 s), back up to the chosen scale with room; off = the chosen scale",
+		is_equal_approx(off_scale, 1.0) and is_equal_approx(after_spike, 1.0) and low < 0.8 and low >= 0.5 and is_equal_approx(back, 1.0) and steps_ok and chosen_kept,
+		"after a spike %.2f, lowest %.2f, back %.2f, %d changes; per second %s" % [after_spike, low, back, ar.changes, trace])
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
+
+
+## Saved between sessions (--mtonly=graphics_persist_write then graphics_persist_read, two runs
+## of the game with --gfxfile=<file>): the first run chooses, the second checks that the game
+## started with those choices applied.
+const PERSIST_CHOICE := {"tree_density": "low", "tree_distance": "medium", "aniso": "8x", "shadows": "low", "textures": "medium", "scale": "50", "aa": "fxaa", "fps": "45", "auto_res": "on"}
+
+
+func graphics_persist_write() -> void:
+	for k in PERSIST_CHOICE:
+		GraphicsSettings.set_value(k, PERSIST_CHOICE[k])
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	info("graphics written to %s: %s" % [GraphicsSettings.file, GraphicsSettings.describe()])
+
+
+func graphics_persist_read() -> void:
+	var vp := get_viewport()
+	var ok := true
+	for k in PERSIST_CHOICE:
+		ok = ok and GraphicsSettings.get_value(k) == PERSIST_CHOICE[k]
+	var applied := is_equal_approx(GraphicsSettings.chosen_scale(), 0.5) and vp.scaling_3d_scale <= 0.5 + 0.001 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_8X \
+		and vp.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA and vp.msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(VegLibrary.density_far, 0.3) \
+		and is_equal_approx(_sun().directional_shadow_max_distance, 35.0)
+	var cfg := ConfigFile.new()
+	cfg.load(GraphicsSettings.file)
+	var lang_kept := cfg.has_section_key("general", "language") or not cfg.has_section("general")
+	check("graphics: the choices of the last session are read and applied when the game starts (scale, anisotropic, FXAA, tree density, shadows, FPS, auto resolution); other settings in the file kept",
+		ok and applied and lang_kept, "values %s; viewport scale %.2f aniso %d ssaa %d msaa %d; far density %.2f; shadow %.0f m" % [GraphicsSettings.describe(), vp.scaling_3d_scale, vp.anisotropic_filtering_level, vp.screen_space_aa, vp.msaa_3d, VegLibrary.density_far, _sun().directional_shadow_max_distance])
+
+
+## The truck's meshes: triangles, shadow casting, LODs (--mtonly=truck_meshes).
+func truck_meshes() -> void:
+	var tot := 0
+	var rows := []
+	for n in truck.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var tris := 0
+		var lods := 0
+		for si in mi.mesh.get_surface_count():
+			var a := mi.mesh.surface_get_arrays(si)
+			tris += (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3 if a[Mesh.ARRAY_INDEX] != null else (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() / 3
+			if mi.mesh is ArrayMesh:
+				lods = maxi(lods, (mi.mesh as ArrayMesh).surface_get_lod_count(si) if (mi.mesh as ArrayMesh).has_method("surface_get_lod_count") else 0)
+		tot += tris
+		rows.append([tris, str(truck.get_path_to(mi)), mi.cast_shadow, mi.visible and mi.is_visible_in_tree(), mi.mesh.get_surface_count(), lods])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	info("truck meshes: %d, %d triangles" % [rows.size(), tot])
+	for r in rows.slice(0, 40):
+		info("  %s" % [r])
+
+
+## The truck's triangles seen from 8, 25, 60 and 150 m (camera and shadow): with its levels of
+## detail (TruckLods) they fall with the distance (--mtonly=truck_lod_check, in a window).
+func truck_lod_check() -> void:
+	var vp := get_viewport()
+	place(reg.spawn_xf)
+	reg.stream_now(reg.spawn_xf.origin, 1500.0)
+	var cam := Camera3D.new()
+	cam.far = 3000.0
+	main.add_child(cam)
+	var res := []
+	for d in [8.0, 25.0, 60.0, 150.0]:
+		var tp: Vector3 = truck.global_position
+		var tx: Vector3 = truck.global_transform.basis.x
+		var c: Vector3 = tp + tx * d + Vector3(0, d * 0.3, 0)
+		cam.global_transform = Transform3D(Basis(), c).looking_at(tp, Vector3.UP)
+		cam.current = true
+		var all := await _tri_draws(vp)
+		truck.visible = false
+		var m := await _tri_draws(vp)
+		truck.visible = true
+		res.append([d, all[0] - m[0], all[2] - m[2]])
+	cam.queue_free()
+	main.camera.current = true
+	info("truck triangles by distance [m, camera, shadow]: %s" % [res])
+	check("truck: fewer triangles drawn as it gets smaller on screen (levels of detail), camera and shadow", res[3][1] < res[0][1] * 0.6 and res[3][2] < res[0][2] * 0.8 or res[3][2] == 0, "%s" % [res])
+
+
+## Pictures of the graphics settings (GFX_DIR, in a window; --mtonly=graphics_shots): the menu,
+## the truck's shadow (chase and cabin), the same view at each tree density and distance.
+func graphics_shots() -> void:
+	var dir := OS.get_environment("GFX_DIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var keep := GraphicsSettings.values.duplicate()
+	GraphicsSettings.persist = false
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	# GFX_PART: "" all, "b" short distance + presets, "c" the menus only
+	var part := OS.get_environment("GFX_PART")
+	if part == "c":
+		await _seconds(2.0)
+		await _gfx_menus(dir)
+		GraphicsSettings.values = keep
+		GraphicsSettings.apply()
+		return
+	md.streaming = false
+	# the forest view (as forest_cost finds it)
+	var seeds: Array[Vector2] = []
+	for p in sdef.places_in_zone:
+		seeds.append(Vector2(float(p["x"]), float(p["z"])))
+	var step := maxi(1, seeds.size() / 10)
+	for k in range(0, seeds.size(), step):
+		var lc := MasterSectorDefinition.to_local(seeds[k])
+		for s in reg.tiles.keys():
+			if reg._distance(s, seeds[k]) > 3000.0:
+				reg._free_tile(s)
+		place(_road_xf_near(lc))
+		reg.stream_now(_v3(lc), 2000.0)
+		await _ticks(2)
+	var pine := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) >= 0.9 else -1.0)
+	var xf := _road_among(VegLibrary.PINES, pine, 3000.0)
+	for s in reg.tiles.keys():
+		if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+			reg._free_tile(s)
+	place(xf)
+	reg.stream_now(xf.origin, 1500.0)
+	md.streaming = true
+	main.camera.current = true
+	await _seconds(2.0)
+	GraphicsSettings.apply_preset("quality")
+	await _seconds(1.0)
+	if part != "b":
+		await shot(dir, "g_camion_sombra.jpg")
+		main.camera.set_mode(DrivingCamera.Mode.CABIN)
+		await _seconds(1.0)
+		await shot(dir, "g_cabina.jpg")
+		main.camera.set_mode(DrivingCamera.Mode.CHASE)
+		await _seconds(1.0)
+	# the same view from higher up over the forest and the hills, each setting
+	var cam := Camera3D.new()
+	cam.far = 9000.0
+	cam.fov = 60.0
+	main.add_child(cam)
+	var fwd := -xf.basis.z
+	var eye := xf.origin + Vector3(0, 45.0, 0) - fwd * 20.0
+	cam.global_transform = Transform3D(Basis(), eye).looking_at(xf.origin + fwd * 400.0, Vector3.UP)
+	cam.current = true
+	for v in ([] if part == "b" else ["high", "medium", "low"]):
+		GraphicsSettings.set_value("tree_density", v)
+		reg.veg_stream.update(truck.global_position, true)
+		await _seconds(0.5)
+		await shot(dir, "g_densidad_%s.jpg" % v)
+	GraphicsSettings.set_value("tree_density", "high")
+	for v in (["short"] if part == "b" else ["long", "medium", "short"]):
+		GraphicsSettings.set_value("tree_distance", v)
+		reg.veg_stream.update(truck.global_position, true)
+		await _seconds(0.5)
+		await shot(dir, "g_distancia_%s.jpg" % v)
+	GraphicsSettings.set_value("tree_distance", "long")
+	for p in ["performance", "balanced", "quality"]:
+		GraphicsSettings.apply_preset(p)
+		reg.veg_stream.update(truck.global_position, true)
+		await _seconds(0.5)
+		await shot(dir, "g_perfil_%s.jpg" % p)
+	cam.queue_free()
+	main.camera.current = true
+	if part != "b":
+		await _gfx_menus(dir)
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
+
+
+func _gfx_menus(dir: String) -> void:
+	main.open_menu("MENU")
+	await _ticks(3)
+	await shot(dir, "g_menu.jpg")
+	main.open_graphics_menu()
+	await _ticks(3)
+	await shot(dir, "g_menu_graficos.jpg")
+	main.close_menu()

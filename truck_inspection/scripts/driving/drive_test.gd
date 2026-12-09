@@ -2855,7 +2855,9 @@ func _interior_model_checks(m: TruckModel) -> void:
 			changed.append(f)
 	check("original atlas kept byte-identical; V2 images are the files as received", changed.is_empty(), "changed %s" % [changed])
 	# every surface has its material; exterior keeps the original materials
-	var meshes: Array = m.root.find_children("*", "MeshInstance3D", true, false)
+	# the shadow-only copies TruckLods adds are not part of the model
+	var meshes: Array = m.root.find_children("*", "MeshInstance3D", true, false).filter(
+		func(x: Node) -> bool: return x.name != "ShadowProxy")
 	for n in m.wheel_nodes:
 		meshes.append(m.wheel_nodes[n])
 	var names := {}

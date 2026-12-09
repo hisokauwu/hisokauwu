@@ -151,15 +151,38 @@ func build_far(v: VegSector, node: Node3D, c0: int, c1: int) -> void:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = VegLibrary.impostor_quad
-		mm.instance_count = v.far_count[c]
-		mm.buffer = v.far[c]
+		# tree density (graphics settings): the first trees of the chunk by rank (VegSector.finish_far)
+		var n := v.far_count[c]
+		var fi := VegSector.frac_index(VegLibrary.density_far)
+		if fi >= 0 and fi < v.far_keep.size():
+			n = v.far_keep[fi][c]
+		if n == 0:
+			continue
+		mm.instance_count = n
+		mm.buffer = v.far[c] if n == v.far_count[c] else (v.far[c] as PackedFloat32Array).slice(0, n * 16)
 		var mi := MultiMeshInstance3D.new()
 		mi.name = "FarTrees_%d" % c
 		mi.multimesh = mm
 		_no_interpolation(mi)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = 4000.0
+		# the whole chunk (1 km) is left out beyond the pictures' reach (graphics: tree distance)
+		mi.visibility_range_end = VegLibrary.far_reach() + 750.0
 		node.add_child(mi)
+
+
+## The far pictures again, after a change of tree density or distance (graphics settings).
+func rebuild_far(v: VegSector, node: Node3D) -> void:
+	for ch in node.get_children():
+		if str(ch.name).begins_with("FarTrees_"):
+			node.remove_child(ch)
+			ch.queue_free()
+	build_far(v, node, 0, FAR_CHUNKS)
+
+
+## Tree density or distance changed (graphics settings): the rings are cut out again at once.
+func settings_changed() -> void:
+	_last = Vector2(INF, INF)
+	_applied.clear()
 
 
 ## The cause of the flicker of the trees and plants (the user's phone video, 8 Dec 2026): while
@@ -214,7 +237,8 @@ func _gather_all(p: Vector2, secs: Array) -> Dictionary:
 	var t0 := Time.get_ticks_usec()
 	var res := {"p": p}
 	for id in _mmi:
-		var bands: Array = VegLibrary.SPECIES[id]["bands"]
+		var bands: Array = VegLibrary.bands(id)
+		var frac := VegLibrary.density_near if VegLibrary.SPECIES[id]["kind"] in ["pine", "leafy"] else 1.0
 		var pair := []
 		pair.resize(_mmi[id].size())
 		for lod in _mmi[id].size():
@@ -230,7 +254,7 @@ func _gather_all(p: Vector2, secs: Array) -> Dictionary:
 				for v: VegSector in secs:
 					if _rect_distance(v, p) > r_out + SLACK:
 						continue
-					v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf, q)
+					v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf, q, frac)
 				# padded to a capacity in steps of CAP_STEP instances (zeros: not drawn, the
 				# visible count stops before them): the MultiMesh keeps its size from one ring
 				# to the next instead of being reallocated
@@ -623,6 +647,7 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 	for c in FAR_CHUNKS:
 		v.far[c] = far_rows[c]
 		v.far_count[c] = (far_rows[c] as PackedFloat32Array).size() / 16
+	v.finish_far()
 	return v
 
 

@@ -158,14 +158,14 @@ func _apply(with_sky: bool) -> void:
 		# golden, then orange-red in the last degrees above the horizon (long warm shadows)
 		var low := 1.0 - smoothstep(0.0, 8.0, elev)
 		sun.light_color = Color(1.0, 0.98, 0.94).lerp(SUN_GOLD, golden).lerp(SUN_LOW, golden * low * 0.85)
-		sun.shadow_enabled = elev > 2.0
+		sun.shadow_enabled = elev > 2.0 and GraphicsSettings.shadows_on()
 	else:
 		# moon: opposite side, dim and blue, with soft shadows. The sun has faded to 0 at -3
 		# degrees and the moon fades in from 0 there, so the light never jumps when it changes side.
 		sun.rotation_degrees = moon_rot
 		sun.light_energy = MOON_ENERGY * smoothstep(-3.0, -14.0, elev)
 		sun.light_color = MOON_COLOR
-		sun.shadow_enabled = sun.light_energy > 0.03
+		sun.shadow_enabled = sun.light_energy > 0.03 and GraphicsSettings.shadows_on()
 	env.fog_sun_scatter = SUN_SCATTER * golden * smoothstep(-4.0, 2.0, elev)
 	var night_top := Color(0.02, 0.03, 0.07)
 	var night_hor := Color(0.05, 0.07, 0.12)
