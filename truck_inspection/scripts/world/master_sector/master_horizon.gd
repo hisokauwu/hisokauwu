@@ -31,6 +31,8 @@ var region: MasterSectorRegion
 var model: MasterTerrainModel
 var terrain_mat: ShaderMaterial
 var chunks := {} ## Vector2i sector -> {"grid": Dictionary, "task", "tree_task", "trees": PackedFloat32Array, "mesh_node", "tree_node", ...}
+var _jpts := PackedVector2Array() ## the junctions' centres (local x, z), for the roadside rows
+var _jpts_n := -1
 var _quad: ArrayMesh ## the far picture's quad with the horizon's material (shared by every sector)
 var stats := {"terrain_chunks": 0, "tree_chunks": 0, "trees": 0, "terrain_ms_max": 0.0, "trees_ms_max": 0.0}
 var _mat_sync := 0.0
@@ -123,7 +125,7 @@ func update(local: Vector3) -> void:
 		var needs_trees := d < t_reach and far_pt > tree_start() - 200.0
 		if needs_trees and running < MAX_TASKS and c.has("grid") and c.get("task", -1) < 0 and not c.has("trees") and c.get("tree_task", -1) < 0:
 			c["tree_res"] = {}
-			c["tree_task"] = WorkerThreadPool.add_task(_compute_trees.bind(s, c["grid"], c["tree_res"]), false, "horizon trees")
+			c["tree_task"] = WorkerThreadPool.add_task(_compute_trees.bind(s, c["grid"], c["tree_res"], region.roads, _junction_points(), _area_polys()), false, "horizon trees")
 			running += 1
 	# shown where the sector's own terrain is not built; freed far away
 	for s in chunks.keys():
@@ -299,7 +301,7 @@ func _compute_terrain(s: Vector2i, c: Dictionary) -> void: # (c: this task's own
 ## The horizon trees of a sector: one draw per 14 m cell with the same chances as the sectors'
 ## planting (MasterVegetation.plan) times the far pictures' share (density far × thinning), so a
 ## horizon forest is as dense as the loaded one's far pictures.
-func _compute_trees(s: Vector2i, g: Dictionary, c: Dictionary) -> void: # (c: this task's own result dictionary)
+func _compute_trees(s: Vector2i, g: Dictionary, c: Dictionary, roads: Array = [], jpts := PackedVector2Array(), polys: Array = []) -> void: # (c: this task's own result dictionary)
 	var t0 := Time.get_ticks_usec()
 	var rc: Rect2 = g["rect"]
 	var o := MasterSectorDefinition.ORIGIN
@@ -379,6 +381,27 @@ func _compute_trees(s: Vector2i, g: Dictionary, c: Dictionary) -> void: # (c: th
 				var rr: Color = imp[0]
 				var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) * VegLibrary.LEAF_TINT.get(sp["kind"], Color.WHITE)
 				buf.append_array(PackedFloat32Array([w, b0, tn.b, tx - o.x, tn.r, hh, 0.0, y, tn.g, b1, w, tz - o.y, rr.r, rr.g, rr.b, rr.a]))
+	# the rows of four across each roadside (MasterVegetation.roadside_rows): the same trees as the
+	# sectors plant (seed, kind, size, place), so a row is seen from 5 km in and never changes
+	var rr := RandomNumberGenerator.new()
+	for e in MasterVegetation.roadside_rows(roads, Rect2(rc.position - o, rc.size), model, o, jpts, polys):
+		var lp: Vector2 = e[0]
+		rr.seed = e[1]
+		var id := MasterVegetation._tree_species(e[2], rr)
+		var imp: Array = VegLibrary.impostor_rect.get(id, [])
+		if imp.is_empty():
+			continue
+		# (as MasterVegetation._put: the jitter, then the size)
+		var tx := lp.x + rr.randf_range(-MasterVegetation.ROW_JITTER, MasterVegetation.ROW_JITTER)
+		var tz := lp.y + rr.randf_range(-MasterVegetation.ROW_JITTER, MasterVegetation.ROW_JITTER)
+		var sp: Dictionary = VegLibrary.SPECIES[id]
+		var hr: Array = sp["h"]
+		var th := rr.randf_range(hr[0], hr[1])
+		var y := float(_grid_at(g, tx + o.x, tz + o.y)[0]) - 0.6
+		var rr_c: Color = imp[0]
+		var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) * VegLibrary.LEAF_TINT.get(sp["kind"], Color.WHITE)
+		buf.append_array(PackedFloat32Array([th * float(imp[1]), b0, tn.b, tx, tn.r, th * float(imp[2]), 1.0, y, tn.g, b1, th * float(imp[1]), tz, rr_c.r, rr_c.g, rr_c.b, rr_c.a]))
+		c["row_trees"] = int(c.get("row_trees", 0)) + 1
 	c["trees"] = buf
 	c["trees_ms"] = (Time.get_ticks_usec() - t0) / 1000.0
 
@@ -460,3 +483,20 @@ func _make_trees(s: Vector2i, c: Dictionary) -> void:
 	stats["trees"] += mm.instance_count
 	stats["trees_ms_max"] = maxf(float(stats["trees_ms_max"]), float(c.get("trees_ms", 0.0)))
 	stats["make_trees_ms_max"] = maxf(float(stats.get("make_trees_ms_max", 0.0)), (Time.get_ticks_usec() - t0) / 1000.0)
+
+
+## The junctions' centres (local x, z), as the sectors' planting gets them (main thread).
+## The paved areas ({"poly", "skirt"}, local x, z), for the roadside rows (as the sectors').
+func _area_polys() -> Array:
+	return region.areas
+
+
+func _junction_points() -> PackedVector2Array:
+	if _jpts_n != region.junctions.size():
+		_jpts_n = region.junctions.size()
+		_jpts = PackedVector2Array()
+		for j in region.junctions:
+			var o := (j["main"] as RoadPath).frame_at(j["s"]).origin
+			_jpts.append(Vector2(o.x, o.z))
+	return _jpts
+

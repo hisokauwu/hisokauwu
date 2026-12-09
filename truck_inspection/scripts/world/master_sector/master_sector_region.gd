@@ -420,7 +420,7 @@ func _start_tile(s: Vector2i) -> void:
 		AlpineBuildings.build_layout(t.town, hash(s) + 101)
 		t.town_ms = (Time.get_ticks_usec() - b0) / 1000.0
 		var v0 := Time.get_ticks_usec()
-		t.veg = MasterVegetation.plan(t, paved, jpts, rs)
+		t.veg = MasterVegetation.plan(t, paved, jpts, rs, areas)
 		t.veg_ms = (Time.get_ticks_usec() - v0) / 1000.0, urgent, "master sector %s" % s)
 	tiles[s] = {"terrain": t, "node": null, "task": task, "computed": false, "ready": false, "ms": 0.0}
 

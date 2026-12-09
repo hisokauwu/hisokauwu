@@ -100,6 +100,7 @@ func checks_master() -> void:
 	test_bridge_vegetation()
 	await test_vegetation_lod()
 	await test_horizon()
+	test_roadside_rows()
 	test_performance()
 
 
@@ -851,6 +852,7 @@ func test_vegetation() -> void:
 			continue
 		var v := ter.veg
 		var paved := reg._areas_near(ter, 0.0)
+		var row_keys := _row_tree_keys(ter.rect(), PackedVector2Array(jpts))
 		var jnear := []
 		for q in jpts:
 			if ter.rect().grow(60.0).has_point(q):
@@ -862,7 +864,12 @@ func test_vegetation() -> void:
 			for o in range(0, buf.size(), 12):
 				var p := Vector2(buf[o + 3], buf[o + 11])
 				total += 1
-				var d := ter.distance_to_road(p.x, p.y)
+				# (11 Dec 2026) the roadside rows' trees are placed by the roads' centre lines, not by
+				# the terrain's vertices: measured at the tree itself, as the terrain measures at its
+				# vertices (_road_distance_exact). The nearest vertex is up to 0.7 of a cell off, and
+				# between vertices where a road bends the interpolation is no distance: they read
+				# 3.8-6.5 m at row trees 7.0-8.4 m away.
+				var d := _road_distance_exact(p) if row_keys.has(_key4(p.x, p.y)) else ter.distance_to_road(p.x, p.y)
 				if d < clear - 0.05:
 					on_road += 1
 				if d < worst:
@@ -3933,3 +3940,456 @@ static func _param(mat: ShaderMaterial, name: String) -> float:
 		v = RenderingServer.shader_get_parameter_default(mat.shader.get_rid(), name)
 	return float(v)
 
+
+
+## (11 Dec 2026, the owner: rows of four trees across each roadside, loaded from the horizon in)
+## (11 Dec 2026) the rows of four trees across each roadside, from the truck's place (in the
+## suite, after test_horizon has caught the horizon up there): the rows on the road ahead to 5 km,
+## each tree found where the rule and its seed put it, at its level (model and sector picture
+## within 2.3 km, the horizon's picture beyond), the same size at every level. The pictures from
+## the driving camera: row_trees_check (in a window).
+func test_roadside_rows() -> void:
+	var p := truck.global_position
+	var road: RoadPath = null
+	var best := 20.0
+	for r: RoadPath in reg.roads:
+		if r.rows() < 2:
+			continue
+		var nl := r.nearest(p)
+		if absf(nl.y) < best:
+			best = absf(nl.y)
+			road = r
+	if road == null:
+		check("rows: a road under the truck", false, "")
+		return
+	var s0 := road.nearest(p).x
+	var sdir := 1 if road.frame_at(s0).basis.z.dot(truck.global_basis.z) >= 0.0 else -1
+	var res := _row_levels(road, s0, sdir, p)
+	var bins: Array = res["bins"]
+	var planted := 0
+	for b: Array in bins:
+		planted += int(b[0])
+	check("rows: four trees across each roadside along the road ahead, each at its level to 4.5 km+, the same size at every level",
+		planted > 100 and float(res["farthest"]) >= 4500.0 and int(res["missing_at_level"]) == 0 and int(res["size_mismatch"]) == 0,
+		"%d row trees ahead; %s" % [planted, res])
+
+
+## --mtonly=row_trees_check, in a window (env ROW_DIR for the pictures). At the start and after
+## driving on 1.2 km and 2.4 km along the same road: the rows ahead found in the data at each level
+## (the models near, the sectors' far pictures to 2.4 km, the horizon's pictures to 5 km) by 500 m
+## ring; the same tree (place and size) in the sectors' and the horizon's pictures where both have
+## it; with the driving camera, the first whole row ahead: four trees left of the road, four right.
+func row_trees_check() -> void:
+	var dir := OS.get_environment("ROW_DIR")
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	GraphicsSettings.persist = false
+	GraphicsSettings.apply_preset("balanced")
+	var hz: MasterHorizon = reg.horizon
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var start: Transform3D = reg.spawn_xf
+	var p0 := start.origin
+	var road: RoadPath = null
+	var best := 20.0
+	for r: RoadPath in reg.roads:
+		if r.rows() < 2:
+			continue
+		var nl := r.nearest(p0)
+		if absf(nl.y) < best:
+			best = absf(nl.y)
+			road = r
+	if road == null:
+		check("rows: a road under the start", false, "")
+		return
+	var s0 := road.nearest(p0).x
+	var sdir := 1 if road.frame_at(s0).basis.z.dot(start.basis.z) >= 0.0 else -1
+	var all_ok := true
+	var ahead_far := []
+	for leg in 3:
+		var s := s0 + sdir * 1200.0 * leg
+		var lane := road.profile.paved_half_width() * 0.4 * sdir
+		var xf := road.frame_at(s, lane, sdir)
+		xf.origin.y += 0.6
+		for t in reg.tiles.keys():
+			if reg._distance(t, MasterSectorDefinition.to_master(xf.origin)) > 3200.0:
+				reg._free_tile(t)
+		place(xf)
+		md.streaming = true
+		reg.stream_now(xf.origin, MasterSectorRegion.LOAD_RADIUS)
+		hz.finish_all(xf.origin)
+		await _seconds(2.0)
+		reg.veg_stream.update(xf.origin, true)
+		await _seconds(1.0)
+		main.camera.current = true
+		if dir != "":
+			await shot(dir, "fila_%d_conduccion.jpg" % leg)
+		var res := _row_levels(road, s, sdir, xf.origin)
+		info("rows, leg %d (%.0f m driven): %s" % [leg, 1200.0 * leg, res])
+		ahead_far.append(res["farthest"])
+		var bins: Array = res["bins"]
+		var ok := float(res["farthest"]) >= 4500.0 and int(res["size_mismatch"]) == 0 and int(res["missing_at_level"]) == 0
+		# rows all along: at most two 500 m bands without a row (a town, a lake shore, a pass)
+		var empty := 0
+		for b in mini(bins.size(), 10):
+			empty += 1 if int((bins[b] as Array)[0]) == 0 else 0
+		ok = ok and empty <= 2
+		# the first whole row ahead, as the driving camera sees it
+		var cam: Camera3D = get_viewport().get_camera_3d()
+		var sc := _row_on_screen(road, s, sdir, xf.origin, cam)
+		info("rows, leg %d: first whole row ahead on screen: %s" % [leg, sc])
+		ok = ok and int(sc.get("left", 0)) == 4 and int(sc.get("right", 0)) == 4
+		check("rows (leg %d): four trees across each roadside, ahead to %.0f m, at every level, the same tree across the levels" % [leg, res["farthest"]], ok,
+			"bins (planted, models, sector pictures, horizon pictures) per 500 m %s; first row: %s" % [bins, sc])
+		all_ok = all_ok and ok
+	check("rows: as the truck drives on, rows keep coming in from 4.5 km+ ahead", ahead_far.size() == 3 and ahead_far.all(func(f: float) -> bool: return f >= 4500.0), str(ahead_far))
+
+
+## The road's row trees ahead of the truck (along-road 30 m - 5.4 km), exactly as the rule
+## (MasterVegetation.roadside_rows) and its seed make them (place, species, size), looked for at
+## each level: the sectors' models, the sectors' far pictures, the horizon's pictures.
+func _row_levels(road: RoadPath, s: float, sdir: int, p: Vector3) -> Dictionary:
+	var near := {}
+	for s_key in reg.tiles:
+		var t: Dictionary = reg.tiles[s_key]
+		var ter: MasterTileTerrain = t["terrain"]
+		if ter == null or ter.veg == null:
+			continue
+		var v: VegSector = ter.veg
+		for id in v.xf:
+			var buf: PackedFloat32Array = v.xf[id]
+			for o in range(0, buf.size(), 12):
+				near[_key4(buf[o + 3], buf[o + 11])] = id
+	var pics := [{}, {}]
+	for pass_i in 2:
+		for mi in get_tree().root.find_children("FarTrees_*" if pass_i == 0 else "HorizonTrees_*", "MultiMeshInstance3D", true, false):
+			var buf := (mi as MultiMeshInstance3D).multimesh.buffer
+			for o in range(0, buf.size(), 16):
+				if buf[o + 6] > 0.5:
+					pics[pass_i][_key4(buf[o + 3], buf[o + 11])] = buf[o + 5]
+	var jp := PackedVector2Array()
+	for j in reg.junctions:
+		var jo := (j["main"] as RoadPath).frame_at(j["s"]).origin
+		jp.append(Vector2(jo.x, jo.z))
+	var bins := []
+	for b in 11:
+		bins.append([0, 0, 0, 0])
+	var farthest := 0.0
+	var mismatch := 0
+	var missing := 0
+	var missing_at := []
+	var rejected := 0
+	var ap := _area_polys()
+	var reasons := {}
+	var rr := RandomNumberGenerator.new()
+	var off0 := road.profile.footprint_half_width() + MasterVegetation.ROW_MARGIN
+	for k in int(road.length / MasterVegetation.ROW_STEP):
+		var sk := (k + 0.5) * MasterVegetation.ROW_STEP
+		var along := (sk - s) * sdir
+		if along < 30.0 or along > 5400.0:
+			continue
+		var i := clampi(road.row_s.bsearch(sk), 0, road.rows() - 1)
+		var c := Vector2(road.row_pos[i].x, road.row_pos[i].z)
+		var rgt := Vector2(road.row_right[i].x, road.row_right[i].z).normalized()
+		for side: int in [-1, 1]:
+			for q in MasterVegetation.ROW_TREES:
+				var e := c + rgt * float(side) * (off0 + q * MasterVegetation.ROW_GAP)
+				var acc := MasterVegetation.roadside_rows(reg.roads, Rect2(e - Vector2(0.01, 0.01), Vector2(0.02, 0.02)), reg.model, MasterSectorDefinition.ORIGIN, jp, ap)
+				if acc.is_empty():
+					rejected += 1
+					var why := _row_why(e, jp)
+					reasons[why] = int(reasons.get(why, 0)) + 1
+					continue
+				rr.seed = acc[0][1]
+				var id: String = MasterVegetation._tree_species(acc[0][2], rr)
+				var tx := e.x + rr.randf_range(-MasterVegetation.ROW_JITTER, MasterVegetation.ROW_JITTER)
+				var tz := e.y + rr.randf_range(-MasterVegetation.ROW_JITTER, MasterVegetation.ROW_JITTER)
+				var hr: Array = VegLibrary.SPECIES[id]["h"]
+				var th := rr.randf_range(hr[0], hr[1])
+				var key := _key4(tx, tz)
+				var hits := [str(near.get(key, "")) == id, pics[0].has(key), pics[1].has(key)]
+				var d := Vector2(tx, tz).distance_to(Vector2(p.x, p.z))
+				var bi := mini(int(d / 500.0), 10)
+				bins[bi][0] += 1
+				for l in 3:
+					if hits[l]:
+						bins[bi][l + 1] += 1
+				if hits[0] or hits[1] or hits[2]:
+					farthest = maxf(farthest, d)
+				var imp: Array = VegLibrary.impostor_rect[id]
+				for l in 2:
+					if hits[l + 1] and absf(float(pics[l][key]) - th * float(imp[2])) > 0.01:
+						mismatch += 1
+				# at its level: the model and the sector's picture within 2.3 km (the picture takes
+				# over from 200 m), the horizon's picture from 2.6 to 4.9 km
+				if (d < 2300.0 and not (hits[0] and hits[1])) or (d > 2600.0 and d < 4900.0 and not hits[2]):
+					missing += 1
+					if missing_at.size() < 12:
+						missing_at.append([snappedf(d, 1.0), hits])
+	return {"bins": bins, "farthest": snappedf(farthest, 1.0), "rule_rejected": rejected, "rejected_why": reasons, "size_mismatch": mismatch, "missing_at_level": missing, "missing_examples": missing_at}
+
+
+## Why the rule leaves a row's place empty (the first reason that applies, as roadside_rows).
+func _row_why(e: Vector2, jp: PackedVector2Array) -> String:
+	for jq in jp:
+		if e.distance_to(jq) < MasterVegetation.JUNCTION_SIGHT + 8.0:
+			return "junction"
+	var m := e + MasterSectorDefinition.ORIGIN
+	var smp := reg.model.sample(m.x, m.y)
+	if float(smp["urban"]) >= 0.3:
+		return "town"
+	if float(smp["sdf"]) < 6.0 or float(smp["level"]) < 1.0 and float(smp["sdf"]) < 150.0:
+		return "water"
+	if float(smp["quarry"]) > 0.3:
+		return "quarry"
+	if float(smp["h"]) > MasterVegetation.TREELINE + 40.0:
+		return "treeline"
+	return "road, paved area, bridge or slope"
+
+
+## The places (keys) of the roadside rows' trees in an area, as the sectors plant them (the rule,
+## then the seed's jitter: MasterVegetation.plan / _put).
+func _row_tree_keys(area: Rect2, jp: PackedVector2Array) -> Dictionary:
+	var keys := {}
+	var rr := RandomNumberGenerator.new()
+	for e in MasterVegetation.roadside_rows(reg.roads, area, reg.model, MasterSectorDefinition.ORIGIN, jp, _area_polys()):
+		rr.seed = e[1]
+		MasterVegetation._tree_species(e[2], rr)
+		var lp: Vector2 = e[0]
+		var tx := lp.x + rr.randf_range(-MasterVegetation.ROW_JITTER, MasterVegetation.ROW_JITTER)
+		var tz := lp.y + rr.randf_range(-MasterVegetation.ROW_JITTER, MasterVegetation.ROW_JITTER)
+		keys[_key4(tx, tz)] = true
+	return keys
+
+
+## The terrain's road distance (WorldTerrain: _conform_segment, conform_area) at a point itself:
+## beyond the roads' footprint + 0.5 m (their 8 m chords) and the paved areas' skirt + 0.5 m.
+func _road_distance_exact(p: Vector2) -> float:
+	var best := INF
+	for r: RoadPath in reg.roads:
+		if r.rows() < 2 or not r.bounds.grow(60.0).has_point(p):
+			continue
+		var flat := r.profile.footprint_half_width() + 0.5
+		var i := 0
+		while i < r.rows() - 1:
+			var j := mini(i + 4, r.rows() - 1)
+			if not (r.row_flags[i] & RoadPath.BRIDGE and r.row_flags[j] & RoadPath.BRIDGE) and not (r.row_flags[i] & RoadPath.TUNNEL and r.row_flags[j] & RoadPath.TUNNEL):
+				var a := Vector2(r.row_pos[i].x, r.row_pos[i].z)
+				var b := Vector2(r.row_pos[j].x, r.row_pos[j].z)
+				best = minf(best, Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) - flat)
+			i = j
+	for a: Dictionary in reg.areas:
+		best = minf(best, WorldTerrain.polygon_distance(a["poly"], p) - float(a.get("skirt", 3.0)) - 0.5)
+	return best
+
+
+## The paved areas ({"poly", "skirt"}), as the sectors and the horizon give them to the roadside rows.
+func _area_polys() -> Array:
+	return reg.areas
+
+
+## A position's key (quarter metres): the same tree has the same key at every level.
+static func _key4(x: float, z: float) -> Vector2i:
+	return Vector2i(roundi(x * 4.0), roundi(z * 4.0))
+
+
+## The first station ahead (100 m+; nearer, the outer trees sit beside the camera) whose eight row trees all stand: where the driving camera sees
+## them (left / right of the road's centre there, on screen).
+func _row_on_screen(road: RoadPath, s: float, sdir: int, p: Vector3, cam: Camera3D) -> Dictionary:
+	var off0 := road.profile.footprint_half_width() + MasterVegetation.ROW_MARGIN
+	var vp := cam.get_viewport().get_visible_rect().size
+	for k in int(road.length / MasterVegetation.ROW_STEP):
+		var sk := (k + 0.5) * MasterVegetation.ROW_STEP
+		var along := (sk - s) * sdir
+		if along < 100.0 or along > 600.0:
+			continue
+		var i := clampi(road.row_s.bsearch(sk), 0, road.rows() - 1)
+		var c3 := road.row_pos[i]
+		var rgt := Vector2(road.row_right[i].x, road.row_right[i].z).normalized()
+		var pts := []
+		var all_there := true
+		for side: int in [-1, 1]:
+			for q in MasterVegetation.ROW_TREES:
+				var e := Vector2(c3.x, c3.z) + rgt * float(side) * (off0 + q * MasterVegetation.ROW_GAP)
+				var crown := Vector3(e.x, c3.y + 6.0, e.y)
+				var present := false
+				for s_key in reg.tiles:
+					var t: Dictionary = reg.tiles[s_key]
+					var ter: MasterTileTerrain = t["terrain"]
+					if ter == null or ter.veg == null:
+						continue
+					for id in ter.veg.xf:
+						var buf: PackedFloat32Array = ter.veg.xf[id]
+						for o in range(0, buf.size(), 12):
+							if absf(buf[o + 3] - e.x) < 1.0 and absf(buf[o + 11] - e.y) < 1.0:
+								present = true
+								break
+						if present:
+							break
+					if present:
+						break
+				if not present:
+					all_there = false
+					break
+				pts.append(crown)
+			if not all_there:
+				break
+		if not all_there:
+			continue
+		var centre := cam.unproject_position(c3)
+		var left := 0
+		var right := 0
+		var xs := []
+		for k2 in pts.size():
+			var w: Vector3 = pts[k2]
+			if cam.is_position_behind(w):
+				continue
+			var sp := cam.unproject_position(w)
+			if sp.x < 0.0 or sp.x > vp.x or sp.y < 0.0 or sp.y > vp.y:
+				continue
+			xs.append(snappedf(sp.x, 1.0))
+			if sp.x < centre.x:
+				left += 1
+			else:
+				right += 1
+		return {"along_m": snappedf(along, 1.0), "left": left, "right": right, "screen_x": xs, "road_x": snappedf(centre.x, 1.0)}
+	return {}
+
+
+## (11 Dec 2026, the owner: "no dark, black silhouettes that turn green when approaching") One tree
+## of each kind drawn alone at each of its levels (the model, the lighter model, the sector's far
+## picture, the horizon's picture) under the game's sun and sky at 11:00, from four sides, in its
+## own little world: the mean colour of the tree's pixels per level. --mtonly=lod_colour_check
+## (window; env LOD_DIR for the pictures).
+func lod_colour_check() -> void:
+	var dir := OS.get_environment("LOD_DIR")
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	GraphicsSettings.persist = false
+	GraphicsSettings.apply_preset("balanced")
+	var hs := OS.get_environment("LOD_HOUR")
+	var hours: Array = [int(hs)] if hs != "" else [8, 11, 14, 17]
+	var worst := 0.0
+	var greens := true
+	var all_tables := {}
+	wd.tod.apply()
+	await _seconds(0.5)
+	md.streaming = false
+	var keep_ahead := VegLibrary.ahead
+	VegLibrary.set_ahead(PackedVector4Array())
+	var keep_cloud := {}
+	for m: ShaderMaterial in VegLibrary.materials:
+		keep_cloud[m] = m.get_shader_parameter("cloud_shadow")
+		m.set_shader_parameter("cloud_shadow", 0.0)
+	for hour: int in hours:
+		wd.tod.hour = float(hour)
+		wd.tod.apply()
+		await _seconds(0.5)
+		var sv := SubViewport.new()
+		sv.size = Vector2i(320, 320)
+		sv.own_world_3d = true
+		sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(sv)
+		var we: WorldEnvironment = get_tree().root.find_children("*", "WorldEnvironment", true, false)[0]
+		var env := we.environment.duplicate() as Environment
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(1, 0, 1)
+		if env.sky != null:
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		env.fog_enabled = false
+		var we2 := WorldEnvironment.new()
+		we2.environment = env
+		sv.add_child(we2)
+		var sun := (wd.tod.sun as DirectionalLight3D).duplicate() as DirectionalLight3D
+		sun.shadow_enabled = false
+		sv.add_child(sun)
+		sun.global_transform = wd.tod.sun.global_transform
+		var cam := Camera3D.new()
+		cam.fov = 40.0
+		cam.far = 500.0
+		sv.add_child(cam)
+		cam.current = true
+		var table := {}
+		for id in ["pine_a", "elm_a"]:
+			var sp: Dictionary = VegLibrary.SPECIES[id]
+			var bb: Array = sp["bands"]
+			var h := 16.0
+			var levels := [["modelo", 20.0], ["modelo_ligero", (float(bb[0]) + float(bb[1])) * 0.5], ["imagen_lejana", 1000.0], ["imagen_horizonte", 3000.0]]
+			var res := {}
+			for lv in levels:
+				var name: String = lv[0]
+				var d: float = lv[1]
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_custom_data = name.begins_with("imagen")
+				if name == "modelo" or name == "modelo_ligero":
+					mm.mesh = VegLibrary.meshes[id][0 if name == "modelo" else 1]
+					mm.instance_count = 1
+					mm.set_instance_transform(0, Transform3D(Basis().scaled(Vector3(h, h, h)), Vector3.ZERO))
+				else:
+					var imp: Array = VegLibrary.impostor_rect[id]
+					var hz_pic := name == "imagen_horizonte"
+					var q := VegLibrary.impostor_quad
+					if hz_pic:
+						q = VegLibrary.impostor_quad.duplicate() as ArrayMesh
+						q.surface_set_material(0, VegLibrary.horizon_mat)
+					mm.mesh = q
+					mm.instance_count = 1
+					var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) * VegLibrary.LEAF_TINT.get(sp["kind"], Color.WHITE)
+					var b0 := (float(bb[2]) if hz_pic else float(bb[1])) / 10000.0
+					var b1 := (VegLibrary.HORIZON_TREE_END if hz_pic else float(bb[2])) / 10000.0
+					var r: Color = imp[0]
+					# a place whose picture is kept by the thinning and the merge (the shaders' hash)
+					var pos := Vector2(3.0, 0.0)
+					for tries in 200:
+						var rnd := fposmod(sin(pos.dot(Vector2(12.9898, 78.233))) * 43758.5453, 1.0)
+						if rnd > 0.3 and fposmod(rnd * 5.71, 1.0) >= 0.5:
+							break
+						pos.x += 0.37
+					mm.buffer = PackedFloat32Array([h * float(imp[1]), b0, tn.b, pos.x, tn.r, h * float(imp[2]), 0.0, 0.0, tn.g, b1, h * float(imp[1]), pos.y, r.r, r.g, r.b, r.a])
+				var mi := MultiMeshInstance3D.new()
+				mi.multimesh = mm
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				sv.add_child(mi)
+				var sum := Vector3.ZERO
+				var n := 0
+				for side in 4:
+					var a := side * PI * 0.5 + 0.4
+					var at := Vector3(0, h * 0.5, 0)
+					cam.global_transform = Transform3D(Basis(), at + Vector3(sin(a), 0.1, cos(a)) * h * 2.6).looking_at(at, Vector3.UP)
+					VegLibrary.set_focus(Vector3(-d * sin(a), 0.0, -d * cos(a)))
+					await RenderingServer.frame_post_draw
+					VegLibrary.set_focus(Vector3(-d * sin(a), 0.0, -d * cos(a)))
+					await RenderingServer.frame_post_draw
+					await RenderingServer.frame_post_draw
+					var img := sv.get_texture().get_image()
+					if dir != "" and side == 0:
+						img.save_png(dir.path_join("%02d_%s_%s.png" % [hour, id, name]))
+					for y in range(0, img.get_height(), 2):
+						for x in range(0, img.get_width(), 2):
+							var c := img.get_pixel(x, y)
+							if absf(c.r - 1.0) + c.g + absf(c.b - 1.0) < 0.6:
+								continue # the magenta background
+							sum += Vector3(c.r, c.g, c.b)
+							n += 1
+				mi.queue_free()
+				var mean := sum / maxf(n, 1)
+				res[name] = [snappedf(mean.x, 0.001), snappedf(mean.y, 0.001), snappedf(mean.z, 0.001), n]
+				greens = greens and n > 50 and mean.y > mean.x and mean.y > mean.z * 0.9
+			var ref: Array = res["modelo"]
+			var lum0 := 0.3 * float(ref[0]) + 0.59 * float(ref[1]) + 0.11 * float(ref[2])
+			for k in res:
+				var e: Array = res[k]
+				var lum := 0.3 * float(e[0]) + 0.59 * float(e[1]) + 0.11 * float(e[2])
+				var ratio := lum / maxf(lum0, 0.001)
+				e.append(snappedf(ratio, 0.01))
+				worst = maxf(worst, absf(ratio - 1.0))
+			table[id] = res
+		info("tree colour per level at %02d:00 (mean r, g, b, pixels, brightness / model's): %s" % [hour, table])
+		sv.queue_free()
+		all_tables[hour] = table
+	check("trees: green at every level, the same brightness within 15 % from the model to the horizon's picture, morning to evening (no dark silhouettes)", greens and worst <= 0.15, "worst %.0f %%; %s" % [worst * 100.0, all_tables])
+	for m: ShaderMaterial in keep_cloud:
+		m.set_shader_parameter("cloud_shadow", keep_cloud[m])
+	VegLibrary.set_ahead(keep_ahead)
+	md.streaming = true

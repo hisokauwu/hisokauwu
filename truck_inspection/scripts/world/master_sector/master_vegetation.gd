@@ -46,6 +46,16 @@ const REMOTE_GROW := 1.2
 const BRIDGE_CLEAR := 9.0 ## nothing grows within this of a bridge deck's edge (m)
 const GRASS_CLEAR := 1.2
 const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved area
+## (11 Dec 2026, the owner: "four trees horizontally on the left, four on the right", loaded from
+## the far distance towards the truck) Along every road, every ROW_STEP m, a row of ROW_TREES trees
+## runs straight out from each side of the road, across the roadside (ROW_GAP m apart, the first
+## ROW_MARGIN m beyond the road's verge): seen from the cab, four trees side by side on the left
+## and four on the right. The same rows (roadside_rows) are planted by the sectors (models and far
+## pictures) and by the horizon (its pictures to 5 km), so a row is seen from the horizon in.
+const ROW_STEP := 60.0
+const ROW_TREES := 4
+const ROW_GAP := 8.0
+const ROW_MARGIN := TREE_CLEAR + 1.5 ## the first tree this far beyond the verge (road_dist counts from the verge + 0.5 m)
 const JUNCTION_SIGHT := 50.0 ## only grass this close to a junction's centre
 
 var sectors := {} ## Vector2i -> VegSector
@@ -726,7 +736,7 @@ static func _append_row(buf: PackedFloat32Array, t: Transform3D) -> void:
 ## The trees and bushes of one sector (data only). paved: MasterSectorRegion._areas_near pairs
 ## (paved areas, junction fillets, the airfield's no-build area); junction_pts: the junctions'
 ## centres (no tree or bush within JUNCTION_SIGHT m: the drivers see the crossing traffic).
-static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2Array = PackedVector2Array(), roads: Array = []) -> VegSector:
+static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2Array = PackedVector2Array(), roads: Array = [], area_list: Array = []) -> VegSector:
 	var v := VegSector.new()
 	v.sector = t.sector
 	v.origin = t.origin
@@ -853,6 +863,17 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 			# small plants under the trees and in the parks
 			if not remote and (place in ["pine", "leafy", "mixed", "park", "riparian"]) and rng.randf() < 0.06 and rd >= BUSH_CLEAR and v.mask[k] == 0:
 				_put(t, v, rows, far_rows, "small_plant", x, z, rng, BUSH_CLEAR, 3.6, place)
+	# the rows of four across each roadside (roadside_rows decides, from the map's model, the
+	# roads and the junctions, as the horizon does: the same trees at every distance); here only
+	# what the sector alone knows (paved areas, bridge decks, tunnel portals)
+	var rr := RandomNumberGenerator.new()
+	for e in roadside_rows(roads, t.rect(), t.terrain_model, mo, junction_pts, area_list):
+		var p: Vector2 = e[0]
+		var kq := _vertex(t, p)
+		if kq < 0 or t.hole[kq] or v.mask[kq] == 1 or (not t.blocked.is_empty() and t.blocked[kq] == 1):
+			continue
+		rr.seed = e[1]
+		_put(t, v, rows, far_rows, _tree_species(e[2], rr), p.x, p.y, rr, -INF, ROW_JITTER, "roadside_row", false, true)
 	v.finish(rows)
 	_regions(v)
 	for c in FAR_CHUNKS:
@@ -860,6 +881,122 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 		v.far_count[c] = (far_rows[c] as PackedFloat32Array).size() / 16
 	v.finish_far()
 	return v
+
+
+const ROW_JITTER := 0.6 ## a row's trees stand this close to their exact places (m)
+
+
+## The trees of the roadside rows that stand in `area` (the roads' local x, z): [place, seed, kind
+## of zone]. The seed gives each tree its species, size and small jitter, the same for every
+## caller. One rule for the sectors and the horizon, from what both know (the map's model, the
+## roads, the junctions), so a tree seen far away is still there near: not on bridges or in
+## tunnels; not nearer to any road's verge than ROW_MARGIN; not by the junctions (their sight
+## lines, as the sectors keep them); not in the towns, the water, the quarries, on steep ground or
+## above the tree line.
+static func roadside_rows(roads: Array, area: Rect2, model: MasterTerrainModel, mo: Vector2, junction_pts := PackedVector2Array(), polys: Array = []) -> Array: # polys: the paved areas ({"poly", "skirt"})
+	var out := []
+	var reach := ROW_MARGIN + (ROW_TREES - 1) * ROW_GAP + ROW_JITTER + 30.0
+	var big := area.grow(reach)
+	# the paved areas (yards, car parks, accesses: MasterSectorRegion.areas, {"poly", "skirt"}): a
+	# row's tree keeps TREE_CLEAR from them as from a road. The terrain's road distance counts them
+	# from beyond their skirt (WorldTerrain.conform_area: d - skirt - 0.5).
+	var near_polys := []
+	for a: Dictionary in polys:
+		var poly: PackedVector2Array = a["poly"]
+		if poly.size() < 3:
+			continue
+		var clear := TREE_CLEAR + 0.5 + float(a.get("skirt", 3.0)) + ROW_JITTER * 1.5
+		var bb := Rect2(poly[0], Vector2.ZERO)
+		for q in poly:
+			bb = bb.expand(q)
+		if bb.grow(clear).intersects(area):
+			near_polys.append([bb.grow(clear), poly, clear])
+	var near_roads: Array[RoadPath] = []
+	for road: RoadPath in roads:
+		if road.rows() >= 2 and road.bounds.grow(reach + 60.0).intersects(big):
+			near_roads.append(road)
+	var jp := PackedVector2Array()
+	for q in junction_pts:
+		if big.grow(JUNCTION_SIGHT + 10.0).has_point(q):
+			jp.append(q)
+	var biome := FastNoiseLite.new()
+	biome.seed = 1913
+	biome.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	biome.frequency = 1.0 / 8000.0
+	biome.fractal_octaves = 3
+	for road: RoadPath in near_roads:
+		var nr := road.rows()
+		var off0 := road.profile.footprint_half_width() + ROW_MARGIN
+		var rid := hash(road.id)
+		for k in int(road.length / ROW_STEP):
+			var i := clampi(road.row_s.bsearch((k + 0.5) * ROW_STEP), 0, nr - 1)
+			var c := Vector2(road.row_pos[i].x, road.row_pos[i].z)
+			if not big.has_point(c):
+				continue
+			# not on or by a bridge or a tunnel of the road (the sectors keep BRIDGE_CLEAR round a deck)
+			var near_deck := false
+			var w := int((BRIDGE_CLEAR + 12.0) / RoadPath.STEP)
+			for i2 in range(maxi(i - w, 0), mini(i + w, nr - 1) + 1):
+				if road.row_flags[i2] & (RoadPath.BRIDGE | RoadPath.TUNNEL):
+					near_deck = true
+					break
+			if near_deck:
+				continue
+			var rgt := Vector2(road.row_right[i].x, road.row_right[i].z).normalized()
+			for side: int in [-1, 1]:
+				for q in ROW_TREES:
+					var p := c + rgt * float(side) * (off0 + q * ROW_GAP)
+					if not area.has_point(p):
+						continue
+					var ok := true
+					for jq in jp:
+						if p.distance_to(jq) < JUNCTION_SIGHT + 8.0:
+							ok = false
+							break
+					if not ok:
+						continue
+					var p3 := Vector3(p.x, 0.0, p.y)
+					for r2: RoadPath in near_roads:
+						if r2.bounds.grow(r2.profile.footprint_half_width() + ROW_MARGIN + 2.0).has_point(p) and absf(r2.nearest(p3).y) - r2.profile.footprint_half_width() < ROW_MARGIN - 1.0:
+							ok = false
+							break
+					if not ok or model == null:
+						continue
+					for e in near_polys:
+						if (e[0] as Rect2).has_point(p):
+							var poly: PackedVector2Array = e[1]
+							if Geometry2D.is_point_in_polygon(p, poly):
+								ok = false
+							else:
+								for pk in poly.size():
+									if Geometry2D.get_closest_point_to_segment(p, poly[pk], poly[(pk + 1) % poly.size()]).distance_to(p) < float(e[2]):
+										ok = false
+										break
+						if not ok:
+							break
+					if not ok:
+						continue
+					var m := p + mo
+					var smp := model.sample(m.x, m.y)
+					var hgt := float(smp["h"])
+					if float(smp["sdf"]) < 6.0 or float(smp["quarry"]) > 0.3 or float(smp["urban"]) >= 0.3 or hgt > TREELINE + 40.0:
+						continue
+					if float(smp["level"]) < 1.0 and float(smp["sdf"]) < 150.0:
+						continue
+					var hx := float(model.sample(m.x + 6.0, m.y)["h"])
+					var hz := float(model.sample(m.x, m.y + 6.0)["h"])
+					if Vector3(hgt - hx, 6.0, hgt - hz).normalized().y < 0.72:
+						continue
+					out.append([p, hash(str(rid) + ":" + str(k) + ":" + str(side) + ":" + str(q)), row_region(biome, m, hgt, 0.0)])
+	return out
+
+
+## A row tree's kind: the zones of pines and leafy trees (as plan), leafy in the towns.
+static func row_region(biome: FastNoiseLite, m: Vector2, hgt: float, urban: float) -> String:
+	if urban >= 0.45:
+		return "leafy"
+	var score := biome.get_noise_2d(m.x, m.y) * 3.0 + clampf((hgt - 900.0) / 900.0, -0.3, 0.5)
+	return "pine" if score > 0.0 or hgt > 1500.0 else "leafy"
 
 
 ## Trees per 1 km chunk and how many of them are pines (so the tests and the report can tell
@@ -895,13 +1032,16 @@ static func _tree_species(region: String, rng: RandomNumberGenerator) -> String:
 
 ## One instance near (x, z) (jitter up to `jit` m: no grid), when its exact spot is still clear of
 ## the road and dry; its far picture for trees.
-static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows: Array, id: String, x: float, z: float, rng: RandomNumberGenerator, clear: float, jit: float, place: String, far_only := false) -> void:
+static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows: Array, id: String, x: float, z: float, rng: RandomNumberGenerator, clear: float, jit: float, place: String, far_only := false, row := false) -> void:
 	var px := x + rng.randf_range(-jit, jit)
 	var pz := z + rng.randf_range(-jit, jit)
 	if t.distance_to_road(px, pz) < clear:
 		return
 	var kq := _vertex(t, Vector2(px, pz))
-	if kq < 0 or t.sdf[kq] < 3.0 or v.mask[kq] != 0 or (not t.blocked.is_empty() and t.blocked[kq] == 1):
+	if kq < 0 or (not t.blocked.is_empty() and t.blocked[kq] == 1):
+		return
+	# (a roadside row's tree: already checked by roadside_rows, but for the paved areas)
+	if (v.mask[kq] == 1) if row else (t.sdf[kq] < 3.0 or v.mask[kq] != 0):
 		return
 	var sp: Dictionary = VegLibrary.SPECIES[id]
 	var hr: Array = sp["h"]
@@ -927,7 +1067,7 @@ static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows:
 	var b0 := float(sp["bands"][1]) / 10000.0 # drawn from where the lighter model ends (veg_impostor.gdshader)
 	var b1 := float(sp["bands"][2]) / 10000.0
 	var tn: Color = VegLibrary.IMPOSTOR_TINT.get(sp["kind"], Color.WHITE) * VegLibrary.LEAF_TINT.get(sp["kind"], Color.WHITE) # free basis entries: the picture's tint
-	buf.append_array(PackedFloat32Array([w, b0, tn.b, px, tn.r, hh, 0.0, y, tn.g, b1, w, pz, r.r, r.g, r.b, r.a]))
+	buf.append_array(PackedFloat32Array([w, b0, tn.b, px, tn.r, hh, 1.0 if row else 0.0, y, tn.g, b1, w, pz, r.r, r.g, r.b, r.a]))
 
 
 ## Nothing under or beside a bridge (mask 1): the terrain's road distance leaves the bridges out

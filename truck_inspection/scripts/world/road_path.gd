@@ -74,6 +74,7 @@ var row_bank := PackedFloat32Array() ## cross slope, + = right side higher
 var row_curv := PackedFloat32Array() ## horizontal curvature 1/m, + = turning right
 var row_flags := PackedInt32Array()
 var row_ground := PackedFloat32Array() ## natural terrain height under the centre line (set by the region)
+var bounds := Rect2() ## the centre line's x, z extent (build_rows)
 
 
 func rows() -> int:
@@ -475,6 +476,9 @@ func build_rows() -> void:
 		row_up[n] = row_up[0]
 		row_bank[n] = row_bank[0]
 		row_flags[n] = row_flags[0]
+	bounds = Rect2(Vector2(row_pos[0].x, row_pos[0].z), Vector2.ZERO)
+	for q in row_pos:
+		bounds = bounds.expand(Vector2(q.x, q.z))
 
 
 func _wrap_row(j: int, count: int) -> int:

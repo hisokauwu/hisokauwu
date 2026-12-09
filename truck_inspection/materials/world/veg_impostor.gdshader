@@ -15,7 +15,7 @@
 // from every side, like the models' crowns.
 // world_vertex_coords: the quad is built here from its UV, so the band values never bend it.
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_disabled, world_vertex_coords;
+render_mode cull_disabled, specular_disabled, world_vertex_coords;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 focus = vec3(0.0);
 uniform float thin_from = 1300.0;
@@ -36,6 +36,18 @@ varying vec2 v_q; // position on the picture (0..1), for the cross-fade cells
 varying float v_seed;
 varying float v_shade;
 varying vec3 v_tint;
+// (11 Dec 2026) lit as the models' crowns are (foliage.gdshaderinc: tree_light): the same soft
+// wrapped sun, light through the leaves, the crown as one rounded mass (a lit and a shaded side)
+// and less sky light at its foot. With a flat, upward normal the pictures followed the sun's
+// height and came out 1.2-2 times as bright as the models (more at noon): the trees changed
+// colour where the picture took over. The values are the trees' (VegLibrary: CROWN_ROUND,
+// foliage.gdshaderinc: wrap, translucency, crown_ao).
+uniform float wrap = 0.25;
+uniform float translucency = 0.22;
+uniform float crown_ao = 0.55;
+uniform float crown_round = 0.7;
+varying vec3 v_right; // world: the picture's right and the way to the camera
+varying vec3 v_fwd;
 
 #include "res://materials/world/veg_dither.gdshaderinc"
 #include "res://materials/world/cloud_shadow.gdshaderinc"
@@ -53,10 +65,13 @@ void vertex() {
 	float d = veg_dist(o.xz, focus.xz);
 	float rnd = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	v_k = veg_band_keeps(d, band, vec2(veg_fade_width(band.x), veg_fade_width(band.y)));
-	if (rnd < 1.0 - thin_keep) {
+	// (11 Dec 2026) a roadside row's tree (basis z.y = 1: MasterVegetation.roadside_rows) is never
+	// thinned or merged: the rows of four stay whole from the horizon to the truck
+	bool row = MODEL_MATRIX[2].y > 0.5;
+	if (rnd < 1.0 - thin_keep && !row) {
 		v_k.y = min(v_k.y, clamp((thin_from + thin_span - d) / thin_span, 0.0, 1.0));
 	}
-	float mk = clamp((d - merge_from) / merge_span, 0.0, 1.0);
+	float mk = row ? 0.0 : clamp((d - merge_from) / merge_span, 0.0, 1.0);
 	if (fract(rnd * 5.71) < 0.5) {
 		v_k.y = min(v_k.y, 1.0 - mk);
 	} else {
@@ -74,7 +89,9 @@ void vertex() {
 	vec3 right = vec3(flat_dir.y, 0.0, -flat_dir.x);
 	vec2 q = vec2(UV.x - 0.5, 1.0 - UV.y); // the unit quad: x -0.5…0.5, y 0…1
 	VERTEX = o + right * (q.x * w) + vec3(0.0, q.y * h, 0.0);
-	NORMAL = normalize(vec3(flat_dir.x * 0.25, 1.0, flat_dir.y * 0.25)); // mostly up: like the crowns, lit nearly the same from every side
+	NORMAL = vec3(0.0, 1.0, 0.0); // (the fragment's crown normal; for the shadow pass only)
+	v_right = right;
+	v_fwd = vec3(flat_dir.x, 0.0, flat_dir.y);
 	if (v_keep <= 0.0) {
 		VERTEX = o;
 	}
@@ -98,8 +115,29 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = a.rgb * tint * v_tint * v_shade * cloud_shade((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	// the crown as one rounded mass seen from the camera (as foliage.gdshaderinc: centre at 0.62
+	// of the height, half as wide as tall), the leaves' own normals bent to the sky (crown_light)
+	float hq = 1.0 - v_q.y;
+	vec2 cq = vec2((v_q.x - 0.5) * 2.0, (hq - 0.62) * 1.2);
+	vec3 nc = normalize(v_right * cq.x + vec3(0.0, cq.y * 0.6, 0.0) + v_fwd * sqrt(max(1.0 - dot(cq, cq), 0.05)));
+	vec3 nw = normalize(mix(vec3(0.0, 1.0, 0.0), nc, crown_round));
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	AO = mix(1.0 - crown_ao, 1.0, hq);
+	AO_LIGHT_AFFECT = crown_round * 0.5;
 	ALPHA = a.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	ROUGHNESS = 0.95;
 	FOG = veg_fog(VERTEX);
+}
+
+
+// as foliage.gdshaderinc (tree_light): soft wrapped light, light through the leaves from behind
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float back = max(-ndl, 0.0) * translucency;
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += LIGHT_COLOR * (max((ndl + wrap) / (1.0 + wrap), 0.0) + back) / PI;
+	} else {
+		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (max(ndl, 0.0) * 0.8 + back * 0.5) / PI;
+	}
 }

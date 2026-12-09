@@ -48,7 +48,14 @@ const SPECIES := {
 ## changed colour; the leaves are now lit more like a crown (foliage_cut.gdshader). The pines
 ## then match their pictures; the leafy pictures are still a little lighter (about 0.8–0.9 of
 ## the model's brightness), corrected here.
-const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.85, 0.87, 0.92), "bush": Color(0.86, 0.86, 0.95)}
+## (11 Dec 2026) the pictures are now lit as the crowns are (veg_impostor.gdshader light()):
+## measured again at 8, 11, 14 and 17 h (lod_colour_check), the pines' pictures 0.99-1.03 of the
+## model's brightness, the leafy ones 1.09-1.19: those a little darker again.
+const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.77, 0.79, 0.83), "bush": Color(0.86, 0.86, 0.95)}
+## (11 Dec 2026) the leaves of the lighter model (fewer, larger cards, less of the crown's inner
+## shade): the leafy trees' came out 1.21-1.27 times as bright as the full model's, a step in
+## colour at 40 m; this factor on their leaf tint evens it.
+const LIGHT_LEVEL_SHADE := {"leafy": 0.82}
 ## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; grass and plants: 0).
 const CROWN_LIGHT := 0.8
 ## leaf normals turned towards the crown's rounded shape: a sunlit and a shaded side (8 Dec 2026,
@@ -159,7 +166,8 @@ static func load_all() -> void:
 			# (crown: the grama clumps, pictures on crossed cards, are lit like a crown too: the back
 			# of a card was dark with its own normal)
 			var m0 := materials.size()
-			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
+			var lt: Color = LEAF_TINT.get(kind, Color.WHITE) * (float(LIGHT_LEVEL_SHADE.get(kind, 1.0)) if lod == 1 else 1.0)
+			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), lt))
 			level_materials[id][lod] = materials.slice(m0)
 			if kind != "grass":
 				ahead_materials.append_array(materials.slice(m0))

@@ -139,7 +139,9 @@ func finish_far() -> void:
 			continue
 		var order := []
 		for i in n:
-			order.append([rank(buf[i * 16 + 3], buf[i * 16 + 11]), i])
+			# a roadside row's tree (MasterVegetation.roadside_rows, marked in the free basis entry
+			# z.y) comes first: kept at every tree density, as the horizon keeps it
+			order.append([-1.0 if buf[i * 16 + 6] > 0.5 else rank(buf[i * 16 + 3], buf[i * 16 + 11]), i])
 		order.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 		var out := PackedFloat32Array()
 		out.resize(buf.size())
