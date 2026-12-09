@@ -47,6 +47,7 @@ var _junction_node := Node3D.new()
 var town_centres: Array = [] ## the map's places, for the zoning of the town plots
 var building_mat: ShaderMaterial
 var veg_stream: MasterVegetation ## the user's trees and plants (streamed with the sectors)
+var horizon: MasterHorizon ## (10 Dec 2026) the far land and trees beyond the loaded sectors, to 10 km
 
 
 func setup_master(p_def: MasterSectorDefinition) -> void:
@@ -144,6 +145,10 @@ func _step_landmarks() -> void:
 	veg_stream.name = "Vegetation"
 	veg_stream.region = self # its roads: the trees ahead along the road (9 Dec 2026)
 	add_child(veg_stream)
+	horizon = MasterHorizon.new()
+	horizon.name = "Horizon"
+	horizon.setup(self)
+	add_child(horizon)
 	town_centres = MasterTownPlanner.centres(sdef.world.places)
 	MasterLandmarks.build_static(self)
 	structures.flush()
@@ -311,6 +316,8 @@ func stream(local: Vector3) -> void:
 		(_jobs.pop_front() as Callable).call()
 	if veg_stream:
 		veg_stream.update(local)
+	if horizon:
+		horizon.update(local)
 
 
 ## Builds every wanted sector now (blocking): the start, and the tests.

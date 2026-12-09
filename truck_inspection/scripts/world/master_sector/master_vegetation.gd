@@ -205,12 +205,48 @@ func build_far(v: VegSector, node: Node3D, c0: int, c1: int) -> void:
 		# the whole chunk (1 km) is left out beyond the pictures' reach (graphics: tree distance)
 		mi.visibility_range_end = VegLibrary.far_reach() + 750.0
 		node.add_child(mi)
+		_build_shadows(v, node, c, n)
+
+
+## (10 Dec 2026) Simulated shadows on the ground (tree_shadow.gdshader) of a chunk's trees: the
+## trees with a far picture (the first n rows) out to 2 km; the rest (left out of the pictures at
+## medium density, drawn as models near the truck) out to SIM_SHADOW_NEAR. The rows are the far
+## pictures' own. Built and freed with the chunk's pictures.
+func _build_shadows(v: VegSector, node: Node3D, c: int, n: int) -> void:
+	if VegLibrary.shadow_quad == null:
+		return
+	var all: PackedFloat32Array = v.far[c]
+	var total := v.far_count[c]
+	var cx := v.origin.x + (c % VegSector.CHUNKS) * 1000.0
+	var cz := v.origin.y + (c / VegSector.CHUNKS) * 1000.0
+	# the shader moves each quad up to ~90 m from its tree: the chunk's box, widened
+	var box := AABB(Vector3(cx - 120.0, -500.0, cz - 120.0), Vector3(1240.0, 6000.0, 1240.0))
+	for part in 2:
+		var rows := all.slice(0, n * 16) if part == 0 else all.slice(n * 16, total * 16)
+		var count := rows.size() / 16
+		if count == 0:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = VegLibrary.shadow_quad
+		mm.instance_count = count
+		mm.buffer = rows
+		mm.custom_aabb = box
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "TreeShadows_%d_%d" % [c, part]
+		mi.multimesh = mm
+		mi.material_override = VegLibrary.shadow_far_mat if part == 0 else VegLibrary.shadow_near_mat
+		_no_interpolation(mi)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = (VegLibrary.SIM_SHADOW_END if part == 0 else VegLibrary.SIM_SHADOW_NEAR) + 750.0
+		node.add_child(mi)
 
 
 ## The far pictures again, after a change of tree density or distance (graphics settings).
 func rebuild_far(v: VegSector, node: Node3D) -> void:
 	for ch in node.get_children():
-		if str(ch.name).begins_with("FarTrees_"):
+		if str(ch.name).begins_with("FarTrees_") or str(ch.name).begins_with("TreeShadows_"):
 			node.remove_child(ch)
 			ch.queue_free()
 	build_far(v, node, 0, FAR_CHUNKS)

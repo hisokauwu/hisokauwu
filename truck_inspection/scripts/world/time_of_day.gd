@@ -166,6 +166,9 @@ func _apply(with_sky: bool) -> void:
 		sun.light_energy = MOON_ENERGY * smoothstep(-3.0, -14.0, elev)
 		sun.light_color = MOON_COLOR
 		sun.shadow_enabled = sun.light_energy > 0.03 and GraphicsSettings.shadows_on()
+	# (10 Dec 2026) the simulated tree shadows beyond the shadow map follow the sun (none by night)
+	if sun.is_inside_tree():
+		VegLibrary.set_sun(-sun.global_transform.basis.z, smoothstep(2.0, 12.0, elev) if elev > -3.0 else 0.0)
 	env.fog_sun_scatter = SUN_SCATTER * golden * smoothstep(-4.0, 2.0, elev)
 	var night_top := Color(0.02, 0.03, 0.07)
 	var night_hor := Color(0.05, 0.07, 0.12)

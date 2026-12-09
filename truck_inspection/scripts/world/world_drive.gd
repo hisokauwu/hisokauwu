@@ -11,7 +11,7 @@ class_name WorldDrive
 extends Node3D
 
 const DRIVING_SCENE := "res://scenes/driving.tscn"
-const CAMERA_FAR := 4000.0
+const CAMERA_FAR := 10500.0 ## (10 Dec 2026, was 4 km) the land and mountains to 10 km (MasterHorizon)
 const START_RADIUS := 1200.0 ## sectors built before the truck appears
 const CHASE_DISTANCE := 8.0 ## exterior view: metres behind the pivot (was 11)
 const CHASE_HEIGHT := 2.7 ## exterior view: height term of the camera's pitch (was 3.6)

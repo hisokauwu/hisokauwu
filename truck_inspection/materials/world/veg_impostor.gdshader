@@ -23,6 +23,12 @@ uniform float thin_span = 600.0;
 uniform float thin_keep = 0.5; // the share of the pictures kept beyond thin_from + thin_span
 uniform vec3 tint = vec3(1.0); // on top of the per-instance tint
 uniform vec2 band_mul = vec2(1.0); // tree distance (graphics settings): factors on the band's start and end
+// (10 Dec 2026) the horizon trees (MasterHorizon, 2.4-5 km): beyond merge_from half of the pictures
+// go over merge_span m and the others grow by sqrt(2), so the forest covers the same ground with
+// half as many pictures of one or two pixels (no flicker of thousands of specks far away). The
+// near pictures keep merge_from far off (never).
+uniform float merge_from = 1.0e9;
+uniform float merge_span = 900.0;
 
 varying float v_keep;
 varying vec2 v_k; // keep fading in / fading out (thinning included)
@@ -49,6 +55,13 @@ void vertex() {
 	v_k = veg_band_keeps(d, band, vec2(veg_fade_width(band.x), veg_fade_width(band.y)));
 	if (rnd < 1.0 - thin_keep) {
 		v_k.y = min(v_k.y, clamp((thin_from + thin_span - d) / thin_span, 0.0, 1.0));
+	}
+	float mk = clamp((d - merge_from) / merge_span, 0.0, 1.0);
+	if (fract(rnd * 5.71) < 0.5) {
+		v_k.y = min(v_k.y, 1.0 - mk);
+	} else {
+		w *= 1.0 + 0.414 * mk;
+		h *= 1.0 + 0.414 * mk;
 	}
 	v_keep = min(v_k.x, v_k.y);
 	v_q = UV;

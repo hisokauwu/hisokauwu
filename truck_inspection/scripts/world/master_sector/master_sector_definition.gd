@@ -33,7 +33,7 @@ func _init() -> void:
 	treeline = MasterTerrainModel.TREELINE
 	snow_height = 2350.0
 	start_hour = 11.0
-	fog_density = 0.00012
+	fog_density = 0.0001 # (10 Dec 2026, was 0.00012) mountains 10 km away keep 37 % of their contrast (30 % before)
 	world = MasterWorld.load_default()
 	model = MasterTerrainModel.load_default(world)
 

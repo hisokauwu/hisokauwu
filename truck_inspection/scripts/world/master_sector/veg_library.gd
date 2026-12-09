@@ -106,6 +106,22 @@ const THIN_FROM := 1800.0
 const THIN_SPAN := 500.0
 const THIN_KEEP := 0.75
 static var impostor_mat: ShaderMaterial
+## (10 Dec 2026) the horizon trees (MasterHorizon): the far pictures again, from where the loaded
+## sectors' pictures end (2.4 km x tree distance) to HORIZON_TREE_END (5 km x tree distance), half
+## of them merged into larger ones beyond HORIZON_MERGE
+const HORIZON_TREE_END := 5000.0
+const HORIZON_MERGE := 3400.0
+static var horizon_mat: ShaderMaterial
+## (10 Dec 2026) simulated tree shadows on the ground (tree_shadow.gdshader), from the end of the
+## sun's shadow map to SIM_SHADOW_END: every tree's shadow out to SIM_SHADOW_NEAR (shadow_near_mat,
+## the trees the far pictures leave out at medium density), the trees with a far picture beyond
+const SIM_SHADOW_END := 2000.0
+const SIM_SHADOW_NEAR := 220.0
+const SIM_SHADOW_STRENGTH := 0.42
+static var shadow_far_mat: ShaderMaterial
+static var shadow_near_mat: ShaderMaterial
+static var shadow_quad: ArrayMesh
+static var sun := [Vector3(0.3, -0.8, 0.3), 1.0]
 ## (9 Dec 2026) the materials whose bands use the forward-biased distance (veg_ahead: the models and
 ## lighter copies of trees and bushes, and the far pictures; not the grass, not the shadow level)
 static var ahead_materials := []
@@ -168,6 +184,21 @@ static func load_all() -> void:
 	impostor_mat.set_shader_parameter("thin_span", THIN_SPAN * band_mul.z)
 	materials.append(impostor_mat)
 	ahead_materials.append(impostor_mat)
+	horizon_mat = impostor_mat.duplicate() as ShaderMaterial
+	horizon_mat.set_shader_parameter("thin_keep", 1.0) # their own density (MasterHorizon), no thinning
+	horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * band_mul.z)
+	horizon_mat.set_shader_parameter("band_mul", Vector2(band_mul.z, band_mul.z))
+	materials.append(horizon_mat)
+	ahead_materials.append(horizon_mat)
+	var sh := load("res://materials/world/tree_shadow.gdshader") as Shader
+	shadow_far_mat = ShaderMaterial.new()
+	shadow_far_mat.shader = sh
+	shadow_near_mat = ShaderMaterial.new()
+	shadow_near_mat.shader = sh
+	for m in [shadow_far_mat, shadow_near_mat]:
+		materials.append(m)
+	_shadow_params()
+	shadow_quad = _plain_quad(shadow_far_mat)
 	impostor_quad = _quad()
 
 
@@ -210,6 +241,49 @@ static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader
 		out.surface_set_material(s, sm)
 		materials.append(sm)
 	return out
+
+
+## A unit quad with UV 0..1 (the shader builds the shape from the UV), a box so it is never culled.
+static func _plain_quad(mat: Material) -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 0, 0), Vector3(0.5, 0, 0), Vector3(0.5, 1, 0), Vector3(-0.5, 1, 0)])
+	a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+	a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 2, 1, 0, 3, 2])
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	m.surface_set_material(0, mat)
+	return m
+
+
+## The simulated shadows' distances and thinning (they follow the sun's shadow reach and the tree
+## distance setting, like the far pictures).
+static func _shadow_params() -> void:
+	if shadow_far_mat == null:
+		return
+	var start := maxf(shadow_reach - 10.0, 20.0) # where the sun's shadow map ends
+	shadow_far_mat.set_shader_parameter("band", Vector2(start, SIM_SHADOW_END))
+	shadow_far_mat.set_shader_parameter("thin_from", THIN_FROM * band_mul.z)
+	shadow_far_mat.set_shader_parameter("thin_span", THIN_SPAN * band_mul.z)
+	shadow_far_mat.set_shader_parameter("thin_keep", THIN_KEEP)
+	shadow_near_mat.set_shader_parameter("band", Vector2(start, SIM_SHADOW_NEAR))
+	_sun_params()
+
+
+static func _sun_params() -> void:
+	for m in [shadow_far_mat, shadow_near_mat]:
+		if m:
+			(m as ShaderMaterial).set_shader_parameter("sun_dir", sun[0])
+			(m as ShaderMaterial).set_shader_parameter("strength", SIM_SHADOW_STRENGTH * float(sun[1]))
+
+
+## The sunlight's direction and how strong its shadows are (0 at night) (TimeOfDay, every frame).
+static func set_sun(dir: Vector3, strength: float) -> void:
+	if (sun[0] as Vector3).is_equal_approx(dir) and is_equal_approx(float(sun[1]), strength):
+		return
+	sun = [dir, strength]
+	_sun_params()
 
 
 ## Unit quad for the far pictures: x -0.5…0.5, y 0…1 (base on the ground), UV of the picture.
@@ -273,6 +347,10 @@ static func set_tree_quality(near: float, far: float, mul: Vector3) -> void:
 		impostor_mat.set_shader_parameter("band_mul", Vector2(mul.y, mul.z))
 		impostor_mat.set_shader_parameter("thin_from", THIN_FROM * mul.z)
 		impostor_mat.set_shader_parameter("thin_span", THIN_SPAN * mul.z)
+	if horizon_mat:
+		horizon_mat.set_shader_parameter("band_mul", Vector2(mul.z, mul.z))
+		horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * mul.z)
+	_shadow_params()
 	for id in level_materials:
 		var b := bands(id)
 		for lod in 2:
@@ -309,6 +387,7 @@ static func set_shadow_reach(r: float) -> void:
 	for m in shadow_materials:
 		(m as ShaderMaterial).set_shader_parameter("band", Vector2(0.0, r))
 		(m as ShaderMaterial).set_shader_parameter("fade", Vector2(0.0, fade_width(r)))
+	_shadow_params()
 
 
 ## The scene's fog, every frame (TimeOfDay): the plants take its colour and veg_fog_keep of its

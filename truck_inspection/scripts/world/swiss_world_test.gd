@@ -99,6 +99,7 @@ func checks_master() -> void:
 	test_vegetation()
 	test_bridge_vegetation()
 	await test_vegetation_lod()
+	await test_horizon()
 	test_performance()
 
 
@@ -3674,3 +3675,261 @@ func rebuild_cost_check() -> void:
 		info("rebuild cost %s: rings (cut + put in place) median %.1f ms, max %.1f ms (cutting alone median %.1f ms); whole update with grass median %.1f ms" % [name, r[7], r[14], g[7], t[7]])
 	all.sort()
 	info("rebuild cost all: rings median %.1f ms, max %.1f ms" % [all[all.size() / 2], all[all.size() - 1]])
+
+
+## (10 Dec 2026) The far landscape at the four fixed places (--mtonly=horizon_shots; env HZ_DIR,
+## HZ_TAG, HZ_PRESET): the chase camera, a view from 45 m up, a panorama from 250 m up over
+## 6 km ahead (the game camera's own far end) and, at 16:00, a view over the roadside trees for
+## the shadows. Counts: every far picture kept by the shaders (the sectors' and the horizon's) by
+## distance ring ahead, left and right; the farthest; the horizon terrain drawn (farthest sector);
+## the simulated shadows drawn; the frame's triangles and draw calls.
+func horizon_shots() -> void:
+	var dir := OS.get_environment("HZ_DIR")
+	var tag := OS.get_environment("HZ_TAG")
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	GraphicsSettings.persist = false
+	GraphicsSettings.apply_preset(OS.get_environment("HZ_PRESET") if OS.get_environment("HZ_PRESET") != "" else "balanced")
+	info("horizon settings: %s, camera far %.0f m" % [GraphicsSettings.describe(), main.camera.far])
+	var places := await _fixed_places()
+	var all := {}
+	var hz: Variant = reg.get("horizon")
+	for name in ["salida", "pinar", "frondoso", "vista_montes"]:
+		wd.tod.hour = 11.0
+		wd.tod.apply()
+		var pl: Array = places.filter(func(e: Array) -> bool: return e[0] == name)[0]
+		var xf: Transform3D = pl[1]
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+				reg._free_tile(s)
+		place(xf)
+		reg.stream_now(xf.origin, MasterSectorRegion.LOAD_RADIUS)
+		md.streaming = true
+		main.camera.current = true
+		var t0 := Time.get_ticks_msec()
+		if hz != null:
+			hz.finish_all(xf.origin)
+		var hz_ms := Time.get_ticks_msec() - t0
+		await _seconds(2.0)
+		reg.veg_stream.update(xf.origin, true)
+		await _seconds(0.5)
+		if dir != "":
+			await shot(dir, "%s_chase_%s.jpg" % [name, tag])
+		var fwd := xf.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var cam := Camera3D.new()
+		cam.far = main.camera.far
+		cam.fov = 60.0
+		main.add_child(cam)
+		cam.global_transform = Transform3D(Basis(), xf.origin + Vector3(0, 45.0, 0) - fwd * 20.0).looking_at(xf.origin + fwd * 600.0, Vector3.UP)
+		cam.current = true
+		await _seconds(0.5)
+		if dir != "":
+			await shot(dir, "%s_alto_%s.jpg" % [name, tag])
+		var r := await _measure_frames(5)
+		cam.global_transform = Transform3D(Basis(), xf.origin + Vector3(0, 250.0, 0) - fwd * 50.0).looking_at(xf.origin + fwd * 6000.0 + Vector3(0, 150.0, 0), Vector3.UP)
+		await _seconds(0.5)
+		if dir != "":
+			await shot(dir, "%s_panorama_%s.jpg" % [name, tag])
+		var rp := await _measure_frames(5)
+		wd.tod.hour = 16.0
+		wd.tod.apply()
+		cam.global_transform = Transform3D(Basis(), xf.origin + Vector3(0, 22.0, 0) - fwd * 10.0).looking_at(xf.origin + fwd * 250.0, Vector3.UP)
+		await _seconds(0.5)
+		if dir != "":
+			await shot(dir, "%s_sombras_%s.jpg" % [name, tag])
+		var c := _far_pictures_drawn_all(xf.origin, fwd)
+		c["tris_alto"] = r.get("cam_tris", 0)
+		c["draws_alto"] = r.get("cam_draws", 0)
+		c["ms_alto"] = r.get("frame_ms", 0)
+		c["tris_panorama"] = rp.get("cam_tris", 0)
+		c["draws_panorama"] = rp.get("cam_draws", 0)
+		c["ms_panorama"] = rp.get("frame_ms", 0)
+		c["static_mem_mb"] = snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1)
+		c["video_mem_mb"] = snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1)
+		c["horizon_wait_ms"] = hz_ms
+		var m := MasterSectorDefinition.to_master(xf.origin)
+		var land := 0.0
+		var land_n := 0
+		if hz != null:
+			for s in hz.chunks:
+				var mn: Node3D = hz.chunks[s].get("mesh_node")
+				if mn and mn.visible:
+					land_n += 1
+					land = maxf(land, hz._near(s, m))
+		c["horizon_land_sectors"] = land_n
+		c["horizon_land_farthest_m"] = snappedf(land, 1.0)
+		c["shadows_drawn"] = _sim_shadows_drawn(xf.origin)
+		all[name] = c
+		info("horizon %s (%s): %s" % [name, tag, c])
+		cam.queue_free()
+		main.camera.current = true
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	check("horizon: far landscape measured at the four places", all.size() == 4, str(all.keys()))
+
+
+## The far pictures drawn (the sectors' and the horizon's), by ring ahead [500, 1000, 1500, 2000,
+## 2600, 3500, 4500, 5500, more] m, left and right, as the shaders keep them (bands, fades,
+## thinning, the horizon's merge).
+func _far_pictures_drawn_all(p: Vector3, fwd: Vector3) -> Dictionary:
+	var rings := [500.0, 1000.0, 1500.0, 2000.0, 2600.0, 3500.0, 4500.0, 5500.0, INF]
+	var left := []
+	var right := []
+	left.resize(rings.size())
+	left.fill(0)
+	right.resize(rings.size())
+	right.fill(0)
+	var out := {"total": 0, "farthest": 0.0, "horizon_total": 0}
+	var right_dir := Vector2(-fwd.z, fwd.x)
+	for pass_i in 2:
+		var pattern := "FarTrees_*" if pass_i == 0 else "HorizonTrees_*"
+		var mat: ShaderMaterial = VegLibrary.impostor_mat if pass_i == 0 else VegLibrary.horizon_mat
+		if mat == null:
+			continue
+		var mul: Vector2 = mat.get_shader_parameter("band_mul")
+		var thin_from := float(mat.get_shader_parameter("thin_from"))
+		var thin_span := float(mat.get_shader_parameter("thin_span"))
+		var thin_keep: Variant = mat.get_shader_parameter("thin_keep")
+		var tk := 0.5 if thin_keep == null else 1.0 - float(thin_keep)
+		var mf: Variant = mat.get_shader_parameter("merge_from")
+		var merge_from := 1.0e9 if mf == null else float(mf)
+		for mi in get_tree().root.find_children(pattern, "MultiMeshInstance3D", true, false):
+			if not (mi as Node3D).is_visible_in_tree():
+				continue
+			var mm := (mi as MultiMeshInstance3D).multimesh
+			var buf := mm.buffer
+			for k in mm.instance_count:
+				var o := k * 16
+				var q := Vector2(buf[o + 3], buf[o + 11])
+				var d := q.distance_to(Vector2(p.x, p.z))
+				var band := Vector2(buf[o + 1], buf[o + 9]) * 10000.0 * mul
+				if d < band.x - VegLibrary.fade_width(band.x) * 0.5 or d > band.y + VegLibrary.fade_width(band.y) * 0.5:
+					continue
+				var rnd := fposmod(sin(q.dot(Vector2(12.9898, 78.233))) * 43758.5453, 1.0)
+				if rnd < tk and d > thin_from + thin_span:
+					continue
+				if fposmod(rnd * 5.71, 1.0) < 0.5 and d > merge_from + 900.0:
+					continue
+				out["total"] += 1
+				if pass_i == 1:
+					out["horizon_total"] += 1
+				out["farthest"] = maxf(out["farthest"], d)
+				var rel := q - Vector2(p.x, p.z)
+				if rel.dot(Vector2(fwd.x, fwd.z)) < 0.0:
+					continue
+				var ri := 0
+				while d > rings[ri]:
+					ri += 1
+				if rel.dot(right_dir) > 0.0:
+					right[ri] += 1
+				else:
+					left[ri] += 1
+	out["ahead_left"] = left
+	out["ahead_right"] = right
+	out["farthest"] = snappedf(out["farthest"], 1.0)
+	return out
+
+
+## The simulated tree shadows drawn around p (35 m - 2 km, tree_shadow.gdshader's band).
+func _sim_shadows_drawn(p: Vector3) -> int:
+	var n := 0
+	for mi in get_tree().root.find_children("TreeShadows_*", "MultiMeshInstance3D", true, false):
+		var mat := (mi as MultiMeshInstance3D).material_override as ShaderMaterial
+		var band: Vector2 = mat.get_shader_parameter("band")
+		var mm := (mi as MultiMeshInstance3D).multimesh
+		var buf := mm.buffer
+		for k in mm.instance_count:
+			var d := Vector2(buf[k * 16 + 3], buf[k * 16 + 11]).distance_to(Vector2(p.x, p.z))
+			if d > band.x and d < band.y:
+				n += 1
+	return n
+
+
+## (10 Dec 2026, the owner: the far landscape) Where the truck is now, once the horizon has caught
+## up: the camera sees to 10 km; every sector within 10 km has its horizon ground; the far
+## pictures reach 5 km (the horizon's) and are drawn in the 3.5 - 5.5 km rings; the meadows'
+## shading and the forest canopy go to 8 km; the simulated tree shadows are drawn to 2 km; and
+## over a loaded sector the horizon ground starts only where the sector's own far ground ends.
+func test_horizon() -> void:
+	var hz: MasterHorizon = reg.horizon
+	var p := truck.global_position
+	var fwd := truck.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	reg.stream_now(p, MasterSectorRegion.LOAD_RADIUS)
+	var t0 := Time.get_ticks_msec()
+	hz.finish_all(p)
+	await get_tree().process_frame
+	hz.update(p)
+	info("horizon caught up in %d ms: %s" % [Time.get_ticks_msec() - t0, hz.stats])
+	check("horizon: the camera sees to 10 km", main.camera.far >= 10000.0, "far %.0f m" % main.camera.far)
+	var m := MasterSectorDefinition.to_master(p)
+	var missing := []
+	var wrong_cut := []
+	var n := 0
+	var sectors: Array[Vector2i] = []
+	var z := MasterSectorDefinition.ZONE
+	var r := MasterHorizon.TERRAIN_RANGE
+	var s0 := MasterWorld.sector_of(clampf(m.x - r, 0.0, z.end.x - 1.0), clampf(m.y - r, 0.0, z.end.y - 1.0))
+	var s1 := MasterWorld.sector_of(clampf(m.x + r, 0.0, z.end.x - 1.0), clampf(m.y + r, 0.0, z.end.y - 1.0))
+	for sy in range(s0.y, s1.y + 1):
+		for sx in range(s0.x, s1.x + 1):
+			sectors.append(Vector2i(sx, sy))
+	for s in sectors:
+		if hz._near(s, m) >= MasterHorizon.TERRAIN_RANGE:
+			continue
+		n += 1
+		var c: Dictionary = hz.chunks.get(s, {})
+		var mn: GeometryInstance3D = c.get("mesh_node")
+		if mn == null:
+			missing.append(s)
+			continue
+		var t: Dictionary = reg.tiles.get(s, {})
+		var ready: bool = not t.is_empty() and t.get("ready", false)
+		var cut := float(mn.get_instance_shader_parameter("hz_cut"))
+		if ready and not is_equal_approx(cut, MasterHorizon.CUT) or not ready and cut != 0.0 or not ready and not mn.visible:
+			wrong_cut.append(s)
+	check("horizon: ground in every sector within 10 km", n > 20 and missing.is_empty(), "%d sectors, missing %s" % [n, missing])
+	check("horizon: drawn where the sectors' own ground ends (cut over loaded sectors)", wrong_cut.is_empty(), str(wrong_cut))
+	var c := _far_pictures_drawn_all(p, fwd)
+	var al: Array = c["ahead_left"]
+	var ar: Array = c["ahead_right"]
+	var far_n: int = al[5] + al[6] + al[7] + ar[5] + ar[6] + ar[7]
+	check("horizon: far trees drawn to 5 km", float(c["farthest"]) >= 4800.0 and int(c["horizon_total"]) > 1000, "farthest %.0f m, horizon trees %d" % [c["farthest"], c["horizon_total"]])
+	check("horizon: far trees in the 2.6 - 5.5 km rings ahead", far_n > 500, "%d (left %s, right %s)" % [far_n, al, ar])
+	var tm := hz.terrain_mat
+	var gf := _param(tm, "grass_far")
+	var cf := _param(tm, "canopy_from")
+	var he := _param(tm, "hz_end")
+	check("horizon: meadow shading and forest canopy to 8 km", gf >= 8000.0 and cf <= MasterHorizon.tree_end() and he >= 10000.0,
+		"grass_far %.0f, canopy from %.0f, end %.0f" % [gf, cf, he])
+	var bv: Variant = VegLibrary.shadow_far_mat.get_shader_parameter("band")
+	var band: Vector2 = bv if bv != null else RenderingServer.shader_get_parameter_default(VegLibrary.shadow_far_mat.shader.get_rid(), "band")
+	var sh := _sim_shadows_drawn(p)
+	check("horizon: simulated tree shadows to 2 km", band.y >= 2000.0 and sh > 100, "band %s, drawn %d" % [band, sh])
+	# driving on: 3 km ahead at 25 m a frame (far faster than the truck, so more sectors come in per
+	# frame): the horizon's work on the main thread in a frame (collecting, at most one ground and
+	# one tree mesh made)
+	var worst := 0.0
+	var times := []
+	for k in 120:
+		var q := p + fwd * 25.0 * k
+		var t1 := Time.get_ticks_usec()
+		hz.update(q)
+		var dt := (Time.get_ticks_usec() - t1) / 1000.0
+		times.append(dt)
+		worst = maxf(worst, dt)
+		await get_tree().process_frame
+	times.sort()
+	info("horizon on the move: per frame median %.2f ms, 95%% %.2f ms, worst %.2f ms; %s" % [times[60], times[113], worst, hz.stats])
+
+
+## A material's shader parameter, or the shader's default where the material leaves it unset.
+static func _param(mat: ShaderMaterial, name: String) -> float:
+	var v: Variant = mat.get_shader_parameter(name)
+	if v == null:
+		v = RenderingServer.shader_get_parameter_default(mat.shader.get_rid(), name)
+	return float(v)
+
