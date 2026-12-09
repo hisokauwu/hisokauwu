@@ -3651,13 +3651,21 @@ func rebuild_cost_check() -> void:
 		md.streaming = true
 		await _seconds(2.0)
 		var t: Array = []
+		var r: Array = []
+		var g: Array = []
 		for i in 15:
 			var t0 := Time.get_ticks_usec()
+			reg.veg_stream.stats["rebuild_ms_max"] = 0.0
+			reg.veg_stream.stats["gather_ms_max"] = 0.0
 			reg.veg_stream.update(xf.origin + Vector3(0.01 * i, 0, 0), true)
 			t.append((Time.get_ticks_usec() - t0) / 1000.0)
+			r.append(float(reg.veg_stream.stats["rebuild_ms_max"]))
+			g.append(float(reg.veg_stream.stats["gather_ms_max"]))
 			await get_tree().process_frame
 		t.sort()
-		all.append_array(t)
-		info("rebuild cost %s: median %.1f ms, max %.1f ms" % [name, t[7], t[14]])
+		r.sort()
+		g.sort()
+		all.append_array(r)
+		info("rebuild cost %s: rings (cut + put in place) median %.1f ms, max %.1f ms (cutting alone median %.1f ms); whole update with grass median %.1f ms" % [name, r[7], r[14], g[7], t[7]])
 	all.sort()
-	info("rebuild cost all: median %.1f ms, max %.1f ms" % [all[all.size() / 2], all[all.size() - 1]])
+	info("rebuild cost all: rings median %.1f ms, max %.1f ms" % [all[all.size() / 2], all[all.size() - 1]])

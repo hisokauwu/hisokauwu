@@ -84,7 +84,10 @@ BALANCED, mismos lugares y cámara (ms por fotograma, menos es mejor):
 **El fallo del worldtest:**
 - La prueba "reconstrucción de anillos por debajo de 12 ms" dio 20.3 ms. Esto mide el caso tras un **salto** (teletransporte, con pantalla de carga), no la conducción.
 - Medí la versión anterior hoy en la misma máquina: también pasa de 12 ms (20.9 ms), y la nueva es más rápida (mediana 7.8 frente a 11.5 ms). El fallo viene de que el servidor está más lento hoy, no del cambio.
-- No cambié el límite de la prueba. En la ronda 9 esta prueba pasó en CI.
+- No cambié el límite de la prueba.
+- **En CI también falló la primera vez** (15.2 ms). En la ronda 9, CI midió 11.2 ms (justo por debajo de 12). Hoy la máquina de CI va un 31 % más lenta (construcción del mapa 13.5 → 17.7 s; drivetest 30 → 40 s), y 11.2 × 1.35 ≈ 15.2 ms.
+- Probé a cortar las especies en paralelo en todos los núcleos tras un salto. **No mejoró** (mediana 8.7 frente a 7.8 ms: los núcleos están ocupados cargando sectores), así que lo quité. El código de vegetación queda igual que en la ronda 9.
+- Casi todo el tiempo es el corte de anillos (8.0 de 8.2 ms en salida). La medida varía mucho de una ejecución a otra (frondoso: 11 → 18 ms).
 - Primero también falló "vegetación al conducir", pero fue porque corrí el viewtest al mismo tiempo. Sola, pasó (máximo 19.3 m detrás, límite 24 m).
 
 ## Archivos modificados
@@ -92,7 +95,7 @@ BALANCED, mismos lugares y cámara (ms por fotograma, menos es mejor):
 - `scripts/driving/driving_main.gd`: el menú GRÁFICOS no muestra SOMBRAS ni DENSIDAD.
 - `materials/world/veg_impostor.gdshader`: aclarado configurable (thin_keep) y copas más nítidas a lo lejos.
 - `scripts/world/master_sector/veg_library.gd`: aclarado lejano más suave y más lejos.
-- `scripts/world/swiss_world_test.gd`: pruebas actualizadas (sombras y densidad fijas, guardado, sombra 35 m); nuevas `far_trees_shots` y `rebuild_cost_check`.
+- `scripts/world/swiss_world_test.gd`: pruebas actualizadas (sombras y densidad fijas, guardado, sombra 35 m); nuevas `far_trees_shots` y `rebuild_cost_check` (coste del corte de anillos tras un salto, en 4 lugares, 15 veces cada uno).
 - `scripts/driving/drive_view_test.gd`: comprueba que el menú no tiene SOMBRAS ni DENSIDAD.
 - No se tocaron el camión, la física, los controles, la cámara, el HUD, el minimapa ni las escenas.
 
@@ -100,4 +103,4 @@ BALANCED, mismos lugares y cámara (ms por fotograma, menos es mejor):
 - **No probado en el teléfono:** los FPS reales en el Infinix GT30 Pro hay que verlos allí.
 - **Colinas a más de ~2.6 km:** siguen sin árboles, porque los sectores del mapa solo se cargan hasta 2.6 km.
 - **Prados abiertos junto a la carretera:** son parte del mapa (zonas sin bosque). Se mantuvo la distribución, como se pidió.
-- **Prueba de 12 ms tras un salto:** falla en este servidor lento (también con la versión anterior). Ver arriba.
+- **Prueba de 12 ms tras un salto:** está al límite. Falla en máquinas lentas, también con la versión anterior. Solo afecta al momento del salto o teletransporte (detrás de la pantalla de carga), no a la conducción. Para bajarlo de verdad habría que rehacer el corte de anillos (por ejemplo, prepararlo por adelantado en un hilo); es un trabajo aparte.
