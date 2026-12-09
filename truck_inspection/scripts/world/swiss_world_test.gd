@@ -734,9 +734,10 @@ func test_shadows_and_wind() -> void:
 	check("roads: none ends in nothing (every end of the map's network is joined to another road)",
 		ends.is_empty() and int(sdef.world.data["components"]) == 1, "dead ends %s, networks %d" % [ends, int(sdef.world.data["components"])])
 	var sun := main.get_node("Sun") as DirectionalLight3D
-	check("sun shadow: two splits out to 90 m, fading out over its last quarter (no shadow pops in)",
-		sun != null and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		and is_equal_approx(sun.directional_shadow_max_distance, WorldDrive.SHADOW_DISTANCE) and sun.directional_shadow_fade_start < 1.0,
+	# (10 Dec 2026) shadows are always LOW now (graphics settings): two splits out to 35 m
+	check("sun shadow: on, two splits out to the LOW distance (35 m), fading out over its last quarter (no shadow pops in)",
+		sun != null and sun.shadow_enabled and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		and is_equal_approx(sun.directional_shadow_max_distance, float(GraphicsSettings.SHADOW["low"][0])) and sun.directional_shadow_fade_start < 1.0,
 		"mode %d, %.0f m, split %.2f, fade from %.2f" % [sun.directional_shadow_mode, sun.directional_shadow_max_distance, sun.directional_shadow_split_1, sun.directional_shadow_fade_start] if sun else "no sun")
 	# (forest frame rate, 8 Dec 2026) the levels the camera sees cast nothing; one shadow-only level
 	# per tree, bush and plant species casts for them, out to the sun's shadow distance + 10 m
@@ -2734,65 +2735,42 @@ func graphics_settings_check() -> void:
 			bad.append("fps %s -> %d" % [v, Engine.max_fps])
 		if GraphicsSettings.target_fps() != int(v):
 			bad.append("fps target %s" % v)
-	# shadows
+	# shadows: always LOW (10 Dec 2026): another value (menu, preset, old file) is refused
 	var sun := _sun()
 	var sh := []
-	for v in ["off", "low", "medium", "high"]:
+	for v in ["off", "medium", "high", "low"]:
 		GraphicsSettings.set_value("shadows", v)
 		wd.tod.apply()
-		sh.append([v, sun.shadow_enabled, sun.directional_shadow_max_distance, VegLibrary.shadow_reach])
-		if v == "off" and (sun.shadow_enabled or VegLibrary.shadow_reach > 0.0):
-			bad.append("shadows off but on")
-		if v != "off" and (not sun.shadow_enabled or not is_equal_approx(sun.directional_shadow_max_distance, float(GraphicsSettings.SHADOW[v][0]))):
-			bad.append("shadows %s: %s %.0f" % [v, sun.shadow_enabled, sun.directional_shadow_max_distance])
-	check("graphics: anisotropic, anti-aliasing, 3D scale (HUD untouched, bilinear on Mobile), textures, FPS limit and shadows take effect at once",
-		bad.is_empty(), "%s; texture bias high/medium/low %s; shadows %s" % [bad, biases, sh])
-	# tree density: the trees in the rings and the far pictures; the same trees when set again
+		sh.append([v, GraphicsSettings.get_value("shadows"), sun.shadow_enabled, sun.directional_shadow_max_distance])
+		if GraphicsSettings.get_value("shadows") != "low" or not sun.shadow_enabled or not is_equal_approx(sun.directional_shadow_max_distance, float(GraphicsSettings.SHADOW["low"][0])):
+			bad.append("shadows asked %s: %s %s %.0f" % [v, GraphicsSettings.get_value("shadows"), sun.shadow_enabled, sun.directional_shadow_max_distance])
+	check("graphics: anisotropic, anti-aliasing, 3D scale (HUD untouched, bilinear on Mobile), textures and FPS limit take effect at once; shadows stay on at LOW (35 m) whatever is asked",
+		bad.is_empty(), "%s; texture bias high/medium/low %s; shadows [asked, value, on, distance] %s" % [bad, biases, sh])
+	# tree density: always MEDIUM (10 Dec 2026): every tree near the road, the far pictures as
+	# before; asking for another value changes nothing (the same trees)
 	place(reg.spawn_xf)
 	reg.stream_now(reg.spawn_xf.origin, 1500.0)
 	await _ticks(2)
-	var counts := {}
-	var firsts := {}
-	for v in ["high", "medium", "low", "high"]:
+	var counts := []
+	for v in ["medium", "low", "high"]:
 		GraphicsSettings.set_value("tree_density", v)
 		reg.veg_stream.update(truck.global_position, true)
 		await _ticks(2)
 		var near := 0
 		var far := 0
-		var trees := PackedVector3Array()
 		for id in VegLibrary.PINES + VegLibrary.LEAFY:
 			for lod in 2:
 				for mi: MultiMeshInstance3D in reg.veg_stream._mmi[id][lod]:
 					if mi.visible:
 						near += mi.multimesh.visible_instance_count
-						if lod == 0:
-							for i in mi.multimesh.visible_instance_count:
-								trees.append(mi.multimesh.get_instance_transform(i).origin)
 		for mi in reg.find_children("FarTrees_*", "MultiMeshInstance3D", true, false):
 			if not (mi as Node).is_queued_for_deletion():
 				far += (mi as MultiMeshInstance3D).multimesh.instance_count
-		var key: String = v if not counts.has(v) else v + "_again"
-		counts[key] = [near, far]
-		firsts[key] = trees
-	var c := counts
-	var same: bool = (firsts["high"] as PackedVector3Array).size() == (firsts["high_again"] as PackedVector3Array).size()
-	if same:
-		var a := Array(firsts["high"])
-		var b := Array(firsts["high_again"])
-		a.sort()
-		b.sort()
-		same = a == b
-	# the low trees are a subset of the medium ones (no tree appears when the density falls)
-	var hi := {}
-	for p in firsts["high"]:
-		hi[Vector2i(roundi(p.x * 10.0), roundi(p.z * 10.0))] = true
-	var subset := true
-	for p in firsts["low"]:
-		subset = subset and hi.has(Vector2i(roundi(p.x * 10.0), roundi(p.z * 10.0)))
-	check("graphics: tree density low < medium < high (near rings and far pictures); medium keeps every tree near the road; the same trees each time",
-		c["low"][0] < c["medium"][0] and c["medium"][0] == c["high"][0] and c["low"][1] < c["medium"][1] and c["medium"][1] < c["high"][1]
-		and c["low"][1] < c["high"][1] * 0.4 and c["high"] == c["high_again"] and same and subset,
-		"[near ring trees, far pictures] %s; same detailed trees when set again: %s; low ⊂ high: %s" % [c, same, subset])
+		counts.append([v, GraphicsSettings.get_value("tree_density"), near, far, VegLibrary.density_far])
+	var dens_ok := true
+	for c in counts:
+		dens_ok = dens_ok and c[1] == "medium" and c[2] == counts[0][2] and c[3] == counts[0][3] and is_equal_approx(float(c[4]), GraphicsSettings.DENSITY["medium"][1])
+	check("graphics: tree density stays MEDIUM whatever is asked (same near trees and far pictures)", dens_ok, "[asked, value, near ring trees, far pictures, far density] %s" % [counts])
 	# tree distance: the bands (materials) and the far chunks' reach
 	var dist := {}
 	for v in ["long", "medium", "short"]:
@@ -2804,18 +2782,18 @@ func graphics_settings_check() -> void:
 		float(dist["short"][2]) < float(dist["medium"][2]) and float(dist["medium"][2]) < float(dist["long"][2])
 		and (m0.get_shader_parameter("band") as Vector2).y == 90.0, "[lighter copy band, picture band factors, pictures end] %s" % [dist])
 	GraphicsSettings.set_value("tree_distance", "long")
-	GraphicsSettings.set_value("tree_density", "high")
-	# presets, then one setting changed by hand: custom
+	# presets, then one setting changed by hand: custom; no preset changes shadows or density
 	var pr := []
 	for p in ["performance", "balanced", "quality"]:
 		GraphicsSettings.apply_preset(p)
 		var ok: bool = GraphicsSettings.current_preset() == p
 		for k in GraphicsSettings.PRESETS[p]:
 			ok = ok and GraphicsSettings.get_value(k) == GraphicsSettings.PRESETS[p][k]
+		ok = ok and GraphicsSettings.get_value("shadows") == "low" and GraphicsSettings.get_value("tree_density") == "medium"
 		pr.append([p, ok, snappedf(vp.scaling_3d_scale, 0.01), vp.anisotropic_filtering_level, VegLibrary.density_far])
 	GraphicsSettings.set_value("aniso", "8x")
-	var custom := GraphicsSettings.current_preset() == "" and GraphicsSettings.get_value("tree_density") == "high"
-	check("graphics: the three presets set their values (scale 50 / 75 / 100 %, anisotropic 2x / 4x / 16x); a setting changed afterwards keeps the others",
+	var custom := GraphicsSettings.current_preset() == "" and GraphicsSettings.get_value("tree_distance") == "long"
+	check("graphics: the three presets set their values (scale 50 / 75 / 100 %, anisotropic 2x / 4x / 16x; BALANCED trees LONG), never shadows or density; a setting changed afterwards keeps the others",
 		pr[0][1] and pr[1][1] and pr[2][1] and custom and is_equal_approx(pr[0][2], 0.5) and is_equal_approx(pr[2][2], 1.0), "%s; custom after a change: %s" % [pr, custom])
 	# automatic resolution: fed with frames
 	var ar: AutoResolution = main.auto_res
@@ -2856,16 +2834,20 @@ func graphics_settings_check() -> void:
 ## Saved between sessions (--mtonly=graphics_persist_write then graphics_persist_read, two runs
 ## of the game with --gfxfile=<file>): the first run chooses, the second checks that the game
 ## started with those choices applied.
-const PERSIST_CHOICE := {"tree_density": "low", "tree_distance": "very_long", "aniso": "8x", "shadows": "low", "textures": "medium", "scale": "50", "aa": "fxaa", "fps": "45", "auto_res": "on",
+const PERSIST_CHOICE := {"tree_distance": "very_long", "aniso": "8x", "textures": "medium", "scale": "50", "aa": "fxaa", "fps": "45", "auto_res": "on",
 	"tonemap": "aces", "grading": "cinematic", "lut": "warm", "bloom": "medium", "vignette": "high"}
 
 
 func graphics_persist_write() -> void:
 	for k in PERSIST_CHOICE:
 		GraphicsSettings.set_value(k, PERSIST_CHOICE[k])
+	# an older file (before 10 Dec 2026) could hold other shadows and density: written by hand
 	var cfg := ConfigFile.new()
-	cfg.load("user://settings.cfg")
-	info("graphics written to %s: %s" % [GraphicsSettings.file, GraphicsSettings.describe()])
+	cfg.load(GraphicsSettings.file)
+	cfg.set_value("graphics", "shadows", "high")
+	cfg.set_value("graphics", "tree_density", "low")
+	cfg.save(GraphicsSettings.file)
+	info("graphics written to %s: %s (+ shadows high, tree density low by hand)" % [GraphicsSettings.file, GraphicsSettings.describe()])
 
 
 func graphics_persist_read() -> void:
@@ -2874,8 +2856,8 @@ func graphics_persist_read() -> void:
 	for k in PERSIST_CHOICE:
 		ok = ok and GraphicsSettings.get_value(k) == PERSIST_CHOICE[k]
 	var applied := is_equal_approx(GraphicsSettings.chosen_scale(), 0.5) and vp.scaling_3d_scale <= 0.5 + 0.001 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_8X \
-		and vp.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA and vp.msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(VegLibrary.density_far, 0.3) \
-		and is_equal_approx(_sun().directional_shadow_max_distance, 35.0)
+		and vp.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA and vp.msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(VegLibrary.density_far, 0.6) \
+		and is_equal_approx(_sun().directional_shadow_max_distance, 35.0) and GraphicsSettings.get_value("shadows") == "low" and GraphicsSettings.get_value("tree_density") == "medium"
 	# (9 Dec 2026) the image filters and the very long tree distance, applied
 	var env: Environment = wd._env
 	var image := env.tonemap_mode == Environment.TONE_MAPPER_ACES and env.glow_enabled and is_equal_approx(env.glow_intensity, PostProcess.BLOOM["medium"][0]) \
@@ -2885,7 +2867,7 @@ func graphics_persist_read() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(GraphicsSettings.file)
 	var lang_kept := cfg.has_section_key("general", "language") or not cfg.has_section("general")
-	check("graphics: the choices of the last session are read and applied when the game starts (scale, anisotropic, FXAA, tree density and distance, shadows, FPS, auto resolution, tonemapper, grading, LUT, bloom, vignette); other settings in the file kept",
+	check("graphics: the choices of the last session are read and applied when the game starts (scale, anisotropic, FXAA, tree distance, FPS, auto resolution, tonemapper, grading, LUT, bloom, vignette); an old file's shadows HIGH / density LOW give LOW / MEDIUM; other settings in the file kept",
 		ok and applied and lang_kept, "values %s; viewport scale %.2f aniso %d ssaa %d msaa %d; far density %.2f; shadow %.0f m" % [GraphicsSettings.describe(), vp.scaling_3d_scale, vp.anisotropic_filtering_level, vp.screen_space_aa, vp.msaa_3d, VegLibrary.density_far, _sun().directional_shadow_max_distance])
 
 
@@ -2940,7 +2922,7 @@ func truck_lod_check() -> void:
 
 
 ## Pictures of the graphics settings (GFX_DIR, in a window; --mtonly=graphics_shots): the menu,
-## the truck's shadow (chase and cabin), the same view at each tree density and distance.
+## the truck's shadow (chase and cabin), the same view at each tree distance.
 func graphics_shots() -> void:
 	var dir := OS.get_environment("GFX_DIR")
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -2998,13 +2980,8 @@ func graphics_shots() -> void:
 	var eye := xf.origin + Vector3(0, 45.0, 0) - fwd * 20.0
 	cam.global_transform = Transform3D(Basis(), eye).looking_at(xf.origin + fwd * 400.0, Vector3.UP)
 	cam.current = true
-	for v in ([] if part == "b" else ["high", "medium", "low"]):
-		GraphicsSettings.set_value("tree_density", v)
-		reg.veg_stream.update(truck.global_position, true)
-		await _seconds(0.5)
-		await shot(dir, "g_densidad_%s.jpg" % v)
-	GraphicsSettings.set_value("tree_density", "high")
-	for v in (["short"] if part == "b" else ["long", "medium", "short"]):
+	# (10 Dec 2026: the tree density is always MEDIUM, no pictures of it)
+	for v in (["short"] if part == "b" else ["very_long", "long", "medium", "short"]):
 		GraphicsSettings.set_value("tree_distance", v)
 		reg.veg_stream.update(truck.global_position, true)
 		await _seconds(0.5)
@@ -3451,6 +3428,111 @@ static func _mean_diff(a: Image, b: Image, f: Callable) -> float:
 	return s / maxf(n, 1) * 255.0
 
 
+## Distant trees (10 Dec 2026, the owner: trees far down the road, on both sides, not thinned
+## out or blurred away). In the fixed places with the phone's first-time settings (FAR_DIR shots,
+## FAR_TAG in the names): the chase view and a view from 45 m up looking 600 m down the truck's
+## heading; and the far pictures the shader draws (band of each picture times the tree distance,
+## the thinning beyond thin_from), counted ahead of the truck by distance and side.
+func far_trees_shots() -> void:
+	var dir := OS.get_environment("FAR_DIR")
+	var tag := OS.get_environment("FAR_TAG")
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	GraphicsSettings.persist = false
+	if OS.get_environment("FAR_PRESET") != "":
+		GraphicsSettings.apply_preset(OS.get_environment("FAR_PRESET"))
+	info("far trees settings: %s" % [GraphicsSettings.describe()])
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var places := await _fixed_places()
+	var all := {}
+	for name in ["salida", "pinar", "frondoso", "vista_montes"]:
+		var pl: Array = places.filter(func(e: Array) -> bool: return e[0] == name)[0]
+		var xf: Transform3D = pl[1]
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+				reg._free_tile(s)
+		place(xf)
+		reg.stream_now(xf.origin, MasterSectorRegion.LOAD_RADIUS)
+		md.streaming = true
+		main.camera.current = true
+		await _seconds(2.0)
+		reg.veg_stream.update(xf.origin, true)
+		await _seconds(0.5)
+		if dir != "":
+			await shot(dir, "%s_chase_%s.jpg" % [name, tag])
+		var fwd := xf.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var cam := Camera3D.new()
+		cam.far = 9000.0
+		cam.fov = 60.0
+		main.add_child(cam)
+		var eye := xf.origin + Vector3(0, 45.0, 0) - fwd * 20.0
+		cam.global_transform = Transform3D(Basis(), eye).looking_at(xf.origin + fwd * 600.0, Vector3.UP)
+		cam.current = true
+		await _seconds(0.5)
+		if dir != "":
+			await shot(dir, "%s_alto_%s.jpg" % [name, tag])
+		var r := await _measure_frames(5)
+		var c := _far_pictures_drawn(xf.origin, fwd)
+		c["far_tris"] = r.get("cam_tris", 0)
+		c["draws"] = r.get("cam_draws", 0)
+		all[name] = c
+		info("far trees %s (%s): %s" % [name, tag, c])
+		cam.queue_free()
+		main.camera.current = true
+	check("far trees: pictures drawn ahead on both sides (counted)", all.size() == 4, str(all))
+
+
+## The far pictures the impostor shader keeps (keep > 0) around p: ahead of the truck (heading fwd)
+## by distance [0-500, 500-1000, 1000-1500, 1500-2000, 2000-2600, 2600+] m, left and right; the
+## farthest kept; the total kept. Thinning as the shader does it (half the pictures by a hash).
+func _far_pictures_drawn(p: Vector3, fwd: Vector3) -> Dictionary:
+	var mat := VegLibrary.impostor_mat
+	var mul: Vector2 = mat.get_shader_parameter("band_mul")
+	var thin_from := float(mat.get_shader_parameter("thin_from"))
+	var thin_span := float(mat.get_shader_parameter("thin_span"))
+	var thin_keep: Variant = mat.get_shader_parameter("thin_keep")
+	var tk := 0.5 if thin_keep == null else 1.0 - float(thin_keep)
+	var rings := [500.0, 1000.0, 1500.0, 2000.0, 2600.0, INF]
+	var left := []
+	var right := []
+	left.resize(rings.size())
+	left.fill(0)
+	right.resize(rings.size())
+	right.fill(0)
+	var total := 0
+	var farthest := 0.0
+	var right_dir := Vector2(-fwd.z, fwd.x)
+	for mi in get_tree().root.find_children("FarTrees_*", "MultiMeshInstance3D", true, false):
+		var mm := (mi as MultiMeshInstance3D).multimesh
+		var buf := mm.buffer
+		for k in mm.instance_count:
+			var o := k * 16
+			var q := Vector2(buf[o + 3], buf[o + 11])
+			var d := q.distance_to(Vector2(p.x, p.z))
+			var band := Vector2(buf[o + 1], buf[o + 9]) * 10000.0 * mul
+			if d < band.x or d > band.y + VegLibrary.fade_width(band.y) * 0.5:
+				continue
+			var rnd := fposmod(sin(q.dot(Vector2(12.9898, 78.233))) * 43758.5453, 1.0)
+			if rnd < tk and d > thin_from + thin_span:
+				continue
+			total += 1
+			farthest = maxf(farthest, d)
+			var rel := q - Vector2(p.x, p.z)
+			if rel.dot(Vector2(fwd.x, fwd.z)) < 0.0:
+				continue
+			var ri := 0
+			while d > rings[ri]:
+				ri += 1
+			if rel.dot(right_dir) > 0.0:
+				right[ri] += 1
+			else:
+				left[ri] += 1
+	return {"ahead_left": left, "ahead_right": right, "total": total, "farthest": snappedf(farthest, 1.0)}
+
+
 ## What each image filter and the trees ahead cost (9 Dec 2026), in one run at the same spots
 ## with the phone's first-time profile (BALANCED): per configuration the mean
 ## frame time of 20 frames (software rendering here: only to compare the configurations).
@@ -3549,3 +3631,33 @@ func ahead_smooth_check() -> void:
 	check("trees ahead while driving: the points ahead move smoothly (per frame at most a little beyond the truck's own move, under the 6 m of the narrowest cross-fade), also through a U-turn",
 		worst < 1.0 and worst_turn < 1.0 and frames > 600,
 		"%d frames; worst extra move per frame %.2f m driving, %.2f m in the U-turn; static memory %.1f -> max %.1f MB" % [frames, worst, worst_turn, mem0 / 1048576.0, mem_max / 1048576.0])
+
+
+## Main-thread cost of a forced vegetation ring rebuild (after a jump: the rings are cut on the
+## main thread) at the four fixed places, 15 times each (--mtonly=rebuild_cost_check).
+func rebuild_cost_check() -> void:
+	GraphicsSettings.persist = false
+	info("rebuild cost settings: %s" % [GraphicsSettings.describe()])
+	var places := await _fixed_places()
+	var all: Array = []
+	for name in ["salida", "pinar", "frondoso", "vista_montes"]:
+		var pl: Array = places.filter(func(e: Array) -> bool: return e[0] == name)[0]
+		var xf: Transform3D = pl[1]
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+				reg._free_tile(s)
+		place(xf)
+		reg.stream_now(xf.origin, MasterSectorRegion.LOAD_RADIUS)
+		md.streaming = true
+		await _seconds(2.0)
+		var t: Array = []
+		for i in 15:
+			var t0 := Time.get_ticks_usec()
+			reg.veg_stream.update(xf.origin + Vector3(0.01 * i, 0, 0), true)
+			t.append((Time.get_ticks_usec() - t0) / 1000.0)
+			await get_tree().process_frame
+		t.sort()
+		all.append_array(t)
+		info("rebuild cost %s: median %.1f ms, max %.1f ms" % [name, t[7], t[14]])
+	all.sort()
+	info("rebuild cost all: median %.1f ms, max %.1f ms" % [all[all.size() / 2], all[all.size() - 1]])

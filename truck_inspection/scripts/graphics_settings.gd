@@ -32,10 +32,10 @@ const KEYS := ["tree_density", "tree_distance", "aniso", "shadows", "textures", 
 ## the image filters' own menu (driving_main.open_image_menu)
 const IMAGE_KEYS := ["tonemap", "grading", "lut", "bloom", "vignette"]
 const CHOICES := {
-	"tree_density": ["low", "medium", "high"],
+	"tree_density": ["medium"], # fixed (10 Dec 2026): FIXED
 	"tree_distance": ["short", "medium", "long", "very_long"],
 	"aniso": ["off", "2x", "4x", "8x", "16x"],
-	"shadows": ["off", "low", "medium", "high"],
+	"shadows": ["low"], # fixed (10 Dec 2026): FIXED
 	"textures": ["low", "medium", "high"],
 	"scale": ["50", "75", "100"],
 	"aa": ["off", "fxaa", "msaa2", "msaa4"],
@@ -71,11 +71,20 @@ const LOOKS := {
 	"realistic": {"tonemap": "aces", "grading": "natural", "lut": "natural", "bloom": "low", "vignette": "off"},
 	"cinematic": {"tonemap": "aces", "grading": "cinematic", "lut": "cinematic", "bloom": "low", "vignette": "low"},
 }
+## (10 Dec 2026) the presets no longer touch shadows and tree density (FIXED); BALANCED, the
+## phone's first-time profile, now draws the trees to LONG (was MEDIUM: the far pictures ended at
+## 1.56 km, the owner wants the forests far down the road).
 const PRESETS := {
-	"performance": {"tree_density": "low", "tree_distance": "short", "shadows": "low", "aniso": "2x", "textures": "medium", "scale": "50", "aa": "off"},
-	"balanced": {"tree_density": "medium", "tree_distance": "medium", "shadows": "medium", "aniso": "4x", "textures": "high", "scale": "75", "aa": "msaa2"},
-	"quality": {"tree_density": "high", "tree_distance": "long", "shadows": "high", "aniso": "16x", "textures": "high", "scale": "100", "aa": "msaa4"},
+	"performance": {"tree_distance": "short", "aniso": "2x", "textures": "medium", "scale": "50", "aa": "off"},
+	"balanced": {"tree_distance": "long", "aniso": "4x", "textures": "high", "scale": "75", "aa": "msaa2"},
+	"quality": {"tree_distance": "long", "aniso": "16x", "textures": "high", "scale": "100", "aa": "msaa4"},
 }
+## Settings with one value, not in the menu (10 Dec 2026, the owner): shadows always LOW (on, the
+## low-cost 35 m shadows), tree density always MEDIUM (every tree near the road, the far
+## pictures as before). An older saved file's other values are ignored (load_saved keeps only
+## values in CHOICES), so no preset or file can raise them.
+const FIXED := {"shadows": "low", "tree_density": "medium"}
+const HIDDEN_KEYS := ["shadows", "tree_density"]
 ## Tree density: [fraction of the trees near the truck (models, lighter copies), of the far
 ## pictures] (VegSector.DENSITY_FRACS). Medium keeps every tree near the road and thins the far
 ## hillsides; low thins near too, and the far ones most.
@@ -107,6 +116,7 @@ static func defaults() -> Dictionary:
 	var d := (PRESETS["balanced"] if OS.has_feature("mobile") else PRESETS["quality"]).duplicate()
 	d["fps"] = "30"
 	d["auto_res"] = "off"
+	d.merge(FIXED, true)
 	d.merge(LOOKS["realistic"])
 	if OS.has_feature("mobile"):
 		# the phone starts without bloom: measured 9 Dec 2026 it is the dearest filter (~12 % of a

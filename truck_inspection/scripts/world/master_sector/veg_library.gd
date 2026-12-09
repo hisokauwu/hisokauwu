@@ -99,6 +99,12 @@ static var band_mul := Vector3(1.0, 1.0, 1.0)
 static var level_materials := {} ## id -> [[lod0 materials], [lod1 materials]]
 static var meshes := {} ## id -> [lod0 ArrayMesh, lod1 ArrayMesh, shadow ArrayMesh] with the band materials of each level
 static var materials := [] ## every ShaderMaterial (the focus is set on all of them each frame)
+## The far pictures' thinning (10 Dec 2026; was half of them from 1300 m over 600 m): a quarter
+## of them go from 1800 m over 500 m (times the tree distance), so the forests stay full far down
+## the road; the pictures are two triangles each.
+const THIN_FROM := 1800.0
+const THIN_SPAN := 500.0
+const THIN_KEEP := 0.75
 static var impostor_mat: ShaderMaterial
 ## (9 Dec 2026) the materials whose bands use the forward-biased distance (veg_ahead: the models and
 ## lighter copies of trees and bushes, and the far pictures; not the grass, not the shadow level)
@@ -157,8 +163,9 @@ static func load_all() -> void:
 	impostor_mat.shader = load("res://materials/world/veg_impostor.gdshader")
 	impostor_mat.set_shader_parameter("atlas", load(DIR + "impostors.png"))
 	impostor_mat.set_shader_parameter("band_mul", Vector2(band_mul.y, band_mul.z))
-	impostor_mat.set_shader_parameter("thin_from", 1300.0 * band_mul.z)
-	impostor_mat.set_shader_parameter("thin_span", 600.0 * band_mul.z)
+	impostor_mat.set_shader_parameter("thin_from", THIN_FROM * band_mul.z)
+	impostor_mat.set_shader_parameter("thin_keep", THIN_KEEP)
+	impostor_mat.set_shader_parameter("thin_span", THIN_SPAN * band_mul.z)
 	materials.append(impostor_mat)
 	ahead_materials.append(impostor_mat)
 	impostor_quad = _quad()
@@ -264,8 +271,8 @@ static func set_tree_quality(near: float, far: float, mul: Vector3) -> void:
 	band_mul = mul
 	if impostor_mat:
 		impostor_mat.set_shader_parameter("band_mul", Vector2(mul.y, mul.z))
-		impostor_mat.set_shader_parameter("thin_from", 1300.0 * mul.z)
-		impostor_mat.set_shader_parameter("thin_span", 600.0 * mul.z)
+		impostor_mat.set_shader_parameter("thin_from", THIN_FROM * mul.z)
+		impostor_mat.set_shader_parameter("thin_span", THIN_SPAN * mul.z)
 	for id in level_materials:
 		var b := bands(id)
 		for lod in 2:

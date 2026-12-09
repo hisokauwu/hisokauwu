@@ -476,6 +476,13 @@ func test_every_control() -> void:
 	# (9 Dec 2026) menu -> GRAPHICS… -> IMAGE FILTERS…: the three looks and each filter
 	await _tap_el("menu")
 	await _tap_menu("graphics")
+	# (10 Dec 2026) shadows fixed LOW and tree density fixed MEDIUM: no buttons for them any more
+	await _frames(3)
+	await shot("ui_graphics_menu")
+	var gone_ok: bool = main.menu.item_button("gfx_shadows") == null and main.menu.item_button("gfx_tree_density") == null \
+		and main.menu.item_button("gfx_tree_distance") != null and main.menu.item_button("gfx_preset_balanced") != null
+	check("menu GRAPHICS…: no SHADOWS and no TREE DENSITY selector (fixed LOW / MEDIUM); TREE DISTANCE and presets still there",
+		gone_ok, "shadows %s density %s" % [GraphicsSettings.get_value("shadows"), GraphicsSettings.get_value("tree_density")])
 	var has_f := await _tap_menu("image_filters")
 	var items_ok: bool = has_f and main.menu.item_button("gfx_look_cinematic") != null and main.menu.item_button("gfx_bloom") != null \
 		and main.menu.item_button("gfx_vignette") != null and main.menu.item_button("gfx_lut") != null and main.menu.item_button("gfx_aniso") != null

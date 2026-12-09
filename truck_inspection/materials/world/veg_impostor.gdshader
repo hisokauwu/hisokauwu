@@ -7,8 +7,8 @@
 // Level changes cross-fade (veg_dither.gdshaderinc): at its start the picture comes in cell by
 // cell (cells fixed on the picture) while the lighter model loses its leaf cards over the same
 // zone (VegLibrary.fade_width), at its end it goes the same way before the edge of the loaded
-// sectors. Beyond thin_from half of the pictures go over thin_span m (no pop of every second
-// tree). Each tree's picture is mirrored or
+// sectors. Beyond thin_from a share (1 - thin_keep) of the pictures go over thin_span m (no pop
+// of every second tree). Each tree's picture is mirrored or
 // not and a little lighter or darker (from its position), so a forest is not one picture
 // repeated; the per-instance tint (VegLibrary.IMPOSTOR_TINT) matches the pictures to the models
 // under the game's light. The normal points mostly up, so the pictures are lit almost the same
@@ -20,6 +20,7 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 focus = vec3(0.0);
 uniform float thin_from = 1300.0;
 uniform float thin_span = 600.0;
+uniform float thin_keep = 0.5; // the share of the pictures kept beyond thin_from + thin_span
 uniform vec3 tint = vec3(1.0); // on top of the per-instance tint
 uniform vec2 band_mul = vec2(1.0); // tree distance (graphics settings): factors on the band's start and end
 
@@ -46,7 +47,7 @@ void vertex() {
 	float d = veg_dist(o.xz, focus.xz);
 	float rnd = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	v_k = veg_band_keeps(d, band, vec2(veg_fade_width(band.x), veg_fade_width(band.y)));
-	if (rnd < 0.5) {
+	if (rnd < 1.0 - thin_keep) {
 		v_k.y = min(v_k.y, clamp((thin_from + thin_span - d) / thin_span, 0.0, 1.0));
 	}
 	v_keep = min(v_k.x, v_k.y);
@@ -73,6 +74,11 @@ void vertex() {
 
 void fragment() {
 	vec4 a = texture(atlas, UV);
+	// (10 Dec 2026) far away the atlas's small mip levels average the needles and leaves with the
+	// gaps between them: cut at a fixed threshold the crowns shrank and the far forests thinned
+	// out and went blurry before their band ended. The alpha is sharpened with the mip level
+	// (as the models' leaves, foliage_cut.gdshader), so a far picture keeps its crown's outline.
+	a.a *= 1.0 + max(textureQueryLod(atlas, UV).y, 0.0) * 0.3;
 	// cells of the picture (fixed on it, not on the screen) appear / go one by one
 	vec2 cell = floor(v_q * vec2(10.0, 20.0));
 	if (veg_fade_cut(v_k, veg_hash(vec3(cell, v_seed)))) {

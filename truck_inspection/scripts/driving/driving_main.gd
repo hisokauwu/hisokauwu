@@ -238,7 +238,8 @@ func open_graphics_menu() -> void:
 		["gfx_preset_quality", "PRESET: QUALITY"],
 	]
 	for k in GraphicsSettings.KEYS:
-		if k not in GraphicsSettings.IMAGE_KEYS:
+		# (10 Dec 2026) shadows (always LOW) and tree density (always MEDIUM) are not offered
+		if k not in GraphicsSettings.IMAGE_KEYS and k not in GraphicsSettings.HIDDEN_KEYS:
 			items.append(["gfx_" + k, GraphicsSettings.label(k)])
 	items.append(["image_filters", "IMAGE FILTERS…"])
 	items.append(["back", "BACK"])
