@@ -5,6 +5,27 @@
 // parts (leaf-card triangles, picture cells) whose own fixed random value is >= k. While the
 // truck drives, a part changes state once, when its threshold is passed, and stays so; nothing
 // crawls or shimmers over the moving trees (a pattern fixed to the screen did).
+// Forward-biased distance (9 Dec 2026, the owner: trees must appear well ahead of the truck, along
+// the road, before it gets there). veg_ahead: up to 6 points on the road ahead of the truck (x, z,
+// cost, on), set every frame by MasterVegetation. A plant's distance is the smaller of its plain
+// distance to the truck (focus) and, for each point, its distance to that point plus the point's
+// cost (0.6 x how far along the road it lies). So a tree 250 m ahead beside the road counts as
+// about 150 m: it is drawn with the level the truck would see at 150 m. Behind and beside the
+// truck nothing changes. The same rule on the CPU: VegSector.metric (the rings hold exactly what
+// these bands draw). The shadow level and the grass keep the plain distance (veg_ahead all off).
+uniform vec4 veg_ahead[6];
+
+float veg_dist(vec2 o, vec2 f) {
+	float d = distance(o, f);
+	for (int i = 0; i < 6; i++) {
+		vec4 a = veg_ahead[i];
+		if (a.w > 0.5) {
+			d = min(d, distance(o, a.xy) + a.z);
+		}
+	}
+	return d;
+}
+
 float veg_band_keep(float d, vec2 b, vec2 f) {
 	float k_in = 1.0;
 	if (b.x > 0.0) {

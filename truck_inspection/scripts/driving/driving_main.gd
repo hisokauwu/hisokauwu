@@ -73,6 +73,7 @@ func _ready() -> void:
 	# levels of detail for the truck's heaviest meshes (the wheels: 146 000 triangles, drawn for
 	# the picture and the shadow; same model, simpler triangle lists when small on screen)
 	var tl := TruckLods.apply(truck)
+	TruckPbr.apply(truck) # glossy paint, real chrome, clear glass (9 Dec 2026)
 	print("DRIVING: truck LODs on %d meshes (%d triangles)" % [tl[0], tl[1]])
 	# graphics settings (9 Dec 2026): saved choices on this viewport; the world adds its own part
 	GraphicsSettings.register(get_viewport())
@@ -106,6 +107,7 @@ func _build_ui() -> void:
 	lights.name = "Lights"
 	truck.add_child(lights)
 	lights.setup(truck)
+	TruckPbr.lamps(lights) # HDR-bright lamps: what the bloom picks up (9 Dec 2026)
 	controls = DrivingControls.new()
 	controls.name = "Controls"
 	ui_layer.add_child(controls)
@@ -236,9 +238,29 @@ func open_graphics_menu() -> void:
 		["gfx_preset_quality", "PRESET: QUALITY"],
 	]
 	for k in GraphicsSettings.KEYS:
-		items.append(["gfx_" + k, GraphicsSettings.label(k)])
+		if k not in GraphicsSettings.IMAGE_KEYS:
+			items.append(["gfx_" + k, GraphicsSettings.label(k)])
+	items.append(["image_filters", "IMAGE FILTERS…"])
 	items.append(["back", "BACK"])
 	menu.open("GRAPHICS", items)
+	_refresh_graphics_menu()
+
+
+## Image filters (9 Dec 2026): the three looks (ORIGINAL / REALISTIC / CINEMATIC), then the
+## tonemapper, colour grading, LUT, bloom, vignette and the anisotropic filter one by one (saved,
+## at once). BACK returns to the graphics menu.
+func open_image_menu() -> void:
+	set_paused(true)
+	var items := [
+		["gfx_look_original", "LOOK: ORIGINAL"],
+		["gfx_look_realistic", "LOOK: REALISTIC"],
+		["gfx_look_cinematic", "LOOK: CINEMATIC"],
+	]
+	for k in GraphicsSettings.IMAGE_KEYS:
+		items.append(["gfx_" + k, GraphicsSettings.label(k)])
+	items.append(["gfx_aniso", GraphicsSettings.label("aniso")])
+	items.append(["graphics", "BACK"])
+	menu.open("IMAGE FILTERS", items)
 	_refresh_graphics_menu()
 
 
@@ -248,6 +270,11 @@ func _refresh_graphics_menu() -> void:
 		var b := menu.item_button("gfx_preset_" + p)
 		if b:
 			b.set_lit(p == pr)
+	var lk := GraphicsSettings.current_look()
+	for l in GraphicsSettings.LOOKS:
+		var b := menu.item_button("gfx_look_" + l)
+		if b:
+			b.set_lit(l == lk)
 	for k in GraphicsSettings.KEYS:
 		var b := menu.item_button("gfx_" + k)
 		if b:
@@ -304,6 +331,11 @@ func _on_menu(item: String) -> void:
 				b.set_text(I18n.t("FRAME CAP: %d FPS") % GraphicsSettings.target_fps())
 		"graphics":
 			open_graphics_menu()
+		"image_filters":
+			open_image_menu()
+		_ when item.begins_with("gfx_look_"):
+			GraphicsSettings.apply_look(item.substr(9))
+			_refresh_graphics_menu()
 		_ when item.begins_with("gfx_preset_"):
 			GraphicsSettings.apply_preset(item.substr(11))
 			_refresh_graphics_menu()

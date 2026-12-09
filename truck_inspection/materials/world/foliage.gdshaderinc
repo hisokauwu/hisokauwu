@@ -50,7 +50,7 @@ varying vec3 v_crown; // view-space normal of the crown as one rounded mass (cro
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
-	float d = distance(o.xz, focus.xz);
+	float d = veg_dist(o.xz, focus.xz);
 	v_k = veg_band_keeps(d, band, fade);
 	v_keep = min(v_k.x, v_k.y);
 	v_tri = veg_hash(VERTEX * 97.0 + o);

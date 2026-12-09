@@ -225,6 +225,15 @@ func _realistic_grade(we: WorldEnvironment) -> void:
 	env.adjustment_contrast = GRADE_CONTRAST
 	env.adjustment_saturation = GRADE_SATURATION
 	we.environment = env
+	# (9 Dec 2026) the image settings (look, tonemapper, grade, LUT, bloom, vignette) on this
+	# same Environment: the grade above is the ORIGINAL look; PostProcess sets the chosen one
+	_env = env
+	_vignette = PostProcess.make_vignette(self)
+	PostProcess.apply(_env, _vignette)
+
+
+var _env: Environment
+var _vignette: ColorRect
 
 
 func _world_shadows(sun: DirectionalLight3D) -> void:
@@ -260,6 +269,8 @@ func _apply_shadow_distance() -> void:
 func _apply_graphics() -> void:
 	if _sun:
 		_apply_shadow_distance()
+	if _env:
+		PostProcess.apply(_env, _vignette)
 	var d := GraphicsSettings.density()
 	var mul := GraphicsSettings.distance_mul()
 	if not is_equal_approx(float(d[0]), VegLibrary.density_near) or not is_equal_approx(float(d[1]), VegLibrary.density_far) or mul != VegLibrary.band_mul:
@@ -395,6 +406,9 @@ func _process(_delta: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	var p := truck().global_position
+	if mregion.veg_stream:
+		var fz := truck().global_basis.z # the truck's forward (+z): the trees ahead load first
+		mregion.veg_stream.heading = Vector2(fz.x, fz.z).normalized()
 	mregion.stream(p)
 	frame_ms.append((Time.get_ticks_usec() - t0) / 1000.0)
 	# the sector under the truck must already be built (streaming keeps ahead of the truck)

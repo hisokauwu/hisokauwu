@@ -64,6 +64,43 @@ var _task_out := {} ## its result
 var _applied := {} ## per species, level and quadrant: the instances its MultiMesh holds (written on the main thread between worker tasks)
 var ring_p := Vector2(INF, INF) ## centre of the rings now in the MultiMeshes
 
+## Forward-biased streaming (9 Dec 2026, the owner: "trees must load progressively BEFORE the
+## truck reaches their location", along the road, on both sides, around the coming curves).
+## AHEAD_POINTS points on the road ahead of the truck, AHEAD_STEP m apart along the road itself
+## (its curves, not a straight line), in the direction of travel (the truck's velocity; standing,
+## the way it faces). Each point has a cost of AHEAD_COST × its distance along the road; a plant's
+## distance for its level of detail is the smallest of its distance to the truck and its distance
+## to a point plus that point's cost (VegSector.metric, veg_dist in the shaders). So along the road
+## ahead the models, the lighter copies and the pictures reach about 1 / AHEAD_COST times as far
+## as around the truck (pines: models to ~150 m ahead instead of 90 m, lighter copies to ~320 m
+## instead of 200 m), on both roadsides; behind the truck nothing changes. The rings are cut out
+## with the same distance, so they hold the trees ahead before the truck gets there.
+## The points move smoothly (AHEAD_SMOOTH): a change of road (a junction) or of direction slides
+## them over about a second, so no tree switches level at once (no pop); within a road they move
+## with the truck and never jump.
+static var forward_bias := true ## (the tests compare with the plain distance: false)
+const AHEAD_POINTS := 6
+const AHEAD_STEP := 50.0
+const AHEAD_COST := 0.6
+const AHEAD_SMOOTH := 2.5 ## 1/s
+## at most this fast (m/s) relative to the truck: a change of road or a U-turn slides the points
+## (and their costs) over seconds, never in a frame; a tree's distance then changes by at most
+## ~1 m per frame at 30 FPS, so it crosses even the narrowest cross-fade (6 m) over several frames
+const AHEAD_SLIDE := 30.0
+const ROAD_KEEP := 25.0 ## the truck stays on its road while this close to its centre line (m)
+const ROAD_FIND := 40.0 ## a road is taken when the truck is this close to it
+var region: WorldRegion ## its roads
+var heading := Vector2.ZERO ## the way the truck faces (x, z), set by WorldDrive every frame
+var ahead := PackedVector4Array() ## the points now (x, z, cost, on)
+var _ahead_cut := PackedVector4Array() ## the points the rings now in the MultiMeshes were cut with
+var _road: RoadPath = null
+var _road_dir := 1.0
+var _road_check := 0.0
+var _road_rects := {} ## RoadPath -> Rect2 (x, z) of its centre line
+var _prev_p := Vector2(INF, INF)
+var _prev_t := 0
+var _prev_frame := -1
+
 
 func _init() -> void:
 	VegLibrary.load_all()
@@ -202,6 +239,7 @@ static func _no_interpolation(mi: MultiMeshInstance3D) -> void:
 func update(local: Vector3, force := false) -> void:
 	VegLibrary.set_focus(local)
 	var p := Vector2(local.x, local.z)
+	_update_ahead(p, force)
 	if _task >= 0 and (force or WorkerThreadPool.is_task_completed(_task)):
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
@@ -210,12 +248,14 @@ func update(local: Vector3, force := false) -> void:
 		_task_out = {}
 	if force:
 		_last = p
-		_apply(_gather_all(p, sectors.values()), true)
-	elif _task < 0 and p.distance_to(_last) > SLACK * 0.75:
+		_ahead_cut = ahead.duplicate()
+		_apply(_gather_all(p, sectors.values(), _ahead_cut), true)
+	elif _task < 0 and (p.distance_to(_last) > SLACK * 0.75 or _ahead_moved() > SLACK * 0.75):
 		_last = p
+		_ahead_cut = ahead.duplicate()
 		# high priority: at low priority the cut waited behind the sectors being computed (seconds
 		# on the phone) while the truck drove on, and the plants near it went missing or popped in
-		_task = WorkerThreadPool.add_task(_gather_task.bind(p, sectors.values()), true, "vegetation rings")
+		_task = WorkerThreadPool.add_task(_gather_task.bind(p, sectors.values(), _ahead_cut), true, "vegetation rings")
 	_update_grass(p, 64 if force else 3)
 
 
@@ -225,15 +265,141 @@ func _exit_tree() -> void:
 		_task = -1
 
 
-func _gather_task(p: Vector2, secs: Array) -> void:
-	_task_out = _gather_all(p, secs)
+func _gather_task(p: Vector2, secs: Array, pts: PackedVector4Array) -> void:
+	_task_out = _gather_all(p, secs, pts)
+
+
+## How far the farthest point ahead has moved since the rings were cut (m; a point switched on or
+## off counts as far).
+func _ahead_moved() -> float:
+	if _ahead_cut.size() != ahead.size():
+		return INF
+	var m := 0.0
+	for i in ahead.size():
+		var a := ahead[i]
+		var b := _ahead_cut[i]
+		if (a.w > 0.5) != (b.w > 0.5):
+			return INF
+		if a.w > 0.5:
+			m = maxf(m, Vector2(a.x - b.x, a.y - b.y).length() + absf(a.z - b.z))
+	return m
+
+
+## The points on the road ahead (see AHEAD_POINTS), every frame; with snap at once (a jump).
+func _update_ahead(p: Vector2, snap: bool) -> void:
+	var now := Time.get_ticks_msec()
+	# game time, not the wall clock: a slow frame (loading, a hitch) does not let the points jump
+	var frame := Engine.get_process_frames()
+	var dt := clampf((frame - _prev_frame) * get_process_delta_time(), 0.0, 0.5) if _prev_frame >= 0 else 0.0
+	_prev_frame = frame
+	# the direction of travel: the velocity when moving, else the way the truck faces
+	var dir := heading
+	if _prev_p.x < INF and dt > 0.0:
+		var v := (p - _prev_p) / dt
+		if v.length() > 1.5:
+			dir = v.normalized()
+	if p.distance_to(_prev_p) > 60.0:
+		snap = true # a teleport or a reset
+	_prev_p = p
+	_prev_t = now
+	var target := _ahead_target(p, dir, now)
+	if target.is_empty():
+		if not ahead.is_empty():
+			ahead = PackedVector4Array()
+			VegLibrary.set_ahead(ahead)
+		return
+	if snap or ahead.size() != target.size() or _ahead_p.x == INF:
+		ahead = target
+	else:
+		# each point's offset from the truck slides towards its new offset (carried along with the
+		# truck meanwhile): no plant switches level at once when the road or direction changes
+		var k := 1.0 - exp(-dt * AHEAD_SMOOTH)
+		var out := PackedVector4Array()
+		out.resize(target.size())
+		for i in target.size():
+			var a := ahead[i]
+			var t := target[i]
+			var cur := Vector2(a.x - _ahead_p.x, a.y - _ahead_p.y)
+			var step := (Vector2(t.x - p.x, t.y - p.y) - cur) * k
+			if step.length() > AHEAD_SLIDE * dt:
+				step = step.normalized() * AHEAD_SLIDE * dt
+			var off := cur + step
+			out[i] = Vector4(p.x + off.x, p.y + off.y, move_toward(a.z, t.z, AHEAD_SLIDE * AHEAD_COST * dt), t.w)
+		ahead = out
+	_ahead_p = p
+	VegLibrary.set_ahead(ahead)
+
+
+var _ahead_p := Vector2(INF, INF)
+
+
+## Where the points should be now: along the truck's road in the direction of travel (straight on
+## past its end), or straight ahead off the roads. Empty without a direction.
+func _ahead_target(p: Vector2, dir: Vector2, now: int) -> PackedVector4Array:
+	var out := PackedVector4Array()
+	if dir == Vector2.ZERO or not forward_bias:
+		return out
+	var on := _road_under(p, now)
+	var s0 := 0.0
+	if on != null:
+		s0 = on.nearest(Vector3(p.x, 0.0, p.y)).x
+		var tan: Vector2 = on.eval_xz(s0)[1]
+		# the way along the road (it changes only when clearly reversed)
+		var dd := tan.dot(dir)
+		if dd * _road_dir < -0.2:
+			_road_dir = signf(dd)
+	for k in range(1, AHEAD_POINTS + 1):
+		var along := k * AHEAD_STEP
+		var q: Vector2
+		if on == null:
+			q = p + dir * along
+		else:
+			var s := s0 + _road_dir * along
+			if on.closed or (s >= 0.0 and s <= on.length):
+				q = on.eval_xz(s)[0]
+			else:
+				var se := clampf(s, 0.0, on.length)
+				var e: Array = on.eval_xz(se)
+				q = (e[0] as Vector2) + (e[1] as Vector2) * _road_dir * absf(s - se)
+		out.append(Vector4(q.x, q.y, along * AHEAD_COST, 1.0))
+	return out
+
+
+## The road the truck is on (the one it was on while within ROAD_KEEP of it; else the nearest
+## within ROAD_FIND), checked every 0.25 s; null off the roads.
+func _road_under(p: Vector2, now: int) -> RoadPath:
+	if now - _road_check < 250 and (_road != null or now - _road_check < 1000):
+		return _road
+	_road_check = now
+	var p3 := Vector3(p.x, 0.0, p.y)
+	if _road != null and absf(_road.nearest(p3).y) < ROAD_KEEP:
+		return _road
+	_road = null
+	if region == null:
+		return null
+	var best := ROAD_FIND
+	for r: RoadPath in region.roads:
+		if r.rows() < 2:
+			continue
+		if not _road_rects.has(r):
+			var rc := Rect2(Vector2(r.row_pos[0].x, r.row_pos[0].z), Vector2.ZERO)
+			for q in r.row_pos:
+				rc = rc.expand(Vector2(q.x, q.z))
+			_road_rects[r] = rc
+		if not (_road_rects[r] as Rect2).grow(ROAD_FIND).has_point(p):
+			continue
+		var lat := absf(r.nearest(p3).y)
+		if lat < best:
+			best = lat
+			_road = r
+	return _road
 
 
 ## The rings of every species and level around p, per quadrant: {"p", "ms", id: [[lod0 bufs] or
 ## null, [lod1 bufs] or null]}. Each level reaches from its band start minus half the fade zone
 ## to its band end plus half the fade zone (VegLibrary.reach), SLACK m more on both sides.
 ## Reads only the sectors' data: runs on a worker thread.
-func _gather_all(p: Vector2, secs: Array) -> Dictionary:
+func _gather_all(p: Vector2, secs: Array, pts := PackedVector4Array()) -> Dictionary:
 	var t0 := Time.get_ticks_usec()
 	var res := {"p": p}
 	for id in _mmi:
@@ -252,9 +418,9 @@ func _gather_all(p: Vector2, secs: Array) -> Dictionary:
 			for q in QUADS:
 				var buf := PackedFloat32Array()
 				for v: VegSector in secs:
-					if _rect_distance(v, p) > r_out + SLACK:
+					if _rect_metric(v, p, pts) > r_out + SLACK:
 						continue
-					v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf, q, frac)
+					v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf, q, frac, pts if lod < 2 else PackedVector4Array())
 				# padded to a capacity in steps of CAP_STEP instances (zeros: not drawn, the
 				# visible count stops before them): the MultiMesh keeps its size from one ring
 				# to the next instead of being reallocated
@@ -346,6 +512,15 @@ func _apply(res: Dictionary, timed_with_gather := false) -> void:
 		stats["apply_ms_max"] = maxf(float(stats["apply_ms_max"]), ms)
 	# main-thread time of a rebuild (with force the cutting ran on the main thread too)
 	stats["rebuild_ms_max"] = maxf(float(stats["rebuild_ms_max"]), ms + (float(res.get("ms", 0.0)) if timed_with_gather else 0.0))
+
+
+## The smallest forward-biased distance (VegSector.metric) of any point of the sector.
+func _rect_metric(v: VegSector, p: Vector2, pts: PackedVector4Array) -> float:
+	var d := _rect_distance(v, p)
+	for a in pts:
+		if a.w > 0.5:
+			d = minf(d, _rect_distance(v, Vector2(a.x, a.y)) + a.z)
+	return d
 
 
 func _rect_distance(v: VegSector, p: Vector2) -> float:

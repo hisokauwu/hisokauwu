@@ -473,6 +473,26 @@ func test_every_control() -> void:
 	check("reset asks for confirmation; Cancel keeps the truck; Reset puts it back at the start",
 		asked and kept and truck.global_position.distance_to(main._spawn.origin) < 0.3 and truck.handbrake and not get_tree().paused,
 		"at %s" % truck.global_position)
+	# (9 Dec 2026) menu -> GRAPHICS… -> IMAGE FILTERS…: the three looks and each filter
+	await _tap_el("menu")
+	await _tap_menu("graphics")
+	var has_f := await _tap_menu("image_filters")
+	var items_ok: bool = has_f and main.menu.item_button("gfx_look_cinematic") != null and main.menu.item_button("gfx_bloom") != null \
+		and main.menu.item_button("gfx_vignette") != null and main.menu.item_button("gfx_lut") != null and main.menu.item_button("gfx_aniso") != null
+	var look0 := GraphicsSettings.current_look()
+	var look_ok := false
+	if items_ok:
+		await _tap_menu("gfx_look_cinematic")
+		await _frames(3)
+		await shot("ui_image_filters")
+		look_ok = GraphicsSettings.current_look() == "cinematic" and GraphicsSettings.get_value("vignette") != "off"
+		await _tap_menu("gfx_look_" + (look0 if look0 != "" else "realistic"))
+	await _tap_menu("graphics") # BACK to the graphics menu
+	await _tap_menu("back") # BACK to the main menu
+	await _tap_menu("resume")
+	await _frames(3)
+	check("menu GRAPHICS… -> IMAGE FILTERS…: looks ORIGINAL / REALISTIC / CINEMATIC and bloom, vignette, LUT, anisotropic; CINEMATIC applies at once",
+		items_ok and look_ok and not get_tree().paused, "items %s, look after CINEMATIC ok %s, back to %s" % [items_ok, look_ok, GraphicsSettings.current_look()])
 
 
 # ------------------------------------------------------------------ controls settings, modes, pedals

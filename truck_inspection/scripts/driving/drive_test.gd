@@ -40,6 +40,7 @@ func run(p_main: Node3D) -> void:
 
 func _run_all() -> void:
 	await test_scania_model()
+	await test_truck_pbr()
 	await test_settle_flat()
 	await test_drop()
 	await test_coast_straight()
@@ -73,6 +74,31 @@ func _run_all() -> void:
 	await test_steering_progressive()
 	await test_cost()
 
+
+
+## The truck's PBR values (9 Dec 2026, TruckPbr): glossy cab paint, real chrome, clear glass on
+## the live model; the lamps HDR-bright (what the bloom picks up). Physics untouched (mass, wheels).
+func test_truck_pbr() -> void:
+	var got := {}
+	for mi: MeshInstance3D in main.truck.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null:
+			continue
+		for k in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(k) as BaseMaterial3D
+			if m != null and TruckPbr.FIX.has(m.resource_name):
+				got[m.resource_name] = [snappedf(m.roughness, 0.01), snappedf(m.metallic, 0.01)]
+	var ok := got.size() >= 4
+	for n in got:
+		ok = ok and is_equal_approx(got[n][0], float(TruckPbr.FIX[n]["roughness"]))
+	if got.has("Chrome"):
+		ok = ok and got["Chrome"][1] == 1.0
+	var lamps := 0
+	for mi: MeshInstance3D in main.lights.find_children("*", "MeshInstance3D", true, false):
+		var lm := mi.mesh.surface_get_material(0) as StandardMaterial3D
+		if lm != null and lm.has_meta("hdr_lamp") and lm.albedo_color.r > 1.5:
+			lamps += 1
+	check("truck materials: glossy cab paint, chrome metallic, clear glass and windows (runtime values only); lamps HDR-bright for the bloom",
+		ok and lamps >= 6, "[roughness, metallic] %s; HDR lamps %d" % [got, lamps])
 
 # ------------------------------------------------------------------ helpers
 

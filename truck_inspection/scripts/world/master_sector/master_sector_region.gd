@@ -142,6 +142,7 @@ func _add_buildings(town: TownLayout, node: Node3D) -> void:
 func _step_landmarks() -> void:
 	veg_stream = MasterVegetation.new()
 	veg_stream.name = "Vegetation"
+	veg_stream.region = self # its roads: the trees ahead along the road (9 Dec 2026)
 	add_child(veg_stream)
 	town_centres = MasterTownPlanner.centres(sdef.world.places)
 	MasterLandmarks.build_static(self)
@@ -277,6 +278,15 @@ func stream(local: Vector3) -> void:
 		for s in wanted_sectors(ahead, LOAD_RADIUS - AHEAD_DIST + AHEAD_EXTRA):
 			if not wanted.has(s):
 				wanted.append(s)
+	# (9 Dec 2026) the sectors ahead first: nearest first, a sector ahead counting as up to 40 %
+	# nearer than one behind at the same distance, so the land and trees the truck drives towards
+	# are built before those it leaves
+	if _ahead_dir != Vector2.ZERO:
+		var mm := MasterSectorDefinition.to_master(local)
+		var key := func(s: Vector2i) -> float:
+			var v := MasterWorld.sector_rect(s).get_center() - mm
+			return v.length() - 0.4 * maxf(v.dot(_ahead_dir), 0.0)
+		wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return key.call(a) < key.call(b))
 	var needed := {}
 	for s in wanted:
 		_need(s, needed)

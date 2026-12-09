@@ -692,8 +692,10 @@ func test_look() -> void:
 	check("far trees: the plants take the scene's fog colour and density, but only part of it (far forests stay green, the rest of the scene keeps its haze)",
 		plant_mats == VegLibrary.materials.size() and fogged == plant_mats and env.fog_enabled,
 		"%d of %d plant materials (of %d), fog %.5f" % [fogged, plant_mats, VegLibrary.materials.size(), env.fog_density])
-	check("picture: the world's realistic grade (AgX tonemap, a little more contrast, a little less saturation)",
-		env.tonemap_mode == Environment.TONE_MAPPER_AGX and env.adjustment_enabled and env.adjustment_contrast > 1.0 and env.adjustment_saturation < 1.0,
+	# (9 Dec 2026: the tonemapper and grade come from the chosen look; the default REALISTIC is ACES)
+	var tm_want: int = PostProcess.TONEMAP[GraphicsSettings.get_value("tonemap")][0]
+	check("picture: the world's grade as the chosen look sets it (by default REALISTIC: ACES tonemap, a little more contrast, a little less saturation)",
+		env.tonemap_mode == tm_want and env.adjustment_enabled and env.adjustment_contrast > 1.0 and env.adjustment_saturation < 1.0,
 		"tonemap %d, contrast %.2f, saturation %.2f" % [env.tonemap_mode, env.adjustment_contrast, env.adjustment_saturation])
 	check("grass: clumps out to %.0f m around the truck (drawn to %.0f m)" % [MasterVegetation.GRASS_R, float(VegLibrary.SPECIES["grass_a"]["bands"][0])],
 		MasterVegetation.GRASS_R >= 75.0 and float(VegLibrary.SPECIES["grass_a"]["bands"][0]) >= 70.0)
@@ -2528,25 +2530,7 @@ func frame_profile() -> void:
 		info("profile: phone conditions as before (70 %% bilinear, %.0f m shadow, MSAA %d)" % [WorldDrive.PHONE_SHADOW_DISTANCE, vp.msaa_3d])
 	Engine.max_fps = 0
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
-	md.streaming = false
-	# the forests (as forest_cost finds them)
-	var seeds: Array[Vector2] = []
-	for p in sdef.places_in_zone:
-		seeds.append(Vector2(float(p["x"]), float(p["z"])))
-	var step := maxi(1, seeds.size() / 10)
-	for k in range(0, seeds.size(), step):
-		var lc := MasterSectorDefinition.to_local(seeds[k])
-		for s in reg.tiles.keys():
-			if reg._distance(s, seeds[k]) > 3000.0:
-				reg._free_tile(s)
-		place(_road_xf_near(lc))
-		reg.stream_now(_v3(lc), 2000.0)
-		await _ticks(2)
-	var pine := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) >= 0.9 else -1.0)
-	var leafy := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) <= 0.1 else -1.0)
-	var places := [["salida", reg.spawn_xf, null], ["pinar", _road_among(VegLibrary.PINES, pine, 3000.0), null],
-		["frondoso", _road_among(VegLibrary.LEAFY, leafy, 3000.0), null],
-		["vista_montes", _road_xf_near(pine + Vector2(-1200, 1400)), [_v3(pine + Vector2(-1200, 1400)), 120.0, _v3(pine)]]]
+	var places := await _fixed_places()
 	var total := {}
 	for pl in places:
 		var xf: Transform3D = pl[1]
@@ -2872,7 +2856,8 @@ func graphics_settings_check() -> void:
 ## Saved between sessions (--mtonly=graphics_persist_write then graphics_persist_read, two runs
 ## of the game with --gfxfile=<file>): the first run chooses, the second checks that the game
 ## started with those choices applied.
-const PERSIST_CHOICE := {"tree_density": "low", "tree_distance": "medium", "aniso": "8x", "shadows": "low", "textures": "medium", "scale": "50", "aa": "fxaa", "fps": "45", "auto_res": "on"}
+const PERSIST_CHOICE := {"tree_density": "low", "tree_distance": "very_long", "aniso": "8x", "shadows": "low", "textures": "medium", "scale": "50", "aa": "fxaa", "fps": "45", "auto_res": "on",
+	"tonemap": "aces", "grading": "cinematic", "lut": "warm", "bloom": "medium", "vignette": "high"}
 
 
 func graphics_persist_write() -> void:
@@ -2891,10 +2876,16 @@ func graphics_persist_read() -> void:
 	var applied := is_equal_approx(GraphicsSettings.chosen_scale(), 0.5) and vp.scaling_3d_scale <= 0.5 + 0.001 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_8X \
 		and vp.screen_space_aa == Viewport.SCREEN_SPACE_AA_FXAA and vp.msaa_3d == Viewport.MSAA_DISABLED and is_equal_approx(VegLibrary.density_far, 0.3) \
 		and is_equal_approx(_sun().directional_shadow_max_distance, 35.0)
+	# (9 Dec 2026) the image filters and the very long tree distance, applied
+	var env: Environment = wd._env
+	var image := env.tonemap_mode == Environment.TONE_MAPPER_ACES and env.glow_enabled and is_equal_approx(env.glow_intensity, PostProcess.BLOOM["medium"][0]) \
+		and env.adjustment_color_correction == PostProcess.lut_texture("warm") and is_equal_approx(env.adjustment_contrast, PostProcess.GRADING["cinematic"][1]) \
+		and wd._vignette.visible and VegLibrary.band_mul == GraphicsSettings.DISTANCE["very_long"]
+	applied = applied and image
 	var cfg := ConfigFile.new()
 	cfg.load(GraphicsSettings.file)
 	var lang_kept := cfg.has_section_key("general", "language") or not cfg.has_section("general")
-	check("graphics: the choices of the last session are read and applied when the game starts (scale, anisotropic, FXAA, tree density, shadows, FPS, auto resolution); other settings in the file kept",
+	check("graphics: the choices of the last session are read and applied when the game starts (scale, anisotropic, FXAA, tree density and distance, shadows, FPS, auto resolution, tonemapper, grading, LUT, bloom, vignette); other settings in the file kept",
 		ok and applied and lang_kept, "values %s; viewport scale %.2f aniso %d ssaa %d msaa %d; far density %.2f; shadow %.0f m" % [GraphicsSettings.describe(), vp.scaling_3d_scale, vp.anisotropic_filtering_level, vp.screen_space_aa, vp.msaa_3d, VegLibrary.density_far, _sun().directional_shadow_max_distance])
 
 
@@ -3040,3 +3031,521 @@ func _gfx_menus(dir: String) -> void:
 	await _ticks(3)
 	await shot(dir, "g_menu_graficos.jpg")
 	main.close_menu()
+
+
+## The fixed places of frame_profile / look_shots: the start, a pine forest, a leafy forest and a
+## view over the mountains ([name, road transform, high camera or null]). The forest search takes
+## minutes: with PLACES_CACHE=<file> the places found once are read back (the same places in a
+## run before and after a change).
+func _fixed_places() -> Array:
+	var cache := OS.get_environment("PLACES_CACHE")
+	if cache != "" and FileAccess.file_exists(cache):
+		var got: Variant = str_to_var(FileAccess.get_file_as_string(cache))
+		if got is Array and not (got as Array).is_empty():
+			info("places read from %s" % cache)
+			return got
+	md.streaming = false
+	var seeds: Array[Vector2] = []
+	for p in sdef.places_in_zone:
+		seeds.append(Vector2(float(p["x"]), float(p["z"])))
+	var step := maxi(1, seeds.size() / 10)
+	for k in range(0, seeds.size(), step):
+		var lc := MasterSectorDefinition.to_local(seeds[k])
+		for s in reg.tiles.keys():
+			if reg._distance(s, seeds[k]) > 3000.0:
+				reg._free_tile(s)
+		place(_road_xf_near(lc))
+		reg.stream_now(_v3(lc), 2000.0)
+		await _ticks(2)
+	var pine := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) >= 0.9 else -1.0)
+	var leafy := _best_chunk(func(e: Array) -> float: return float(e[1]) if float(e[2]) / float(e[1]) <= 0.1 else -1.0)
+	var places := [["salida", reg.spawn_xf, null], ["pinar", _road_among(VegLibrary.PINES, pine, 3000.0), null],
+		["frondoso", _road_among(VegLibrary.LEAFY, leafy, 3000.0), null],
+		["vista_montes", _road_xf_near(pine + Vector2(-1200, 1400)), [_v3(pine + Vector2(-1200, 1400)), 120.0, _v3(pine)]]]
+	if cache != "":
+		var f := FileAccess.open(cache, FileAccess.WRITE)
+		f.store_string(var_to_str(places))
+		f.close()
+	return places
+
+
+## Screenshots of the look (LOOK_DIR) in fixed places and hours, for a comparison before and after
+## a change of the picture (9 Dec 2026). LOOKS=a,b,...: the visual presets to shoot (GraphicsSettings
+## "look"; empty: as it is). The chase camera, the same places as frame_profile.
+func look_shots() -> void:
+	var dir := OS.get_environment("LOOK_DIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var looks := OS.get_environment("LOOKS").split(",")
+	var places := await _fixed_places()
+	var spots := [["salida", 11.0], ["pinar", 11.0], ["frondoso", 11.0], ["salida", 17.7], ["salida", 22.0], ["vista_montes", 11.0]]
+	for sp in spots:
+		var pl: Array = places.filter(func(e: Array) -> bool: return e[0] == sp[0])[0]
+		var xf: Transform3D = pl[1]
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+				reg._free_tile(s)
+		place(xf)
+		reg.stream_now(xf.origin, 1500.0)
+		md.streaming = true
+		wd.tod.hour = float(sp[1])
+		wd.tod.apply()
+		var lights: Variant = main.get("lights")
+		if lights:
+			lights.set_headlights(float(sp[1]) > 20.0)
+		var cam: Camera3D = null
+		if pl[2] != null:
+			var eye: Vector3 = pl[2][0]
+			eye.y = float(pl[2][1]) + xf.origin.y
+			cam = Camera3D.new()
+			cam.far = 9000.0
+			cam.fov = 60.0
+			main.add_child(cam)
+			var look: Vector3 = pl[2][2]
+			look.y = eye.y - 120.0
+			cam.global_transform = Transform3D(Basis(), eye).looking_at(look, Vector3.UP)
+			cam.current = true
+		else:
+			main.camera.current = true
+		await _seconds(2.0)
+		for lk in looks:
+			if lk != "" and GraphicsSettings.KEYS.has("look"):
+				GraphicsSettings.set_value("look", lk)
+			await _seconds(0.3)
+			await shot(dir, "%s_%02d_%s.jpg" % [sp[0], int(sp[1]), lk if lk != "" else "actual"])
+		if cam:
+			cam.queue_free()
+
+
+## Trees ahead (9 Dec 2026, the owner: roadside trees visible much farther ahead, loaded before the
+## truck gets there, on both sides, around the coming curves). In the fixed places (the truck on
+## its road, facing along it): the trees within 40 m of the road's centre line, by their distance
+## ALONG the road (curves included) ahead of / behind the truck and their side. For each, the level
+## its forward-biased distance asks for (model / lighter copy) and whether the ring of that level
+## holds it. Reported: how far ahead models and lighter copies reach on the left and on the right,
+## with the forward bias and without it (the old rings, same place, same run); trees the bands
+## want but the rings lack (must be none); the points ahead lie on the road.
+func forward_trees_check() -> void:
+	var places := await _fixed_places()
+	var res := {}
+	var missing_all := 0
+	var off_road := 0.0
+	var gains := []
+	for name in ["salida", "pinar", "frondoso"]:
+		var pl: Array = places.filter(func(e: Array) -> bool: return e[0] == name)[0]
+		var xf: Transform3D = pl[1]
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+				reg._free_tile(s)
+		place(xf)
+		reg.stream_now(xf.origin, 1500.0)
+		await _ticks(3)
+		var row := {}
+		var path := PackedVector2Array()
+		for fb in [true, false]:
+			MasterVegetation.forward_bias = fb
+			reg.veg_stream.update(xf.origin, true)
+			await _ticks(2)
+			if fb:
+				path.append(Vector2(xf.origin.x, xf.origin.z))
+				for a in reg.veg_stream.ahead:
+					path.append(Vector2(a.x, a.y))
+			var r := _trees_ahead(xf.origin, path)
+			row["con" if fb else "sin"] = r
+			if fb:
+				missing_all += int(r["missing"])
+				off_road = maxf(off_road, float(r["points_off_road"]))
+		res[name] = row
+		# never shorter than before on either side, nothing behind changes; the place counts as
+		# a gain when a side reaches 1.3x as far as before, or (none before) reaches at all, or
+		# reaches the last tree beside the path ahead
+		var g := [row["con"]["behind"] == row["sin"]["behind"], false]
+		for sd in 2:
+			var w := float(row["con"]["tree3d_ahead"][sd])
+			var wo := float(row["sin"]["tree3d_ahead"][sd])
+			var last := float(row["con"]["last_tree"][sd])
+			g.append(snappedf(w / maxf(wo, 1.0), 0.01))
+			g[0] = g[0] and w >= wo
+			g[1] = g[1] or (w > wo and (w >= 1.3 * wo or w >= last - 10.0))
+		gains.append(g)
+		info("trees ahead %s: %s" % [name, row])
+	MasterVegetation.forward_bias = true
+	var ok_gain := true
+	var both := false
+	for g in gains:
+		ok_gain = ok_gain and g[0] and g[1]
+		both = both or minf(g[2], g[3]) >= 1.3
+	check("trees ahead: along the road ahead (curves included) the 3D trees (models and lighter copies) reach farther than before in every place (>= 1.3x, or up to the last tree beside the road), never shorter on either side, on both sides in a forest; behind the truck nothing changes",
+		ok_gain and both, "[no side shorter + behind same, gain, gain left, gain right] per place %s" % [gains])
+	check("trees ahead: every tree the forward-biased bands draw is in its ring (none missing), the points ahead lie on the road",
+		missing_all == 0 and off_road < 2.0, "missing %d, points off the centre line at most %.1f m" % [missing_all, off_road])
+
+
+## The trees near the path ahead (see forward_trees_check): the truck, then the points ahead (the
+## road, its curves; past a road's end straight on). Per tree within 60 m of that path: its
+## distance along the path and its side; the level its forward-biased distance asks for and whether
+## that level's ring holds it. {model_ahead, copy_ahead, tree3d_ahead: [left, right] (m along the
+## path), behind: farthest 3D tree behind the truck (m), missing, trees, points_off_road}.
+func _trees_ahead(origin: Vector3, path: PackedVector2Array) -> Dictionary:
+	var veg: MasterVegetation = reg.veg_stream
+	var p := Vector2(origin.x, origin.z)
+	var pts := veg.ahead
+	# the points ahead lie on the truck's road (where it goes on)
+	var off := 0.0
+	var road: RoadPath = veg._road
+	if road != null:
+		for a in pts:
+			var sl := road.nearest(Vector3(a.x, 0.0, a.y))
+			if sl.x > 1.0 and sl.x < road.length - 1.0:
+				off = maxf(off, absf(sl.y))
+	# the path's segments with their start distance
+	var seg := []
+	var acc := 0.0
+	for i in path.size() - 1:
+		seg.append([path[i], path[i + 1], acc])
+		acc += path[i].distance_to(path[i + 1])
+	var fwd := (path[1] - path[0]).normalized() if path.size() > 1 else Vector2.ZERO
+	var held := [{}, {}]
+	for id in VegLibrary.PINES + VegLibrary.LEAFY:
+		for lod in 2:
+			var quads = veg._mmi[id][lod]
+			if quads == null:
+				continue
+			for mi: MultiMeshInstance3D in quads:
+				var mm := mi.multimesh
+				var buf := mm.buffer
+				for k in mm.visible_instance_count:
+					held[lod][Vector2i(roundi(buf[k * 12 + 3] * 10.0), roundi(buf[k * 12 + 11] * 10.0))] = true
+	var out := {"model_ahead": [0.0, 0.0], "copy_ahead": [0.0, 0.0], "tree3d_ahead": [0.0, 0.0], "last_tree": [0.0, 0.0], "behind": 0.0, "missing": 0, "trees": 0, "points_off_road": snappedf(off, 0.01)}
+	for v: VegSector in veg.sectors.values():
+		for id in VegLibrary.PINES + VegLibrary.LEAFY:
+			if not v.xf.has(id):
+				continue
+			var bands: Array = VegLibrary.bands(id)
+			var b0 := float(bands[0])
+			var b1 := float(bands[1])
+			var f0 := VegLibrary.fade_width(b0)
+			var f1 := VegLibrary.fade_width(b1)
+			var buf: PackedFloat32Array = v.xf[id]
+			for o in range(0, buf.size(), 12):
+				var q := Vector2(buf[o + 3], buf[o + 11])
+				if q.distance_to(p) > 700.0:
+					continue
+				var m := VegSector.metric(q.x, q.y, p, pts)
+				var key := Vector2i(roundi(q.x * 10.0), roundi(q.y * 10.0))
+				var lvl := -1
+				if m <= b0 - f0 * 0.5:
+					lvl = 0
+				elif m >= b0 + f0 * 0.5 and m <= b1 - f1 * 0.5:
+					lvl = 1
+				if lvl >= 0 and not held[lvl].has(key):
+					out["missing"] += 1
+					continue
+				if (q - p).dot(fwd) < 0.0:
+					if lvl >= 0:
+						out["behind"] = maxf(out["behind"], snappedf(q.distance_to(p), 1.0))
+					continue
+				# along the path: the nearest segment
+				var bd := INF
+				var along := 0.0
+				var side := 0
+				for sg in seg:
+					var a: Vector2 = sg[0]
+					var ab: Vector2 = (sg[1] as Vector2) - a
+					var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+					var d := q.distance_to(a + ab * t)
+					if d < bd:
+						bd = d
+						along = float(sg[2]) + ab.length() * t
+						side = 0 if ab.cross(q - a) < 0.0 else 1
+				if bd > 60.0 or along > acc - 1.0:
+					continue
+				out["trees"] += 1
+				out["last_tree"][side] = maxf(out["last_tree"][side], along)
+				if lvl == 0:
+					out["model_ahead"][side] = maxf(out["model_ahead"][side], along)
+				if lvl == 1:
+					out["copy_ahead"][side] = maxf(out["copy_ahead"][side], along)
+				if lvl >= 0:
+					out["tree3d_ahead"][side] = maxf(out["tree3d_ahead"][side], along)
+	for k in ["model_ahead", "copy_ahead", "tree3d_ahead", "last_tree"]:
+		out[k] = [snappedf(out[k][0], 1.0), snappedf(out[k][1], 1.0)]
+	return out
+
+## The picture's filters (9 Dec 2026, in a window): at the start, by day, the HUD hidden, the same
+## camera. PP_DIR: the pictures are saved there too.
+##  - tonemapping: AgX (the ORIGINAL look) against ACES at several exposures, the mean brightness
+##    of each (ACES's exposure in PostProcess.TONEMAP is chosen from this), and both set as asked;
+##  - LUT: an identity LUT changes nothing (< 2/255, the 32-step LUT and 8-bit rounding on average: the axes are right and the LUT
+##    really runs on the Mobile renderer); the cinematic LUT changes the picture as its rule says
+##    (PostProcess.grade of the picture without it: < 4/255 on average);
+##  - bloom: at night with the headlights on, bloom HIGH brightens the picture around the lights,
+##    by day bloom LOW leaves the daylight picture almost as it is (no haze);
+##  - vignette: the corners darker by about its strength, the centre as it was; its layer under the
+##    HUD; the three looks set their values.
+func post_process_check() -> void:
+	var dir := OS.get_environment("PP_DIR")
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+	var keep := GraphicsSettings.values.duplicate()
+	var env: Environment = wd._env
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	main.controls.visible = false
+	wd.hud.visible = false
+	place(reg.spawn_xf)
+	reg.stream_now(reg.spawn_xf.origin, 1200.0)
+	main.camera.current = true
+	await _seconds(2.0)
+	var grab := func(file: String) -> Image:
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var im := get_viewport().get_texture().get_image()
+		im.convert(Image.FORMAT_RGB8)
+		if dir != "" and file != "":
+			im.save_jpg(dir.path_join(file), 0.9)
+		return im
+	# 1. tonemapping
+	GraphicsSettings.apply_look("original")
+	var agx: Image = await grab.call("pp_original.jpg")
+	var l_agx := _mean_luma(agx)
+	var lum := {"agx 1.15": snappedf(l_agx, 0.001)}
+	for e in [0.8, 0.9, 0.95, 1.0, 1.1]:
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.tonemap_exposure = e
+		env.tonemap_white = 6.0
+		lum["aces %.2f" % e] = snappedf(_mean_luma(await grab.call("")), 0.001)
+	info("tonemap mean brightness (0..1) at the start, by day: %s" % [lum])
+	GraphicsSettings.set_value("tonemap", "aces")
+	var aces_ok := env.tonemap_mode == Environment.TONE_MAPPER_ACES and is_equal_approx(env.tonemap_exposure, PostProcess.TONEMAP["aces"][1])
+	GraphicsSettings.set_value("tonemap", "agx")
+	var agx_ok := env.tonemap_mode == Environment.TONE_MAPPER_AGX and is_equal_approx(env.tonemap_exposure, 1.15)
+	var l_aces := _mean_luma(await _with_look_grab(grab, "realistic", "pp_realistic.jpg"))
+	check("tonemapping: ACES and AgX set as chosen (one tonemapper, nothing stacked); REALISTIC (ACES) within 6 %% of the ORIGINAL's brightness by day",
+		aces_ok and agx_ok and absf(l_aces - l_agx) / l_agx < 0.06, "mean brightness original %.3f, realistic %.3f; per exposure %s" % [l_agx, l_aces, lum])
+	# 2. LUT: identity, then cinematic against its rule
+	GraphicsSettings.apply_look("original")
+	GraphicsSettings.set_value("grading", "off")
+	var base: Image = await grab.call("")
+	env.adjustment_enabled = true
+	env.adjustment_color_correction = PostProcess.lut_texture("identity")
+	var ident: Image = await grab.call("")
+	var d_id := _mean_diff(base, ident, Callable())
+	env.adjustment_color_correction = PostProcess.lut_texture("cinematic")
+	var cine: Image = await grab.call("pp_lut_cinematic.jpg")
+	var d_rule := _mean_diff(base, cine, func(c: Color) -> Color: return PostProcess.grade(c, "cinematic"))
+	var d_cine := _mean_diff(base, cine, Callable())
+	check("LUT: an identity LUT leaves the picture as it is; the cinematic LUT changes it as its rule says (it runs on the Mobile renderer)",
+		d_id < 2.0 and d_rule < 4.0 and d_cine > 2.0, "identity %.2f/255, cinematic vs its rule %.2f/255, cinematic vs none %.2f/255" % [d_id, d_rule, d_cine])
+	# 3. bloom: by day LOW changes little; at night HIGH brightens round the headlights
+	GraphicsSettings.apply_look("realistic")
+	GraphicsSettings.set_value("bloom", "off")
+	var day0: Image = await grab.call("")
+	GraphicsSettings.set_value("bloom", "low")
+	var day1: Image = await grab.call("")
+	var d_day := _mean_diff(day0, day1, Callable())
+	wd.tod.hour = 22.0
+	wd.tod.apply()
+	main.lights.set_headlights(true)
+	# looking at the headlights from 7 m in front of the truck (the chase camera sees none; a lamp
+	# only a few pixels wide vanishes in Mobile's glow, whose bright range is capped)
+	var front := Camera3D.new()
+	add_child(front)
+	var tb := truck.global_basis
+	front.global_position = truck.global_position + tb.z * 7.0 + Vector3.UP * 1.4
+	front.look_at(truck.global_position + Vector3.UP * 1.2)
+	front.current = true
+	await _seconds(1.0)
+	GraphicsSettings.set_value("bloom", "off")
+	var night0: Image = await grab.call("pp_noche_sin_bloom.jpg")
+	GraphicsSettings.set_value("bloom", "high")
+	var night1: Image = await grab.call("pp_noche_bloom_alto.jpg")
+	var halo := _halo(night0, night1)
+	check("bloom: at night (headlights, seen from in front) HIGH puts a halo round the lamps (pixels near them brighter); by day LOW leaves the daylight picture almost as it is (no haze)",
+		halo[0] > 0.05 and halo[1] > 30 and d_day < 6.0, "night: strongest change %.3f, %d pixels brighter by > 2/255 (every 2nd pixel); day change with LOW %.2f/255" % [halo[0], halo[1], d_day])
+	main.lights.set_headlights(false)
+	main.camera.current = true
+	front.queue_free()
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	await _seconds(0.5)
+	# 4. vignette
+	GraphicsSettings.set_value("bloom", "off")
+	GraphicsSettings.set_value("vignette", "off")
+	var v0: Image = await grab.call("")
+	GraphicsSettings.set_value("vignette", "medium")
+	var v1: Image = await grab.call("pp_vineta_media.jpg")
+	var w := v0.get_width()
+	var h := v0.get_height()
+	var corner := (_luma(v1.get_pixel(4, h - 5)) + _luma(v1.get_pixel(w - 5, h - 5))) / maxf(_luma(v0.get_pixel(4, h - 5)) + _luma(v0.get_pixel(w - 5, h - 5)), 1e-4)
+	var centre := _luma(v1.get_pixel(w / 2, h / 2)) / maxf(_luma(v0.get_pixel(w / 2, h / 2)), 1e-4)
+	var layer := (wd._vignette.get_parent() as CanvasLayer).layer
+	check("vignette: the corners darker (MEDIUM: by about a quarter), the centre unchanged; drawn under the HUD (its layer below the HUD's)",
+		corner < 0.9 and corner > 0.6 and absf(centre - 1.0) < 0.02 and layer < 0 and wd._vignette.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"corners x%.2f, centre x%.3f, layer %d" % [corner, centre, layer])
+	# 5. the looks
+	var looks := {}
+	for l in GraphicsSettings.LOOKS:
+		GraphicsSettings.apply_look(l)
+		looks[l] = [GraphicsSettings.current_look() == l, env.tonemap_mode, env.glow_enabled, wd._vignette.visible, env.adjustment_color_correction != null]
+		await grab.call("pp_look_%s.jpg" % l)
+	GraphicsSettings.apply_look("cinematic")
+	GraphicsSettings.set_value("vignette", "off")
+	var custom := GraphicsSettings.current_look() == "" and GraphicsSettings.get_value("lut") == "cinematic"
+	check("looks: ORIGINAL (AgX, no LUT, no bloom, no vignette), REALISTIC (ACES, LUT, bloom), CINEMATIC (ACES, LUT, bloom, vignette); one setting changed afterwards keeps the rest",
+		looks["original"] == [true, Environment.TONE_MAPPER_AGX, false, false, false] and looks["realistic"] == [true, Environment.TONE_MAPPER_ACES, true, false, true]
+		and looks["cinematic"] == [true, Environment.TONE_MAPPER_ACES, true, true, true] and custom, "%s; custom after a change: %s" % [looks, custom])
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
+	main.controls.visible = true
+	wd.hud.visible = true
+
+
+func _with_look_grab(grab: Callable, look: String, file: String) -> Image:
+	GraphicsSettings.apply_look(look)
+	return await grab.call(file)
+
+
+static func _luma(c: Color) -> float:
+	return c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+
+
+## Mean brightness (0..1) of a picture, every 4th pixel.
+static func _mean_luma(im: Image) -> float:
+	var s := 0.0
+	var n := 0
+	for y in range(0, im.get_height(), 4):
+		for x in range(0, im.get_width(), 4):
+			s += _luma(im.get_pixel(x, y))
+			n += 1
+	return s / maxf(n, 1)
+
+
+## Mean absolute difference (0..255, per channel) between f(a) and b (f empty: a), every 4th pixel.
+## [strongest brightening (sum of r, g, b), pixels brighter by more than 2/255] from a to b
+static func _halo(a: Image, b: Image) -> Array:
+	var m := 0.0
+	var n := 0
+	for y in range(0, a.get_height(), 2):
+		for x in range(0, a.get_width(), 2):
+			var ca := a.get_pixel(x, y)
+			var cb := b.get_pixel(x, y)
+			var d := (cb.r - ca.r) + (cb.g - ca.g) + (cb.b - ca.b)
+			m = maxf(m, d)
+			if d > 3.0 * 2.0 / 255.0:
+				n += 1
+	return [m, n]
+
+
+static func _mean_diff(a: Image, b: Image, f: Callable) -> float:
+	var s := 0.0
+	var n := 0
+	for y in range(0, a.get_height(), 4):
+		for x in range(0, a.get_width(), 4):
+			var ca := a.get_pixel(x, y)
+			if f.is_valid():
+				ca = f.call(ca)
+			var cb := b.get_pixel(x, y)
+			s += absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b)
+			n += 3
+	return s / maxf(n, 1) * 255.0
+
+
+## What each image filter and the trees ahead cost (9 Dec 2026), in one run at the same spots
+## with the phone's first-time profile (BALANCED): per configuration the mean
+## frame time of 20 frames (software rendering here: only to compare the configurations).
+func effect_cost_check() -> void:
+	var vp := get_viewport()
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	GraphicsSettings.apply_preset("balanced") # the phone's first-time profile
+	Engine.max_fps = 0
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	var places := await _fixed_places()
+	var configs := [["original", {}, true], ["realistic", {}, true], ["realistic", {"bloom": "off"}, true], ["realistic", {"lut": "off", "grading": "off"}, true],
+		["cinematic", {}, true], ["original", {}, false]]
+	var res := {}
+	for pl in places.slice(0, 3):
+		var xf: Transform3D = pl[1]
+		for s in reg.tiles.keys():
+			if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+				reg._free_tile(s)
+		place(xf)
+		reg.stream_now(xf.origin, 1500.0)
+		main.camera.current = true
+		md.streaming = true
+		await _seconds(2.0)
+		print("WORLDTEST: cost at %s" % pl[0])
+		var row := []
+		for c in configs:
+			GraphicsSettings.apply_look(c[0])
+			for k in c[1]:
+				GraphicsSettings.set_value(k, c[1][k])
+			MasterVegetation.forward_bias = c[2]
+			reg.veg_stream.update(xf.origin, true)
+			await _ticks(6)
+			var r := await _measure_frames(20)
+			row.append(r["frame_ms"])
+			print("WORLDTEST: cost %s %s %s %s -> %s" % [pl[0], c[0], c[1], c[2], r["frame_ms"]])
+		res[pl[0]] = row
+		md.streaming = false
+	MasterVegetation.forward_bias = true
+	GraphicsSettings.apply_look("realistic")
+	info("effect cost (ms per frame, software): columns ORIGINAL, REALISTIC, REALISTIC without bloom, REALISTIC without LUT and grade, CINEMATIC, ORIGINAL without the trees ahead: %s" % [res])
+	check("effect cost measured (the configurations all drew)", res.size() > 0, str(res))
+
+
+## The points ahead while driving (9 Dec 2026): the truck carried along its road from the start at
+## 90 km/h (kinematic, 60 frames a second) for 1.2 km, then turned round. Per frame, how far any
+## point ahead moved beyond the truck's own move (a tree's forward-biased distance changes by at
+## most that): it must stay well under the narrowest cross-fade (6 m), so trees fade between
+## levels over several frames and never pop; with the U-turn too. Also: memory while streaming.
+func ahead_smooth_check() -> void:
+	var veg: MasterVegetation = reg.veg_stream
+	place(reg.spawn_xf)
+	reg.stream_now(reg.spawn_xf.origin, 1500.0)
+	await _ticks(5)
+	var road: RoadPath = veg._road
+	if road == null:
+		check("trees ahead while driving: the truck's road found", false, "no road under the start")
+		return
+	var s := road.nearest(reg.spawn_xf.origin).x
+	var dirs := veg._road_dir
+	var worst := 0.0
+	var worst_turn := 0.0
+	var frames := 0
+	var prev := veg.ahead.duplicate()
+	var prev_p := Vector2(truck.global_position.x, truck.global_position.z)
+	var mem0 := OS.get_static_memory_usage()
+	var mem_max := mem0
+	var lane := road.profile.drive_lane(1)
+	for phase in 2:
+		var dist := 0.0
+		while dist < (1200.0 if phase == 0 else 400.0):
+			s += dirs * 25.0 / 60.0
+			dist += 25.0 / 60.0
+			if s < 5.0 or s > road.length - 5.0:
+				break
+			var xf := road.frame_at(s, lane * dirs, int(dirs))
+			truck.global_transform = xf
+			truck.linear_velocity = xf.basis.z * 25.0
+			await get_tree().physics_frame
+			await get_tree().process_frame
+			frames += 1
+			var p := Vector2(xf.origin.x, xf.origin.z)
+			var moved := p.distance_to(prev_p)
+			var cur := veg.ahead
+			if cur.size() == prev.size():
+				for i in cur.size():
+					var ex := Vector2(cur[i].x - prev[i].x, cur[i].y - prev[i].y).length() + absf(cur[i].z - prev[i].z) - moved
+					if phase == 0:
+						worst = maxf(worst, ex)
+					else:
+						worst_turn = maxf(worst_turn, ex)
+			prev = cur.duplicate()
+			prev_p = p
+			mem_max = maxi(mem_max, OS.get_static_memory_usage())
+		dirs = -dirs # the U-turn
+	check("trees ahead while driving: the points ahead move smoothly (per frame at most a little beyond the truck's own move, under the 6 m of the narrowest cross-fade), also through a U-turn",
+		worst < 1.0 and worst_turn < 1.0 and frames > 600,
+		"%d frames; worst extra move per frame %.2f m driving, %.2f m in the U-turn; static memory %.1f -> max %.1f MB" % [frames, worst, worst_turn, mem0 / 1048576.0, mem_max / 1048576.0])

@@ -17,6 +17,9 @@
 ##   FPS limit                 -> Engine.max_fps
 ##   automatic resolution      -> AutoResolution lowers / restores the 3D scale (never above
 ##                                the chosen 3D render scale; off = the chosen scale exactly)
+##   image (9 Dec 2026)        -> PostProcess through world_hook: tonemapper (AgX / ACES), colour
+##                                grading, colour LUT, bloom (glow), vignette; three looks
+##                                (original / realistic / cinematic) set them together
 ## While a test runs (--worldtest / --drivetest / --viewtest) nothing is read or saved unless
 ## --gfxfile=<path> names a file: the tests start from the defaults and leave the player's
 ## choices alone.
@@ -24,10 +27,13 @@ class_name GraphicsSettings
 extends RefCounted
 
 const SECTION := "graphics"
-const KEYS := ["tree_density", "tree_distance", "aniso", "shadows", "textures", "scale", "aa", "fps", "auto_res"]
+const KEYS := ["tree_density", "tree_distance", "aniso", "shadows", "textures", "scale", "aa", "fps", "auto_res",
+	"tonemap", "grading", "lut", "bloom", "vignette"]
+## the image filters' own menu (driving_main.open_image_menu)
+const IMAGE_KEYS := ["tonemap", "grading", "lut", "bloom", "vignette"]
 const CHOICES := {
 	"tree_density": ["low", "medium", "high"],
-	"tree_distance": ["short", "medium", "long"],
+	"tree_distance": ["short", "medium", "long", "very_long"],
 	"aniso": ["off", "2x", "4x", "8x", "16x"],
 	"shadows": ["off", "low", "medium", "high"],
 	"textures": ["low", "medium", "high"],
@@ -35,17 +41,35 @@ const CHOICES := {
 	"aa": ["off", "fxaa", "msaa2", "msaa4"],
 	"fps": ["30", "45", "60"],
 	"auto_res": ["off", "on"],
+	"tonemap": ["agx", "aces"],
+	"grading": ["off", "original", "natural", "cinematic"],
+	"lut": ["off", "natural", "cinematic", "warm", "cool"],
+	"bloom": ["off", "low", "medium", "high"],
+	"vignette": ["off", "low", "medium", "high"],
 }
 ## Menu captions (English keys, translated by I18n) and the names of the values.
 const LABELS := {
 	"tree_density": "TREE DENSITY: %s", "tree_distance": "TREE DISTANCE: %s", "aniso": "ANISOTROPIC: %s",
 	"shadows": "SHADOWS: %s", "textures": "TEXTURES: %s", "scale": "3D RESOLUTION: %s",
 	"aa": "ANTI-ALIASING: %s", "fps": "FPS LIMIT: %s", "auto_res": "AUTO RESOLUTION: %s",
+	"tonemap": "TONEMAPPING: %s", "grading": "COLOR GRADING: %s", "lut": "LUT: %s", "bloom": "BLOOM: %s",
+	"vignette": "VIGNETTE: %s",
 }
 const VALUE_NAMES := {
 	"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "short": "SHORT", "long": "LONG", "off": "OFF", "on": "ON",
 	"2x": "2x", "4x": "4x", "8x": "8x", "16x": "16x", "50": "50 %", "75": "75 %", "100": "100 %",
 	"fxaa": "FXAA", "msaa2": "MSAA 2x", "msaa4": "MSAA 4x", "30": "30 FPS", "45": "45 FPS", "60": "60 FPS",
+	"very_long": "VERY LONG", "agx": "AgX", "aces": "ACES", "original": "ORIGINAL", "natural": "NATURAL",
+	"cinematic": "CINEMATIC", "warm": "WARM", "cool": "COOL",
+}
+## The three looks of the picture (image filters): ORIGINAL is the picture as it was (AgX and the
+## light grade of 8 Dec 2026, nothing else); REALISTIC: ACES, a natural grade and LUT, a subtle
+## bloom; CINEMATIC: ACES, the cinematic grade and LUT, subtle bloom and vignette. Each setting
+## can be changed afterwards.
+const LOOKS := {
+	"original": {"tonemap": "agx", "grading": "original", "lut": "off", "bloom": "off", "vignette": "off"},
+	"realistic": {"tonemap": "aces", "grading": "natural", "lut": "natural", "bloom": "low", "vignette": "off"},
+	"cinematic": {"tonemap": "aces", "grading": "cinematic", "lut": "cinematic", "bloom": "low", "vignette": "low"},
 }
 const PRESETS := {
 	"performance": {"tree_density": "low", "tree_distance": "short", "shadows": "low", "aniso": "2x", "textures": "medium", "scale": "50", "aa": "off"},
@@ -59,7 +83,9 @@ const DENSITY := {"low": [0.55, 0.3], "medium": [1.0, 0.6], "high": [1.0, 1.0]}
 ## Tree distance: factors on the trees' band ends [model, lighter copy, picture]. The model's own
 ## band (the detailed trees next to the road) is never shortened; long = as designed (pictures
 ## to 2.4 km).
-const DISTANCE := {"short": Vector3(1.0, 0.8, 0.4), "medium": Vector3(1.0, 1.0, 0.65), "long": Vector3(1.0, 1.0, 1.0)}
+## very_long (9 Dec 2026): the models and the lighter copies reach 30 % / 50 % further, the
+## pictures 15 % (to 2.76 km).
+const DISTANCE := {"short": Vector3(1.0, 0.8, 0.4), "medium": Vector3(1.0, 1.0, 0.65), "long": Vector3(1.0, 1.0, 1.0), "very_long": Vector3(1.3, 1.5, 1.15)}
 ## Shadows: [distance m, split, shadow map size, soft filter quality]
 const SHADOW := {"low": [35.0, 0.6, 1024, 0], "medium": [60.0, 0.33, 2048, 1], "high": [90.0, 0.25, 4096, 2]}
 const TEX_BIAS := {"low": 1.0, "medium": 0.5, "high": 0.0}
@@ -81,6 +107,11 @@ static func defaults() -> Dictionary:
 	var d := (PRESETS["balanced"] if OS.has_feature("mobile") else PRESETS["quality"]).duplicate()
 	d["fps"] = "30"
 	d["auto_res"] = "off"
+	d.merge(LOOKS["realistic"])
+	if OS.has_feature("mobile"):
+		# the phone starts without bloom: measured 9 Dec 2026 it is the dearest filter (~12 % of a
+		# frame on BALANCED, a full-screen pass); the player can turn it on in IMAGE FILTERS
+		d["bloom"] = "off"
 	return d
 
 
@@ -159,6 +190,30 @@ static func apply_preset(pname: String) -> void:
 	auto_scale = 1.0
 	save()
 	apply()
+
+
+static func apply_look(lname: String) -> void:
+	setup()
+	var p: Dictionary = LOOKS.get(lname, {})
+	changed_keys = []
+	for k in p:
+		if values[k] != p[k]:
+			changed_keys.append(k)
+		values[k] = p[k]
+	save()
+	apply()
+
+
+## The look the current image settings match ("" = custom).
+static func current_look() -> String:
+	setup()
+	for ln in LOOKS:
+		var same := true
+		for k in LOOKS[ln]:
+			same = same and values[k] == LOOKS[ln][k]
+		if same:
+			return ln
+	return ""
 
 
 ## The preset the current values match ("" = custom).

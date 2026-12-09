@@ -43,7 +43,7 @@ void vertex() {
 	float w = MODEL_MATRIX[0].x;
 	float h = MODEL_MATRIX[1].y;
 	vec2 band = vec2(MODEL_MATRIX[1].x, MODEL_MATRIX[1].z) * 10000.0 * band_mul;
-	float d = distance(o.xz, focus.xz);
+	float d = veg_dist(o.xz, focus.xz);
 	float rnd = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	v_k = veg_band_keeps(d, band, vec2(veg_fade_width(band.x), veg_fade_width(band.y)));
 	if (rnd < 0.5) {

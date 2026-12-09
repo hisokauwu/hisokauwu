@@ -38,6 +38,18 @@ static func rank(x: float, z: float) -> float:
 	return h - floor(h)
 
 
+## The forward-biased distance of a point (9 Dec 2026): the smaller of its distance to p (the
+## truck) and, for each point a of the road ahead that is on (a.w), its distance to a plus a's cost
+## (a.z). The same rule as veg_dist in materials/world/veg_dither.gdshaderinc. 1-Lipschitz: a cell
+## whose centre has metric m holds only metrics within m ± its half diagonal.
+static func metric(x: float, z: float, p: Vector2, ahead: PackedVector4Array) -> float:
+	var d := Vector2(x - p.x, z - p.y).length()
+	for a in ahead:
+		if a.w > 0.5:
+			d = minf(d, Vector2(x - a.x, z - a.y).length() + a.z)
+	return d
+
+
 static func frac_index(f: float) -> int:
 	for i in DENSITY_FRACS.size():
 		if is_equal_approx(f, DENSITY_FRACS[i]):
@@ -149,7 +161,8 @@ func finish_far() -> void:
 ## camera; -1: all. Read-only: safe on a worker thread.
 ## frac: tree density (1 = all; else one of DENSITY_FRACS: only the first trees of each cell by
 ## rank).
-func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat32Array, quad := -1, frac := 1.0) -> void:
+## ahead: the points on the road ahead (metric()): r_in / r_out are then forward-biased distances.
+func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat32Array, quad := -1, frac := 1.0, ahead := PackedVector4Array()) -> void:
 	if not xf.has(id):
 		return
 	var st: PackedInt32Array = start[id]
@@ -159,8 +172,17 @@ func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat3
 		var fi := frac_index(frac)
 		if fi >= 0:
 			kc = keep[id][fi]
-	var lo := cell_of(p - Vector2(r_out, r_out))
-	var hi := cell_of(p + Vector2(r_out, r_out))
+	# the box holding every point within r_out: round p and round each point ahead (less its cost)
+	var bmin := p - Vector2(r_out, r_out)
+	var bmax := p + Vector2(r_out, r_out)
+	for a in ahead:
+		if a.w > 0.5 and a.z < r_out:
+			var r := r_out - a.z
+			bmin = bmin.min(Vector2(a.x - r, a.y - r))
+			bmax = bmax.max(Vector2(a.x + r, a.y + r))
+	var lo := cell_of(bmin)
+	var hi := cell_of(bmax)
+	var biased := not ahead.is_empty()
 	var diag := CELL_M * 0.7072
 	var in2 := r_in * r_in
 	var out2 := r_out * r_out
@@ -176,7 +198,7 @@ func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat3
 			var xc := origin.x + (cx + 0.5) * CELL_M
 			if quad >= 0 and ((quad & 1) != 0) != (xc >= p.x):
 				continue
-			var d := Vector2(xc, zc).distance_to(p)
+			var d := metric(xc, zc, p, ahead) if biased else Vector2(xc, zc).distance_to(p)
 			var c_end := st[c + 1] if kc.is_empty() else st[c] + kc[c]
 			var whole := d + diag < r_out and d - diag >= r_in and c_end > st[c]
 			if whole and not kc.is_empty():
@@ -198,9 +220,14 @@ func gather(id: String, p: Vector2, r_in: float, r_out: float, out: PackedFloat3
 				continue
 			for k in range(st[c], c_end):
 				var o := k * 12
-				var dx := buf[o + 3] - p.x
-				var dz := buf[o + 11] - p.y
-				var d2 := dx * dx + dz * dz
+				var d2: float
+				if biased:
+					d2 = metric(buf[o + 3], buf[o + 11], p, ahead)
+					d2 *= d2
+				else:
+					var dx := buf[o + 3] - p.x
+					var dz := buf[o + 11] - p.y
+					d2 = dx * dx + dz * dz
 				if d2 < out2 and d2 >= in2:
 					out.append_array(buf.slice(o, o + 12))
 		if run_a >= 0:

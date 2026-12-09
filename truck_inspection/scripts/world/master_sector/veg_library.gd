@@ -100,6 +100,10 @@ static var level_materials := {} ## id -> [[lod0 materials], [lod1 materials]]
 static var meshes := {} ## id -> [lod0 ArrayMesh, lod1 ArrayMesh, shadow ArrayMesh] with the band materials of each level
 static var materials := [] ## every ShaderMaterial (the focus is set on all of them each frame)
 static var impostor_mat: ShaderMaterial
+## (9 Dec 2026) the materials whose bands use the forward-biased distance (veg_ahead: the models and
+## lighter copies of trees and bushes, and the far pictures; not the grass, not the shadow level)
+static var ahead_materials := []
+static var ahead := PackedVector4Array() ## the points on the road ahead (MasterVegetation)
 static var impostor_quad: ArrayMesh
 static var info := {} ## species.json
 static var impostor_rect := {} ## id -> [Color (atlas u, v, du, dv), width per metre, height per metre]
@@ -135,6 +139,8 @@ static func load_all() -> void:
 			var m0 := materials.size()
 			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
 			level_materials[id][lod] = materials.slice(m0)
+			if kind != "grass":
+				ahead_materials.append_array(materials.slice(m0))
 		# the shadow level (not for the grass, which casts none): the lighter copy from the truck
 		# out to shadow_reach, with the same wind, so the shadows sway with the plants
 		var light := load(DIR + "%s_lod1.res" % id) as ArrayMesh
@@ -154,6 +160,7 @@ static func load_all() -> void:
 	impostor_mat.set_shader_parameter("thin_from", 1300.0 * band_mul.z)
 	impostor_mat.set_shader_parameter("thin_span", 600.0 * band_mul.z)
 	materials.append(impostor_mat)
+	ahead_materials.append(impostor_mat)
 	impostor_quad = _quad()
 
 
@@ -314,3 +321,13 @@ static func set_fog(color: Color, density: float) -> void:
 static func set_focus(p: Vector3) -> void:
 	for m in materials:
 		(m as ShaderMaterial).set_shader_parameter("focus", p)
+
+
+## The points on the road ahead (x, z, cost, on), MasterVegetation.AHEAD_POINTS of them, for the
+## forward-biased distance of the trees and bushes (veg_dither.gdshaderinc veg_dist).
+static func set_ahead(pts: PackedVector4Array) -> void:
+	if pts == ahead:
+		return
+	ahead = pts
+	for m in ahead_materials:
+		(m as ShaderMaterial).set_shader_parameter("veg_ahead", pts)
