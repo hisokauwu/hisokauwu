@@ -105,6 +105,7 @@ func _ready() -> void:
 	tod.name = "TimeOfDay"
 	add_child(tod)
 	tod.setup(driving.get_node("Sun"), (driving.get_node("WorldEnvironment") as WorldEnvironment).environment, mregion)
+	tod.set_weather(GraphicsSettings.get_value("weather")) # (13 Dec 2026) the fog and what it hides
 	hud = WorldHud.new()
 	hud.name = "WorldHud"
 	add_child(hud)
@@ -271,6 +272,9 @@ func _apply_graphics() -> void:
 		_apply_shadow_distance()
 	if _env:
 		PostProcess.apply(_env, _vignette)
+	# (13 Dec 2026) the weather: fog, light and sky (TimeOfDay.WEATHER)
+	if tod and tod.weather != GraphicsSettings.get_value("weather"):
+		tod.set_weather(GraphicsSettings.get_value("weather"))
 	var d := GraphicsSettings.density()
 	var mul := GraphicsSettings.distance_mul()
 	if not is_equal_approx(float(d[0]), VegLibrary.density_near) or not is_equal_approx(float(d[1]), VegLibrary.density_far) or mul != VegLibrary.band_mul:

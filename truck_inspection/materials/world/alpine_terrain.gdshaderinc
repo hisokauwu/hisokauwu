@@ -67,7 +67,7 @@ uniform vec3 canopy_pine : source_color = vec3(0.105, 0.155, 0.10);
 uniform vec3 canopy_leafy : source_color = vec3(0.15, 0.21, 0.11);
 uniform float grass_far = 8000.0; // the meadows keep their grass shading to here
 uniform vec3 hz_fog_color : source_color = vec3(0.70, 0.75, 0.80);
-uniform float hz_fog_density = 0.00012;
+uniform vec4 hz_fog_depth = vec4(40.0, 14000.0, 0.4, 0.8); // the scene's depth fog: begin, end, curve, density
 uniform float hz_end = 10000.0; // the view closes in haze at the camera's far end
 // over a loaded sector the horizon starts where the sector's far ground ends (its 400 m chunks
 // go at WorldTerrain.FAR_RANGE); 0 where the sector is not loaded (MasterHorizon)
@@ -254,11 +254,11 @@ void fragment() {
 	NORMAL_MAP_DEPTH = mix(NORMAL_MAP_DEPTH, 0.12, hw);
 #endif
 #ifdef HORIZON
-	// the scene's exponential fog (TimeOfDay; Godot's own formula), thickening a little towards the
-	// end; there the ground dissolves into the sky (an ordered dither: no band of fog colour, which
-	// is not the sky's colour, and no stepped edge)
-	float fe = smoothstep(hz_end - 2000.0, hz_end, hd);
-	float fa = 1.0 - exp(-hd * hz_fog_density);
+	// the scene's depth fog (TimeOfDay.WEATHER; Godot's own formula, as the sectors get it),
+	// thickening a little towards the end; there the ground dissolves into the sky (an ordered
+	// dither: no band of fog colour, which is not the sky's colour, and no stepped edge)
+	float fe = smoothstep(hz_end - min(2000.0, hz_end * 0.3), hz_end, hd);
+	float fa = pow(smoothstep(hz_fog_depth.x, hz_fog_depth.y, length(VERTEX)), hz_fog_depth.z) * hz_fog_depth.w;
 	FOG = vec4(hz_fog_color, max(fa, fe * 0.5));
 	ivec2 fc = ivec2(FRAGCOORD.xy) & ivec2(3);
 	float bayer = (float(((fc.x ^ fc.y) & 1) * 8 + (fc.y & 1) * 4 + ((fc.x ^ fc.y) & 2) + (fc.y & 2) / 2) + 0.5) / 16.0;

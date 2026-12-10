@@ -92,7 +92,7 @@ func checks_master() -> void:
 	test_shadows_and_wind()
 	test_junction_depth()
 	test_edge_lines()
-	test_look()
+	await test_look()
 	test_median_barrier()
 	test_night_light()
 	test_sunset_and_moon()
@@ -679,23 +679,26 @@ func test_look() -> void:
 	check("trees: natural greens (hue 95-125°, no yellow-green, no neon), deep pines, a richer lighter green on the broadleaf trees, a rounded crown (sunlit and shaded side)",
 		leaves > 0 and tinted == leaves and elm_v > pine_v, "%d of %d leaf materials: %s" % [tinted, leaves, col])
 	var env := (main.get_node("WorldEnvironment") as WorldEnvironment).environment
-	# the far forests keep their green: every plant material (models, lighter copies, far
-	# pictures) has the scene's fog colour and density, and takes only part of it
+	# (13 Dec 2026) the far forests melt into the distance with the land: every plant material
+	# (models, lighter copies, far pictures) has the scene's fog colour and depth curve, and takes
+	# most of it (veg_fog_keep)
 	var fogged := 0
 	var plant_mats := 0
+	var env_depth := Vector4(env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, env.fog_density)
 	for m in VegLibrary.materials:
 		var sm := m as ShaderMaterial
-		if sm == null or sm.get_shader_parameter("veg_fog_density") == null:
+		if sm == null or sm.get_shader_parameter("veg_fog_depth") == null:
 			continue
 		plant_mats += 1
 		var c: Color = sm.get_shader_parameter("veg_fog_color")
 		var keep = sm.get_shader_parameter("veg_fog_keep")
-		var k: float = 0.55 if keep == null else float(keep) # (left at the shader's default)
-		if is_equal_approx(float(sm.get_shader_parameter("veg_fog_density")), env.fog_density) and c.is_equal_approx(env.fog_light_color) and k > 0.3 and k < 0.8:
+		var k: float = 0.85 if keep == null else float(keep) # (left at the shader's default)
+		if (sm.get_shader_parameter("veg_fog_depth") as Vector4).is_equal_approx(env_depth) and c.is_equal_approx(env.fog_light_color) and k >= 0.7 and k < 1.0:
 			fogged += 1
-	check("far trees: the plants take the scene's fog colour and density, but only part of it (far forests stay green, the rest of the scene keeps its haze)",
+	check("far trees: the plants take the scene's fog colour and depth curve, most of it (far forests blend into the haze, a little greener than the land)",
 		plant_mats == VegLibrary.materials.size() and fogged == plant_mats and env.fog_enabled,
-		"%d of %d plant materials (of %d), fog %.5f" % [fogged, plant_mats, VegLibrary.materials.size(), env.fog_density])
+		"%d of %d plant materials (of %d), fog %s" % [fogged, plant_mats, VegLibrary.materials.size(), env_depth])
+	await test_fog_weather()
 	# (9 Dec 2026: the tonemapper and grade come from the chosen look; the default REALISTIC is ACES)
 	var tm_want: int = PostProcess.TONEMAP[GraphicsSettings.get_value("tonemap")][0]
 	check("picture: the world's grade as the chosen look sets it (by default REALISTIC: ACES tonemap, a little more contrast, a little less saturation)",
@@ -3891,8 +3894,12 @@ func test_horizon() -> void:
 	var al: Array = c["ahead_left"]
 	var ar: Array = c["ahead_right"]
 	var far_n: int = al[5] + al[6] + al[7] + ar[5] + ar[6] + ar[7]
-	check("horizon: far trees drawn to 5 km", float(c["farthest"]) >= 4800.0 and int(c["horizon_total"]) > 1000, "farthest %.0f m, horizon trees %d" % [c["farthest"], c["horizon_total"]])
-	check("horizon: far trees in the 2.6 - 5.5 km rings ahead", far_n > 500, "%d (left %s, right %s)" % [far_n, al, ar])
+	# (13 Dec 2026) to where the weather's fog ends them (clear: 3.6 km; was 5 km): beyond, the
+	# canopy colour of the horizon's ground under the haze
+	check("horizon: far trees drawn to the fog's end for them (%.1f km in %s weather)" % [MasterHorizon.tree_end() / 1000.0, wd.tod.weather],
+		float(c["farthest"]) >= MasterHorizon.tree_end() - 200.0 and float(c["farthest"]) <= MasterHorizon.tree_reach() + 50.0 and int(c["horizon_total"]) > 1000,
+		"farthest %.0f m, horizon trees %d" % [c["farthest"], c["horizon_total"]])
+	check("horizon: far trees in the rings ahead beyond 2.6 km", far_n > 500, "%d (left %s, right %s)" % [far_n, al, ar])
 	var tm := hz.terrain_mat
 	var gf := _param(tm, "grass_far")
 	var cf := _param(tm, "canopy_from")
@@ -4645,6 +4652,14 @@ func landscape_shots() -> void:
 		var tgt := MasterSectorDefinition.to_local(Vector2(float(xy[0]), float(xy[1])))
 		var want := float(parts[2])
 		wd.tod.hour = float(parts[3]) if parts.size() > 3 else 11.0
+		# (13 Dec 2026) the weather: flag w_clear / w_cloudy / w_rain / w_fog (default clear)
+		var wflags := parts[4] if parts.size() > 4 else ""
+		var wname := "clear"
+		for wn in TimeOfDay.WEATHER:
+			if ("w_" + wn) in wflags:
+				wname = wn
+		GraphicsSettings.set_value("weather", wname)
+		wd.tod.set_weather(wname)
 		wd.tod.apply()
 		var best := INF
 		var bxf := Transform3D()
@@ -4713,6 +4728,15 @@ func landscape_shots() -> void:
 			for k in sums:
 				res[k] = snappedf(float(sums[k]) / 30.0, 0.01)
 			info("landscape cost %s: %s" % [parts[0], res])
+		if "desglose" in flags:
+			# (13 Dec 2026) where the camera's triangles and draws come from: each group of the
+			# world hidden in turn (its share = the drop), 4 frames each
+			info("landscape groups %s: %s" % [parts[0], await _group_costs()])
+			var hn := 0
+			for ch in reg.horizon.get_children():
+				if String(ch.name).begins_with("HorizonTrees_"):
+					hn += ch.get_child_count()
+			info("landscape horizon %s: stats %s, tree quarters %d, tree end %.0f, reach %.0f" % [parts[0], reg.horizon.stats, hn, MasterHorizon.tree_end(), MasterHorizon.tree_reach()])
 		await shot(dir, parts[0] + ".jpg")
 		if "nubes" in flags and tl != null:
 			# the clouds' shadows move with the wind: the same views (the driving camera and from
@@ -4792,3 +4816,110 @@ func test_tree_priority() -> void:
 	check("tree priority: full models beside the road (within %.0f m), the forests behind as light variants (lighter copy and picture sooner, same picture and size, pictures to the same distance)" % MasterVegetation.ROADSIDE_FULL,
 		near > 100 and far > near and wrong == 0 and bands_ok,
 		"beside %d, behind %d, misplaced %d (%s), bands %s" % [near, far, wrong, worst, bands_ok])
+
+
+## (13 Dec 2026) The camera's triangles and draw calls per group of the world (landscape_shots
+## "desglose"): every group hidden in turn, its share is what the frame loses.
+func _group_costs() -> Dictionary:
+	var groups := {"trees_near": [], "trees_mid": [], "trees_far_pictures": [], "tree_shadows_sim": [],
+		"horizon_trees": [], "horizon_ground": [], "sectors": []}
+	for n in reg.find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		if not g.visible:
+			continue
+		var nm := String(g.name)
+		var k := ""
+		if nm.contains("_lod0_q"):
+			k = "trees_near"
+		elif nm.contains("_lod1_q"):
+			k = "trees_mid"
+		elif nm.begins_with("FarTrees_"):
+			k = "trees_far_pictures"
+		elif nm.begins_with("TreeShadows_"):
+			k = "tree_shadows_sim"
+		elif nm.begins_with("HorizonTrees_"):
+			k = "horizon_trees"
+		elif nm.begins_with("Horizon_"):
+			k = "horizon_ground"
+		else:
+			var p := g.get_parent()
+			while p != null and p != reg:
+				if String(p.name).begins_with("Sector_"):
+					k = "sectors"
+					break
+				p = p.get_parent()
+		if k != "":
+			(groups[k] as Array).append(g)
+	var vp := get_viewport()
+	var measure := func() -> Vector2:
+		var t := 0.0
+		var d := 0.0
+		for fr in 4:
+			await get_tree().process_frame
+			t += vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			d += vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		return Vector2(t, d) / 4.0
+	var all: Vector2 = await measure.call()
+	var out := {"all": [int(all.x), int(all.y)]}
+	for k in groups:
+		for g: GeometryInstance3D in groups[k]:
+			g.visible = false
+		var v: Vector2 = await measure.call()
+		for g: GeometryInstance3D in groups[k]:
+			g.visible = true
+		out[k] = [int(all.x - v.x), int(all.y - v.y), (groups[k] as Array).size()]
+	return out
+
+
+## (13 Dec 2026) The distance fog and the weather (TimeOfDay.WEATHER): Godot's depth fog, the road
+## and the trees beside it clear, the haze growing smoothly with distance, the mountains still seen
+## in clear and cloudy weather; every weather a little thicker than the one before; the colour
+## not white; the plants, their simulated shadows and the horizon's ground with the scene's own
+## curve; and what the fog hides not drawn: the horizon trees end where the haze is already thick,
+## the far pictures and the camera's far end only where the fog is complete.
+func test_fog_weather() -> void:
+	var env := (main.get_node("WorldEnvironment") as WorldEnvironment).environment
+	var was: String = wd.tod.weather
+	var amount := func(d: float) -> float:
+		var x := clampf((d - env.fog_depth_begin) / (env.fog_depth_end - env.fog_depth_begin), 0.0, 1.0)
+		return pow(x * x * (3.0 - 2.0 * x), env.fog_depth_curve) * env.fog_density
+	var rows := []
+	var ok := env.fog_enabled and env.fog_mode == Environment.FOG_MODE_DEPTH
+	var prev_1k := -1.0
+	for w in ["clear", "cloudy", "rain", "fog"]:
+		wd.tod.set_weather(w)
+		await _ticks(2)
+		var p: Dictionary = TimeOfDay.WEATHER[w]
+		var near_ok: bool = amount.call(30.0) < 0.01 and amount.call(60.0) < 0.03
+		var a1k: float = amount.call(1000.0)
+		var grows := true
+		var last := -1.0
+		for d in [50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0, 6400.0, 10000.0]:
+			var a: float = amount.call(d)
+			grows = grows and a >= last
+			last = a
+		var mountains: bool = w not in ["clear", "cloudy"] or amount.call(10000.0) < (0.8 if w == "clear" else 0.9)
+		var c := env.fog_light_color
+		var not_white := maxf(c.r, maxf(c.g, c.b)) < 0.86
+		var hz_ok := (reg.horizon.terrain_mat.get_shader_parameter("hz_fog_depth") as Vector4).is_equal_approx(Vector4(env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, env.fog_density))
+		var sh_ok := (VegLibrary.shadow_far_mat.get_shader_parameter("veg_fog_depth") as Vector4).is_equal_approx(Vector4(env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, env.fog_density))
+		# what is no longer drawn: only where the haze has already taken it
+		var te := MasterHorizon.tree_end()
+		var cap_ok: bool = is_equal_approx(te, minf(VegLibrary.HORIZON_TREE_END * VegLibrary.band_mul.z, float(p["horizon_trees"]))) and (te <= MasterHorizon.tree_start() or amount.call(te) >= 0.25)
+		var fp := float(p["far_pictures"])
+		var fp_ok: bool = fp == INF or amount.call(fp) >= 0.99
+		var ve := float(p["view_end"])
+		var cam := get_viewport().get_camera_3d()
+		var ve_ok: bool = (ve == INF and is_equal_approx(cam.far, WorldDrive.CAMERA_FAR)) or (ve < INF and amount.call(ve - 200.0) >= 0.995 and is_equal_approx(cam.far, ve))
+		var hb: Vector2 = VegLibrary.horizon_mat.get_shader_parameter("band_mul")
+		var band_ok := is_equal_approx(hb.y * VegLibrary.HORIZON_TREE_END, minf(VegLibrary.HORIZON_TREE_END * VegLibrary.band_mul.z, float(p["horizon_trees"])))
+		var thicker := a1k > prev_1k
+		prev_1k = a1k
+		ok = ok and near_ok and grows and mountains and not_white and hz_ok and sh_ok and cap_ok and fp_ok and ve_ok and band_ok and thicker
+		rows.append("%s: 60 m %.3f, 1 km %.2f, 3 km %.2f, 10 km %.2f, colour %s, horizon trees to %.0f m, far end %.0f m%s" % [w, amount.call(60.0), a1k, amount.call(3000.0), amount.call(10000.0), c.to_html(false), te, cam.far,
+			"" if near_ok and grows and mountains and not_white and hz_ok and sh_ok and cap_ok and fp_ok and ve_ok and band_ok and thicker else " (near %s grows %s mountains %s colour %s horizon %s shadows %s trees %s pictures %s far %s band %s thicker %s)" % [near_ok, grows, mountains, not_white, hz_ok, sh_ok, cap_ok, fp_ok, ve_ok, band_ok, thicker]])
+	wd.tod.set_weather(was)
+	await _ticks(2)
+	info("fog: " + "; ".join(rows))
+	check("fog: depth fog, clear near the truck (under 3 % at 60 m), growing with distance, mountains seen in clear and cloudy weather, thicker from clear to cloudy, rain and fog; plants, their shadows and the horizon on the same curve; the horizon trees, far pictures and the camera's far end cut only where the haze has taken them",
+		ok, "; ".join(rows))

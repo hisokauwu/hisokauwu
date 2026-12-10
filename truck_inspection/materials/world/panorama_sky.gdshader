@@ -20,6 +20,10 @@ uniform vec3 sun_dir = vec3(0.0, 0.5, -0.8); // towards the sun (also below the 
 // the moon (8 Dec 2026): a disc with soft grey seas, a faint cool halo; moon_vis fades it in at dusk
 uniform vec3 moon_dir = vec3(0.0, 0.6, 0.8);
 uniform float moon_vis = 0.0;
+// (13 Dec 2026) the weather (TimeOfDay.WEATHER): 0 the panorama as it is, 1 a grey overcast sky
+// of overcast_color (the fog's colour) that keeps a little of the clouds' shading
+uniform float overcast = 0.0;
+uniform vec3 overcast_color : source_color = vec3(0.69, 0.72, 0.77);
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -39,6 +43,10 @@ void sky() {
 	// a warm band on the horizon under the sun
 	day += golden_tint * pow(toward, 5.0) * low * low * golden * 0.28;
 	day *= mix(1.0, 0.82, golden);
+	// overcast: grey, brighter towards the horizon, the panorama's clouds only as soft shading
+	float plum = dot(pano, vec3(0.3, 0.55, 0.15));
+	vec3 grey = overcast_color * mix(1.0, 0.82, smoothstep(0.0, 0.7, up)) * (0.86 + 0.28 * clamp(plum / 0.9, 0.0, 1.0));
+	day = mix(day, grey * mix(1.0, 0.85, golden), overcast);
 	// night: dark blue gradient with the clouds barely visible
 	float lum = dot(pano, vec3(0.3, 0.5, 0.2));
 	vec3 night = mix(night_horizon, night_top, smoothstep(0.0, 0.5, up)) + vec3(0.25, 0.3, 0.45) * lum * 0.05;
@@ -53,7 +61,7 @@ void sky() {
 		float sd = dot(d, LIGHT0_DIRECTION);
 		float glow = pow(max(sd, 0.0), 300.0) * 0.6 + pow(max(sd, 0.0), 12.0) * 0.08 + pow(max(sd, 0.0), 5.0) * 0.12 * golden;
 		float disc = smoothstep(0.99985, 0.99995, sd);
-		col += LIGHT0_COLOR * (glow + disc * 6.0) * daylight * min(LIGHT0_ENERGY, 1.5);
+		col += LIGHT0_COLOR * (glow + disc * 6.0) * daylight * min(LIGHT0_ENERGY, 1.5) * (1.0 - overcast * 0.9);
 	}
 	// the moon
 	if (moon_vis > 0.001) {

@@ -36,7 +36,13 @@ var _jpts_n := -1
 var _quad: ArrayMesh ## the far picture's quad with the horizon's material (shared by every sector)
 var stats := {"terrain_chunks": 0, "tree_chunks": 0, "trees": 0, "terrain_ms_max": 0.0, "trees_ms_max": 0.0}
 var _mat_sync := 0.0
-var _band_z := -1.0
+var _tree_end := -1.0
+## (13 Dec 2026) the camera's far end in the weather's fog (TimeOfDay.set_weather): where the fog
+## has hidden the land completely nothing more is drawn (INF: WorldDrive.CAMERA_FAR, 10.5 km)
+static var fog_view_end := INF
+## the horizon trees are drawn in 1 km quarters of a sector: a quarter is left out beyond the
+## trees' reach (its centre is at most ~710 m from its corners)
+const TREE_QUARTER_MARGIN := 750.0
 
 
 func setup(p_region: MasterSectorRegion) -> void:
@@ -49,7 +55,8 @@ func setup(p_region: MasterSectorRegion) -> void:
 
 ## The tree distance setting (VegLibrary.band_mul.z): the horizon trees' end.
 static func tree_end() -> float:
-	return VegLibrary.HORIZON_TREE_END * VegLibrary.band_mul.z
+	# (13 Dec 2026) the weather's fog may end them sooner (VegLibrary.set_fog_reach)
+	return minf(VegLibrary.HORIZON_TREE_END * VegLibrary.band_mul.z, VegLibrary.fog_horizon_trees)
 
 
 static func tree_start() -> float:
@@ -68,12 +75,18 @@ func update(local: Vector3) -> void:
 	if _mat_sync <= 0.0:
 		_sync_material()
 		_mat_sync = 0.5
-	if not is_equal_approx(_band_z, VegLibrary.band_mul.z):
-		_band_z = VegLibrary.band_mul.z
+	if not is_equal_approx(_tree_end, tree_end()):
+		_tree_end = tree_end()
 		for s in chunks:
 			var tn: Node3D = chunks[s].get("tree_node")
 			if tn:
-				(tn as MultiMeshInstance3D).visibility_range_end = tree_reach() + 1500.0
+				for q in tn.get_children():
+					(q as MultiMeshInstance3D).visibility_range_end = tree_reach() + TREE_QUARTER_MARGIN
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam != null:
+		var far := minf(WorldDrive.CAMERA_FAR, fog_view_end)
+		if not is_equal_approx(cam.far, far):
+			cam.far = far
 	var running := 0
 	for s in chunks:
 		var c: Dictionary = chunks[s]
@@ -214,9 +227,9 @@ func _sync_material() -> void:
 		var n: String = u["name"]
 		terrain_mat.set_shader_parameter(n, src.get_shader_parameter(n))
 	var fog: Array = VegLibrary._fog
-	if float(fog[1]) >= 0.0:
+	if (fog[1] as Vector4).x >= 0.0:
 		terrain_mat.set_shader_parameter("hz_fog_color", fog[0])
-		terrain_mat.set_shader_parameter("hz_fog_density", fog[1])
+		terrain_mat.set_shader_parameter("hz_fog_depth", fog[1])
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	terrain_mat.set_shader_parameter("hz_end", minf(TERRAIN_RANGE, cam.far if cam else TERRAIN_RANGE))
 	terrain_mat.set_shader_parameter("canopy_from", tree_end() - 1000.0)
@@ -403,6 +416,33 @@ func _compute_trees(s: Vector2i, g: Dictionary, c: Dictionary, roads: Array = []
 		buf.append_array(PackedFloat32Array([th * float(imp[1]), b0, tn.b, tx, tn.r, th * float(imp[2]), 1.0, y, tn.g, b1, th * float(imp[1]), tz, rr_c.r, rr_c.g, rr_c.b, rr_c.a]))
 		c["row_trees"] = int(c.get("row_trees", 0)) + 1
 	c["trees"] = buf
+	# (13 Dec 2026) the rows sorted into the sector's four 1 km quarters here, off the main thread
+	# (MasterHorizon._make_trees draws one node per quarter)
+	var lo := rc.position - o
+	var half := rc.size * 0.5
+	var counts := PackedInt32Array([0, 0, 0, 0])
+	var which := PackedByteArray()
+	which.resize(buf.size() / 16)
+	for k in which.size():
+		var qx := 1 if buf[k * 16 + 3] >= lo.x + half.x else 0
+		var qz := 1 if buf[k * 16 + 11] >= lo.y + half.y else 0
+		which[k] = qz * 2 + qx
+		counts[qz * 2 + qx] += 1
+	var quarters := []
+	for q in 4:
+		var qb := PackedFloat32Array()
+		qb.resize(counts[q] * 16)
+		quarters.append(qb)
+	for q in 4:
+		var qb: PackedFloat32Array = quarters[q]
+		var n := 0
+		for k in which.size():
+			if which[k] == q:
+				for j in 16:
+					qb[n * 16 + j] = buf[k * 16 + j]
+				n += 1
+		quarters[q] = qb
+	c["tree_quarters"] = quarters
 	c["trees_ms"] = (Time.get_ticks_usec() - t0) / 1000.0
 
 
@@ -457,30 +497,46 @@ func _make_terrain(s: Vector2i, c: Dictionary) -> void:
 func _make_trees(s: Vector2i, c: Dictionary) -> void:
 	var t0 := Time.get_ticks_usec()
 	var buf: PackedFloat32Array = c["trees"]
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = true
 	if _quad == null:
 		_quad = VegLibrary.impostor_quad.duplicate() as ArrayMesh
 		_quad.surface_set_material(0, VegLibrary.horizon_mat)
-	mm.mesh = _quad
-	mm.instance_count = buf.size() / 16
-	mm.buffer = buf
 	var rc := MasterWorld.sector_rect(s)
 	var lo := rc.position - MasterSectorDefinition.ORIGIN
-	mm.custom_aabb = AABB(Vector3(lo.x - 50.0, -500.0, lo.y - 50.0), Vector3(rc.size.x + 100.0, 6000.0, rc.size.y + 100.0))
-	var mi := MultiMeshInstance3D.new()
-	mi.name = "HorizonTrees_%d_%d" % [s.x, s.y]
-	mi.multimesh = mm
-	MasterVegetation._no_interpolation(mi)
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = tree_reach() + 1500.0
-	add_child(mi)
-	c["tree_node"] = mi
+	var half := rc.size * 0.5
+	# (13 Dec 2026) the sector's trees in four 1 km quarters (sorted on the worker thread): where
+	# the fog ends the trees, Godot leaves out each quarter beyond them (one node per sector kept
+	# 2 km squares to 1.5 km past their end)
+	var rows: Array = c.get("tree_quarters", [buf, PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()])
+	var node := Node3D.new()
+	node.name = "HorizonTrees_%d_%d" % [s.x, s.y]
+	var total := 0
+	for q in 4:
+		var qb: PackedFloat32Array = rows[q]
+		if qb.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = _quad
+		mm.instance_count = qb.size() / 16
+		mm.buffer = qb
+		var ql := lo + Vector2(q % 2, q / 2) * half
+		mm.custom_aabb = AABB(Vector3(ql.x - 50.0, -500.0, ql.y - 50.0), Vector3(half.x + 100.0, 6000.0, half.y + 100.0))
+		var mi := MultiMeshInstance3D.new()
+		mi.name = "HorizonTrees_%d_%d_q%d" % [s.x, s.y, q]
+		mi.multimesh = mm
+		MasterVegetation._no_interpolation(mi)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = tree_reach() + TREE_QUARTER_MARGIN
+		node.add_child(mi)
+		total += mm.instance_count
+	add_child(node)
+	c["tree_node"] = node
+	c.erase("tree_quarters")
 	# the rows live in the MultiMesh now: keep only the mark that this sector's trees are made
 	c["trees"] = PackedFloat32Array()
 	stats["tree_chunks"] += 1
-	stats["trees"] += mm.instance_count
+	stats["trees"] += total
 	stats["trees_ms_max"] = maxf(float(stats["trees_ms_max"]), float(c.get("trees_ms", 0.0)))
 	stats["make_trees_ms_max"] = maxf(float(stats.get("make_trees_ms_max", 0.0)), (Time.get_ticks_usec() - t0) / 1000.0)
 

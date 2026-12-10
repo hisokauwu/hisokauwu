@@ -28,7 +28,7 @@ uniform vec2 band = vec2(35.0, 2000.0); // drawn between these distances from th
 uniform float thin_from = 1.0e9; // as the far pictures (veg_impostor.gdshader): the thinned ones cast none
 uniform float thin_span = 500.0;
 uniform float thin_keep = 1.0;
-uniform float veg_fog_density = 0.00012; // the scene's haze (VegLibrary.set_fog)
+uniform vec4 veg_fog_depth = vec4(40.0, 14000.0, 0.4, 0.8); // the scene's depth fog (VegLibrary.set_fog): begin, end, curve, density
 
 varying vec2 v_q;
 varying float v_k;
@@ -61,7 +61,8 @@ void vertex() {
 	v_q = q;
 	v_rect = INSTANCE_CUSTOM;
 	v_flip = fract(rnd * 3.17) < 0.5 ? 1.0 : 0.0;
-	v_k = k * exp(-d * veg_fog_density);
+	// fainter in the haze: the scene's fog (Godot's depth formula) takes the shadow's contrast
+	v_k = k * (1.0 - pow(smoothstep(veg_fog_depth.x, veg_fog_depth.y, d), veg_fog_depth.z) * veg_fog_depth.w);
 	if (k <= 0.0) {
 		VERTEX = o;
 	}

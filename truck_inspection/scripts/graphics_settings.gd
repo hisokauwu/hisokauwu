@@ -28,7 +28,7 @@ extends RefCounted
 
 const SECTION := "graphics"
 const KEYS := ["tree_density", "tree_distance", "aniso", "shadows", "textures", "scale", "aa", "fps", "auto_res",
-	"tonemap", "grading", "lut", "bloom", "vignette"]
+	"tonemap", "grading", "lut", "bloom", "vignette", "weather"]
 ## the image filters' own menu (driving_main.open_image_menu)
 const IMAGE_KEYS := ["tonemap", "grading", "lut", "bloom", "vignette"]
 const CHOICES := {
@@ -46,6 +46,8 @@ const CHOICES := {
 	"lut": ["off", "natural", "cinematic", "warm", "cool"],
 	"bloom": ["off", "low", "medium", "high"],
 	"vignette": ["off", "low", "medium", "high"],
+	# (13 Dec 2026) the weather: the distance fog, the light and the sky (TimeOfDay.WEATHER)
+	"weather": ["clear", "cloudy", "rain", "fog"],
 }
 ## Menu captions (English keys, translated by I18n) and the names of the values.
 const LABELS := {
@@ -53,7 +55,7 @@ const LABELS := {
 	"shadows": "SHADOWS: %s", "textures": "TEXTURES: %s", "scale": "3D RESOLUTION: %s",
 	"aa": "ANTI-ALIASING: %s", "fps": "FPS LIMIT: %s", "auto_res": "AUTO RESOLUTION: %s",
 	"tonemap": "TONEMAPPING: %s", "grading": "COLOR GRADING: %s", "lut": "LUT: %s", "bloom": "BLOOM: %s",
-	"vignette": "VIGNETTE: %s",
+	"vignette": "VIGNETTE: %s", "weather": "WEATHER: %s",
 }
 const VALUE_NAMES := {
 	"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "short": "SHORT", "long": "LONG", "off": "OFF", "on": "ON",
@@ -61,6 +63,7 @@ const VALUE_NAMES := {
 	"fxaa": "FXAA", "msaa2": "MSAA 2x", "msaa4": "MSAA 4x", "30": "30 FPS", "45": "45 FPS", "60": "60 FPS",
 	"very_long": "VERY LONG", "agx": "AgX", "aces": "ACES", "original": "ORIGINAL", "natural": "NATURAL",
 	"cinematic": "CINEMATIC", "warm": "WARM", "cool": "COOL",
+	"clear": "CLEAR", "cloudy": "CLOUDY", "rain": "RAIN", "fog": "FOG",
 }
 ## The three looks of the picture (image filters): ORIGINAL is the picture as it was (AgX and the
 ## light grade of 8 Dec 2026, nothing else); REALISTIC: ACES, a natural grade and LUT, a subtle
@@ -121,6 +124,7 @@ static func defaults() -> Dictionary:
 	var d := (PRESETS["balanced"] if OS.has_feature("mobile") else PRESETS["quality"]).duplicate()
 	d["fps"] = "30"
 	d["auto_res"] = "off"
+	d["weather"] = "clear"
 	d.merge(FIXED, true)
 	d.merge(LOOKS["realistic"])
 	if OS.has_feature("mobile"):

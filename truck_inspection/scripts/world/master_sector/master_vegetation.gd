@@ -211,6 +211,14 @@ func build_far(v: VegSector, node: Node3D, c0: int, c1: int) -> void:
 		_build_shadows(v, node, c, n)
 
 
+## (13 Dec 2026) The far pictures' chunks after a change of weather: each 1 km chunk is left out
+## beyond the pictures' reach, which the fog may have shortened (VegLibrary.set_fog_reach).
+func refresh_far_reach() -> void:
+	var r := VegLibrary.far_reach() + 750.0
+	for mi in find_children("FarTrees_*", "MultiMeshInstance3D", true, false):
+		(mi as MultiMeshInstance3D).visibility_range_end = r
+
+
 ## (10 Dec 2026) Simulated shadows on the ground (tree_shadow.gdshader) of a chunk's trees: the
 ## trees with a far picture (the first n rows) out to 2 km; the rest (left out of the pictures at
 ## medium density, drawn as models near the truck) out to SIM_SHADOW_NEAR. The rows are the far

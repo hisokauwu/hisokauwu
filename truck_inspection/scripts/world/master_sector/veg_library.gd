@@ -209,6 +209,7 @@ static func load_all() -> void:
 	horizon_mat.set_shader_parameter("band_mul", Vector2(band_mul.z, band_mul.z))
 	materials.append(horizon_mat)
 	ahead_materials.append(horizon_mat)
+	_band_params()
 	var sh := load("res://materials/world/tree_shadow.gdshader") as Shader
 	shadow_far_mat = ShaderMaterial.new()
 	shadow_far_mat.shader = sh
@@ -361,7 +362,8 @@ static func far_reach() -> float:
 	var r := 0.0
 	for id in PINES + LEAFY:
 		r = maxf(r, reach(float(bands(id)[2])))
-	return r
+	# (13 Dec 2026) not beyond the weather's fog (set_fog_reach)
+	return minf(r, reach(fog_far_pictures)) if fog_far_pictures < INF else r
 
 
 ## Tree density and distance (GraphicsSettings): the materials' bands follow at once; the
@@ -371,12 +373,11 @@ static func set_tree_quality(near: float, far: float, mul: Vector3) -> void:
 	density_far = far
 	band_mul = mul
 	if impostor_mat:
-		impostor_mat.set_shader_parameter("band_mul", Vector2(mul.y, mul.z))
 		impostor_mat.set_shader_parameter("thin_from", THIN_FROM * mul.z)
 		impostor_mat.set_shader_parameter("thin_span", THIN_SPAN * mul.z)
 	if horizon_mat:
-		horizon_mat.set_shader_parameter("band_mul", Vector2(mul.z, mul.z))
 		horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * mul.z)
+	_band_params()
 	_shadow_params()
 	for id in level_materials:
 		var b := bands(id)
@@ -417,18 +418,45 @@ static func set_shadow_reach(r: float) -> void:
 	_shadow_params()
 
 
-## The scene's fog, every frame (TimeOfDay): the plants take its colour and veg_fog_keep of its
-## density (materials/world/veg_fog.gdshaderinc).
-static var _fog := [Color(), -1.0]
+## The scene's fog, every frame (TimeOfDay): the plants take its colour and its depth curve
+## (begin, end, curve, density: Godot's depth fog, materials/world/veg_fog.gdshaderinc), times
+## veg_fog_keep.
+static var _fog := [Color(), Vector4(-1.0, 0.0, 0.0, 0.0)]
 
 
-static func set_fog(color: Color, density: float) -> void:
-	if _fog[0] == color and is_equal_approx(_fog[1], density):
+static func set_fog(color: Color, depth: Vector4) -> void:
+	if _fog[0] == color and (_fog[1] as Vector4).is_equal_approx(depth):
 		return # (TimeOfDay calls every frame; the colour changes only slowly)
-	_fog = [color, density]
+	_fog = [color, depth]
 	for m in materials:
 		(m as ShaderMaterial).set_shader_parameter("veg_fog_color", color)
-		(m as ShaderMaterial).set_shader_parameter("veg_fog_density", density)
+		(m as ShaderMaterial).set_shader_parameter("veg_fog_depth", depth)
+	for m in [shadow_far_mat, shadow_near_mat]:
+		if m != null:
+			(m as ShaderMaterial).set_shader_parameter("veg_fog_depth", depth)
+
+
+## (13 Dec 2026) The distances the weather's fog leaves worth drawing (TimeOfDay.set_weather):
+## the far pictures of the loaded sectors end at fog_far_pictures, the horizon trees at
+## fog_horizon_trees (beyond, the canopy colour painted on the horizon's ground, which the haze
+## makes the same to the eye). INF: the tree distance setting alone.
+static var fog_far_pictures := INF
+static var fog_horizon_trees := INF
+
+
+static func set_fog_reach(far_pictures: float, horizon_trees: float) -> void:
+	fog_far_pictures = far_pictures
+	fog_horizon_trees = horizon_trees
+	_band_params()
+
+
+## The far pictures' and horizon trees' band factors: the tree distance setting, capped by the fog.
+static func _band_params() -> void:
+	if impostor_mat:
+		var pe := float(SPECIES["pine_a"]["bands"][2])
+		impostor_mat.set_shader_parameter("band_mul", Vector2(band_mul.y, minf(band_mul.z, fog_far_pictures / pe)))
+	if horizon_mat:
+		horizon_mat.set_shader_parameter("band_mul", Vector2(band_mul.z, minf(band_mul.z, fog_horizon_trees / HORIZON_TREE_END)))
 
 
 static func set_focus(p: Vector3) -> void:
