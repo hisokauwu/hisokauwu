@@ -5,10 +5,14 @@
 // image has them. Close up, noise detail, rock on steep slopes and snow on high, flat-enough ground
 // are added.
 // Vertex colour: r dirt / gravel (verges), g forest floor, b wet banks, a unused (1).
-// Bare ground (verges, forest floor, worn patches in the meadows, and through the rock) is the
-// user's rocky dirt texture (assets/textures/ground_dirt_rocky020, 8 Dec 2026), its colour and
-// normal map, sampled at two scales so it does not repeat. All brown ground (what the image shows
-// as bare, not green, snow or water) is that dirt, and the mountains' rock is mostly dirt-coloured.
+// Bare ground (verges, forest floor, worn patches and small bare spots in the meadows, steeper
+// grassy banks, and through the rock) is the owner's Poly Haven "dirt" texture (14 Dec 2026; it
+// replaced the rocky dirt GroundDirtRocky020): its colour with its height in the alpha, its OpenGL
+// normal map, its roughness (in grass_rao's alpha; tools/pack_dirt_textures.py), sampled at two
+// scales so it does not repeat. Grass and soil meet by the soil's height (the stones and clods
+// come out of the grass first) through a band of thinner, olive grass. All brown ground (what the
+// image shows as bare, not green, snow or water) is that dirt, and the mountains' rock is mostly
+// dirt-coloured.
 // Green ground (meadows, forests) is the owner's ambientCG grass (10 Dec 2026; it replaced the
 // Poliigon GrassPatchyGround texture and the grama 3D clumps): two PBR grasses, Grass001 (a dense
 // green lawn) and Grass004 "wild meadow" (taller, yellower), each with its colour, its OpenGL normal
@@ -26,14 +30,18 @@ uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_enable; 
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float dirt_m = 2.6; // metres per tile of the dirt texture
-uniform float dirt_bright = 1.15;
+uniform float dirt_m = 2.2; // metres per tile of the dirt texture
+// (the Poly Haven photo is a third brighter than the old rocky dirt: the mountains, mostly this
+// dirt, keep the brightness they had)
+uniform float dirt_bright = 0.85;
+uniform float dirt_rough_mean = 0.944; // the dirt's roughness map on average (far, the horizon)
 #ifndef HORIZON
 uniform sampler2D grass_a_col : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // Grass001 Color (albedo)
 uniform sampler2D grass_a_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; // Grass001 NormalGL
 uniform sampler2D grass_b_col : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // wild meadow colour (albedo)
 uniform sampler2D grass_b_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; // wild meadow NormalGL
-// linear grey maps, not colour: r Grass001 roughness, g meadow roughness, b meadow ambient occlusion
+// linear grey maps, not colour: r Grass001 roughness, g meadow roughness, b meadow ambient occlusion,
+// a the dirt's roughness (sampled at the dirt's scale)
 uniform sampler2D grass_rao : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 #endif
 uniform float grass_a_m = 2.2; // metres per tile (Grass001)
@@ -182,20 +190,43 @@ void fragment() {
 	base *= 1.0 - COLOR.g * 0.22; // forest floor
 	// water seen from above on the map is the lake bed here: a muddy dark shore
 	base = mix(base, vec3(0.24, 0.26, 0.19), is_water * 0.5);
-	// the dirt texture, two scales (the second turned) so its tiles do not show
+	// the dirt texture, two scales (the second turned) so its tiles do not show; its alpha is its
+	// height (stones and clods high, hollows low; 0.40 on average, spread +-0.09, so widened here).
+	// Far, the mips average it: the relief and the height blend below fade out by themselves
 	vec2 duv = w / dirt_m;
 	vec2 duv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * w / (dirt_m * 2.7);
-	vec3 dtex = mix(texture(dirt_tex, duv).rgb, texture(dirt_tex, duv2).rgb, 0.35) * dirt_bright;
+	vec4 dt4 = mix(texture(dirt_tex, duv), texture(dirt_tex, duv2), 0.35);
+	float dh = clamp((dt4.a - 0.397) * 2.8 + 0.5, 0.0, 1.0);
+	// the photo is lit flat: its hollows a little darker, so the soil keeps its relief from the cab
+	vec3 dtex = dt4.rgb * dirt_bright * (0.88 + 0.24 * dh);
 	vec3 dirt_col = mix(dtex, dirt, 0.15);
 	// where it shows: verges, the forest floor, worn patches in the meadows
 	float patch = smoothstep(0.64, 0.80, mac + (d2 - 0.5) * 0.35) * is_green * 0.55;
+	// (14 Dec 2026) small bare spots in the meadows (1-5 m: trodden ground, molehills, thin grass),
+	// more in the wild meadow than on the lawn, none on the forest floor (it has its own)
+	float spots = smoothstep(0.76, 0.90, texture(detail_tex, w * 0.083 + vec2(0.27, 0.66)).r * 0.7 + d1 * 0.3);
+	spots *= is_green * (0.3 + 0.7 * meadow) * (1.0 - COLOR.g) * 0.8;
+	// steeper grassy banks, before the rock: thinner grass, the soil showing through
+	float bank = (1.0 - smoothstep(0.80, 0.93, wnorm.y + (d1 - 0.5) * 0.08)) * is_green * 0.45;
 	// and all the brown ground: what the image shows bare (not green, snow or water)
 	float bare = (1.0 - is_green) * (1.0 - is_snow) * (1.0 - is_water);
 	// (10 Dec 2026) the verges' dirt only on the gravel strip along the asphalt (COLOR.r near 1):
 	// the ground grid (8 m) spread it into a band of brown earth 8-15 m wide beside every road,
 	// where the grass belongs
 	float verge_dirt = smoothstep(0.55, 1.0, COLOR.r) * (0.8 + d2 * 0.4);
-	float dirt_f = clamp(max(max(verge_dirt, bare), max(COLOR.g * 0.45, patch)), 0.0, 1.0);
+	float dirt_f = clamp(max(max(verge_dirt, bare), max(max(COLOR.g * 0.45, patch), max(spots, bank))), 0.0, 1.0);
+	// grass and soil meet by the soil's height: the stones and clods come out of the grass first,
+	// the hollows keep their grass (the ends stay: all grass is grass, all soil is soil)
+	// (only where there is soil to speak of: a trace of it would speckle the whole meadow)
+	float edge = dirt_f * (1.0 - dirt_f) * 4.0 * smoothstep(0.08, 0.3, dirt_f);
+	// and the grass thins towards the soil: olive and yellow-green, the soil's colour in it
+	float thin = smoothstep(0.12, 0.45, dirt_f) * (1.0 - smoothstep(0.55, 0.95, dirt_f));
+	dirt_f = clamp(dirt_f + (dh - 0.5) * 1.1 * edge, 0.0, 1.0);
+	// a crisp edge: each spot is grass or soil, not a smear of both (the soil is smooth, a half
+	// mix would blur the blades)
+	dirt_f = mix(dirt_f, smoothstep(0.3, 0.7, dirt_f), edge);
+	// (the grass's own texture tinted, not the soil's flat colour mixed in: the blades stay sharp)
+	base = mix(base, base * vec3(1.08, 1.0, 0.72), thin * is_green * 0.55);
 	// the dirt takes a little of the image's own brown, so far slopes keep the reference's shades
 	dirt_col = mix(dirt_col, dirt_col * ref / max(dot(ref, vec3(0.333)), 0.05), 0.25 * bare);
 	vec3 col = mix(base, dirt_col * (0.9 + d1 * 0.2), dirt_f);
@@ -234,7 +265,15 @@ void fragment() {
 #endif
 	// (12 Dec 2026) the mountains' and the clouds' shadows, by the slope's own turn to the sun
 	ALBEDO = col * (1.0 - wetness * 0.25) * terrain_shade(wpos, wnorm);
-	float grass_r = mix(0.95, grough, is_green * (1.0 - dirt_f) * (1.0 - rock_f));
+	// the dirt's roughness map near (one sample; far, its mean)
+	float drough = dirt_rough_mean;
+#ifndef HORIZON
+	vec2 ddx = dFdx(duv), ddy = dFdy(duv);
+	if (mid_f > 0.0) {
+		drough = mix(drough, textureGrad(grass_rao, duv, ddx, ddy).a, mid_f);
+	}
+#endif
+	float grass_r = mix(drough, grough, is_green * (1.0 - dirt_f) * (1.0 - rock_f));
 	ROUGHNESS = mix(grass_r - snow_f * 0.35 - rock_f * 0.1, 0.35, wetness);
 #ifdef HORIZON
 	ROUGHNESS = mix(ROUGHNESS, water_roughness(hd), hw);

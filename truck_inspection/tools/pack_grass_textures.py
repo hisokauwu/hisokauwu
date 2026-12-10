@@ -9,6 +9,7 @@ Outputs in assets/textures/:
   wild_meadow_grass/wild-meadow-grass_2k_color.jpg, _normalgl.jpg      copied unchanged
   grass_rough_ao.png  the three grey maps packed into one linear RGB picture (not a colour map):
                         R = Grass001 roughness, G = wild meadow roughness, B = wild meadow AO
+                        (A = the dirt's roughness: run tools/pack_dirt_textures.py after this)
 The terrain shader reads it twice, once at each layer's own scale, so one texture slot holds
 three maps (a mobile GPU's texture slots are few: the ground shader already uses 12).
 Grass001 has no ambient occlusion map in the owner's archive (only Color, NormalDX, NormalGL,

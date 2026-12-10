@@ -12,8 +12,11 @@ class_name MasterSectorRegion
 extends WorldRegion
 
 const ALPINE_SHADER := "res://materials/world/alpine_terrain.gdshader"
-const DIRT_COL := "res://assets/textures/ground_dirt_rocky020/GroundDirtRocky020_COL_1K.jpg"
-const DIRT_NRM := "res://assets/textures/ground_dirt_rocky020/GroundDirtRocky020_NRM_1K.jpg"
+## The owner's Poly Haven dirt (14 Dec 2026; replaced the rocky dirt GroundDirtRocky020): colour
+## with its height in the alpha, and its OpenGL normal map (tools/pack_dirt_textures.py: the EXR
+## maps made 8-bit); its roughness is in the grass picture's alpha.
+const DIRT_COL := "res://assets/textures/dirt_polyhaven/dirt_diff_height_2k.png"
+const DIRT_NRM := "res://assets/textures/dirt_polyhaven/dirt_nor_gl_2k.png"
 ## The owner's ambientCG grass (10 Dec 2026; replaced the Poliigon GrassPatchyGround texture):
 ## Grass001 and Grass004 "wild meadow", colour and OpenGL normal map each, and their roughness and
 ## the meadow's ambient occlusion packed in one linear picture (tools/pack_grass_textures.py).

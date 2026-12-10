@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cdgs1jtnayg7x"
-path.s3tc="res://.godot/imported/GroundDirtRocky020_NRM_1K.jpg-8e49c59a2673658f8acbaa4e35267a6f.s3tc.ctex"
-path.etc2="res://.godot/imported/GroundDirtRocky020_NRM_1K.jpg-8e49c59a2673658f8acbaa4e35267a6f.etc2.ctex"
+uid="uid://bc6mn6nfgdg8m"
+path.s3tc="res://.godot/imported/dirt_nor_gl_2k.png-df18689583040fec03424820b38e1200.s3tc.ctex"
+path.etc2="res://.godot/imported/dirt_nor_gl_2k.png-df18689583040fec03424820b38e1200.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ground_dirt_rocky020/GroundDirtRocky020_NRM_1K.jpg"
-dest_files=["res://.godot/imported/GroundDirtRocky020_NRM_1K.jpg-8e49c59a2673658f8acbaa4e35267a6f.s3tc.ctex", "res://.godot/imported/GroundDirtRocky020_NRM_1K.jpg-8e49c59a2673658f8acbaa4e35267a6f.etc2.ctex"]
+source_file="res://assets/textures/dirt_polyhaven/dirt_nor_gl_2k.png"
+dest_files=["res://.godot/imported/dirt_nor_gl_2k.png-df18689583040fec03424820b38e1200.s3tc.ctex", "res://.godot/imported/dirt_nor_gl_2k.png-df18689583040fec03424820b38e1200.etc2.ctex"]
 
 [params]
 

@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dkvyplq7i3715"
-path.s3tc="res://.godot/imported/GroundDirtRocky020_COL_1K.jpg-be2d7077eda041b15fac49199006d727.s3tc.ctex"
-path.etc2="res://.godot/imported/GroundDirtRocky020_COL_1K.jpg-be2d7077eda041b15fac49199006d727.etc2.ctex"
+uid="uid://0p27flva2yrf"
+path.s3tc="res://.godot/imported/dirt_diff_height_2k.png-2fee978a00aa99a4f4b25209766e2454.s3tc.ctex"
+path.etc2="res://.godot/imported/dirt_diff_height_2k.png-2fee978a00aa99a4f4b25209766e2454.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/ground_dirt_rocky020/GroundDirtRocky020_COL_1K.jpg"
-dest_files=["res://.godot/imported/GroundDirtRocky020_COL_1K.jpg-be2d7077eda041b15fac49199006d727.s3tc.ctex", "res://.godot/imported/GroundDirtRocky020_COL_1K.jpg-be2d7077eda041b15fac49199006d727.etc2.ctex"]
+source_file="res://assets/textures/dirt_polyhaven/dirt_diff_height_2k.png"
+dest_files=["res://.godot/imported/dirt_diff_height_2k.png-2fee978a00aa99a4f4b25209766e2454.s3tc.ctex", "res://.godot/imported/dirt_diff_height_2k.png-2fee978a00aa99a4f4b25209766e2454.etc2.ctex"]
 
 [params]
 

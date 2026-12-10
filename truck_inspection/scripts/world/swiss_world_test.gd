@@ -705,6 +705,7 @@ func test_look() -> void:
 		env.tonemap_mode == tm_want and env.adjustment_enabled and env.adjustment_contrast > 1.0 and env.adjustment_saturation < 1.0,
 		"tonemap %d, contrast %.2f, saturation %.2f" % [env.tonemap_mode, env.adjustment_contrast, env.adjustment_saturation])
 	test_grass_pbr()
+	test_dirt_pbr()
 	check("picture: textures a little softer (mipmap bias), soft FSR sharpening on phones",
 		is_equal_approx(main.get_viewport().texture_mipmap_bias, WorldDrive.TEXTURE_MIP_BIAS) and WorldDrive.PHONE_FSR_SHARPNESS >= 1.5,
 		"bias %.2f" % main.get_viewport().texture_mipmap_bias)
@@ -4636,6 +4637,40 @@ func test_grass_pbr() -> void:
 	var hz_ok := hz.contains("#ifndef HORIZON\nuniform sampler2D grass_a_col")
 	check("grass: the owner's PBR grass (Grass001 and wild meadow: colour, NormalGL, roughness, the meadow's AO) on the ground, every map in its slot and imported as what it is; the old grass and the water photo gone; no grass texture read on the far land",
 		wrong.is_empty() and gone.is_empty() and hz_ok, "wrong: %s; still there: %s; horizon without grass textures %s" % [", ".join(wrong), ", ".join(gone), hz_ok])
+
+
+## (14 Dec 2026) The bare ground: the owner's Poly Haven dirt on the terrain material (its colour
+## with its height in the alpha, its OpenGL normal map imported as a normal map, both 2048 px, VRAM
+## compressed with mipmaps); its roughness in the grass grey maps' alpha; the shader reads the
+## height (blend) and the roughness; the old rocky dirt gone.
+func test_dirt_pbr() -> void:
+	var tm: ShaderMaterial = reg.mats.terrain
+	var wrong := PackedStringArray()
+	for pair in [["dirt_tex", MasterSectorRegion.DIRT_COL, 0], ["dirt_nrm", MasterSectorRegion.DIRT_NRM, 1]]:
+		var t := tm.get_shader_parameter(pair[0]) as Texture2D
+		if t == null or t.resource_path != pair[1]:
+			wrong.append("%s: %s" % [pair[0], t.resource_path if t else "missing"])
+			continue
+		var cfg := ConfigFile.new()
+		if cfg.load(String(pair[1]) + ".import") != OK:
+			wrong.append(pair[0] + ": no import settings")
+			continue
+		if int(cfg.get_value("params", "compress/mode", 0)) != 2 or int(cfg.get_value("params", "compress/normal_map", 0)) != pair[2] or not bool(cfg.get_value("params", "mipmaps/generate", false)):
+			wrong.append(pair[0] + ": import settings")
+		if t.get_width() != 2048:
+			wrong.append("%s: %d px" % [pair[0], t.get_width()])
+	# the height and the roughness are in the alpha channels: both PNGs are RGBA (the header's
+	# colour type, byte 25, is 6; read from the header only, the 2K pictures are not decoded)
+	for path in [MasterSectorRegion.DIRT_COL, "res://assets/textures/grass_rough_ao.png"]:
+		var fa := FileAccess.open(path, FileAccess.READ)
+		var head := fa.get_buffer(26) if fa else PackedByteArray()
+		if head.size() < 26 or head[25] != 6:
+			wrong.append(path.get_file() + ": no alpha")
+	var code := FileAccess.get_file_as_string("res://materials/world/alpine_terrain.gdshaderinc")
+	var reads := code.contains("dt4.a") and code.contains("textureGrad(grass_rao, duv, ddx, ddy).a")
+	var gone := not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://assets/textures/ground_dirt_rocky020"))
+	check("dirt: the owner's Poly Haven dirt on the ground (colour + height, NormalGL as a normal map, roughness), VRAM compressed with mipmaps, height and roughness read by the shader; the old rocky dirt gone",
+		wrong.is_empty() and reads and gone, "wrong: %s; height and roughness read %s; old dirt gone %s" % [", ".join(wrong), reads, gone])
 
 
 ## (12 Dec 2026) Pictures with the driving camera for the landscape round (--mtonly=landscape_shots,
