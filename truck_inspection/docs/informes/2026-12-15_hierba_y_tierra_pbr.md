@@ -116,7 +116,9 @@ Carpeta: `capturas_2026-12-15/`. En cada imagen, ANTES a la izquierda y DESPUÉS
   - La prueba de la hierba (`test_grass_pbr`) sigue pasando.
 - **drivetest**: PASS (199 comprobaciones, 0 fallos).
 - **viewtest**: PASS (89 comprobaciones, 0 fallos).
-- **CI en GitHub** (compila el APK de Android): RESULTADO_CI.
+- **CI en GitHub** (compila el APK de Android): éxito (run 48668815410, con drivetest y worldtest completos; el APK de Android se compiló).
+
+**APK**: https://github.com/hisokauwu/hisokauwu/actions/runs/48668815410/artifacts/16466018428
 
 ## 8. Qué probar en el móvil
 
