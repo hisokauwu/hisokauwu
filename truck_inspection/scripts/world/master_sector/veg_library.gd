@@ -10,7 +10,7 @@ extends RefCounted
 
 const DIR := "res://data/vegetation/"
 
-## kind: pine / leafy / bush / plant / grass. h: height range (m). bands: [lod0 end, lod1 end,
+## kind: pine / leafy / bush / plant. h: height range (m). bands: [lod0 end, lod1 end,
 ## impostor end] (m from the truck; 0 = that level is not drawn). At each band end the two
 ## levels cross-fade over fade_width(end) m centred on it. trunk: collision radius per metre of
 ## height (0 = no collision).
@@ -20,8 +20,8 @@ const DIR := "res://data/vegetation/"
 ## 90 m. The pictures end at 2.4 km and are gone (dissolved) by 2.55 km, inside the 2.6 km of
 ## loaded sectors, so no tree appears at the edge of a sector being loaded.
 ## Wind (8 Dec 2026): how far each kind bends at its top in a mean gust, in model units (the models
-## are one unit high, so x the plant's height in metres): pines are stiff, grass bends most.
-const WIND := {"pine": 0.016, "leafy": 0.024, "bush": 0.03, "grass": 0.11}
+## are one unit high, so x the plant's height in metres): pines are stiff, plants bend most.
+const WIND := {"pine": 0.016, "leafy": 0.024, "bush": 0.03}
 const SPECIES := {
 	"pine_a": {"kind": "pine", "h": [13.0, 22.0], "bands": [90.0, 200.0, 2400.0], "trunk": 0.018},
 	"pine_b": {"kind": "pine", "h": [12.0, 21.0], "bands": [90.0, 200.0, 2400.0], "trunk": 0.018},
@@ -45,12 +45,8 @@ const SPECIES := {
 	"elm_c_f": {"kind": "leafy", "h": [9.0, 15.0], "bands": [20.0, 70.0, 2400.0], "trunk": 0.016, "base": "elm_c"},
 	"yellow_plant": {"kind": "plant", "h": [1.0, 2.0], "bands": [45.0, 120.0, 0.0], "trunk": 0.0},
 	"small_plant": {"kind": "plant", "h": [0.6, 1.3], "bands": [40.0, 100.0, 0.0], "trunk": 0.0},
-	# grass clumps: the user's grama pack (grass.glb, 8 Dec 2026): a tuft, a small autumn tuft and
-	# two cuts of its lawn patch (about 4 times wider than tall: 1.2–2.4 m across)
-	"grass_a": {"kind": "grass", "h": [0.35, 0.7], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_b": {"kind": "grass", "h": [0.25, 0.45], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_c": {"kind": "grass", "h": [0.3, 0.55], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
-	"grass_d": {"kind": "grass", "h": [0.3, 0.55], "bands": [72.0, 0.0, 0.0], "trunk": 0.0},
+	# (10 Dec 2026) the grama grass clumps (grass_a..d, grass.glb) are gone: the meadows are the
+	# ground's PBR grass textures now
 }
 ## Colour factor of the far pictures per kind (1 = the picture as rendered). Measured under the
 ## game's sun and sky (four sun directions, 150 m): with the leaves lit along their own card
@@ -66,15 +62,14 @@ const IMPOSTOR_TINT := {"pine": Color(1, 1, 1), "leafy": Color(0.77, 0.79, 0.83)
 ## shade): the leafy trees' came out 1.21-1.27 times as bright as the full model's, a step in
 ## colour at 40 m; this factor on their leaf tint evens it.
 const LIGHT_LEVEL_SHADE := {"leafy": 0.82}
-## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; grass and plants: 0).
+## Leaf lighting of the trees and bushes (foliage_cut.gdshader crown_light; plants: 0).
 const CROWN_LIGHT := 0.8
 ## leaf normals turned towards the crown's rounded shape: a sunlit and a shaded side (8 Dec 2026,
 ## "los árboles se ven poco realistas por la iluminación")
 const CROWN_ROUND := 0.7 ## (0.55 until the second pass of 8 Dec 2026: crowns still read a little flat)
-const GRASS_CARD_LIGHT := 2.0 ## card normals point up; the back face flips them: + 2 × up brings them up again
 ## colour of the leaf textures: a little less saturated than the textures for the trees and
 ## bushes (the owner, 8 Dec 2026: "los árboles se ven demasiado verde claro, no se ve realista")
-const SATURATION := {"pine": 0.95, "leafy": 0.9, "bush": 0.92, "plant": 1.0, "grass": 1.05}
+const SATURATION := {"pine": 0.95, "leafy": 0.9, "bush": 0.92, "plant": 1.0}
 ## and darker, deeper greens (less red and less light): real crowns, seen from the road, are a
 ## dark green, far darker than the light yellow-green of the textures. The far pictures
 ## (IMPOSTOR_TINT) take the same factor, so the change of level keeps the colour.
@@ -100,7 +95,6 @@ const FOREST_OF := {"pine_a": "pine_a_f", "pine_b": "pine_b_f", "pine_c": "pine_
 const PINES := ["pine_a", "pine_b", "pine_c"]
 const LEAFY := ["elm_a", "elm_b", "elm_c"]
 const BUSHES := ["yellow_plant", "small_plant"] ## (the bush of the old pack is gone: hedges and undergrowth of the plants pack)
-const GRASS := ["grass_a", "grass_b", "grass_c", "grass_d"]
 const TREES_AND_BUSHES := ["pine_a", "pine_b", "pine_c", "elm_a", "elm_b", "elm_c", "yellow_plant", "small_plant"]
 
 ## The sun's shadow of the plants (8 Dec 2026, forest frame rate): the levels the camera sees
@@ -150,7 +144,7 @@ static var shadow_near_mat: ShaderMaterial
 static var shadow_quad: ArrayMesh
 static var sun := [Vector3(0.3, -0.8, 0.3), 1.0]
 ## (9 Dec 2026) the materials whose bands use the forward-biased distance (veg_ahead: the models and
-## lighter copies of trees and bushes, and the far pictures; not the grass, not the shadow level)
+## lighter copies of trees and bushes, and the far pictures; not the shadow level)
 static var ahead_materials := []
 static var ahead := PackedVector4Array() ## the points on the road ahead (MasterVegetation)
 static var impostor_quad: ArrayMesh
@@ -174,7 +168,7 @@ static func load_all() -> void:
 		var lods := []
 		level_materials[id] = [[], []]
 		var kind: String = SPECIES[id]["kind"]
-		var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
+		var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else 0.0
 		for lod in 2:
 			var src := load(DIR + "%s_lod%d.res" % [base_of(id), lod]) as ArrayMesh
 			var b0 := 0.0 if lod == 0 else float(bb[0])
@@ -183,18 +177,15 @@ static func load_all() -> void:
 				lods.append(null)
 				continue
 			var fd := Vector2(fade_width(b0) if b0 > 0.0 else 0.0, fade_width(b1))
-			# (crown: the grama clumps, pictures on crossed cards, are lit like a crown too: the back
-			# of a card was dark with its own normal)
 			var m0 := materials.size()
 			var lt: Color = LEAF_TINT.get(kind, Color.WHITE) * (float(LIGHT_LEVEL_SHADE.get(kind, 1.0)) if lod == 1 else 1.0)
 			lods.append(_with_band(src, Vector2(b0, b1), fd, cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), lt))
 			level_materials[id][lod] = materials.slice(m0)
-			if kind != "grass":
-				ahead_materials.append_array(materials.slice(m0))
-		# the shadow level (not for the grass, which casts none): the lighter copy from the truck
+			ahead_materials.append_array(materials.slice(m0))
+		# the shadow level: the lighter copy from the truck
 		# out to shadow_reach, with the same wind, so the shadows sway with the plants
 		var light := load(DIR + "%s_lod1.res" % base_of(id)) as ArrayMesh
-		if kind != "grass" and light != null:
+		if light != null:
 			var n0 := materials.size()
 			lods.append(_with_band(light, Vector2(0.0, shadow_reach), Vector2(0.0, fade_width(shadow_reach)), cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
 			shadow_materials.append_array(materials.slice(n0))
@@ -260,7 +251,7 @@ static func _with_band(src: ArrayMesh, band: Vector2, fade: Vector2, cut: Shader
 				sm.set_shader_parameter("tree_light", 1.0 if crown > 0.0 else 0.0)
 				sm.set_shader_parameter("saturation", sat)
 				sm.set_shader_parameter("leaf_tint", Vector3(tint.r, tint.g, tint.b))
-				sm.set_shader_parameter("crown_round", CROWN_ROUND if crown > 0.0 and crown < GRASS_CARD_LIGHT else 0.0)
+				sm.set_shader_parameter("crown_round", CROWN_ROUND if crown > 0.0 else 0.0)
 		sm.set_shader_parameter("band", band)
 		sm.set_shader_parameter("fade", fade)
 		# wind: the whole plant sways (trunk and leaves alike, so they stay together); leaf cards

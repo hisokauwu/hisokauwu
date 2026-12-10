@@ -3,7 +3,8 @@
 ## (needs a real renderer: the far pictures are rendered, and the LOD indices of the import are read
 ## from the RenderingServer). For every species of the packs in assets/models/vegetation/ (pines:
 ## pinos.glb; broadleaf trees: olmo/tree_elm.glb, the owner's new tree pack of 8 Dec 2026, which
-## replaced realistic_trees_collection.glb; plants: plantas.glb; grass: grama/grass.glb):
+## replaced realistic_trees_collection.glb; plants: plantas.glb. The grama grass clumps were
+## removed on 10 Dec 2026: the meadows are the ground's PBR grass textures):
 ##   data/vegetation/<id>_lod0.res   the model itself, baked: base centred on the origin, 1 m tall
 ##                                   (the game scales it to the species' height), its own materials
 ##                                   and textures (translucent leaves switched to alpha scissor)
@@ -34,29 +35,12 @@ const ELM_TWIG_M := [0.03, 0.14]
 ## road the simplified branches look the same
 const ELM_BARK_LOD0 := 7000
 const PLANTAS := "res://assets/models/vegetation/plantas/plantas.glb"
-const GRAMA := "res://assets/models/vegetation/grama/grass.glb"
-## The grass clumps (2026-12-08, the user's grama pack): its patches are dense (1 100 to 55 000
-## blade triangles: thinned to a few hundred they looked like loose single blades), so each clump
-## is a picture of the whole model, rendered from the side here (_grass_card), on crossed cards:
-## a tuft is one star of 3 cards, a lawn patch several small stars over its ground, each showing
-## a slice of the picture. [id, pack node, surface material names (empty: all), stars]
-const GRAMA_SPECIES := [
-	["grass_a", "Grass1", [], 1],
-	["grass_b", "GrassAutumn3", [], 1],
-	["grass_c", "GrassLawnAutumn", ["Grass_Mat1", "Grass1_Mat1"], 9],
-	["grass_d", "GrassLawnAutumn", ["Grass2_Mat1", "Grass3_Mat"], 9],
-]
-const GRASS_CARD_H := 256 ## picture height (px)
-## Mean colour of a clump's picture (sRGB): the pack's blades render dark olive (about 0.15) next
-## to the game's bright meadows, so each channel of the picture is scaled to this mean, a
-## little darker than the meadow so the tufts read on it. The blade-to-blade variation stays.
-const GRASS_MEAN := Color(0.34, 0.44, 0.13)
 const CELL := 512 ## atlas cell (px)
 const ATLAS_COLS := 4
 
 ## leaf share kept in LOD1 and the branch triangle budget, per species kind
 ## (leafy: the elm has few, large leaf cards: a quarter of them, larger, keep its crown full)
-const LOD1 := {"pine": [0.3, 200], "leafy": [0.15, 400], "bush": [0.08, 400], "plant": [0.25, 300], "grass": [1.0, 100]}
+const LOD1 := {"pine": [0.3, 200], "leafy": [0.15, 400], "bush": [0.08, 400], "plant": [0.25, 300]}
 
 var species := [] ## [{id, kind, parts: [[MeshInstance3D, Transform3D]], ...}]
 var info := {}
@@ -114,21 +98,6 @@ func _collect() -> Array:
 	for v in ELMS:
 		species.append({"id": v[0], "kind": "leafy", "src": "tree_elm.glb: Tree Elm%s%s%s" % [" (mirrored)" if v[1] else "", ", %d %% of the leaf cards" % roundi(v[2] * 100) if v[2] < 1.0 else "", ", crown x%.2f" % v[3] if v[3] != 1.0 else ""],
 			"parts": elm_parts, "mirror": v[1], "keep": v[2], "crown": v[3], "bark0": ELM_BARK_LOD0, "twig_m": ELM_TWIG_M})
-	# grass clumps: the user's grama pack (grass.glb): its three patches, the large lawn in two
-	# (by its blade materials)
-	var gr := (load(GRAMA) as PackedScene).instantiate()
-	roots.append(gr)
-	var gall := _meshes(gr)
-	for g in GRAMA_SPECIES:
-		var parts := []
-		for e in gall:
-			var mi := e[0] as MeshInstance3D
-			var mat := mi.mesh.surface_get_material(0)
-			if str(mi.get_parent().name) == g[1] and ((g[2] as Array).is_empty() or (mat != null and mat.resource_name in g[2])):
-				parts.append(e)
-		if not parts.is_empty():
-			var names := ", ".join(parts.map(func(e: Array) -> String: return str((e[0] as Node).name)))
-			species.append({"id": g[0], "kind": "grass", "src": "grass.glb: %s (%s)" % [g[1], names], "parts": parts, "stars": g[3]})
 	# plants: the small plant and the yellow plant (stem + its nearest leaves)
 	var plr := (load(PLANTAS) as PackedScene).instantiate()
 	roots.append(plr)
@@ -439,7 +408,7 @@ func _tris(m: Mesh) -> int:
 
 func _run() -> void:
 	var roots := _collect()
-	# VEG_ONLY=grass: rebuild only the grass clumps; the other species, the far pictures and their
+	# VEG_ONLY=<kind> (e.g. plant): rebuild only that kind; the other species, the far pictures and their
 	# entries in species.json stay as they are
 	var only := OS.get_environment("VEG_ONLY")
 	if only != "":
@@ -474,10 +443,6 @@ func _run() -> void:
 		var bake := Transform3D(Basis().scaled(Vector3.ONE / h), Vector3.ZERO) * Transform3D(Basis(), -base)
 		var m0 := _bake(sp, bake, false)
 		var m1 := _bake(sp, bake, true)
-		if sp.has("stars"): # the grama clumps: crossed cards with the picture of the whole model
-			var b3 := bake * bb
-			m0 = await _grass_card(sp, m0, b3)
-			m1 = m0
 		ResourceSaver.save(m0, OUT + "%s_lod0.res" % sp["id"])
 		ResourceSaver.save(m1, OUT + "%s_lod1.res" % sp["id"])
 		var nb := Transform3D(Basis().scaled(Vector3.ONE / h), Vector3.ZERO) * Transform3D(Basis(), -base)
@@ -497,115 +462,6 @@ func _run() -> void:
 	f.close()
 	print("VEG done: %d species" % info.size())
 	quit()
-
-
-## A grama clump as crossed cards: the whole model (`full`, baked 1 m tall) rendered from the side
-## with even light into a picture (data/vegetation/grass_card_<id>.res, mipmapped, colour bled
-## into the transparent pixels), on sp["stars"] stars of 3 vertical cards (60° apart) placed over
-## the model's ground; with several stars each shows its own slice of the picture. Normals point
-## up, so the cards are lit like the ground, alike from every side.
-func _grass_card(sp: Dictionary, full: ArrayMesh, bb: AABB) -> ArrayMesh:
-	var w := maxf(bb.size.x, bb.size.z)
-	var aspect := clampf(w / bb.size.y, 0.5, 6.0)
-	var vp := SubViewport.new()
-	vp.size = Vector2i(int(GRASS_CARD_H * aspect * 1.02), GRASS_CARD_H)
-	vp.transparent_bg = true
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp.own_world_3d = true
-	root.add_child(vp)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0, 0, 0, 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 1.25 # a little lighter than the trees' pictures: lit again in the game
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	var we := WorldEnvironment.new()
-	we.environment = env
-	vp.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.light_energy = 0.5
-	sun.rotation = Vector3(-0.6, 0.3, 0.0)
-	vp.add_child(sun)
-	var cam := Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.size = bb.size.y * 1.02
-	cam.position = Vector3(bb.get_center().x, bb.position.y + cam.size * 0.5, bb.end.z + 10.0)
-	cam.near = 0.05
-	cam.far = 30.0 + bb.size.z
-	vp.add_child(cam)
-	var mi := MeshInstance3D.new()
-	mi.mesh = full
-	vp.add_child(mi)
-	for _f in 4:
-		await process_frame
-	var img := vp.get_texture().get_image()
-	vp.queue_free()
-	img.convert(Image.FORMAT_RGBA8)
-	# to the game's grass colour (GRASS_MEAN), channel by channel
-	var sum := Color(0, 0, 0, 0)
-	var cnt := 0
-	for y in img.get_height():
-		for x in img.get_width():
-			var c := img.get_pixel(x, y)
-			if c.a > 0.5:
-				sum += Color(c.r, c.g, c.b, 0.0)
-				cnt += 1
-	if cnt > 0:
-		var gain := Vector3(GRASS_MEAN.r / maxf(sum.r / cnt, 0.02), GRASS_MEAN.g / maxf(sum.g / cnt, 0.02), GRASS_MEAN.b / maxf(sum.b / cnt, 0.02))
-		for y in img.get_height():
-			for x in img.get_width():
-				var c := img.get_pixel(x, y)
-				if c.a > 0.0:
-					img.set_pixel(x, y, Color(minf(c.r * gain.x, 1.0), minf(c.g * gain.y, 1.0), minf(c.b * gain.z, 1.0), c.a))
-	img.fix_alpha_edges()
-	img.generate_mipmaps()
-	var tex := ImageTexture.create_from_image(img)
-	var tpath := OUT + "grass_card_%s.res" % sp["id"]
-	ResourceSaver.save(tex, tpath, ResourceSaver.FLAG_COMPRESS)
-	tex = load(tpath) as ImageTexture
-	var mat := StandardMaterial3D.new()
-	mat.resource_name = "grass_card"
-	mat.albedo_texture = tex
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = 0.5
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.9
-	# the cards
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(sp["id"])
-	var stars: int = sp["stars"]
-	var h := bb.size.y / bb.size.y # 1: the meshes are 1 m tall
-	var cw := w if stars == 1 else w * 0.3 # a lawn: smaller stars over its ground
-	var slice := 1.0 if stars == 1 else 0.3
-	for k in stars:
-		var c := Vector3.ZERO
-		if stars > 1:
-			var a := TAU * k / stars + rng.randf() * 0.5
-			var r := (0.0 if k == 0 else rng.randf_range(0.35, 0.95)) * (w - cw) * 0.5
-			c = Vector3(cos(a) * r, 0.0, sin(a) * r)
-		var u0 := 0.0 if stars == 1 else rng.randf() * (1.0 - slice)
-		var turn := rng.randf() * PI
-		var ch := h * (1.0 if stars == 1 else rng.randf_range(0.6, 1.0))
-		for q in 3:
-			var ang := turn + q * PI / 3.0
-			var dx := Vector3(cos(ang), 0.0, sin(ang)) * cw * 0.5
-			var nrm := Vector3.UP # lit like the ground under it, from both sides (VegLibrary.GRASS_CARD_LIGHT)
-			var pts := [c - dx, c + dx, c + dx + Vector3(0, ch, 0), c - dx + Vector3(0, ch, 0)]
-			var uvs := [Vector2(u0, 1), Vector2(u0 + slice, 1), Vector2(u0 + slice, 0), Vector2(u0, 0)]
-			for t in [[0, 1, 2], [0, 2, 3]]:
-				for v in t:
-					st.set_normal(nrm)
-					st.set_uv(uvs[v])
-					st.add_vertex(pts[v])
-	st.index()
-	st.generate_tangents()
-	st.set_material(mat)
-	var out := st.commit()
-	return out
 
 
 ## One picture per tree model, from the side, with even light (close to its own colours), in an

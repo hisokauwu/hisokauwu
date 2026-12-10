@@ -14,8 +14,16 @@ extends WorldRegion
 const ALPINE_SHADER := "res://materials/world/alpine_terrain.gdshader"
 const DIRT_COL := "res://assets/textures/ground_dirt_rocky020/GroundDirtRocky020_COL_1K.jpg"
 const DIRT_NRM := "res://assets/textures/ground_dirt_rocky020/GroundDirtRocky020_NRM_1K.jpg"
-const GRASS_COL := "res://assets/textures/grass_patchy_ground_4585/Poliigon_GrassPatchyGround_4585_BaseColor.jpg"
-const GRASS_NRM := "res://assets/textures/grass_patchy_ground_4585/Poliigon_GrassPatchyGround_4585_Normal.png"
+## The owner's ambientCG grass (10 Dec 2026; replaced the Poliigon GrassPatchyGround texture):
+## Grass001 and Grass004 "wild meadow", colour and OpenGL normal map each, and their roughness and
+## the meadow's ambient occlusion packed in one linear picture (tools/pack_grass_textures.py).
+const GRASS_TEXTURES := {
+	"grass_a_col": "res://assets/textures/grass001/Grass001_2K-JPG_Color.jpg",
+	"grass_a_nrm": "res://assets/textures/grass001/Grass001_2K-JPG_NormalGL.jpg",
+	"grass_b_col": "res://assets/textures/wild_meadow_grass/wild-meadow-grass_2k_color.jpg",
+	"grass_b_nrm": "res://assets/textures/wild_meadow_grass/wild-meadow-grass_2k_normalgl.jpg",
+	"grass_rao": "res://assets/textures/grass_rough_ao.png",
+}
 const BUILDING_SHADER := "res://materials/world/alpine_building.gdshader"
 const BUILDING_RANGE := 2400.0 ## buildings are drawn up to here
 const LOAD_RADIUS := 2600.0 ## sectors closer than this (to the truck) are built
@@ -97,9 +105,9 @@ func _step_materials() -> void:
 	# the user's rocky dirt texture (8 Dec 2026) on bare ground
 	mats.terrain.set_shader_parameter("dirt_tex", load(DIRT_COL))
 	mats.terrain.set_shader_parameter("dirt_nrm", load(DIRT_NRM))
-	# the user's grass texture (8 Dec 2026) on green ground
-	mats.terrain.set_shader_parameter("grass_tex", load(GRASS_COL))
-	mats.terrain.set_shader_parameter("grass_nrm", load(GRASS_NRM))
+	# the owner's PBR grass (10 Dec 2026) on green ground
+	for n: String in GRASS_TEXTURES:
+		mats.terrain.set_shader_parameter(n, load(GRASS_TEXTURES[n]))
 	building_mat = ShaderMaterial.new()
 	building_mat.shader = load(BUILDING_SHADER)
 	building_mat.set_shader_parameter("grain_tex", mats.grain)

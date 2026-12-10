@@ -1,6 +1,7 @@
 ## Water under the bridges that cross a river or lake (11 Dec 2026), with the owner's own water
 ## model: "ocean wave" by Andrea Marziano (https://skfb.ly/6ZsGI, CC BY 4.0), the animated wave
-## mesh of assets/water/ocean_wave/Wave.fbx with its texture woter.jpg, used as supplied.
+## mesh of assets/water/ocean_wave/Wave.fbx. (10 Dec 2026) Its photo texture woter.jpg was removed
+## at the owner's request: the waves have the colour of the rest of the water (water_look).
 ##
 ## find() walks every bridge of the map (RoadBuilder.bridge_ranges over every road) and keeps the
 ## ones whose deck passes over the model's water (water_sdf < 0 under a row). For each it measures
@@ -18,8 +19,6 @@ const WET := 0.0
 const BANK := 5.0
 ## Half length of a patch along the river (m) beyond the deck's half width.
 const ALONG := 80.0
-## Size of one repeat of the user's texture on the water (m).
-const TEX_TILE := 9.0
 ## Height of the waves (the model's own waves are 0.1 of its 2 m size; scaled to the patch they
 ## would be metres high, so their height is kept near that of the model: 0.35 m).
 const WAVE_H := 0.35
@@ -128,8 +127,8 @@ static func _to_bank(model: MasterTerrainModel, m: Vector2, n: Vector2) -> float
 
 
 ## The wave patch of one crossing, ready to add to the scene (local position): the user's mesh
-## scaled to the river (2.05 m model -> 2 half_w across, 2 half_l along), its own texture repeated
-## every TEX_TILE m, its own wave animation looping. A mask of the model's water edge (MASK_PX
+## scaled to the river (2.05 m model -> 2 half_w across, 2 half_l along), its own wave animation
+## looping. A mask of the model's water edge (MASK_PX
 ## square over the patch) keeps it to the river's own shape: no water on the banks, none over land.
 static func make_patch(b: Dictionary, wave: PackedScene, model: MasterTerrainModel) -> Node3D:
 	var root: Node3D = wave.instantiate()
@@ -150,13 +149,8 @@ static func make_patch(b: Dictionary, wave: PackedScene, model: MasterTerrainMod
 	var k := WAVE_H / 0.158
 	mi.transform = Transform3D(Basis(Vector3(across / size, 0, 0), Vector3(0, 0, -along / size), Vector3(0, k, 0)),
 		Vector3(0, 0.087 * k, 0))
-	var src: StandardMaterial3D = mi.mesh.surface_get_material(0)
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SHADER)
-	mat.set_shader_parameter("albedo_tex", src.albedo_texture)
-	mat.set_shader_parameter("albedo", src.albedo_color)
-	mat.set_shader_parameter("roughness", src.roughness)
-	mat.set_shader_parameter("tex_scale", Vector2(across / TEX_TILE, along / TEX_TILE))
 	mat.set_shader_parameter("mask", ImageTexture.create_from_image(mask_image(b, model)))
 	mat.set_shader_parameter("centre", c)
 	mat.set_shader_parameter("axis_n", Vector2(-dir.y, dir.x))

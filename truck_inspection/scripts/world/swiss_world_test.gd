@@ -701,8 +701,7 @@ func test_look() -> void:
 	check("picture: the world's grade as the chosen look sets it (by default REALISTIC: ACES tonemap, a little more contrast, a little less saturation)",
 		env.tonemap_mode == tm_want and env.adjustment_enabled and env.adjustment_contrast > 1.0 and env.adjustment_saturation < 1.0,
 		"tonemap %d, contrast %.2f, saturation %.2f" % [env.tonemap_mode, env.adjustment_contrast, env.adjustment_saturation])
-	check("grass: clumps out to %.0f m around the truck (drawn to %.0f m)" % [MasterVegetation.GRASS_R, float(VegLibrary.SPECIES["grass_a"]["bands"][0])],
-		MasterVegetation.GRASS_R >= 75.0 and float(VegLibrary.SPECIES["grass_a"]["bands"][0]) >= 70.0)
+	test_grass_pbr()
 	check("picture: textures a little softer (mipmap bias), soft FSR sharpening on phones",
 		is_equal_approx(main.get_viewport().texture_mipmap_bias, WorldDrive.TEXTURE_MIP_BIAS) and WorldDrive.PHONE_FSR_SHARPNESS >= 1.5,
 		"bias %.2f" % main.get_viewport().texture_mipmap_bias)
@@ -791,7 +790,7 @@ func test_vegetation() -> void:
 	# 1. the models
 	var bad := PackedStringArray()
 	# (8 Dec 2026: the owner's elm, tree_elm.glb, replaced realistic_trees_collection.glb)
-	var packs := ["pinos.glb", "tree_elm.glb", "plantas.glb", "grass.glb"]
+	var packs := ["pinos.glb", "tree_elm.glb", "plantas.glb"]
 	for id in VegLibrary.SPECIES:
 		var src := str(VegLibrary.info.get(VegLibrary.base_of(id), {}).get("source", ""))
 		var lods: Array = VegLibrary.meshes.get(id, [null, null])
@@ -814,9 +813,10 @@ func test_vegetation() -> void:
 	if ResourceLoader.exists("res://assets/models/vegetation/arboles/realistic_trees_collection.glb"):
 		old_pack.append("realistic_trees_collection.glb still in the project")
 	bad.append_array(old_pack)
-	check("vegetation: the user's models only (pinos.glb, the elm tree_elm.glb, plantas.glb, grama grass.glb; nothing of the old realistic_trees_collection.glb), every species loaded with its lighter copy and far picture",
-		# (12 Dec 2026) 12 species and the 6 trees' forest variants (the same models and pictures)
-		bad.is_empty() and VegLibrary.SPECIES.size() == 18 and srcs.size() == 4 and VegLibrary.impostor_rect.size() == 12,
+	check("vegetation: the user's models only (pinos.glb, the elm tree_elm.glb, plantas.glb; nothing of the old realistic_trees_collection.glb, no grama grass clumps), every species loaded with its lighter copy and far picture",
+		# (12 Dec 2026) the species and the 6 trees' forest variants (the same models and pictures);
+		# (10 Dec 2026) the 4 grama grass clumps removed: 8 species + 6 variants
+		bad.is_empty() and VegLibrary.SPECIES.size() == 14 and srcs.size() == 3 and VegLibrary.impostor_rect.size() == 12,
 		"%d species by pack %s; far pictures %d; problems %s" % [VegLibrary.SPECIES.size(), srcs, VegLibrary.impostor_rect.size(), ", ".join(bad)])
 	# 2. variety over every sector built in this run
 	var places: Dictionary = reg.stats.get("veg_places", {})
@@ -929,8 +929,8 @@ func test_vegetation() -> void:
 		if c is MultiMeshInstance3D and (c as MultiMeshInstance3D).visible and (c as MultiMeshInstance3D).multimesh.instance_count > 0:
 			mm_nodes += 1
 	var vsec := maxi(int(reg.stats.get("veg_sectors", 0)), 1)
-	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds; on the worker thread max %.1f ms, put in place max %.1f ms), near models %d, middle %d, shadow level %d, grass %d in %d cells, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
-		float(reg.stats.get("veg_ms_sum", 0.0)) / vsec, float(reg.stats.get("veg_ms_max", 0.0)), float(vs.stats["rebuild_ms_max"]), int(vs.stats["rebuilds"]), float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"]), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["shadow"]), int(vs.stats["grass"]), int(vs.stats["grass_cells"]), int(vs.stats["trunks"]), mm_nodes, far_nodes, far_inst])
+	info("vegetation cost: plan %.0f ms per sector (worker thread, max %.0f), ring rebuild max %.1f ms (%d rebuilds; on the worker thread max %.1f ms, put in place max %.1f ms), near models %d, middle %d, shadow level %d, trunks %d; %d species meshes drawn, %d far-picture nodes with %d trees" % [
+		float(reg.stats.get("veg_ms_sum", 0.0)) / vsec, float(reg.stats.get("veg_ms_max", 0.0)), float(vs.stats["rebuild_ms_max"]), int(vs.stats["rebuilds"]), float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"]), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["shadow"]), int(vs.stats["trunks"]), mm_nodes, far_nodes, far_inst])
 	# (10 Dec 2026) the main-thread rebuild here is the one after a jump (teleport, start, behind
 	# the loading screen: the main thread cuts the rings itself): under 25 ms. While driving the
 	# rings are cut on the worker thread; that main-thread cost (under 4 ms) is checked in
@@ -973,7 +973,7 @@ func test_vegetation_lod() -> void:
 			var r_out := VegLibrary.reach(b.y)
 			if r_in > b.x - f.x * 0.5 + 0.01 or r_out < b.y + f.y * 0.5 - 0.01:
 				reach_bad.append(id)
-		if id in ["pine_a", "elm_a", "yellow_plant", "grass_a"]:
+		if id in ["pine_a", "elm_a", "yellow_plant"]:
 			var parts := PackedStringArray()
 			for e in lv:
 				parts.append("%.0f–%.0f m (fade %.0f/%.0f)" % [e[0].x, e[0].y, e[1].x, e[1].y])
@@ -1064,38 +1064,13 @@ func test_vegetation_lod() -> void:
 	info("vegetation while driving: " + "; ".join(parts) + "; worker thread max %.1f ms, main thread max %.2f ms per rebuild" % [float(vs.stats["gather_ms_max"]), float(vs.stats["apply_ms_max"])])
 	check("vegetation while driving (36/90/144 km/h): rings cut out on the worker thread, never more than %.0f m behind the truck, under 4 ms on the main thread" % (MasterVegetation.SLACK + 4.0),
 		lag <= MasterVegetation.SLACK + 4.0 and float(vs.stats["apply_ms_max"]) < 4.0, ", ".join(parts))
-	# 4. the grama clumps near the truck: none reaches the asphalt (the lawn cuts are wide)
-	var gn := 0
-	var on_asphalt := 0
-	var worst_g := INF
-	var near_roads := [] # [road, rect of its rows]
-	for rd: RoadPath in reg.roads:
-		var rr := Rect2(Vector2(rd.row_pos[0].x, rd.row_pos[0].z), Vector2.ZERO)
-		for q in rd.row_pos:
-			rr = rr.expand(Vector2(q.x, q.z))
-		if rr.grow(MasterVegetation.GRASS_R + 40.0).has_point(Vector2(truck.global_position.x, truck.global_position.z)):
-			near_roads.append([rd, rr.grow(8.0)])
-	for c in vs._grass_cells:
-		var cell: Dictionary = vs._grass_cells[c]
-		for id in cell:
-			var buf: PackedFloat32Array = cell[id]
-			var wr := float(VegLibrary.info.get(id, {}).get("width", 1.0))
-			for o in range(0, buf.size(), 12):
-				var gp := Vector2(buf[o + 3], buf[o + 11])
-				var h := Vector3(buf[o], buf[o + 4], buf[o + 8]).length()
-				var edge := INF # from the clump's outer edge to the paved edge of the nearest road
-				for e in near_roads:
-					if not (e[1] as Rect2).has_point(gp):
-						continue
-					var rd: RoadPath = e[0]
-					var nl := rd.nearest(Vector3(gp.x, 0.0, gp.y))
-					edge = minf(edge, absf(nl.y) - rd.profile.paved_half_width() - wr * h * 0.5)
-				gn += 1
-				worst_g = minf(worst_g, edge)
-				if edge < 0.0:
-					on_asphalt += 1
-	check("grass: the user's grama clumps near the truck, none reaching the asphalt",
-		gn > 50 and on_asphalt == 0, "%d clumps, %d over the road, closest edge %.2f m from the road" % [gn, on_asphalt, worst_g])
+	# 4. (10 Dec 2026) no 3D grass any more: no grass clump node, none drawn
+	var clumps := 0
+	for n in vs.get_children():
+		if n is MultiMeshInstance3D and str(n.name).begins_with("grass_"):
+			clumps += 1
+	check("grass: no 3D grass clumps near the truck any more (the grama clumps were removed; the meadows are the ground's PBR textures)",
+		clumps == 0 and not vs.stats.has("grass"), "%d grass clump nodes" % clumps)
 	# 5. no smoothing between physics ticks (the flicker in the user's video: re-cut instances were
 	# drawn half-way between two plants for a frame)
 	var smoothed := PackedStringArray()
@@ -1104,7 +1079,7 @@ func test_vegetation_lod() -> void:
 		mmis += 1
 		if (n as Node).is_physics_interpolated():
 			smoothed.append(str(n.name))
-	check("vegetation: no plant, grass clump or far tree is smoothed between physics ticks while driving (no plants drawn half-way between two places)",
+	check("vegetation: no plant or far tree is smoothed between physics ticks while driving (no plants drawn half-way between two places)",
 		get_tree().physics_interpolation and mmis > 0 and smoothed.is_empty(),
 		"tree smoothing %s, %d MultiMeshInstance3D, smoothed: %s" % [get_tree().physics_interpolation, mmis, ", ".join(smoothed.slice(0, 8))])
 
@@ -2027,7 +2002,7 @@ func veg_shots(dir: String) -> void:
 		await _veg_cam(dir, "v11_paisaje_lejano.jpg", pine + Vector2(-2200, 2600), 650.0, pine, 0.0, 60.0)
 	md.streaming = true
 	var mem := OS.get_static_memory_usage() / 1048576.0
-	info("vegetation shots: memory %.0f MB, rebuild max %.1f ms, near %d, middle %d, grass %d" % [mem, float(reg.veg_stream.stats["rebuild_ms_max"]), int(reg.veg_stream.stats["near"]), int(reg.veg_stream.stats["middle"]), int(reg.veg_stream.stats["grass"])])
+	info("vegetation shots: memory %.0f MB, rebuild max %.1f ms, near %d, middle %d" % [mem, float(reg.veg_stream.stats["rebuild_ms_max"]), int(reg.veg_stream.stats["near"]), int(reg.veg_stream.stats["middle"])])
 
 
 ## The chunk (local centre) of the run's vegetation chunks with the highest score (< 0: not one).
@@ -4616,6 +4591,46 @@ func lod_colour_check() -> void:
 	md.streaming = true
 
 
+## (10 Dec 2026) The ground's grass: the owner's ambientCG PBR maps on the terrain material, each
+## in its slot and imported as what it is (colour maps sRGB, the normal maps as normal maps, the
+## packed roughness / AO linear); the old grass (Poliigon texture, grama clumps) and the water
+## photo woter.jpg gone from the project; the far land (horizon) samples no grass texture.
+func test_grass_pbr() -> void:
+	var tm: ShaderMaterial = reg.mats.terrain
+	var want := MasterSectorRegion.GRASS_TEXTURES
+	var wrong := PackedStringArray()
+	for n: String in want:
+		var t := tm.get_shader_parameter(n) as Texture2D
+		if t == null or t.resource_path != want[n]:
+			wrong.append("%s: %s" % [n, t.resource_path if t else "missing"])
+			continue
+		var cfg := ConfigFile.new()
+		if cfg.load(want[n] + ".import") != OK:
+			wrong.append(n + ": no import settings")
+			continue
+		var is_normal := n.ends_with("_nrm")
+		if int(cfg.get_value("params", "compress/normal_map", 0)) != (1 if is_normal else 0) or not bool(cfg.get_value("params", "mipmaps/generate", false)):
+			wrong.append(n + ": import settings")
+		if t.get_width() != 2048:
+			wrong.append("%s: %d px" % [n, t.get_width()])
+	# the shader: colour maps source_color, normal maps hint_normal, the grey maps neither
+	var code: String = tm.shader.code + FileAccess.get_file_as_string("res://materials/world/alpine_terrain.gdshaderinc")
+	for pair in [["grass_a_col", "source_color"], ["grass_b_col", "source_color"], ["grass_a_nrm", "hint_normal"], ["grass_b_nrm", "hint_normal"], ["grass_rao", "hint_default_white"]]:
+		var m := RegEx.create_from_string("uniform sampler2D " + pair[0] + " : ([^;]*);").search(code)
+		if m == null or not pair[1] in m.get_string(1) or (pair[0] == "grass_rao" and "source_color" in m.get_string(1)):
+			wrong.append(pair[0] + ": hint")
+	var gone := PackedStringArray()
+	for path in ["res://assets/textures/grass_patchy_ground_4585/Poliigon_GrassPatchyGround_4585_BaseColor.jpg",
+			"res://assets/models/vegetation/grama/grass.glb", "res://data/vegetation/grass_a_lod0.res",
+			"res://assets/water/ocean_wave/woter.jpg", "res://assets/water/ocean_wave/woter_tile.png"]:
+		if ResourceLoader.exists(path):
+			gone.append(path)
+	var hz := FileAccess.get_file_as_string("res://materials/world/alpine_terrain.gdshaderinc")
+	var hz_ok := hz.contains("#ifndef HORIZON\nuniform sampler2D grass_a_col")
+	check("grass: the owner's PBR grass (Grass001 and wild meadow: colour, NormalGL, roughness, the meadow's AO) on the ground, every map in its slot and imported as what it is; the old grass and the water photo gone; no grass texture read on the far land",
+		wrong.is_empty() and gone.is_empty() and hz_ok, "wrong: %s; still there: %s; horizon without grass textures %s" % [", ".join(wrong), ", ".join(gone), hz_ok])
+
+
 ## (12 Dec 2026) Pictures with the driving camera for the landscape round (--mtonly=landscape_shots,
 ## in a window). LS_DIR: folder; LS_SPOTS: "name@x,z@D[@hour]" separated by ";": the truck on the
 ## road spot about D metres from the world point (x, z) whose heading points most nearly at it.
@@ -4679,8 +4694,26 @@ func landscape_shots() -> void:
 		if tl != null:
 			info("terrain light: heights %s (%.0f ms), last sweep %.0f ms, light at the camera %.2f: %s" % [tl.heights_ready, tl.heights_ms, tl.last_ms, tl.cam_lit, tl.debug_at(get_viewport().get_camera_3d().global_position)])
 		info("landscape shot %s at (%.0f, %.0f), %.0f m from the point" % [parts[0], m.x, m.y, Vector2(bxf.origin.x, bxf.origin.z).distance_to(tgt)])
-		await shot(dir, parts[0] + ".jpg")
 		var flags := parts[4] if parts.size() > 4 else ""
+		if "coste" in flags:
+			# (10 Dec 2026) the frame's cost at this view: 30 frames averaged (CPU render time,
+			# objects, triangles and draw calls seen by the camera and the shadow pass)
+			var vp := get_viewport()
+			RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+			await _seconds(1.0)
+			var sums := {}
+			for fr in 30:
+				await get_tree().process_frame
+				for t in [["cam", Viewport.RENDER_INFO_TYPE_VISIBLE], ["shadow", Viewport.RENDER_INFO_TYPE_SHADOW]]:
+					for mm in [["objects", Viewport.RENDER_INFO_OBJECTS_IN_FRAME], ["triangles", Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME], ["draws", Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME]]:
+						var key: String = t[0] + "_" + mm[0]
+						sums[key] = float(sums.get(key, 0.0)) + vp.get_render_info(t[1], mm[1])
+				sums["cpu_ms"] = float(sums.get("cpu_ms", 0.0)) + RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
+			var res := {}
+			for k in sums:
+				res[k] = snappedf(float(sums[k]) / 30.0, 0.01)
+			info("landscape cost %s: %s" % [parts[0], res])
+		await shot(dir, parts[0] + ".jpg")
 		if "nubes" in flags and tl != null:
 			# the clouds' shadows move with the wind: the same views (the driving camera and from
 			# 150 m over the truck) with the clouds 60 s of wind further on (~620 m; the clock of
@@ -4694,6 +4727,22 @@ func landscape_shots() -> void:
 			await _seconds(0.5)
 			await shot(dir, parts[0] + "_60s.jpg")
 			await _cam_shot(dir, parts[0] + "_alto_60s.jpg", e1, bxf.origin.y + 150.0, tg1, ty1)
+		if "suelo" in flags:
+			# (10 Dec 2026) the grass by the road close up: a person standing on the verge (eye 1.7 m),
+			# looking across the meadow beside the road, and down at the grass at their feet
+			var side := bxf.basis.x.normalized()
+			var fwd := bxf.basis.z.normalized()
+			var hw := 7.0
+			var ep := bxf.origin + side * hw
+			if reg.model.height(ep.x + MasterSectorDefinition.ORIGIN.x, ep.z + MasterSectorDefinition.ORIGIN.y) > bxf.origin.y + 3.0:
+				ep = bxf.origin - side * hw
+				side = -side
+			var em := MasterSectorDefinition.to_master(ep)
+			var gy := reg.model.height(em.x, em.y)
+			var lk := MasterSectorDefinition.to_master(ep + side * 25.0 + fwd * 12.0)
+			await _cam_shot(dir, parts[0] + "_suelo.jpg", em, gy + 1.7, lk, reg.model.height(lk.x, lk.y))
+			var lk2 := MasterSectorDefinition.to_master(ep + side * 3.0 + fwd * 2.5)
+			await _cam_shot(dir, parts[0] + "_pies.jpg", em, gy + 1.7, lk2, reg.model.height(lk2.x, lk2.y))
 		if "alto" in flags:
 			# the same way from 60 m over the truck (the far water and the valley seen whole)
 			var e2 := MasterSectorDefinition.to_master(bxf.origin)

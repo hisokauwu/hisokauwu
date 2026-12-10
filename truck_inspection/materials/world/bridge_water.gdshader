@@ -1,12 +1,10 @@
 // (11 Dec 2026) The owner's water model under the bridges over water ("ocean wave" by Andrea
-// Marziano, CC BY 4.0): its own texture, colour and roughness on its own animated waves, kept to
-// the river's shape by a mask of the water's edge (BridgeWater.mask_image).
+// Marziano, CC BY 4.0): its own animated waves, kept to the river's shape by a mask of the water's
+// edge (BridgeWater.mask_image). (10 Dec 2026) Its photo texture woter.jpg is gone (the owner's
+// request): the waves take the colour of the rest of the water (water_look.gdshaderinc).
 shader_type spatial;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform vec4 albedo : source_color = vec4(1.0);
-uniform float roughness = 1.0;
-uniform vec2 tex_scale = vec2(1.0);
+#include "res://materials/world/water_look.gdshaderinc"
 uniform sampler2D mask : filter_linear, repeat_disable;
 uniform vec2 centre;
 uniform vec2 axis_n;
@@ -15,9 +13,11 @@ uniform vec2 half_size;
 uniform float edge = 0.8;
 
 varying vec2 v_m;
+varying vec3 wpos;
 
 void vertex() {
-	vec2 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - centre;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 w = wpos.xz - centre;
 	v_m = vec2(dot(w, axis_n) / (2.0 * half_size.x) + 0.5, dot(w, axis_d) / (2.0 * half_size.y) + 0.5);
 }
 
@@ -26,7 +26,8 @@ void fragment() {
 	if (sdf > edge) {
 		discard;
 	}
-	ALBEDO = albedo.rgb * texture(albedo_tex, UV * tex_scale).rgb;
-	ROUGHNESS = roughness;
+	float d = length(VERTEX);
+	ALBEDO = water_albedo(wpos.xz, d);
+	ROUGHNESS = water_roughness(d);
 	METALLIC = 0.0;
 }

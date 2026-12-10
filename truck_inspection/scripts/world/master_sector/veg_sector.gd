@@ -19,7 +19,7 @@ var counts := {} ## species id -> number
 var chunk_trees := PackedInt32Array() ## trees per far chunk (1 km)
 var chunk_pines := PackedInt32Array() ## of them pines
 var biomes := {} ## "pine" / "leafy" / "mixed" / "riparian" / "park" / "roadside" / "open" -> trees + bushes
-var terrain: MasterTileTerrain ## for the grass near the truck (heights, cover, roads)
+var terrain: MasterTileTerrain ## its tile terrain (heights, cover, roads)
 var mask := PackedByteArray() ## per terrain vertex: 1 = nothing grows (paved areas, airfield), 2 = no trees or bushes (junction sight lines)
 ## Tree density (graphics settings, 9 Dec 2026): every tree has a fixed rank in 0..1 from its
 ## position (rank()), and a density keeps the trees whose rank is below its fraction. Inside each

@@ -17,7 +17,6 @@ var terrain: ShaderMaterial
 var verge: ShaderMaterial
 var lot: ShaderMaterial
 var water: ShaderMaterial
-const WATER_TEX := "res://assets/water/ocean_wave/woter_tile.png" ## the owner's water texture made to tile (tools/flatten_water_texture.py)
 var foliage: ShaderMaterial
 var grass: ShaderMaterial
 var roof_shader: Shader
@@ -64,7 +63,6 @@ func _init() -> void:
 	water = _shader("water.gdshader")
 	water.set_shader_parameter("normal_tex", detail_normal)
 	# (12 Dec 2026) the owner's water texture (the wave model's) on every river and lake
-	water.set_shader_parameter("water_tex", load(WATER_TEX))
 
 	foliage = _shader("foliage.gdshader")
 	grass = _shader("grass.gdshader")

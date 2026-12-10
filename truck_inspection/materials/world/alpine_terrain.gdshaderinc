@@ -9,22 +9,41 @@
 // user's rocky dirt texture (assets/textures/ground_dirt_rocky020, 8 Dec 2026), its colour and
 // normal map, sampled at two scales so it does not repeat. All brown ground (what the image shows
 // as bare, not green, snow or water) is that dirt, and the mountains' rock is mostly dirt-coloured.
-// Green ground (meadows, forests) is the user's grass texture (assets/textures/
-// grass_patchy_ground_4585, Poliigon), mostly in its own colours.
+// Green ground (meadows, forests) is the owner's ambientCG grass (10 Dec 2026; it replaced the
+// Poliigon GrassPatchyGround texture and the grama 3D clumps): two PBR grasses, Grass001 (a dense
+// green lawn) and Grass004 "wild meadow" (taller, yellower), each with its colour, its OpenGL normal
+// map and its roughness, the meadow also with its ambient occlusion (grass_rough_ao.png packs the
+// grey maps: tools/pack_grass_textures.py). Real scale: 2.2 m and 3.4 m per tile; a broad noise
+// chooses lawn or meadow, so the land is a patchwork of both, and dry and lush patches vary it.
+// By distance (cost on the phone): up to NEAR_END m from the camera, each grass sampled twice
+// (turned and shifted) so its tile does not repeat, with full normals; to MID_END m once each,
+// normals fading; beyond, no grass texture at all: the two grasses' mean colours with the noise's
+// light and dark patches (the textures' own far mips would give the same colour), so far meadows
+// stay green and varied for the price of the noise. The horizon land is always far.
 
 uniform sampler2D color_map : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_enable; // (anisotropic: the graphics setting)
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dirt_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float dirt_m = 2.6; // metres per tile of the dirt texture
 uniform float dirt_bright = 1.15;
-uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grass_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float grass_m = 3.2; // metres per tile of the grass texture
-uniform float grass_mean_lum = 0.098; // mean luminance (linear) of the grass texture
-uniform float grass_hue = 0.8; // 0: the image's green with the texture's light and dark, 1: the texture's own colours
+#ifndef HORIZON
+uniform sampler2D grass_a_col : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // Grass001 Color (albedo)
+uniform sampler2D grass_a_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; // Grass001 NormalGL
+uniform sampler2D grass_b_col : source_color, filter_linear_mipmap_anisotropic, repeat_enable; // wild meadow colour (albedo)
+uniform sampler2D grass_b_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; // wild meadow NormalGL
+// linear grey maps, not colour: r Grass001 roughness, g meadow roughness, b meadow ambient occlusion
+uniform sampler2D grass_rao : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
+uniform float grass_a_m = 2.2; // metres per tile (Grass001)
+uniform float grass_b_m = 3.4; // metres per tile (wild meadow)
+// mean colours (linear) of the two textures: the far meadows, and the light the near ones keep
+uniform vec3 grass_a_mean = vec3(0.0613, 0.1104, 0.0229);
+uniform vec3 grass_b_mean = vec3(0.1294, 0.1635, 0.0353);
+uniform float grass_hue = 0.85; // 0: the image's green with the texture's light and dark, 1: the texture's own colours
+const float NEAR_END = 70.0; // two samples per grass, full normals
+const float MID_END = 260.0; // one sample per grass; beyond, the mean colours
 uniform vec2 map_origin = vec2(21184.0, 19008.0); // world position of scene (0, 0)
 uniform vec2 map_size = vec2(42368.0, 38016.0);
 uniform vec3 dirt : source_color = vec3(0.40, 0.34, 0.26);
@@ -74,19 +93,88 @@ void fragment() {
 	// what the image shows here
 	float lum = dot(ref, vec3(0.299, 0.587, 0.114));
 	float sat = max(ref.r, max(ref.g, ref.b)) - min(ref.r, min(ref.g, ref.b));
-	float is_green = smoothstep(0.02, 0.10, ref.g - max(ref.r, ref.b) * 0.9);
+	// (10 Dec 2026) the image's dull olive greens (half of its land: grassy hills, dry meadows)
+	// count as grass too: they were read as half bare, a brown-olive mix of dirt and grass
+	float gm = ref.g - max(ref.r, ref.b) * 0.9;
+	float is_green = smoothstep(0.0, 0.055, gm);
 	float is_snow = smoothstep(0.62, 0.80, lum) * (1.0 - smoothstep(0.10, 0.25, sat));
 	float is_water = smoothstep(0.15, 0.35, ref.b - ref.r) * (1.0 - is_green);
-	// meadows and forests: the grass texture, mostly in its own colours (a little of the image's
-	// green), contrast raised so it reads from the cab
-	vec2 guv = w / grass_m;
-	vec2 guv2 = mat2(vec2(0.6, -0.8), vec2(0.8, 0.6)) * w / (grass_m * 3.1);
-	vec3 gtex = mix(texture(grass_tex, guv).rgb, texture(grass_tex, guv2).rgb, 0.3);
-	gtex = max(grass_mean_lum + (gtex - grass_mean_lum) * 1.6, vec3(0.0));
+	// meadows and forests: the owner's two PBR grasses (see the head of this file)
+	float cam_d = length(VERTEX);
+	float lumA = dot(grass_a_mean, vec3(0.299, 0.587, 0.114));
+	// which grass: a broad patchwork of lawn and wild meadow (macro noise, 600 m, and the detail
+	// noise, 50 m, for ragged edges), and dry / lush patches over both
+	float meadow = smoothstep(0.40, 0.66, mac + (d2 - 0.5) * 0.5);
+	float dry = smoothstep(0.55, 0.85, texture(detail_tex, w * 0.0063 + vec2(0.31, 0.77)).r);
+	// where the image's green is dull, the grass is the drier, yellower wild meadow
+	float dull = 1.0 - smoothstep(0.03, 0.08, gm);
+	meadow = max(meadow, dull * 0.8);
+	dry = max(dry, dull * 0.5);
+	vec3 gmean = mix(grass_a_mean, grass_b_mean * (lumA / dot(grass_b_mean, vec3(0.299, 0.587, 0.114))) * 1.08, meadow);
+	vec3 gtex = gmean;
+	vec3 gn = vec3(0.5, 0.5, 1.0);
+	float grough = 0.86;
+	float gao = 1.0;
+	float near_f = 1.0 - smoothstep(NEAR_END - 20.0, NEAR_END, cam_d);
+	float mid_f = 1.0 - smoothstep(MID_END - 80.0, MID_END, cam_d);
+#ifndef HORIZON
+	if (mid_f > 0.0 && is_green > 0.0) {
+		// (gradients taken outside the branch: the mip level stays right at its edge)
+		vec2 ua = w / grass_a_m;
+		vec2 ub = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * w / grass_b_m + vec2(0.37, 0.61);
+		vec2 dax = dFdx(ua), day = dFdy(ua), dbx = dFdx(ub), dby = dFdy(ub);
+		vec3 ca = textureGrad(grass_a_col, ua, dax, day).rgb;
+		vec3 na = textureGrad(grass_a_nrm, ua, dax, day).rgb;
+		float ra = textureGrad(grass_rao, ua, dax, day).r;
+		vec3 cb = textureGrad(grass_b_col, ub, dbx, dby).rgb;
+		vec3 nb = textureGrad(grass_b_nrm, ub, dbx, dby).rgb;
+		vec2 rb = textureGrad(grass_rao, ub, dbx, dby).gb;
+		if (near_f > 0.0) {
+			// near: a second sample of each, turned and shifted, mixed by a 9 m noise: the tiles'
+			// repeat breaks up (no grid of identical tiles along the road)
+			float k = smoothstep(0.3, 0.7, texture(detail_tex, w * 0.11 + vec2(0.53, 0.19)).r) * near_f;
+			vec2 ua2 = mat2(vec2(0.0, 1.0), vec2(-1.0, 0.0)) * ua * 0.83 + vec2(0.21, 0.47);
+			vec2 ub2 = mat2(vec2(-0.6, 0.8), vec2(-0.8, -0.6)) * ub * 0.79 + vec2(0.63, 0.12);
+			mat2 ra2 = mat2(vec2(0.0, 1.0), vec2(-1.0, 0.0)) * 0.83;
+			mat2 rb2 = mat2(vec2(-0.6, 0.8), vec2(-0.8, -0.6)) * 0.79;
+			ca = mix(ca, textureGrad(grass_a_col, ua2, ra2 * dax, ra2 * day).rgb, k * 0.5);
+			na = mix(na, textureGrad(grass_a_nrm, ua2, ra2 * dax, ra2 * day).rgb, k * 0.5);
+			cb = mix(cb, textureGrad(grass_b_col, ub2, rb2 * dbx, rb2 * dby).rgb, k * 0.5);
+			nb = mix(nb, textureGrad(grass_b_nrm, ub2, rb2 * dbx, rb2 * dby).rgb, k * 0.5);
+		}
+		// the blades' light and dark a little stronger (the photos are lit flat; from the cab the
+		// grass read as a flat green), and the meadow at the lawn's brightness (its photo is lighter)
+		ca = max(grass_a_mean + (ca - grass_a_mean) * 1.45, vec3(0.0));
+		cb = max(grass_b_mean + (cb - grass_b_mean) * 1.3, vec3(0.0));
+		cb *= lumA / dot(grass_b_mean, vec3(0.299, 0.587, 0.114)) * 1.08;
+		// tufts and clumps seen from the cab: the lawn photo once more at 3.4 times its size (7.5 m),
+		// only its light and dark, so the grass keeps a visible texture at 10-200 m where the
+		// blades themselves are smaller than a pixel
+		vec2 um = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) * w / (grass_a_m * 3.4) + vec2(0.11, 0.83);
+		mat2 rm = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6)) / 3.4;
+		float tuft = dot(textureGrad(grass_a_col, um, rm * dax, rm * day).rgb, vec3(0.299, 0.587, 0.114)) / lumA;
+		// clumps (0.5-2.5 m): the photos are even at that size, so from the cab, past the blades,
+		// the grass read as a smooth green; two noise octaves make the clumps and hollows a meadow has
+		float clump = texture(detail_tex, w * 0.21 + vec2(0.17, 0.41)).r * 0.6 + texture(detail_tex, w * 0.55 + vec2(0.62, 0.05)).r * 0.4;
+		float cl = (clump - 0.5) * mix(0.55, 0.3, smoothstep(40.0, MID_END, cam_d));
+		vec3 gnear = mix(ca, cb, meadow) * mix(1.0, clamp(tuft, 0.4, 1.8), 0.55) * (1.0 + cl) * mix(vec3(1.0), vec3(0.96, 1.0, 1.1), cl);
+		gtex = mix(gtex, gnear, mid_f);
+		gn = mix(gn, mix(na, nb, meadow), mid_f);
+		// roughness: the maps, kept to grass's matt range (the meadow's map is glossy, 0.26 on
+		// average; grass blades are matt, so no shine at a low sun)
+		grough = mix(grough, mix(0.62 + 0.38 * ra, 0.62 + 0.38 * rb.x, meadow), mid_f);
+		gao = mix(1.0, mix(1.0, rb.y, meadow), mid_f);
+	}
+#endif
+	// dry patches (late summer), and broad lighter and darker stretches (soil, moisture, mowing):
+	// meadows are never one even green, near or far
+	gtex *= mix(vec3(1.0), vec3(1.12, 1.0, 0.78), dry * 0.65);
+	float broad = texture(detail_tex, w * 0.0021 + vec2(0.71, 0.13)).r;
+	gtex *= 0.84 + 0.32 * broad + (d2 - 0.5) * 0.16;
 	float glum = dot(gtex, vec3(0.299, 0.587, 0.114));
-	// brightness: the texture's own, a little lighter where the image is light (capped, so bright
-	// lime areas of the image do not wash it out)
-	float gk = clamp(lum / grass_mean_lum, 0.7, 1.8);
+	// brightness: the texture's own, a little lighter or darker where the image is (capped, so
+	// bright lime areas of the image do not wash it out)
+	float gk = clamp(lum / lumA, 0.75, 1.45);
 	vec3 gcol = mix(ref / max(lum, 0.02) * glum, gtex, grass_hue) * gk;
 	vec3 base = mix(ref, gcol, is_green);
 	base = mix(base, base * vec3(0.92, 1.0, 0.88), mac * 0.4);
@@ -103,7 +191,11 @@ void fragment() {
 	float patch = smoothstep(0.64, 0.80, mac + (d2 - 0.5) * 0.35) * is_green * 0.55;
 	// and all the brown ground: what the image shows bare (not green, snow or water)
 	float bare = (1.0 - is_green) * (1.0 - is_snow) * (1.0 - is_water);
-	float dirt_f = clamp(max(max(COLOR.r * (0.75 + d2 * 0.5), bare), max(COLOR.g * 0.45, patch)), 0.0, 1.0);
+	// (10 Dec 2026) the verges' dirt only on the gravel strip along the asphalt (COLOR.r near 1):
+	// the ground grid (8 m) spread it into a band of brown earth 8-15 m wide beside every road,
+	// where the grass belongs
+	float verge_dirt = smoothstep(0.55, 1.0, COLOR.r) * (0.8 + d2 * 0.4);
+	float dirt_f = clamp(max(max(verge_dirt, bare), max(COLOR.g * 0.45, patch)), 0.0, 1.0);
 	// the dirt takes a little of the image's own brown, so far slopes keep the reference's shades
 	dirt_col = mix(dirt_col, dirt_col * ref / max(dot(ref, vec3(0.333)), 0.05), 0.25 * bare);
 	vec3 col = mix(base, dirt_col * (0.9 + d1 * 0.2), dirt_f);
@@ -142,15 +234,22 @@ void fragment() {
 #endif
 	// (12 Dec 2026) the mountains' and the clouds' shadows, by the slope's own turn to the sun
 	ALBEDO = col * (1.0 - wetness * 0.25) * terrain_shade(wpos, wnorm);
-	ROUGHNESS = mix(0.95 - snow_f * 0.35 - rock_f * 0.1, 0.35, wetness);
+	float grass_r = mix(0.95, grough, is_green * (1.0 - dirt_f) * (1.0 - rock_f));
+	ROUGHNESS = mix(grass_r - snow_f * 0.35 - rock_f * 0.1, 0.35, wetness);
 #ifdef HORIZON
 	ROUGHNESS = mix(ROUGHNESS, water_roughness(hd), hw);
 #endif
 	SPECULAR = 0.25;
-	vec3 nm = mix(texture(normal_tex, w * 0.13).rgb, mix(texture(grass_nrm, guv).rgb, texture(grass_nrm, guv2).rgb, 0.4), is_green);
 	vec3 dn = mix(texture(dirt_nrm, duv).rgb, texture(dirt_nrm, duv2).rgb, 0.35);
+	// grass: its own normals (flat beyond MID_END); snow and the rest: the dirt's, softened
+	vec3 nm = mix(mix(vec3(0.5, 0.5, 1.0), dn, 0.45), gn, is_green);
 	NORMAL_MAP = mix(nm, dn, clamp(max(dirt_f, rock_f * 0.8) * (1.0 - snow_f), 0.0, 1.0));
-	NORMAL_MAP_DEPTH = 0.9 + rock_f * 0.7;
+	float gdepth = mix(1.0, 0.35, smoothstep(25.0, MID_END, cam_d));
+	NORMAL_MAP_DEPTH = mix(0.9, gdepth, is_green * (1.0 - dirt_f)) + rock_f * 0.7;
+	// the meadow's ambient occlusion: the dark between its blades (ambient light; a little of the
+	// sun too, so the depth reads in daylight)
+	AO = mix(1.0, gao, is_green * (1.0 - dirt_f));
+	AO_LIGHT_AFFECT = 0.3;
 #ifdef HORIZON
 	NORMAL_MAP_DEPTH = mix(NORMAL_MAP_DEPTH, 0.12, hw);
 #endif

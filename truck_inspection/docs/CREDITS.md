@@ -59,11 +59,11 @@ the driving scene as the backup model (`VehicleConfig.visual_model = "tractor_un
 
 ## Vegetation models of the master map (2026-12-06) – licence known
 
-The pine, plant and grass packs are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The GLB
+The pine and plant packs are licensed under **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/). The GLB
 files in `assets/models/vegetation/` are the files of the supplied archives, unchanged (SHA-256
 checked); their textures were extracted next to them; each folder keeps a `creditos.txt` with the
-original credit line. They are the only models used for the trees, bushes, plants and grass of the
-master map.
+original credit line. They are the only models used for the trees, bushes and plants of the master map (no 3D grass
+since 2026-12-10: the meadows are the ground's PBR grass textures, below).
 
 * **"Low Poly Trees Free"** (https://skfb.ly/oJPDy) by **Nicholas-3D** – `pinos/pinos.glb`
   (SHA-256 `1e6993157736…`). Its three conifers are `pine_a`, `pine_b`, `pine_c`.
@@ -76,11 +76,8 @@ master map.
 * **"Plants Scene Free!"** (https://skfb.ly/oCXru) by **Nicholas-3D** – `plantas/plantas.glb`
   (SHA-256 `aba3b613c93c…`). Two plants (`small_plant`, `yellow_plant`); its grass clumps were
   used until 2026-12-08; its rocks and ground are not used.
-* **"Grass"** (https://skfb.ly/p6tJE) by **Cosmic_dust** – `grama/grass.glb` (SHA-256
-  `2ab4858f668a…`, supplied 2026-12-08). The four grass clumps (`grass_a`…`grass_d`): its tuft, its small
-  autumn tuft and its lawn patch (two cuts by blade material). Changes: each is rendered from the
-  side by `tools/build_vegetation.gd` into a picture (`data/vegetation/grass_card_*.res`, colour
-  scaled to the game's grass green) drawn on crossed cards.
+* "Grass" by Cosmic_dust (`grama/grass.glb`, CC BY 4.0) was used for 3D grass clumps from
+  2026-12-08 to 2026-12-10; its files were removed from the project at the owner's request.
 * Changes (made by `tools/build_vegetation.gd` into `data/vegetation/`, the GLB files untouched):
   each species baked on its own (base at the origin, 1 m tall), alpha blending changed to a
   cut-out, a lighter copy for middle distances (part of the model's own leaf cards, simplified
@@ -94,7 +91,17 @@ buildings on 2026-12-06.
 
 | Asset | Author / source | Licence |
 |---|---|---|
-| "ocean wave" (`assets/water/ocean_wave/Wave.fbx`, its texture `woter.jpg`; supplied by the owner in agua.zip; the water under the 10 bridges that cross a river or lake) | Andrea Marziano, https://skfb.ly/6ZsGI | **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/) – credit required |
+| "ocean wave" (`assets/water/ocean_wave/Wave.fbx`; supplied by the owner in agua.zip; the water under the 10 bridges that cross a river or lake; its texture `woter.jpg` was removed at the owner's request on 2026-12-10, the waves take the game's water colour) | Andrea Marziano, https://skfb.ly/6ZsGI | **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/) – credit required |
+
+## Grass of the ground (2026-12-10) – licence known
+
+| Asset | Author / source | Licence |
+|---|---|---|
+| Grass001 (`assets/textures/grass001/`: Color and NormalGL, unchanged; its Roughness in the red channel of `assets/textures/grass_rough_ao.png`; supplied by the owner as Grass001_2K-JPG.7z; the archive has no AO map) | ambientCG, https://ambientcg.com/view?id=Grass001 | **CC0 1.0** (ambientCG publishes all its materials as CC0) |
+| "wild meadow grass" = ambientCG Grass004 (`assets/textures/wild_meadow_grass/`: color and normalgl, unchanged; its roughness and ambient occlusion in the green and blue channels of `grass_rough_ao.png`; supplied as wild-meadow-grass-pbr-2k.zip) | ambientCG (Grass004), distributed by Meshy; LICENSE.txt in the archive | **CC0 1.0** (LICENSE.txt: "released under CC0 1.0 Universal (public domain)") |
+
+Foliage001 (ambientCG, also supplied on 2026-12-10: loose grass blades with an opacity map, for
+3D grass cards) is not used: the owner asked for no 3D grass across the land.
 
 ## Textures – licence NOT supplied
 
@@ -103,7 +110,6 @@ buildings on 2026-12-06.
 | Metal055A, Metal059A, Fabric049, Fingerprints007 | Naming matches ambientCG (published as CC0) | **Unverified** – no licence/source file in the archive |
 | rubber-tire-tread-block-pattern-black-matte | Unknown | **Unknown** |
 | GroundDirtRocky020 (`assets/textures/ground_dirt_rocky020/`, colour and normal map, supplied 2026-12-08; on all bare/brown ground and the mountains of the master map) | Naming matches Poliigon's free textures | **Unverified** – no licence/source file in the archive |
-| Poliigon_GrassPatchyGround_4585 (`assets/textures/grass_patchy_ground_4585/`, base colour and normal map, supplied 2026-12-08; on all green ground of the master map) | Poliigon (file names and .mtlx say Poliigon) | **Unverified** – Poliigon free textures are usable in games, but no licence file was in the archive |
 | Sky panorama "cielo.exr" (`assets/textures/sky/cielo_panorama.png`: its upper half as an 8-bit PNG, supplied 2026-12-08) | Probably Poly Haven (CC0) | **Unverified** – no source or licence file came with it |
 
 ## Audio – licence mostly NOT supplied

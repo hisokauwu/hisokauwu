@@ -6,8 +6,8 @@
 ## forests into regions of almost only pines, almost only leafy trees and mixed woods; high
 ## ground and mountain slopes lean to pines, the banks of rivers and lakes to leafy trees. Open
 ## green land gets copses, scattered trees and bushes; rural roads get hedgerows of bushes (never
-## within 4 m of the road, no trees within 7 m, nothing but grass near junctions); the urban areas
-## (no buildings any more) are open parkland; the town plots get bushes and grass, no trees.
+## within 4 m of the road, no trees within 7 m, nothing near junctions); the urban areas
+## (no buildings any more) are open parkland; the town plots get bushes, no trees.
 ## Nothing grows on roads, bridges, tunnels, paved areas, the airfield, water or cliffs.
 ##
 ## HOW it is drawn (Android): every species and level of detail is one MultiMesh per quadrant
@@ -25,8 +25,9 @@ extends Node3D
 const FAR_CHUNKS := VegSector.CHUNKS * VegSector.CHUNKS
 const SLACK := 20.0 ## the rings are cut out again when the truck has moved this far
 const QUADS := 4 ## ring nodes per species and level: one per quadrant around the truck
-const GRASS_CELL := 16.0
-const GRASS_R := 78.0 ## (was 55: the owner wants the grass to show further, 8 Dec 2026)
+## (10 Dec 2026) No 3D grass any more: the grama clumps (grass.glb on crossed cards, 16 m cells
+## to 78 m from the truck) were removed at the owner's request; the meadows are the ground's PBR
+## grass textures (alpine_terrain.gdshaderinc). Bushes and plants stay.
 const COLLIDE_R := 45.0
 const MAX_TRUNKS := 160
 const NEW_TRUNKS := 32 ## at most this many trunk shapes moved per ring rebuild (nearest first)
@@ -44,8 +45,7 @@ const REMOTE_ROAD_DIST := 350.0
 const REMOTE_KEEP := 0.6
 const REMOTE_GROW := 1.2
 const BRIDGE_CLEAR := 9.0 ## nothing grows within this of a bridge deck's edge (m)
-const GRASS_CLEAR := 1.2
-const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved area
+const JUNCTION_CLEAR := 35.0 ## nothing this close to a junction or a paved area
 ## (11 Dec 2026, the owner: "four trees horizontally on the left, four on the right", loaded from
 ## the far distance towards the truck) Along every road, every ROW_STEP m, a row of ROW_TREES trees
 ## runs straight out from each side of the road, across the roadside (ROW_GAP m apart, the first
@@ -62,16 +62,13 @@ const ROW_STEP := 60.0
 const ROW_TREES := 8
 const ROW_GAP := 8.0
 const ROW_MARGIN := TREE_CLEAR + 1.5 ## the first tree this far beyond the verge (road_dist counts from the verge + 0.5 m)
-const JUNCTION_SIGHT := 50.0 ## only grass this close to a junction's centre
+const JUNCTION_SIGHT := 50.0 ## no tree or bush this close to a junction's centre
 
 var sectors := {} ## Vector2i -> VegSector
 const CAP_STEP := 256 ## MultiMesh capacity steps (instances)
 var _trunk_at := PackedVector3Array() ## the trunk each collision shape stands on
-var stats := {"rebuilds": 0, "rebuild_ms_max": 0.0, "gather_ms_max": 0.0, "apply_ms_max": 0.0, "grass_cells": 0, "near": 0, "middle": 0, "shadow": 0, "grass": 0, "trunks": 0}
+var stats := {"rebuilds": 0, "rebuild_ms_max": 0.0, "gather_ms_max": 0.0, "apply_ms_max": 0.0, "near": 0, "middle": 0, "shadow": 0, "trunks": 0}
 var _mmi := {} ## species id -> [lod0 quadrant MultiMeshInstance3Ds (QUADS) or null, lod1 or null, shadow level or null]
-var _grass_mmi := {} ## species id -> MultiMeshInstance3D
-var _grass_cells := {} ## Vector2i -> {species id: PackedFloat32Array}
-var _grass_dirty := false
 var _last := Vector2(INF, INF)
 var _body := StaticBody3D.new()
 var _trunks := [] ## CollisionShape3D pool
@@ -122,19 +119,18 @@ func _init() -> void:
 	VegLibrary.load_all()
 	for id in VegLibrary.SPECIES:
 		var lods: Array = VegLibrary.meshes.get(id, [null, null])
-		var kind: String = VegLibrary.SPECIES[id]["kind"]
 		var pair := [null, null] if lods.size() < 3 else [null, null, null]
 		for lod in lods.size():
 			if lods[lod] == null:
 				continue
-			# grass: one node (55 m); the rings: one per quadrant around the truck
+			# the rings: one per quadrant around the truck
 			var quads := []
-			for q in (1 if kind == "grass" else QUADS):
+			for q in QUADS:
 				var mm := MultiMesh.new()
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.mesh = lods[lod]
 				var mi := MultiMeshInstance3D.new()
-				mi.name = "%s_lod%d" % [id, lod] if kind == "grass" else ("%s_lod%d_q%d" % [id, lod, q] if lod < 2 else "%s_lod1shadow_q%d" % [id, q])
+				mi.name = "%s_lod%d_q%d" % [id, lod, q] if lod < 2 else "%s_lod1shadow_q%d" % [id, q]
 				mi.multimesh = mm
 				_no_interpolation(mi)
 				mi.visible = false # until it has instances
@@ -142,9 +138,7 @@ func _init() -> void:
 				# on everything). The sun's shadow now reaches 90 m in two splits and fades out over its
 				# last quarter (WorldDrive._world_shadows), so no shadow pops in as the truck comes
 				# near; the crowns do not receive it (their own light, foliage.gdshaderinc), so their
-				# leaf cards do not shimmer. The wind moves the shadows with the plants. The grass
-				# clumps (thousands of small cards near the road) do not cast: the shadow pass over
-				# them would cost more than it shows, on a phone that already runs warm.
+				# leaf cards do not shimmer. The wind moves the shadows with the plants.
 				# Since 8 Dec 2026 (forest frame rate) the levels the camera sees cast nothing: the
 				# third level (VegLibrary.shadow_reach) casts for them, drawn only into the shadow map
 				# (the lighter copy, for the plants near enough for their shadow to show).
@@ -155,10 +149,7 @@ func _init() -> void:
 				add_child(mi)
 				quads.append(mi)
 			pair[lod] = quads
-		if kind == "grass":
-			_grass_mmi[id] = pair[0][0] if pair[0] != null else null
-		else:
-			_mmi[id] = pair
+		_mmi[id] = pair
 	_body.name = "TrunkCollision"
 	_body.collision_layer = 2
 	_body.collision_mask = 0
@@ -186,10 +177,6 @@ func remove_sector(s: Vector2i) -> void:
 		return
 	(sectors[s] as VegSector).terrain = null # breaks the terrain <-> vegetation cycle so both are freed
 	sectors.erase(s)
-	for c in _grass_cells.keys():
-		if _sector_of(Vector2(c) * GRASS_CELL) == s:
-			_grass_cells.erase(c)
-			_grass_dirty = true
 	_last = Vector2(INF, INF)
 
 
@@ -277,7 +264,7 @@ func settings_changed() -> void:
 ## The cause of the flicker of the trees and plants (the user's phone video, 8 Dec 2026): while
 ## driving the game smooths every node between physics ticks (physics interpolation), and a
 ## MultiMeshInstance3D follows its node, so Godot drew every instance between its transform of
-## the last tick and of this one. When the rings or the grass cells are cut out again, instance i
+## the last tick and of this one. When the rings are cut out again, instance i
 ## becomes another plant: for one frame it was drawn half-way between the two (clumps on the
 ## asphalt, trees jumping). The vegetation never moves: no smoothing.
 static func _no_interpolation(mi: MultiMeshInstance3D) -> void:
@@ -287,7 +274,7 @@ static func _no_interpolation(mi: MultiMeshInstance3D) -> void:
 ## Every frame with the truck's position: the shaders' focus; the near and middle rings when the
 ## truck has moved SLACK m (cut out on a worker thread, put in the MultiMeshes on a later frame;
 ## the rings reach SLACK m beyond their bands, so the shaders' bands stay covered meanwhile; with
-## force at once, on this thread); the grass cells near the truck (a few per frame).
+## force at once, on this thread).
 func update(local: Vector3, force := false) -> void:
 	VegLibrary.set_focus(local)
 	var p := Vector2(local.x, local.z)
@@ -308,7 +295,6 @@ func update(local: Vector3, force := false) -> void:
 		# high priority: at low priority the cut waited behind the sectors being computed (seconds
 		# on the phone) while the truck drove on, and the plants near it went missing or popped in
 		_task = WorkerThreadPool.add_task(_gather_task.bind(p, sectors.values(), _ahead_cut), true, "vegetation rings")
-	_update_grass(p, 64 if force else 3)
 
 
 func _exit_tree() -> void:
@@ -636,98 +622,6 @@ func _sector_of(p: Vector2) -> Vector2i:
 		if Rect2(v.origin, Vector2.ONE * VegSector.CELL_M * VegSector.CELLS).has_point(p):
 			return s
 	return Vector2i(-99999, -99999)
-
-
-func _update_grass(p: Vector2, budget: int) -> void:
-	var c0 := Vector2i(floori((p.x - GRASS_R) / GRASS_CELL), floori((p.y - GRASS_R) / GRASS_CELL))
-	var c1 := Vector2i(floori((p.x + GRASS_R) / GRASS_CELL), floori((p.y + GRASS_R) / GRASS_CELL))
-	var reach := GRASS_R + GRASS_CELL
-	for c in _grass_cells.keys():
-		if (Vector2(c) * GRASS_CELL + Vector2.ONE * GRASS_CELL * 0.5).distance_to(p) > reach + GRASS_CELL:
-			_grass_cells.erase(c)
-			_grass_dirty = true
-	var made := 0
-	for cz in range(c0.y, c1.y + 1):
-		for cx in range(c0.x, c1.x + 1):
-			var c := Vector2i(cx, cz)
-			if _grass_cells.has(c) or made >= budget:
-				continue
-			var centre := Vector2(c) * GRASS_CELL + Vector2.ONE * GRASS_CELL * 0.5
-			if centre.distance_to(p) > reach:
-				continue
-			var s := _sector_of(centre)
-			if not sectors.has(s):
-				continue
-			_grass_cells[c] = _grass_cell(sectors[s], c)
-			made += 1
-			_grass_dirty = true
-	if _grass_dirty:
-		_grass_dirty = false
-		var total := 0
-		for id in _grass_mmi:
-			var buf := PackedFloat32Array()
-			for c in _grass_cells:
-				var cell: Dictionary = _grass_cells[c]
-				if cell.has(id):
-					buf.append_array(cell[id])
-			var mi: MultiMeshInstance3D = _grass_mmi[id]
-			if mi == null:
-				continue
-			mi.multimesh.instance_count = buf.size() / 12
-			if buf.size() > 0:
-				mi.multimesh.buffer = buf
-			mi.visible = buf.size() > 0
-			total += buf.size() / 12
-		stats["grass"] = total
-		stats["grass_cells"] = _grass_cells.size()
-
-
-## Grass clumps of one 16 m cell: dense on open green land and in parks, thinner under the trees
-## and on fields, none on roads, streets, paved areas, water or cliffs. Two of the four clump
-## types per cell (patches).
-func _grass_cell(v: VegSector, c: Vector2i) -> Dictionary:
-	var t := v.terrain
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(c) ^ 0x5eed
-	var ids := VegLibrary.GRASS.duplicate()
-	var a: String = ids[rng.randi() % ids.size()]
-	var b: String = ids[rng.randi() % ids.size()]
-	var rows := {}
-	var base := Vector2(c) * GRASS_CELL
-	var mid := base + Vector2.ONE * GRASS_CELL * 0.5
-	var k := _vertex(t, mid)
-	if k < 0:
-		return rows
-	# clumps per m² on open green land (the grama clumps: pictures on crossed cards, 6–42
-	# triangles; the lawn patches 1.2–2.4 m across)
-	var density := 0.22
-	if t.forest[k] > 0.3:
-		density = 0.08
-	elif t.field[k] > 0.5:
-		density = 0.06
-	elif t.urban[k] > 0.45:
-		density = 0.16
-	var n := int(GRASS_CELL * GRASS_CELL * density)
-	for q in n:
-		var x := base.x + rng.randf() * GRASS_CELL
-		var z := base.y + rng.randf() * GRASS_CELL
-		var kq := _vertex(t, Vector2(x, z))
-		if kq < 0 or t.hole[kq] or t.sdf[kq] < 2.0 or t.heights[kq] > TREELINE + 60.0:
-			continue
-		if (not t.blocked.is_empty() and t.blocked[kq] == 1) or v.mask[kq] == 1:
-			continue
-		var id := a if rng.randf() < 0.6 else b
-		var hr: Array = VegLibrary.SPECIES[id]["h"]
-		var h := rng.randf_range(hr[0], hr[1])
-		# the whole clump off the asphalt (the lawn cuts are wide)
-		var half := float(VegLibrary.info.get(id, {}).get("width", 1.0)) * h * 0.5
-		if t.road_distance_at(x, z) < GRASS_CLEAR + half:
-			continue
-		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(h, h, h)), Vector3(x, t.height_at(x, z) - 0.03, z))
-		if not rows.has(id):
-			rows[id] = PackedFloat32Array()
-		_append_row(rows[id], xf)
-	return rows
 
 
 static func _vertex(t: MasterTileTerrain, p: Vector2) -> int:
@@ -1129,8 +1023,8 @@ static func _sight(t: MasterTileTerrain, pts: PackedVector2Array, v: VegSector) 
 					v.mask[k] = 2
 
 
-## Vertices where nothing grows (1: paved areas, junction fillets, the airfield) or only grass
-## (2: within JUNCTION_CLEAR m of them, the sight lines of the junctions).
+## Vertices where nothing grows (1: paved areas, junction fillets, the airfield) or no trees and
+## bushes (2: within JUNCTION_CLEAR m of them, the sight lines of the junctions).
 static func _mask(t: MasterTileTerrain, paved: Array, v: VegSector) -> void:
 	v.mask.resize(t.n * t.n)
 	v.mask.fill(0)

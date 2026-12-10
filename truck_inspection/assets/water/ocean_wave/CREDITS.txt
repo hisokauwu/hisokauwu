@@ -1,4 +1,5 @@
 "ocean wave" (https://skfb.ly/6ZsGI) by Andrea Marziano
 Licensed under Creative Commons Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/).
-Supplied by the project owner (agua.zip): source/Wave.fbx and textures/woter.jpg, used unchanged
-as the water under the bridges that cross a river or lake.
+Supplied by the project owner (agua.zip): source/Wave.fbx, used unchanged as the water under the
+bridges that cross a river or lake. Its texture textures/woter.jpg was removed from the game at
+the owner's request (2026-12-10): the waves take the colour of the rest of the water.

@@ -230,14 +230,17 @@ func _push() -> void:
 ## The global shader uniforms of cloud_shadow.gdshaderinc (land_mix, land_on, land_light_dir,
 ## land_cam_lit, cloud_time), registered here at run time (project.godot is left as it is): a
 ## shader compiled before reads them once they exist. Called by TimeOfDay.setup and WorldMaterials.
+## (Once per run: global_shader_parameter_get_list is for the editor only, it printed errors.)
+static var _globals_added := false
 static func register_globals() -> void:
-	var have := RenderingServer.global_shader_parameter_get_list()
+	if _globals_added:
+		return
+	_globals_added = true
 	var defs := [["land_mix", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0], ["land_on", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 		["land_light_dir", RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.UP], ["land_cam_lit", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
 		["cloud_time", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0]]
 	for d in defs:
-		if not have.has(StringName(d[0])):
-			RenderingServer.global_shader_parameter_add(d[0], d[1], d[2])
+		RenderingServer.global_shader_parameter_add(d[0], d[1], d[2])
 
 
 ## back to the defaults, so a world without this node shows no mountain light

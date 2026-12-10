@@ -44,7 +44,6 @@ func setup(p_region: MasterSectorRegion) -> void:
 	model = region.model
 	terrain_mat = ShaderMaterial.new()
 	terrain_mat.shader = load("res://materials/world/horizon_terrain.gdshader")
-	terrain_mat.set_shader_parameter("water_tex", load(WorldMaterials.WATER_TEX))
 	_sync_material()
 
 
