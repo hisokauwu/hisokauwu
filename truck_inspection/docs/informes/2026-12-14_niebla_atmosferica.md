@@ -110,7 +110,9 @@ Cada imagen de comparación tiene ANTES a la izquierda y DESPUÉS a la derecha.
     - la cámara no corta nada que se vea;
     - cada tiempo es más denso que el anterior.
 - **viewtest** (capturas del menú con la opción TIEMPO): PASS (89 comprobaciones, 0 fallos). Captura del menú: `menu_graficos_tiempo.jpg` (sale en inglés, WEATHER; en español pone TIEMPO).
-- **CI en GitHub**: RESULTADO_CI.
+- **CI en GitHub**: éxito (run 48643947957, con drivetest y worldtest completos).
+
+**APK**: https://github.com/hisokauwu/hisokauwu/actions/runs/48643947957/artifacts/16455152463
 
 ## 7. Qué probar en el móvil
 
