@@ -53,6 +53,7 @@ uniform float hz_end = 10000.0; // the view closes in haze at the camera's far e
 // over a loaded sector the horizon starts where the sector's far ground ends (its 400 m chunks
 // go at WorldTerrain.FAR_RANGE); 0 where the sector is not loaded (MasterHorizon)
 instance uniform float hz_cut = 0.0;
+#include "res://materials/world/water_look.gdshaderinc"
 #endif
 
 void vertex() {
@@ -134,19 +135,25 @@ void fragment() {
 	vec3 can = mix(canopy_leafy, canopy_pine, smoothstep(900.0, 1400.0, wpos.y)) * clumps;
 	col = mix(col, can, clamp(COLOR.g * 1.25, 0.0, 1.0) * (1.0 - snow_f) * (1.0 - rock_f * 0.7) * smoothstep(canopy_from, canopy_to, hd));
 	// the far lakes (the ground lies at their surface here): water, smooth, reflecting the sky
+	// (12 Dec 2026) in the owner's water texture and with the same soft reflection as the
+	// sectors' water (water_look.gdshaderinc), so the far lakes match the near ones
 	float hw = is_water * smoothstep(0.85, 0.98, COLOR.b);
-	col = mix(col, vec3(0.10, 0.16, 0.20), hw);
+	col = mix(col, water_albedo(w, hd), hw);
 #endif
-	ALBEDO = col * (1.0 - wetness * 0.25) * cloud_shade(wpos);
+	// (12 Dec 2026) the mountains' and the clouds' shadows, by the slope's own turn to the sun
+	ALBEDO = col * (1.0 - wetness * 0.25) * terrain_shade(wpos, wnorm);
 	ROUGHNESS = mix(0.95 - snow_f * 0.35 - rock_f * 0.1, 0.35, wetness);
 #ifdef HORIZON
-	ROUGHNESS = mix(ROUGHNESS, 0.08, hw);
+	ROUGHNESS = mix(ROUGHNESS, water_roughness(hd), hw);
 #endif
 	SPECULAR = 0.25;
 	vec3 nm = mix(texture(normal_tex, w * 0.13).rgb, mix(texture(grass_nrm, guv).rgb, texture(grass_nrm, guv2).rgb, 0.4), is_green);
 	vec3 dn = mix(texture(dirt_nrm, duv).rgb, texture(dirt_nrm, duv2).rgb, 0.35);
 	NORMAL_MAP = mix(nm, dn, clamp(max(dirt_f, rock_f * 0.8) * (1.0 - snow_f), 0.0, 1.0));
 	NORMAL_MAP_DEPTH = 0.9 + rock_f * 0.7;
+#ifdef HORIZON
+	NORMAL_MAP_DEPTH = mix(NORMAL_MAP_DEPTH, 0.12, hw);
+#endif
 #ifdef HORIZON
 	// the scene's exponential fog (TimeOfDay; Godot's own formula), thickening a little towards the
 	// end; there the ground dissolves into the sky (an ordered dither: no band of fog colour, which

@@ -54,6 +54,10 @@ const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved a
 ## pictures) and by the horizon (its pictures to 5 km), so a row is seen from the horizon in.
 ## (11 Dec 2026, the owner: "increase the number of trees in each horizontal row, expand the rows
 ## farther into the landscape") eight trees a row (was four): from 8.5 to 64.5 m beyond the verge.
+## (12 Dec 2026) Trees further than this from the road's flat zone (and its verge) are drawn as
+## their forest variant (VegLibrary.FOREST_OF: lighter copy and far picture sooner); the nearer
+## ones, the first trees on both sides of every road, keep the full models.
+const ROADSIDE_FULL := 26.0
 const ROW_STEP := 60.0
 const ROW_TREES := 8
 const ROW_GAP := 8.0
@@ -450,6 +454,12 @@ func _road_under(p: Vector2, now: int) -> RoadPath:
 func _gather_all(p: Vector2, secs: Array, pts := PackedVector4Array()) -> Dictionary:
 	var t0 := Time.get_ticks_usec()
 	var res := {"p": p}
+	# (12 Dec 2026) each sector's distance once, not once per species, level and quadrant: with
+	# the forest variants there are more species, and these calls were most of the cost
+	var metric := PackedFloat32Array()
+	metric.resize(secs.size())
+	for i in secs.size():
+		metric[i] = _rect_metric(secs[i], p, pts)
 	for id in _mmi:
 		var bands: Array = VegLibrary.bands(id)
 		var frac := VegLibrary.density_near if VegLibrary.SPECIES[id]["kind"] in ["pine", "leafy"] else 1.0
@@ -465,8 +475,9 @@ func _gather_all(p: Vector2, secs: Array, pts := PackedVector4Array()) -> Dictio
 			var bufs := []
 			for q in QUADS:
 				var buf := PackedFloat32Array()
-				for v: VegSector in secs:
-					if _rect_metric(v, p, pts) > r_out + SLACK:
+				for i in secs.size():
+					var v: VegSector = secs[i]
+					if metric[i] > r_out + SLACK or not v.xf.has(id):
 						continue
 					v.gather(id, p, maxf(r_in - SLACK, 0.0), r_out + SLACK, buf, q, frac, pts if lod < 2 else PackedVector4Array())
 				# padded to a capacity in steps of CAP_STEP instances (zeros: not drawn, the
@@ -769,6 +780,8 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 	var rows := {}
 	for id in VegLibrary.TREES_AND_BUSHES:
 		rows[id] = []
+	for id in VegLibrary.FOREST_OF.values():
+		rows[id] = []
 	var mo := t.master_origin
 	# every terrain vertex (8 m) once: the last row and column belong to the next sector
 	for j in range(0, t.n - 1):
@@ -1045,6 +1058,9 @@ static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows:
 	# (a roadside row's tree: already checked by roadside_rows, but for the paved areas)
 	if (v.mask[kq] == 1) if row else (t.sdf[kq] < 3.0 or v.mask[kq] != 0):
 		return
+	# the forests behind the roadside: the light variant (the same tree, place and size)
+	if VegLibrary.FOREST_OF.has(id) and t.distance_to_road(px, pz) > ROADSIDE_FULL:
+		id = VegLibrary.FOREST_OF[id]
 	var sp: Dictionary = VegLibrary.SPECIES[id]
 	var hr: Array = sp["h"]
 	var h := rng.randf_range(hr[0], hr[1])

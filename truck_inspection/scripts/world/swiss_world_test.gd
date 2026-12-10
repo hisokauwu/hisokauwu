@@ -97,6 +97,7 @@ func checks_master() -> void:
 	test_night_light()
 	test_sunset_and_moon()
 	test_vegetation()
+	test_tree_priority()
 	test_bridge_vegetation()
 	test_bridge_water()
 	await test_vegetation_lod()
@@ -765,7 +766,7 @@ func test_shadows_and_wind() -> void:
 		var b: Vector2 = (m as ShaderMaterial).get_shader_parameter("band")
 		reach_ok = reach_ok and is_equal_approx(b.y, VegLibrary.shadow_reach)
 	check("shadows: the trees, bushes and plants cast through a shadow-only level (their lighter copy, out to the sun's shadow distance + 10 m); the levels drawn for the camera and the grass cast nothing",
-		seen_casting == 0 and shadow_wrong == 0 and species_shadow.size() == VegLibrary.TREES_AND_BUSHES.size() and reach_ok,
+		seen_casting == 0 and shadow_wrong == 0 and species_shadow.size() == VegLibrary.TREES_AND_BUSHES.size() + VegLibrary.FOREST_OF.size() and reach_ok,
 		"camera levels casting %d; shadow levels %d (%d species, %d not shadow-only); reach %.0f m for a shadow of %.0f m" % [seen_casting, shadow_lv, species_shadow.size(), shadow_wrong, VegLibrary.shadow_reach, sun.directional_shadow_max_distance])
 	var windy := 0
 	var still := 0
@@ -792,13 +793,13 @@ func test_vegetation() -> void:
 	# (8 Dec 2026: the owner's elm, tree_elm.glb, replaced realistic_trees_collection.glb)
 	var packs := ["pinos.glb", "tree_elm.glb", "plantas.glb", "grass.glb"]
 	for id in VegLibrary.SPECIES:
-		var src := str(VegLibrary.info.get(id, {}).get("source", ""))
+		var src := str(VegLibrary.info.get(VegLibrary.base_of(id), {}).get("source", ""))
 		var lods: Array = VegLibrary.meshes.get(id, [null, null])
 		if lods[0] == null or not packs.any(func(pk: String) -> bool: return src.begins_with(pk)):
 			bad.append("%s (%s)" % [id, src])
 	var srcs := {}
 	for id in VegLibrary.SPECIES:
-		var pk := str(VegLibrary.info.get(id, {}).get("source", "")).get_slice(":", 0)
+		var pk := str(VegLibrary.info.get(VegLibrary.base_of(id), {}).get("source", "")).get_slice(":", 0)
 		srcs[pk] = int(srcs.get(pk, 0)) + 1
 	# nothing of the old tree pack is loaded or drawn any more (its files are gone)
 	var old_pack := PackedStringArray()
@@ -814,7 +815,8 @@ func test_vegetation() -> void:
 		old_pack.append("realistic_trees_collection.glb still in the project")
 	bad.append_array(old_pack)
 	check("vegetation: the user's models only (pinos.glb, the elm tree_elm.glb, plantas.glb, grama grass.glb; nothing of the old realistic_trees_collection.glb), every species loaded with its lighter copy and far picture",
-		bad.is_empty() and VegLibrary.SPECIES.size() == 12 and srcs.size() == 4 and VegLibrary.impostor_rect.size() == 6,
+		# (12 Dec 2026) 12 species and the 6 trees' forest variants (the same models and pictures)
+		bad.is_empty() and VegLibrary.SPECIES.size() == 18 and srcs.size() == 4 and VegLibrary.impostor_rect.size() == 12,
 		"%d species by pack %s; far pictures %d; problems %s" % [VegLibrary.SPECIES.size(), srcs, VegLibrary.impostor_rect.size(), ", ".join(bad)])
 	# 2. variety over every sector built in this run
 	var places: Dictionary = reg.stats.get("veg_places", {})
@@ -2071,7 +2073,9 @@ func _road_among(ids: Array, p: Vector2, r: float) -> Transform3D:
 				var n := 0
 				for sk in reg.veg_stream.sectors:
 					var v: VegSector = reg.veg_stream.sectors[sk]
-					for id in ids:
+					for id in ids + ids.map(func(i: String) -> String: return str(VegLibrary.FOREST_OF.get(i, ""))):
+						if id == "":
+							continue
 						var buf := PackedFloat32Array()
 						v.gather(id, Vector2(o.x, o.z), 0.0, 60.0, buf)
 						n += buf.size() / 12
@@ -4321,7 +4325,10 @@ func _row_levels(road: RoadPath, s: float, sdir: int, p: Vector3) -> Dictionary:
 				var hr: Array = VegLibrary.SPECIES[id]["h"]
 				var th := rr.randf_range(hr[0], hr[1])
 				var key := _key4(tx, tz)
-				var hits := [str(near.get(key, "")) == id, pics[0].has(key), pics[1].has(key)]
+				# (a row tree further than ROADSIDE_FULL from the road is its forest variant: the same
+				# tree, its lighter copy sooner)
+				var nid := str(near.get(key, ""))
+				var hits := [nid == id or nid == str(VegLibrary.FOREST_OF.get(id, "-")), pics[0].has(key), pics[1].has(key)]
 				var d := Vector2(tx, tz).distance_to(Vector2(p.x, p.z))
 				var bi := mini(int(d / 500.0), 10)
 				bins[bi][0] += 1
@@ -4607,3 +4614,132 @@ func lod_colour_check() -> void:
 		m.set_shader_parameter("cloud_shadow", keep_cloud[m])
 	VegLibrary.set_ahead(keep_ahead)
 	md.streaming = true
+
+
+## (12 Dec 2026) Pictures with the driving camera for the landscape round (--mtonly=landscape_shots,
+## in a window). LS_DIR: folder; LS_SPOTS: "name@x,z@D[@hour]" separated by ";": the truck on the
+## road spot about D metres from the world point (x, z) whose heading points most nearly at it.
+func landscape_shots() -> void:
+	var dir := OS.get_environment("LS_DIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	GraphicsSettings.persist = false
+	GraphicsSettings.apply_preset("balanced")
+	for spec in OS.get_environment("LS_SPOTS").split(";", false):
+		var parts := spec.split("@")
+		var xy := parts[1].split(",")
+		var tgt := MasterSectorDefinition.to_local(Vector2(float(xy[0]), float(xy[1])))
+		var want := float(parts[2])
+		wd.tod.hour = float(parts[3]) if parts.size() > 3 else 11.0
+		wd.tod.apply()
+		var best := INF
+		var bxf := Transform3D()
+		for road: RoadPath in reg.roads:
+			var s := 0.0
+			while s < road.length:
+				var f := road.frame_at(s)
+				var p := Vector2(f.origin.x, f.origin.z)
+				var to := tgt - p
+				var d := to.length()
+				if absf(d - want) < want * 0.35:
+					for sd: int in [1, -1]:
+						var h := Vector2(f.basis.z.x, f.basis.z.z) * sd
+						var ang := absf(h.angle_to(to))
+						if ang >= 0.5:
+							continue
+						# the target in sight from the cab: the ground between below the line from
+						# the eye (3.5 m up) to the target (its ground or water + 2 m)
+						var o := MasterSectorDefinition.ORIGIN
+						var ty := maxf(reg.model.height(tgt.x + o.x, tgt.y + o.y), reg.model.water_level(tgt.x + o.x, tgt.y + o.y)) + 2.0
+						var ey := f.origin.y + 3.5
+						var blocked := 0
+						for k in range(1, 24):
+							var t := k / 24.0
+							var q := p + to * t
+							if reg.model.height(q.x + o.x, q.y + o.y) > lerpf(ey, ty, t):
+								blocked += 1
+						var cost := ang * 3.0 + absf(d - want) / want + blocked * 0.5 - clampf((ey - ty) / 300.0, 0.0, 1.0)
+						if cost < best:
+							best = cost
+							bxf = road.frame_at(s, road.profile.paved_half_width() * 0.4 * sd, sd)
+				s += 40.0
+		if best == INF:
+			info("landscape shot %s: no road spot" % parts[0])
+			continue
+		bxf.origin.y += 0.6
+		place(bxf)
+		md.streaming = true
+		reg.stream_now(bxf.origin, MasterSectorRegion.LOAD_RADIUS)
+		reg.horizon.finish_all(bxf.origin)
+		await _seconds(2.0)
+		reg.veg_stream.update(bxf.origin, true)
+		await _seconds(1.5)
+		main.camera.current = true
+		var m := MasterSectorDefinition.to_master(bxf.origin)
+		var tl := wd.tod.terrain_light
+		if tl != null:
+			info("terrain light: heights %s (%.0f ms), last sweep %.0f ms, light at the camera %.2f: %s" % [tl.heights_ready, tl.heights_ms, tl.last_ms, tl.cam_lit, tl.debug_at(get_viewport().get_camera_3d().global_position)])
+		info("landscape shot %s at (%.0f, %.0f), %.0f m from the point" % [parts[0], m.x, m.y, Vector2(bxf.origin.x, bxf.origin.z).distance_to(tgt)])
+		await shot(dir, parts[0] + ".jpg")
+		var flags := parts[4] if parts.size() > 4 else ""
+		if "nubes" in flags and tl != null:
+			# the clouds' shadows move with the wind: the same views (the driving camera and from
+			# 150 m over the truck) with the clouds 60 s of wind further on (~620 m; the clock of
+			# the clouds is moved on, rendering 60 s here would take many minutes)
+			var e1 := MasterSectorDefinition.to_master(bxf.origin)
+			var tg1 := tgt + MasterSectorDefinition.ORIGIN
+			var ty1 := maxf(reg.model.height(tg1.x, tg1.y), reg.model.water_level(tg1.x, tg1.y))
+			await _cam_shot(dir, parts[0] + "_alto_0s.jpg", e1, bxf.origin.y + 150.0, tg1, ty1)
+			tl.cloud_time += 60.0
+			main.camera.current = true
+			await _seconds(0.5)
+			await shot(dir, parts[0] + "_60s.jpg")
+			await _cam_shot(dir, parts[0] + "_alto_60s.jpg", e1, bxf.origin.y + 150.0, tg1, ty1)
+		if "alto" in flags:
+			# the same way from 60 m over the truck (the far water and the valley seen whole)
+			var e2 := MasterSectorDefinition.to_master(bxf.origin)
+			var tg := tgt + MasterSectorDefinition.ORIGIN
+			var ty := maxf(reg.model.height(tg.x, tg.y), reg.model.water_level(tg.x, tg.y))
+			await _cam_shot(dir, parts[0] + "_alto.jpg", e2, bxf.origin.y + 60.0, tg, ty)
+
+
+## (12 Dec 2026) Full tree models only beside the road: in every loaded sector, each tree within
+## MasterVegetation.ROADSIDE_FULL m of a road is its roadside species (full model and lighter copy
+## at the usual distances), each tree further away its forest variant (lighter copy and picture
+## sooner), the variants' bands are shorter and their far pictures the same; and the forests keep
+## their far pictures to the same distance.
+func test_tree_priority() -> void:
+	var near := 0
+	var far := 0
+	var wrong := 0
+	var worst := ""
+	for s in reg.veg_stream.sectors:
+		var v: VegSector = reg.veg_stream.sectors[s]
+		var ter := v.terrain
+		if ter == null:
+			continue
+		for id: String in VegLibrary.PINES + VegLibrary.LEAFY + VegLibrary.FOREST_OF.values():
+			var buf: PackedFloat32Array = v.xf.get(id, PackedFloat32Array())
+			var forest: bool = VegLibrary.SPECIES[id].has("base")
+			for o in range(0, buf.size(), 12):
+				var d := ter.distance_to_road(buf[o + 3], buf[o + 11])
+				if forest:
+					far += 1
+				else:
+					near += 1
+				# (half a metre of slack: the distance is read from the terrain's grid)
+				if (forest and d < MasterVegetation.ROADSIDE_FULL - 0.5) or (not forest and d > MasterVegetation.ROADSIDE_FULL + 0.5):
+					wrong += 1
+					worst = "%s at %.1f m" % [id, d]
+	var bands_ok := true
+	for base: String in VegLibrary.FOREST_OF:
+		var fid: String = VegLibrary.FOREST_OF[base]
+		var b: Array = VegLibrary.SPECIES[base]["bands"]
+		var f: Array = VegLibrary.SPECIES[fid]["bands"]
+		if not (float(f[0]) < float(b[0]) and float(f[1]) < float(b[1]) and is_equal_approx(float(f[2]), float(b[2]))):
+			bands_ok = false
+		if VegLibrary.impostor_rect.get(fid, []) != VegLibrary.impostor_rect.get(base, []) or VegLibrary.SPECIES[fid]["h"] != VegLibrary.SPECIES[base]["h"]:
+			bands_ok = false
+	info("tree priority: %d trees beside the roads (full models), %d in the forests behind (light variants: %.0f %%)" % [near, far, 100.0 * far / maxf(near + far, 1.0)])
+	check("tree priority: full models beside the road (within %.0f m), the forests behind as light variants (lighter copy and picture sooner, same picture and size, pictures to the same distance)" % MasterVegetation.ROADSIDE_FULL,
+		near > 100 and far > near and wrong == 0 and bands_ok,
+		"beside %d, behind %d, misplaced %d (%s), bands %s" % [near, far, wrong, worst, bands_ok])

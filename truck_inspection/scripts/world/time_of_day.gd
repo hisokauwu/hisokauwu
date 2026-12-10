@@ -32,6 +32,12 @@ var region: WorldRegion
 var _accum := 0.0
 static var _cloud_tex: NoiseTexture2D
 var _base_energy := 1.5
+## (12 Dec 2026) the sun's (or moon's) energy before the shadow at the camera (TerrainLight dims
+## the light by it every frame), the clouds' shadow strength and the mountains' shadow strength
+var sun_energy := 0.0
+var cloud_amount := 0.0
+var land_strength := 0.0
+var terrain_light: TerrainLight
 var _base_ambient := 0.9
 
 
@@ -63,12 +69,16 @@ func cloud_materials() -> Array:
 	if region == null or region.mats == null:
 		return out
 	out.append(region.mats.terrain)
+	out.append(region.mats.water)
+	if region is MasterSectorRegion and (region as MasterSectorRegion).horizon != null:
+		out.append((region as MasterSectorRegion).horizon.terrain_mat)
 	out.append_array(region.mats.road_materials.values())
 	out.append_array(VegLibrary.materials)
 	return out
 
 
 func _cloud_shadows(amount: float) -> void:
+	cloud_amount = amount
 	var tex := cloud_texture()
 	for m in cloud_materials():
 		var sm := m as ShaderMaterial
@@ -93,6 +103,12 @@ func setup(p_sun: DirectionalLight3D, p_env: Environment, p_region: WorldRegion)
 			sky = null
 	_base_energy = sun.light_energy
 	_base_ambient = env.ambient_light_energy
+	# (12 Dec 2026) the mountains' shadows and the clouds' at the camera (TerrainLight)
+	if region is MasterSectorRegion and (region.def as MasterSectorDefinition) != null:
+		terrain_light = TerrainLight.new()
+		terrain_light.name = "TerrainLight"
+		add_child(terrain_light)
+		terrain_light.setup((region.def as MasterSectorDefinition).model, self)
 	hour = region.def.start_hour
 	env.fog_enabled = true
 	env.fog_density = region.def.fog_density
@@ -159,6 +175,7 @@ func _apply(with_sky: bool) -> void:
 		var low := 1.0 - smoothstep(0.0, 8.0, elev)
 		sun.light_color = Color(1.0, 0.98, 0.94).lerp(SUN_GOLD, golden).lerp(SUN_LOW, golden * low * 0.85)
 		sun.shadow_enabled = elev > 2.0 and GraphicsSettings.shadows_on()
+		land_strength = smoothstep(0.5, 4.0, elev)
 	else:
 		# moon: opposite side, dim and blue, with soft shadows. The sun has faded to 0 at -3
 		# degrees and the moon fades in from 0 there, so the light never jumps when it changes side.
@@ -166,6 +183,10 @@ func _apply(with_sky: bool) -> void:
 		sun.light_energy = MOON_ENERGY * smoothstep(-3.0, -14.0, elev)
 		sun.light_color = MOON_COLOR
 		sun.shadow_enabled = sun.light_energy > 0.03 and GraphicsSettings.shadows_on()
+		land_strength = smoothstep(-6.0, -14.0, elev) * 0.8
+	sun_energy = sun.light_energy
+	if terrain_light != null:
+		sun.light_energy = sun_energy * terrain_light.cam_lit
 	# (10 Dec 2026) the simulated tree shadows beyond the shadow map follow the sun (none by night)
 	if sun.is_inside_tree():
 		VegLibrary.set_sun(-sun.global_transform.basis.z, smoothstep(2.0, 12.0, elev) if elev > -3.0 else 0.0)

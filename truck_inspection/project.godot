@@ -38,3 +38,26 @@ environment/defaults/default_clear_color=Color(0.42, 0.44, 0.47, 1)
 3d/physics_engine="Jolt Physics"
 common/physics_ticks_per_second=60
 common/max_physics_steps_per_frame=4
+
+[shader_globals]
+
+land_mix={
+"type": "float",
+"value": 1.0
+}
+land_on={
+"type": "float",
+"value": 0.0
+}
+land_light_dir={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+land_cam_lit={
+"type": "float",
+"value": 1.0
+}
+cloud_time={
+"type": "float",
+"value": 0.0
+}

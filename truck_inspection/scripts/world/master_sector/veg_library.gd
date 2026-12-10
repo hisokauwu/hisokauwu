@@ -33,6 +33,16 @@ const SPECIES := {
 	"elm_a": {"kind": "leafy", "h": [16.0, 23.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.014},
 	"elm_b": {"kind": "leafy", "h": [14.0, 21.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.014},
 	"elm_c": {"kind": "leafy", "h": [9.0, 15.0], "bands": [40.0, 110.0, 2400.0], "trunk": 0.016},
+	# (12 Dec 2026) the same trees standing away from the road (the forests behind the roadside):
+	# full models only by the road. TREE_PRIORITY explains; MasterVegetation picks the variant by
+	# the tree's distance from the road (ROADSIDE_FULL). Same models, same far pictures, same
+	# heights; only the distances at which they change to the lighter copy and to the picture.
+	"pine_a_f": {"kind": "pine", "h": [13.0, 22.0], "bands": [30.0, 120.0, 2400.0], "trunk": 0.018, "base": "pine_a"},
+	"pine_b_f": {"kind": "pine", "h": [12.0, 21.0], "bands": [30.0, 120.0, 2400.0], "trunk": 0.018, "base": "pine_b"},
+	"pine_c_f": {"kind": "pine", "h": [11.0, 19.0], "bands": [30.0, 120.0, 2400.0], "trunk": 0.018, "base": "pine_c"},
+	"elm_a_f": {"kind": "leafy", "h": [16.0, 23.0], "bands": [20.0, 70.0, 2400.0], "trunk": 0.014, "base": "elm_a"},
+	"elm_b_f": {"kind": "leafy", "h": [14.0, 21.0], "bands": [20.0, 70.0, 2400.0], "trunk": 0.014, "base": "elm_b"},
+	"elm_c_f": {"kind": "leafy", "h": [9.0, 15.0], "bands": [20.0, 70.0, 2400.0], "trunk": 0.016, "base": "elm_c"},
 	"yellow_plant": {"kind": "plant", "h": [1.0, 2.0], "bands": [45.0, 120.0, 0.0], "trunk": 0.0},
 	"small_plant": {"kind": "plant", "h": [0.6, 1.3], "bands": [40.0, 100.0, 0.0], "trunk": 0.0},
 	# grass clumps: the user's grama pack (grass.glb, 8 Dec 2026): a tuft, a small autumn tuft and
@@ -77,6 +87,16 @@ const SATURATION := {"pine": 0.95, "leafy": 0.9, "bush": 0.92, "plant": 1.0, "gr
 ## than the pines. Now a rich green: hue 101°, saturation 0.55, brightness 0.34, lighter than
 ## the deep pines (0.30), as broadleaf crowns are next to spruce.)
 const LEAF_TINT := {"pine": Color(0.58, 0.74, 0.85), "leafy": Color(0.85, 1.07, 0.9), "bush": Color(0.64, 0.78, 0.72)}
+## (12 Dec 2026, "full detail only beside the road") Tree priority: the trees that stand within
+## MasterVegetation.ROADSIDE_FULL m of a road (the first trees on both sides, the start of the
+## roadside rows) keep their full model to 90 m (pines) / 40 m (elms) and the lighter copy to
+## 200 / 110 m. The trees further from the road (the forests behind) are their "_f" variants:
+## model only to 30 / 20 m (in practice never, the truck being on the road), lighter copy to
+## 120 / 70 m, then the far picture, which keeps the forest green and whole to 2.4 km as before.
+## The forest's coverage and visibility distance do not change; the many trees deep in the
+## forest no longer draw the heavy models (elm: 7 000-42 000 triangles, its lighter copy
+## 1 000-5 800) where a picture (two triangles) looks the same from the road.
+const FOREST_OF := {"pine_a": "pine_a_f", "pine_b": "pine_b_f", "pine_c": "pine_c_f", "elm_a": "elm_a_f", "elm_b": "elm_b_f", "elm_c": "elm_c_f"}
 const PINES := ["pine_a", "pine_b", "pine_c"]
 const LEAFY := ["elm_a", "elm_b", "elm_c"]
 const BUSHES := ["yellow_plant", "small_plant"] ## (the bush of the old pack is gone: hedges and undergrowth of the plants pack)
@@ -156,7 +176,7 @@ static func load_all() -> void:
 		var kind: String = SPECIES[id]["kind"]
 		var crown := CROWN_LIGHT if kind in ["pine", "leafy", "bush"] else (GRASS_CARD_LIGHT if kind == "grass" else 0.0)
 		for lod in 2:
-			var src := load(DIR + "%s_lod%d.res" % [id, lod]) as ArrayMesh
+			var src := load(DIR + "%s_lod%d.res" % [base_of(id), lod]) as ArrayMesh
 			var b0 := 0.0 if lod == 0 else float(bb[0])
 			var b1 := float(bb[lod])
 			if src == null or b1 <= b0:
@@ -173,13 +193,13 @@ static func load_all() -> void:
 				ahead_materials.append_array(materials.slice(m0))
 		# the shadow level (not for the grass, which casts none): the lighter copy from the truck
 		# out to shadow_reach, with the same wind, so the shadows sway with the plants
-		var light := load(DIR + "%s_lod1.res" % id) as ArrayMesh
+		var light := load(DIR + "%s_lod1.res" % base_of(id)) as ArrayMesh
 		if kind != "grass" and light != null:
 			var n0 := materials.size()
 			lods.append(_with_band(light, Vector2(0.0, shadow_reach), Vector2(0.0, fade_width(shadow_reach)), cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
 			shadow_materials.append_array(materials.slice(n0))
 		meshes[id] = lods
-		var imp: Dictionary = info.get(id, {}).get("impostor", {})
+		var imp: Dictionary = info.get(base_of(id), {}).get("impostor", {})
 		if not imp.is_empty():
 			var uv: Array = imp["uv"]
 			impostor_rect[id] = [Color(uv[0], uv[1], uv[2], uv[3]), float(imp["width"]), float(imp["height"])]
@@ -329,6 +349,11 @@ static func band_keep(d: float, b: Vector2, f: Vector2) -> float:
 		k_in = clampf((d - (b.x - 0.5 * f.x)) / f.x, 0.0, 1.0) if f.x > 0.0 else (1.0 if d >= b.x else 0.0)
 	var k_out := clampf(((b.y + 0.5 * f.y) - d) / f.y, 0.0, 1.0) if f.y > 0.0 else (1.0 if d < b.y else 0.0)
 	return minf(k_in, k_out)
+
+
+## The model a species draws (a forest variant draws its roadside species' files).
+static func base_of(id: String) -> String:
+	return str(SPECIES[id].get("base", id))
 
 
 ## The band ends of a species with the tree-distance setting applied (only the trees: pines and
