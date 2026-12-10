@@ -20,7 +20,7 @@ uniform float cloud_shadow = 0.0; // how dark the shade of a cloud is (0 = none;
 uniform sampler2D land_sun_a : filter_linear, repeat_disable;
 uniform sampler2D land_sun_b : filter_linear, repeat_disable;
 uniform sampler2D land_ao : filter_linear, repeat_disable;
-global uniform float land_mix; // (these five are global shader uniforms, project.godot [shader_globals]: TerrainLight sets each once a frame for every material, instead of a material update for each)
+global uniform float land_mix; // (these five are global shader uniforms, registered at run time by TerrainLight.register_globals: it sets each once a frame for every material, instead of a material update for each)
 global uniform float land_on; // the mountains' shadows shown (TerrainLight; 0 until its map is ready, and at night)
 global uniform vec3 land_light_dir; // towards the sun (or the moon)
 uniform vec2 land_map_origin = vec2(21184.0, 19008.0); // world position of scene (0, 0)

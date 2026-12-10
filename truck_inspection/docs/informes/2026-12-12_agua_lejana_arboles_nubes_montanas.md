@@ -108,9 +108,9 @@ Bosque medido en el mismo punto antes y después (cámara de conducción, sombra
 | CPU de render | 3,2 ms | 3,7 ms | 2,9 ms | 3,1 ms |
 
 - Hay algunas llamadas de dibujo más porque las variantes del bosque son mallas aparte.
-- Una primera versión subía la CPU de render a ~7,6 ms porque actualizaba varios parámetros en todos los materiales en cada fotograma. Lo cambié a parámetros globales de shader (`project.godot`, `[shader_globals]`) y volvió a ~3 ms.
+- Una primera versión subía la CPU de render a ~7,6 ms porque actualizaba varios parámetros en todos los materiales en cada fotograma. Lo cambié a parámetros globales de shader, que se registran desde el código al arrancar (`TerrainLight.register_globals`, sin tocar `project.godot`). Con eso volvió a ~3 ms.
 - Coste nuevo de las sombras de montaña:
-  - alturas al empezar: ~3,3 s en PC, en un hilo aparte (en el móvil será más);
+  - alturas al empezar: entre 3 y 73 s en PC según lo ocupado que esté el procesador cargando sectores, en un hilo aparte, sin parar el juego. Hasta que terminan no hay sombras de montaña, pero sí sombras de nubes. En el móvil puede tardar más;
   - cada mapa de sombras: 130–350 ms, también en un hilo aparte;
   - en el hilo principal solo se lee un punto del mapa por fotograma.
 - El "gpu_ms" de estas pruebas no sirve (render por software), así que no lo uso para sacar conclusiones.
@@ -132,4 +132,4 @@ Camión e interior, física, tamaño y trazado del mapa, carreteras, ciudades, p
   - `scripts/world/{time_of_day.gd, world_materials.gd}`
   - `scripts/world/master_sector/{master_horizon.gd, master_vegetation.gd, veg_library.gd}`
   - `scripts/world/swiss_world_test.gd`
-  - `project.godot` (solo parámetros globales de shader)
+- `project.godot` no se toca. La comprobación de CI lo impide; el primer intento de CI falló por eso y lo corregí.

@@ -43,6 +43,7 @@ var _walls := {}
 
 
 func _init() -> void:
+	TerrainLight.register_globals() # (the cloud and mountain light uniforms, before the shaders)
 	grain = _noise(256, FastNoiseLite.TYPE_CELLULAR, 0.09, 3, false, 101)
 	grain_normal = _noise(256, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.06, 4, true, 102, 5.0)
 	macro = _noise(256, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.012, 4, false, 103)

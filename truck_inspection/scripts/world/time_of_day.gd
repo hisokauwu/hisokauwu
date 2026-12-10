@@ -90,6 +90,7 @@ func _cloud_shadows(amount: float) -> void:
 
 
 func setup(p_sun: DirectionalLight3D, p_env: Environment, p_region: WorldRegion) -> void:
+	TerrainLight.register_globals()
 	sun = p_sun
 	env = p_env
 	region = p_region
