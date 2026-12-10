@@ -162,7 +162,9 @@ Pruebas hechas en la máquina de pruebas:
 
 - mi cambio en ese código solo quita trabajo (los matojos).
 
-El CI vuelve a pasar la prueba completa antes de crear el APK. Abajo pongo si pasó.
+**En el CI (run 48618315847) pasaron todas**: drivetest, worldtest completo (incluida esa prueba de tiempo), la comprobación de que el juego original no cambió y la verificación del APK.
+
+APK: https://github.com/hisokauwu/hisokauwu/actions/runs/48618315847/artifacts/16440121286
 
 ## 8. Lo que no cambió
 
