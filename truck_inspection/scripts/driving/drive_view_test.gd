@@ -393,6 +393,32 @@ func test_every_control() -> void:
 	await _tap_el("camera")
 	check("camera button changes the view", cam.mode != m0, cam.mode_name())
 	cam.set_mode(DrivingCamera.Mode.CHASE)
+	# (11 Dec 2026) the camera changes from the right side only: its button (the only control
+	# with the camera action) is on the right half, and a drag on empty screen on the left half
+	# does not swing the camera (one on the right half does)
+	var vw := get_viewport().get_visible_rect().size.x
+	var cr: Rect2 = ctl.element_rect("camera")
+	var yl := cam.look_yaw
+	var pl := Vector2(vw * 0.3, 420.0)
+	_touch(5, pl, true)
+	for i in 6:
+		_drag(5, pl + Vector2(25.0 * (i + 1), 0.0), Vector2(25.0, 0.0))
+		await get_tree().process_frame
+	_touch(5, pl + Vector2(150.0, 0.0), false)
+	var left_drag := absf(cam.look_yaw - yl)
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	var yr := cam.look_yaw
+	var pr := Vector2(vw * 0.62, 420.0)
+	_touch(5, pr, true)
+	for i in 6:
+		_drag(5, pr + Vector2(25.0 * (i + 1), 0.0), Vector2(25.0, 0.0))
+		await get_tree().process_frame
+	_touch(5, pr + Vector2(150.0, 0.0), false)
+	var right_drag := absf(cam.look_yaw - yr)
+	cam.set_mode(DrivingCamera.Mode.CHASE)
+	check("camera changes from the right side only: its button on the right, a drag on the left half leaves the camera, on the right it swings it",
+		cr.get_center().x > vw * 0.5 and left_drag < 0.01 and right_drag > 0.1,
+		"button at x %.0f of %.0f; drag left %.2f, right %.2f rad" % [cr.get_center().x, vw, left_drag, right_drag])
 	# screenshot
 	main.last_screenshot = ""
 	await _tap_el("photo")

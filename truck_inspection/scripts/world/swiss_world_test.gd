@@ -98,6 +98,7 @@ func checks_master() -> void:
 	test_sunset_and_moon()
 	test_vegetation()
 	test_bridge_vegetation()
+	test_bridge_water()
 	await test_vegetation_lod()
 	await test_horizon()
 	test_roadside_rows()
@@ -1042,10 +1043,17 @@ func test_vegetation_lod() -> void:
 		var d := 0.0
 		var lag_s := 0.0
 		while d < 500.0:
+			# (11 Dec 2026) each frame at least as long as a real 60 FPS frame (16.7 ms): headless
+			# frames took ~2 ms, so the truck covered 500 m in about a second of real time (several
+			# times 144 km/h) and the worker thread was judged against a speed no frame rate gives
+			var f0 := Time.get_ticks_usec()
 			d += v / 60.0
 			p = tp + dir * d
 			vs.update(Vector3(p.x, truck.global_position.y, p.y))
 			await get_tree().process_frame
+			var spent := Time.get_ticks_usec() - f0
+			if spent < 16667:
+				OS.delay_usec(16667 - spent)
 			lag_s = maxf(lag_s, p.distance_to(vs.ring_p))
 		lag = maxf(lag, lag_s)
 		parts.append("%.0f km/h: %d rebuilds, rings at most %.1f m behind" % [kmh, int(vs.stats["rebuilds"]) - r0, lag_s])
@@ -3969,9 +3977,215 @@ func test_roadside_rows() -> void:
 	var planted := 0
 	for b: Array in bins:
 		planted += int(b[0])
-	check("rows: four trees across each roadside along the road ahead, each at its level to 4.5 km+, the same size at every level",
+	check("rows: %d trees across each roadside along the road ahead, each at its level to 4.5 km+, the same size at every level" % MasterVegetation.ROW_TREES,
 		planted > 100 and float(res["farthest"]) >= 4500.0 and int(res["missing_at_level"]) == 0 and int(res["size_mismatch"]) == 0,
 		"%d row trees ahead; %s" % [planted, res])
+
+
+## (11 Dec 2026) Every bridge of the map: its length, the lowest water distance under its deck
+## (the model's water_sdf: < 0 in the water), the water's level and the ground there, the deck's
+## height over the lowest ground. --mtonly=bridge_survey (headless).
+func bridge_survey() -> void:
+	var rows := []
+	for road: RoadPath in reg.roads:
+		for rg in RoadBuilder.bridge_ranges(road):
+			var min_sdf := INF
+			var at := Vector2.ZERO
+			var low := INF
+			var deck := 0.0
+			for i in range(rg.x, rg.y + 1):
+				var q := road.row_pos[i]
+				var m := Vector2(q.x, q.z) + MasterSectorDefinition.ORIGIN
+				var sd := reg.model.water_sdf(m.x, m.y)
+				var g := sdef.natural_height(q.x, q.z)
+				if sd < min_sdf:
+					min_sdf = sd
+					at = m
+				if g < low:
+					low = g
+					deck = q.y
+			var lvl := reg.model.water_level(at.x, at.y)
+			rows.append({"road": road.id, "s": snappedf(road.row_s[rg.x], 1.0), "len": snappedf(road.row_s[rg.y] - road.row_s[rg.x], 1.0),
+				"min_sdf": snappedf(min_sdf, 0.1), "level": snappedf(lvl, 0.1), "ground_low": snappedf(low, 0.1), "deck_over_low": snappedf(deck - low, 0.1)})
+	for r in rows:
+		info("bridge %s" % r)
+	info("bridges: %d" % rows.size())
+
+
+## (11 Dec 2026) The owner's water model under every bridge over water: of all the map's bridges,
+## each one whose deck crosses the model's water gets one patch of the wave mesh, at the water's
+## level, under the deck, along the river; none lies over dry ground lower than the water or over a
+## road, and the sectors build it. --mtonly=test_bridge_water (also in the full run).
+func test_bridge_water() -> void:
+	var all := BridgeWater.survey(reg)
+	var wet: Array = reg.bridge_waters
+	var o := MasterSectorDefinition.ORIGIN
+	var bad_level := 0
+	var bad_deck := 0
+	var bad_land := 0
+	var bad_road := 0
+	var bad_gap := 0
+	var built := 0
+	var lines := []
+	md.streaming = false
+	for b: Dictionary in wet:
+		var c: Vector2 = b["centre"]
+		var lvl: float = b["level"]
+		var dir: Vector2 = b["dir"]
+		var n := Vector2(-dir.y, dir.x)
+		if absf(reg.model.water_level(c.x + o.x, c.y + o.y) - lvl) > 0.5:
+			bad_level += 1
+		if float(b["deck_low"]) - lvl < 4.0:
+			bad_deck += 1
+		reg.stream_now(Vector3(c.x, lvl, c.y), 300.0)
+		var land := 0
+		var road_hits := 0
+		var gaps := 0
+		var hw: float = b["half_w"]
+		var hl: float = b["half_l"]
+		# the patch's water lies only within the model's water edge (+ BridgeWater.EDGE): a 41 x 41
+		# grid over it, each point it covers is checked against the model and the ground
+		for i in 41:
+			for j in 41:
+				var p: Vector2 = BridgeWater.patch_point(b, i / 40.0, j / 40.0)
+				if not BridgeWater.covers(b, reg.model, p):
+					continue
+				var sd := reg.model.water_sdf(p.x + o.x, p.y + o.y)
+				if sd > BridgeWater.EDGE + 0.01:
+					land += 1
+		# no gap: every point of the deck's line over the water has the patch under it
+		var rd0: RoadPath = b["road"]
+		var rg: Vector2i = b["range"]
+		for i in range(rg.x, rg.y + 1):
+			var q: Vector3 = rd0.row_pos[i]
+			var m := Vector2(q.x, q.z)
+			if reg.model.water_sdf(m.x + o.x, m.y + o.y) < -1.0 and not BridgeWater.covers(b, reg.model, m):
+				gaps += 1
+		for rd: RoadPath in reg.roads:
+			for k in range(0, rd.row_pos.size(), 2):
+				var q: Vector3 = rd.row_pos[k]
+				var d := Vector2(q.x, q.z) - c
+				if absf(d.dot(n)) < hw and absf(d.dot(dir)) < hl and q.y < lvl + 2.0 and BridgeWater.covers(b, reg.model, Vector2(q.x, q.z)):
+					road_hits += 1
+		if land > 0:
+			bad_land += 1
+		if gaps > 0:
+			bad_gap += 1
+		if road_hits > 0:
+			bad_road += 1
+		var has := false
+		for tl: Dictionary in reg.tiles.values():
+			if tl.get("ready", false) and tl.get("node"):
+				for ch in (tl["node"] as Node3D).get_children():
+					if ch.name.begins_with("BridgeWater") and Vector2(ch.position.x, ch.position.z).distance_to(c) < 1.0:
+						has = true
+		if has:
+			built += 1
+		lines.append("%s s %.0f: river %.0f m wide, level %.1f, deck %.1f m over it, patch %.0f x %.0f m, %d dry points, %d gaps under the deck, %d road rows, built %s" % [
+			rd0.id, float(b["s0"]), 2.0 * (hw - BridgeWater.BANK), lvl, float(b["deck_low"]) - lvl, 2.0 * hw, 2.0 * hl, land, gaps, road_hits, has])
+	md.streaming = true
+	for l in lines:
+		info("bridge water: " + l)
+	check("water under the bridges: of the map's %d bridges, the %d that cross water each get the owner's wave model at the water's level, under the deck (>= 4 m), along the river, shaped to the river (over no dry ground, no gap under the deck), under no road, built by its sector" % [all.size(), wet.size()],
+		all.size() > 50 and wet.size() > 5 and bad_level == 0 and bad_deck == 0 and bad_land == 0 and bad_gap == 0 and bad_road == 0 and built == wet.size(),
+		"level %d, deck %d, over land %d, gaps %d, over a road %d, built %d of %d" % [bad_level, bad_deck, bad_land, bad_gap, bad_road, built, wet.size()])
+
+
+## Photos of every bridge over water, from beside the river (--mtonly=bridge_water_shots, in a
+## window; BW_DIR the folder; BW_OFF=1 hides the patches for the "before" photos).
+func bridge_water_shots() -> void:
+	var dir := OS.get_environment("BW_DIR")
+	var off := OS.get_environment("BW_OFF") == "1"
+	var o := MasterSectorDefinition.ORIGIN
+	var k := 0
+	for b: Dictionary in reg.bridge_waters:
+		k += 1
+		var c: Vector2 = b["centre"]
+		var lvl: float = b["level"]
+		var d: Vector2 = b["dir"]
+		var n := Vector2(-d.y, d.x)
+		for side in 2:
+			var eye: Vector2 = c + d * (75.0 if side == 0 else -75.0) + n * 25.0
+			md.streaming = false
+			reg.stream_now(Vector3(c.x, lvl, c.y), 1200.0)
+			if off:
+				for t in reg.tiles.values():
+					if t.get("node"):
+						for ch in (t["node"] as Node3D).get_children():
+							if ch.name.begins_with("BridgeWater"):
+								ch.visible = false
+			var gh := maxf(reg.ground(eye.x, eye.y), lvl) + 14.0
+			await _cam_shot(dir, "%02d_%s_%d.png" % [k, (b["road"] as RoadPath).id, side], eye + o, gh, c + o, lvl + 3.0)
+	md.streaming = true
+
+
+## (11 Dec 2026) Shadow photos at the start, 11:00, balanced: the driving camera, then a close look
+## at the roadside trees' shadows (real-time map), the middle distance (60-250 m, the simulated
+## shadows take over) and the far valley (to 2 km). --mtonly=shadow_shots, in a window; SH_DIR.
+func shadow_shots() -> void:
+	var dir := OS.get_environment("SH_DIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	GraphicsSettings.persist = false
+	GraphicsSettings.apply_preset("balanced")
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	# a stretch of the start's road with a row of trees on its right: the truck 40 m before it
+	var p0 := reg.spawn_xf.origin
+	var road: RoadPath = null
+	var best := 20.0
+	for rr: RoadPath in reg.roads:
+		if rr.rows() > 1 and absf(rr.nearest(p0).y) < best:
+			best = absf(rr.nearest(p0).y)
+			road = rr
+	var s0 := road.nearest(p0).x
+	var sdir := 1 if road.frame_at(s0).basis.z.dot(reg.spawn_xf.basis.z) >= 0.0 else -1
+	var jp := PackedVector2Array()
+	for j in reg.junctions:
+		var jo := (j["main"] as RoadPath).frame_at(j["s"]).origin
+		jp.append(Vector2(jo.x, jo.z))
+	var ap := _area_polys()
+	var s_row := s0 + sdir * 200.0
+	for k in 120:
+		var sk := s0 + sdir * (200.0 + 60.0 * k)
+		if sk < 0.0 or sk > road.length:
+			break
+		var c := road.frame_at(sk).origin
+		var n := MasterVegetation.roadside_rows(reg.roads, Rect2(Vector2(c.x, c.z) - Vector2(40, 40), Vector2(80, 80)), reg.model, MasterSectorDefinition.ORIGIN, jp, ap).size()
+		if n >= 14:
+			s_row = sk
+			break
+	if OS.get_environment("SH_S") != "":
+		s_row = float(OS.get_environment("SH_S"))
+	var xf := road.frame_at(s_row - sdir * 40.0, road.profile.paved_half_width() * 0.4 * sdir, sdir)
+	xf.origin.y += 0.6
+	info("shadow photos at %s s %.0f" % [road.id, s_row])
+	place(xf)
+	md.streaming = true
+	reg.stream_now(xf.origin, MasterSectorRegion.LOAD_RADIUS)
+	reg.horizon.finish_all(xf.origin)
+	await _seconds(2.0)
+	reg.veg_stream.update(xf.origin, true)
+	await _seconds(1.0)
+	main.camera.current = true
+	await shot(dir, "sombras_1_conduccion.jpg")
+	var o := xf.origin
+	var f := -get_viewport().get_camera_3d().global_basis.z # the way the driving camera looks
+	f.y = 0.0
+	f = f.normalized()
+	var r := Vector3(-f.z, 0.0, f.x)
+	var views := [
+		["sombras_2_cerca.jpg", o + f * 25.0 + r * 3.0, 9.0, o + f * 55.0 + r * 22.0, 0.0],
+		["sombras_3_media.jpg", o + r * 2.0, 7.0, o + f * 140.0 + r * 20.0, 0.0],
+		["sombras_4_lejos.jpg", o, 45.0, o + f * 900.0, 0.0],
+		["sombras_5_desde_arriba.jpg", o + f * 60.0 + r * 18.0, 70.0, o + f * 75.0 + r * 30.0, 0.0],
+	]
+	for v: Array in views:
+		if OS.get_environment("SH_NOSIM") == "1":
+			for mi in get_tree().root.find_children("TreeShadows_*", "MultiMeshInstance3D", true, false):
+				(mi as Node3D).visible = false
+		var e: Vector3 = v[1]
+		var l: Vector3 = v[3]
+		await _veg_cam(dir, v[0], Vector2(e.x, e.z), v[2], Vector2(l.x, l.z), v[4], 60.0)
 
 
 ## --mtonly=row_trees_check, in a window (env ROW_DIR for the pictures). At the start and after
@@ -4038,8 +4252,8 @@ func row_trees_check() -> void:
 		var cam: Camera3D = get_viewport().get_camera_3d()
 		var sc := _row_on_screen(road, s, sdir, xf.origin, cam)
 		info("rows, leg %d: first whole row ahead on screen: %s" % [leg, sc])
-		ok = ok and int(sc.get("left", 0)) == 4 and int(sc.get("right", 0)) == 4
-		check("rows (leg %d): four trees across each roadside, ahead to %.0f m, at every level, the same tree across the levels" % [leg, res["farthest"]], ok,
+		ok = ok and int(sc.get("left", 0)) == MasterVegetation.ROW_TREES and int(sc.get("right", 0)) == MasterVegetation.ROW_TREES
+		check("rows (leg %d): %d trees across each roadside, ahead to %.0f m, at every level, the same tree across the levels" % [leg, MasterVegetation.ROW_TREES, res["farthest"]], ok,
 			"bins (planted, models, sector pictures, horizon pictures) per 500 m %s; first row: %s" % [bins, sc])
 		all_ok = all_ok and ok
 	check("rows: as the truck drives on, rows keep coming in from 4.5 km+ ahead", ahead_far.size() == 3 and ahead_far.all(func(f: float) -> bool: return f >= 4500.0), str(ahead_far))
@@ -4201,7 +4415,7 @@ func _row_on_screen(road: RoadPath, s: float, sdir: int, p: Vector3, cam: Camera
 	for k in int(road.length / MasterVegetation.ROW_STEP):
 		var sk := (k + 0.5) * MasterVegetation.ROW_STEP
 		var along := (sk - s) * sdir
-		if along < 100.0 or along > 600.0:
+		if along < 150.0 or along > 600.0:
 			continue
 		var i := clampi(road.row_s.bsearch(sk), 0, road.rows() - 1)
 		var c3 := road.row_pos[i]

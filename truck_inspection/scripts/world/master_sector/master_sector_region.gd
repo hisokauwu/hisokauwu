@@ -47,6 +47,8 @@ var _junction_node := Node3D.new()
 var town_centres: Array = [] ## the map's places, for the zoning of the town plots
 var building_mat: ShaderMaterial
 var veg_stream: MasterVegetation ## the user's trees and plants (streamed with the sectors)
+var bridge_waters: Array = [] ## (11 Dec 2026) the bridges over water and their river patch (BridgeWater.crossings)
+var _wave_scene: PackedScene
 var horizon: MasterHorizon ## (10 Dec 2026) the far land and trees beyond the loaded sectors, to 10 km
 
 
@@ -71,8 +73,15 @@ func static_steps() -> Array:
 		["roads", _step_profiles],
 		["roads", _step_junctions],
 		["roads", _step_pieces],
+		["roads", _step_bridge_water],
 		["landmarks", _step_landmarks],
 	]
+
+
+## The bridges that cross a river or lake, and the patch of the owner's water model each gets.
+func _step_bridge_water() -> void:
+	bridge_waters = BridgeWater.crossings(self)
+	_wave_scene = load(BridgeWater.WAVE_SCENE) as PackedScene
 
 
 ## The shared world materials, with the ground switched to the alpine shader: IMAGE 1's colours
@@ -479,7 +488,7 @@ func _tile_jobs(s: Vector2i) -> Array:
 	for c0 in range(0, ter.mesh_count(), 5):
 		jobs.append(_timed.bind(s, "terrain", ter.build_meshes.bind(node, mats.terrain, c0, c0 + 5)))
 	jobs.append(_timed.bind(s, "water", func() -> void:
-		var wm := ter.water_mesh()
+		var wm := ter.water_mesh(bridge_waters)
 		if not wm.is_empty():
 			var wi := MeshInstance3D.new()
 			wi.name = "Water"
@@ -487,6 +496,13 @@ func _tile_jobs(s: Vector2i) -> Array:
 			wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wi.visibility_range_end = 3800.0
 			node.add_child(wi)))
+	var rect := ter.rect()
+	for b: Dictionary in bridge_waters:
+		if rect.has_point(b["centre"]) and _wave_scene:
+			jobs.append(_timed.bind(s, "water", func() -> void:
+				var patch: Node3D = BridgeWater.make_patch(b, _wave_scene, model)
+				node.add_child(patch)
+				BridgeWater.start(patch)))
 	for piece: RoadPiece in pieces.get(s, []):
 		var count := piece.rows()
 		var start := 0

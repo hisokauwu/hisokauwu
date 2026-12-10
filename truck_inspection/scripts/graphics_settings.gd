@@ -96,7 +96,12 @@ const DENSITY := {"low": [0.55, 0.3], "medium": [1.0, 0.6], "high": [1.0, 1.0]}
 ## pictures 15 % (to 2.76 km).
 const DISTANCE := {"short": Vector3(1.0, 0.8, 0.4), "medium": Vector3(1.0, 1.0, 0.65), "long": Vector3(1.0, 1.0, 1.0), "very_long": Vector3(1.3, 1.5, 1.15)}
 ## Shadows: [distance m, split, shadow map size, soft filter quality]
-const SHADOW := {"low": [35.0, 0.6, 1024, 0], "medium": [60.0, 0.33, 2048, 1], "high": [90.0, 0.25, 4096, 2]}
+## (11 Dec 2026, the owner: "the shadows are low resolution, pixelated, blocky, square") the fixed
+## setting keeps its 35 m reach (every tree within it is drawn a second time, into the map: the
+## reach is what costs on the phone) but its map is 4096 (was 1024: 16 times the texels, the first
+## split's from about 8 to 2 cm on the ground) with the soft filter (was hard, one tap: square
+## edges), split at half the reach. Beyond it the simulated shadows (tree_shadow.gdshader).
+const SHADOW := {"low": [35.0, 0.5, 4096, 2], "medium": [60.0, 0.33, 2048, 1], "high": [90.0, 0.25, 4096, 2]}
 const TEX_BIAS := {"low": 1.0, "medium": 0.5, "high": 0.0}
 const ANISO := {"off": Viewport.ANISOTROPY_DISABLED, "2x": Viewport.ANISOTROPY_2X, "4x": Viewport.ANISOTROPY_4X, "8x": Viewport.ANISOTROPY_8X, "16x": Viewport.ANISOTROPY_16X}
 

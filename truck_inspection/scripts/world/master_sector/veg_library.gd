@@ -204,6 +204,7 @@ static func load_all() -> void:
 	shadow_near_mat = ShaderMaterial.new()
 	shadow_near_mat.shader = sh
 	for m in [shadow_far_mat, shadow_near_mat]:
+		m.set_shader_parameter("atlas", impostor_mat.get_shader_parameter("atlas")) # (the trees' outlines)
 		materials.append(m)
 	_shadow_params()
 	shadow_quad = _plain_quad(shadow_far_mat)
@@ -270,7 +271,9 @@ static func _plain_quad(mat: Material) -> ArrayMesh:
 static func _shadow_params() -> void:
 	if shadow_far_mat == null:
 		return
-	var start := maxf(shadow_reach - 10.0, 20.0) # where the sun's shadow map ends
+	# (11 Dec 2026) from where the sun's shadow map starts to fade out (WorldDrive: the last
+	# quarter of its reach), so the two cross over instead of leaving a gap or doubling up
+	var start := maxf((shadow_reach - 10.0) * 0.75, 20.0)
 	shadow_far_mat.set_shader_parameter("band", Vector2(start, SIM_SHADOW_END))
 	shadow_far_mat.set_shader_parameter("thin_from", THIN_FROM * band_mul.z)
 	shadow_far_mat.set_shader_parameter("thin_span", THIN_SPAN * band_mul.z)

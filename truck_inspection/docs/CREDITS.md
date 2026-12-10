@@ -90,6 +90,12 @@ master map.
 The three building packs credited here before (2026-12-05) were removed from the project with the
 buildings on 2026-12-06.
 
+## Water model under the bridges (2026-12-11) – licence known
+
+| Asset | Author / source | Licence |
+|---|---|---|
+| "ocean wave" (`assets/water/ocean_wave/Wave.fbx`, its texture `woter.jpg`; supplied by the owner in agua.zip; the water under the 10 bridges that cross a river or lake) | Andrea Marziano, https://skfb.ly/6ZsGI | **CC BY 4.0** (http://creativecommons.org/licenses/by/4.0/) – credit required |
+
 ## Textures – licence NOT supplied
 
 | Set | Likely origin | Status |

@@ -1,9 +1,10 @@
 ## On-screen driving interface (Android first, mouse works too): neutral black / grey / silver /
 ## white controls around a clear centre.
-##   top left: pause, camera, screenshot; left panel (collapsible): horn, headlights, turn signals,
+##   top left: pause, screenshot; left panel (collapsible): horn, headlights, turn signals,
 ##   hazard; bottom left: steering (mode A: the wheel, or mode B: the ◀ ▶ buttons – only the chosen
 ##   one is shown), steering-mode switch;
-##   top right: reset truck, wipers (pending), seatbelt, menu; right: cruise control, hill-hold,
+##   top right: reset truck, wipers (pending), seatbelt, menu; right: camera view (11 Dec 2026:
+##   moved from the top left, the camera changes from the right side only), cruise control, hill-hold,
 ##   parking brake, engine start/stop; lower right, within reach of the right thumb: gear selector
 ##   (auto/manual, P R N D) with + / − beside it, the accelerator (upper position, right edge) and
 ##   the brake below the selector; bottom centre: instrument cluster.
@@ -36,6 +37,7 @@ var editing := false
 var steer_mode := "wheel" ## "wheel" (mode A) or "buttons" (mode B: ◀ ▶ only)
 var steer_sensitivity := 1.0 ## 0.5..1.5 (settings): steering responsiveness, not the steering angle
 var left_panel_open := true
+var _shield: Control
 
 ## state sources (set by driving_main)
 var truck: TruckVehicle
@@ -96,9 +98,14 @@ func _build() -> void:
 	var BC := Vector2(0.5, 1)
 	var L := Vector2(0, 0)
 	# top left
+	# (11 Dec 2026) the left half of the screen keeps its touches: a finger slipping off the wheel
+	# or the left panel no longer swings the camera (only the right half drags the view round)
+	var shield := LeftTouchShield.new()
+	shield.name = "LeftTouchShield"
+	add_child(shield)
+	_shield = shield
 	_button("pause", "Pause", "pause", TL, Vector2(32, 30), Vector2(58, 50))
-	_button("camera", "Camera view", "video", TL, Vector2(102, 30), Vector2(58, 50))
-	_button("photo", "Screenshot", "photo", TL, Vector2(172, 30), Vector2(58, 50))
+	_button("photo", "Screenshot", "photo", TL, Vector2(102, 30), Vector2(58, 50))
 	# left panel
 	var tab := _button("side_tab", "Panel tab", "chevron_left", L, Vector2(0, 244), Vector2(31, 81), "")
 	tab.pressed.connect(_toggle_left_panel)
@@ -122,6 +129,7 @@ func _build() -> void:
 	selector.cell_pressed.connect(func(c: String) -> void: action.emit("mode" if c == "mode" else "sel_" + c))
 	_button("shift_up", "Shift up (+)", "plus", BR, Vector2(-302, -360), Vector2(50, 46), "up")
 	_button("shift_down", "Shift down (−)", "minus", BR, Vector2(-302, -302), Vector2(50, 46), "down")
+	_button("camera", "Camera view", "video", TR, Vector2(-228, 151), Vector2(58, 48))
 	_button("cruise", "Cruise control", "cruise", TR, Vector2(-158, 151), Vector2(58, 48))
 	_button("hill", "Hill-hold", "hill", TR, Vector2(-88, 151), Vector2(58, 48))
 	_button("park", "Parking brake", "park", TR, Vector2(-130, 222), Vector2(72, 48))
@@ -211,15 +219,21 @@ func apply_layout() -> void:
 	var vp := _vp()
 	if vp.x <= 0.0:
 		return
+	# the camera button stays on the right half (a layout saved with it on the left is put back)
+	if layout.rect_for("camera", vp).get_center().x < vp.x * 0.5:
+		layout.reset("camera")
 	for id in elements:
 		var e: UiElement = elements[id]
 		var r := layout.rect_for(id, vp)
 		e.position = r.position
 		e.size = r.size
+	_shield.position = Vector2.ZERO
+	_shield.size = Vector2(vp.x * 0.5, vp.y)
 	_apply_visibility()
 
 
 func _apply_visibility() -> void:
+	_shield.visible = not editing
 	for id in LEFT_PANEL:
 		(elements[id] as UiElement).visible = left_panel_open or editing
 	wheel.visible = steer_mode == "wheel" or editing
@@ -297,9 +311,10 @@ func start_editing() -> void:
 
 
 func _end_editing(saved: bool) -> void:
+	editing = false
+	apply_layout()
 	if saved:
 		layout.save(_vp(), prefs())
-	editing = false
 	editor.queue_free()
 	editor = null
 	_apply_visibility()
@@ -369,3 +384,16 @@ func gear_text() -> String:
 		var g := d._shift_target if d.shifting else d.gear
 		return ("M" if d.manual else "A") + str(g)
 	return d.selector if d.selector != "D" else "N"
+
+
+## The left half of the screen, behind the controls: it takes the touches that fall on no control
+## there, so they never reach the camera (DrivingCamera drags the view with unhandled touches).
+class LeftTouchShield:
+	extends Control
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouseButton or event is InputEventMouseMotion:
+			accept_event()

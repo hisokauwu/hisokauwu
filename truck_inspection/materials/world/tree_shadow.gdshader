@@ -5,11 +5,22 @@
 // band.x (where the real shadow ends) to band.y (2 km), fading in and out, and through the haze.
 // The rows are the far pictures' own (MasterVegetation.build_far: 16 floats per tree; basis x.x =
 // the crown's width, y.y = the tree's height); the quad is made here from its UV.
-// blend_mul: the ground (road, grass) behind the ellipse is darkened, never painted over; the
-// trees, drawn before, hide the ellipse where they stand in front of it (depth test).
+// The ground (road, grass) behind is darkened by a (black at alpha a: ground × (1 - a)), never
+// painted over; the trees, drawn before, hide it where they stand in front of it (depth test).
+// (11 Dec 2026) blend_mix, not blend_mul: on the Mobile renderer the scene's colour buffer holds
+// half the colour, so blend_mul with white (no shadow) still halved the ground under the whole
+// quad: the "square patches" the owner saw.
+// (11 Dec 2026, the owner: "distant shadows must not look like square patches, pixelated blobs":
+// the ellipse is now the tree's own outline) Each shadow is the tree's far picture (the impostor
+// atlas, the same picture and mirroring as veg_impostor.gdshader) laid on the ground the way the
+// sun throws it: the picture turned to face the sun, every point of it at height y moved y × the
+// sun's run per metre away from the sun. So a pine throws a pointed shadow and a leafy tree a
+// round crown on a trunk, with the gaps between the branches, sharp at the foot and softer
+// towards the crown's end (a wider penumbra further from the caster: a lower mip level there).
 shader_type spatial;
-render_mode blend_mul, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, world_vertex_coords;
+render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, world_vertex_coords;
 
+uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 focus = vec3(0.0);
 uniform vec3 sun_dir = vec3(0.3, -0.8, 0.3); // the direction the sunlight travels (world)
 uniform float strength = 0.45; // darkness of a shadow in full sun (0: none)
@@ -21,13 +32,15 @@ uniform float veg_fog_density = 0.00012; // the scene's haze (VegLibrary.set_fog
 
 varying vec2 v_q;
 varying float v_k;
+varying vec4 v_rect; // the picture's rectangle in the atlas
+varying float v_flip;
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float w = MODEL_MATRIX[0].x;
 	float h = MODEL_MATRIX[1].y;
 	float d = distance(o.xz, focus.xz);
-	float k = smoothstep(band.x, band.x + 25.0, d) * (1.0 - smoothstep(band.y - 250.0, band.y, d));
+	float k = smoothstep(band.x, band.x + 18.0, d) * (1.0 - smoothstep(band.y - 250.0, band.y, d));
 	float rnd = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
 	if (rnd < 1.0 - thin_keep) {
 		k *= clamp((thin_from + thin_span - d) / thin_span, 0.0, 1.0);
@@ -39,16 +52,15 @@ void vertex() {
 	vec2 dir = ll > 0.0001 ? lh / ll : vec2(1.0, 0.0);
 	vec2 side = vec2(-dir.y, dir.x);
 	float per_m = min(ll / max(e, 0.04), 3.5); // ground run of the shadow per metre of height
-	// the ellipse: from the foot to past the crown's shadow
-	float reach = per_m * h * 0.85;
-	float along = 0.5 * (reach + w * 0.8);
-	float across = 0.5 * w * 0.8;
-	vec2 c = o.xz + dir * (along - w * 0.3);
-	vec2 q = UV * 2.0 - 1.0;
-	vec2 p = c + dir * q.y * along + side * q.x * across;
+	// the picture laid on the ground: across = its width, along = its height × the sun's run
+	float along = max(per_m * h, w * 0.35);
+	vec2 q = vec2(UV.x - 0.5, UV.y); // x -0.5…0.5 across, y 0 (the foot) … 1 (the top's shadow)
+	vec2 p = o.xz + side * q.x * w + dir * q.y * along;
 	// a little over the ground (slopes, verges): more for the long shadows
-	VERTEX = vec3(p.x, o.y + 0.35 + 0.06 * along, p.y);
+	VERTEX = vec3(p.x, o.y + 0.35 + 0.03 * along * q.y, p.y);
 	v_q = q;
+	v_rect = INSTANCE_CUSTOM;
+	v_flip = fract(rnd * 3.17) < 0.5 ? 1.0 : 0.0;
 	v_k = k * exp(-d * veg_fog_density);
 	if (k <= 0.0) {
 		VERTEX = o;
@@ -56,7 +68,14 @@ void vertex() {
 }
 
 void fragment() {
-	float r = length(v_q);
-	float a = (1.0 - smoothstep(0.35, 1.0, r)) * v_k * strength;
-	ALBEDO = vec3(1.0 - a);
+	vec2 uv = vec2(v_q.x + 0.5, 1.0 - v_q.y);
+	if (v_flip > 0.5) {
+		uv.x = 1.0 - uv.x; // mirrored as its picture
+	}
+	vec2 auv = v_rect.xy + uv * v_rect.zw;
+	// the penumbra: the further from the caster, the softer (a wider edge towards the crown's end)
+	float a = texture(atlas, auv).a;
+	a = smoothstep(0.08, 0.55 + 0.35 * v_q.y, a) * v_k * strength;
+	ALBEDO = vec3(0.0);
+	ALPHA = a;
 }

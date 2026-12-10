@@ -49,11 +49,13 @@ const JUNCTION_CLEAR := 35.0 ## only grass this close to a junction or a paved a
 ## (11 Dec 2026, the owner: "four trees horizontally on the left, four on the right", loaded from
 ## the far distance towards the truck) Along every road, every ROW_STEP m, a row of ROW_TREES trees
 ## runs straight out from each side of the road, across the roadside (ROW_GAP m apart, the first
-## ROW_MARGIN m beyond the road's verge): seen from the cab, four trees side by side on the left
-## and four on the right. The same rows (roadside_rows) are planted by the sectors (models and far
+## ROW_MARGIN m beyond the road's verge): seen from the cab, the trees side by side on the left
+## and on the right. The same rows (roadside_rows) are planted by the sectors (models and far
 ## pictures) and by the horizon (its pictures to 5 km), so a row is seen from the horizon in.
+## (11 Dec 2026, the owner: "increase the number of trees in each horizontal row, expand the rows
+## farther into the landscape") eight trees a row (was four): from 8.5 to 64.5 m beyond the verge.
 const ROW_STEP := 60.0
-const ROW_TREES := 4
+const ROW_TREES := 8
 const ROW_GAP := 8.0
 const ROW_MARGIN := TREE_CLEAR + 1.5 ## the first tree this far beyond the verge (road_dist counts from the verge + 0.5 m)
 const JUNCTION_SIGHT := 50.0 ## only grass this close to a junction's centre

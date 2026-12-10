@@ -282,13 +282,26 @@ func _tile_chunk(ci: int, cj: int, step: int, skirts: bool) -> MeshData:
 
 ## Water surface over the cells that lie under the water level (sea, rivers, the reservoir), on a
 ## 40 m grid (data; main thread turns it into a mesh).
-func water_mesh() -> MeshData:
+## (11 Dec 2026) skip: the bridge water patches (BridgeWater): a cell wholly inside one is left
+## to it (its flat water would show through the patch's waves, and over the banks).
+func water_mesh(skip: Array = []) -> MeshData:
 	var md := MeshData.new()
 	var st := 5
 	var cells := (n - 1) / st
 	var idx := {}
+	var near := []
+	for bw: Dictionary in skip:
+		var r := maxf(float(bw["half_w"]), float(bw["half_l"])) * 1.5
+		if rect().grow(r).has_point(bw["centre"]):
+			near.append(bw)
 	for b in cells:
 		for a in cells:
+			var inside := false
+			for bw: Dictionary in near:
+				if BridgeWater.holds_square(bw, Vector2(origin.x + a * st * spacing, origin.y + b * st * spacing), st * spacing):
+					inside = true
+			if inside:
+				continue
 			var wetc := false
 			for dj: int in [0, st]:
 				for di: int in [0, st]:
