@@ -126,4 +126,5 @@ Nota sincera sobre las pruebas:
 
 ## 8. APK
 
-APK_LINK
+- Prueba en GitHub (CI): **PASS** (run 48682302642, commit `80e2604`).
+- APK (arm64, debug): https://github.com/hisokauwu/hisokauwu/actions/runs/48682302642/artifacts/16473547365
