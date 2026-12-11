@@ -13,7 +13,14 @@
 // within it was a sudden brightness change while driving, the far levels never had it, and the
 // small leaf cards shimmered in it). The plants do cast their shadow on the ground. Self-shading comes from the height in the crown instead (lower and inner parts get
 // less sky light). Grass and plants (`tree_light` 0) take the sun's shadow like the ground.
+#ifdef FOLIAGE_SHADOW
+// (round 19) the shadow level's leaves (foliage_shadow.gdshader): only the leaf's outline is used,
+// read without anisotropic filtering (the sun sees most leaf cards edge-on: up to 16 texture reads
+// per shadow-map texel for the same outline)
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+#else
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
 uniform vec4 albedo_color : source_color = vec4(1.0);
 uniform bool has_tex = true;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;

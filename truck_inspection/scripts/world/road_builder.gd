@@ -331,47 +331,82 @@ static func bridge_ranges(road: RoadPath) -> Array[Vector2i]:
 
 
 func build_bridges(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> void:
+	for job in bridge_jobs(road, parent, terrain):
+		job.call()
+
+
+## (round 19) Rows of a bridge built in one job: a long viaduct is built in sections of this many
+## rows (a multiple of 4: the parapet's collision boxes keep their places), one job each, so the
+## sectors' builder spreads it over frames. Measured: the viaducts of the Swiss map are up to 3 211
+## rows (6.4 km); built at once they took 100-220 ms in one frame on the test machine (a stutter
+## while driving into a sector). The sections are the same geometry, cut at shared rows, and each
+## has its own box, so the renderer also leaves out the sections that are out of view.
+const BRIDGE_SECTION_ROWS := 160
+
+
+## The bridges of a road as jobs (Callables), each long bridge in sections of BRIDGE_SECTION_ROWS.
+func bridge_jobs(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> Array[Callable]:
+	var out: Array[Callable] = []
+	for rng in bridge_ranges(road):
+		var id: int = stats["bridges"]
+		stats["bridges"] += 1
+		var r := rng.x
+		var k := 0
+		while r < rng.y:
+			var r1 := mini(r + BRIDGE_SECTION_ROWS, rng.y)
+			out.append(_build_bridge_section.bind(road, parent, terrain, rng, Vector2i(r, r1), id, k))
+			r = r1
+			k += 1
+	return out
+
+
+## One section (rows sec.x..sec.y) of the bridge over rows rng: deck, parapets, the piers whose
+## place along the whole bridge falls in it, and the parapets' collision boxes.
+func _build_bridge_section(road: RoadPath, parent: Node3D, terrain: WorldTerrain, rng: Vector2i, sec: Vector2i, id: int, k: int) -> void:
 	var w := road.profile.paved_half_width()
 	# (outward offset from the paved edge, height) – New Jersey parapet, deck edge and underside
 	var profile := [Vector2(0.0, 0.0), Vector2(0.06, 0.3), Vector2(0.22, 0.86), Vector2(0.5, 0.86),
 		Vector2(0.5, -1.6), Vector2(-w, -1.6)]
-	for rng in bridge_ranges(road):
-		var md := MeshData.new()
-		for side: int in [-1, 1]:
-			_extrude(md, road, rng.x, rng.y, profile, side, w)
-		# piers every ~32 m (not too close to the ends)
-		var first_s := road.row_s[rng.x]
-		var last_s := road.row_s[rng.y]
-		var span := last_s - first_s
-		var piers := maxi(int(span / 32.0) - 1, 0)
-		for k in piers:
-			var s := first_s + span * float(k + 1) / (piers + 1)
-			var fr := road.frame_at(s)
-			var deck_bottom := fr.origin.y - 1.6
-			var cap := PropMeshes.box(Vector3(2 * w + 0.6, 1.0, 1.6), Vector3(0, -0.5, 0))
-			var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), Vector3(fr.origin.x, deck_bottom, fr.origin.z))
-			md.append(cap, xf)
-			for lx: float in [-w * 0.55, w * 0.55]:
-				var top := fr.origin + fr.basis.x * lx
-				var ground := terrain.height_at(top.x, top.z, true) - 2.0
-				var hgt := deck_bottom - 1.0 - ground
-				if hgt > 0.5:
-					md.append(PropMeshes.cylinder(0.85, hgt, 10, Color.WHITE, Vector3(top.x, ground, top.z), false))
-		var mi := MeshInstance3D.new()
-		mi.name = "%s_bridge_%d" % [road.id, stats["bridges"]]
-		mi.mesh = md.to_mesh(mats.concrete)
-		mi.visibility_range_end = ROAD_RANGE
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		parent.add_child(mi)
-		# parapet collision: boxes every 4 rows on both sides
-		var body := StaticBody3D.new()
-		body.name = "%s_bridge_barrier_%d" % [road.id, stats["bridges"]]
-		body.collision_layer = LAYER_BARRIER
-		body.collision_mask = 0
-		for side: int in [-1, 1]:
-			_barrier_boxes(body, road, rng.x, rng.y, side * (w + 0.25), 0.5, 0.9)
-		parent.add_child(body)
-		stats["bridges"] += 1
+	var md := MeshData.new()
+	for side: int in [-1, 1]:
+		_extrude(md, road, sec.x, sec.y, profile, side, w)
+	# piers every ~32 m over the whole bridge (not too close to the ends)
+	var first_s := road.row_s[rng.x]
+	var last_s := road.row_s[rng.y]
+	var span := last_s - first_s
+	var piers := maxi(int(span / 32.0) - 1, 0)
+	var s_lo := road.row_s[sec.x]
+	var s_hi := road.row_s[sec.y]
+	for p in piers:
+		var s := first_s + span * float(p + 1) / (piers + 1)
+		if s < s_lo or (s >= s_hi and sec.y != rng.y) or s > s_hi:
+			continue
+		var fr := road.frame_at(s)
+		var deck_bottom := fr.origin.y - 1.6
+		var cap := PropMeshes.box(Vector3(2 * w + 0.6, 1.0, 1.6), Vector3(0, -0.5, 0))
+		var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), Vector3(fr.origin.x, deck_bottom, fr.origin.z))
+		md.append(cap, xf)
+		for lx: float in [-w * 0.55, w * 0.55]:
+			var top := fr.origin + fr.basis.x * lx
+			var ground := terrain.height_at(top.x, top.z, true) - 2.0
+			var hgt := deck_bottom - 1.0 - ground
+			if hgt > 0.5:
+				md.append(PropMeshes.cylinder(0.85, hgt, 10, Color.WHITE, Vector3(top.x, ground, top.z), false))
+	var suffix := "%d" % id if k == 0 else "%d_%d" % [id, k]
+	var mi := MeshInstance3D.new()
+	mi.name = "%s_bridge_%s" % [road.id, suffix]
+	mi.mesh = md.to_mesh(mats.concrete)
+	mi.visibility_range_end = ROAD_RANGE
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(mi)
+	# parapet collision: boxes every 4 rows on both sides
+	var body := StaticBody3D.new()
+	body.name = "%s_bridge_barrier_%s" % [road.id, suffix]
+	body.collision_layer = LAYER_BARRIER
+	body.collision_mask = 0
+	for side: int in [-1, 1]:
+		_barrier_boxes(body, road, sec.x, sec.y, side * (w + 0.25), 0.5, 0.9)
+	parent.add_child(body)
 
 
 # ------------------------------------------------------------------ tunnels
@@ -589,81 +624,113 @@ var _terrain_at := Callable() ## (x, z) -> height of the built terrain (its coll
 
 
 func build_furniture(road: RoadPath, parent: Node3D) -> void:
-	var p := road.profile
-	var w := p.paved_half_width()
+	for job in furniture_jobs(road, parent):
+		job.call()
+
+
+## (round 19) The furniture of a road as jobs: one per chunk of ROWS_PER_CHUNK rows (the meshes were
+## already cut so), then the guardrails' collision body. Built in one job it took up to 26-39 ms in
+## a frame on the test machine for a long road piece; the sectors' builder now spreads the chunks
+## over its per-frame budget. The same meshes, names and collision as before.
+func furniture_jobs(road: RoadPath, parent: Node3D) -> Array[Callable]:
+	var out: Array[Callable] = []
+	var st := {}
 	var count := road.rows()
-	var rails := {-1: guardrail_rows(road, -1), 1: guardrail_rows(road, 1)}
 	var start := 0
 	var chunk := 0
-	var post := PropMeshes.box(Vector3(0.14, 1.0, 0.1), Vector3(0, 0.25, 0), Color.WHITE, true)
+	while start < count - 1:
+		var stop := mini(start + ROWS_PER_CHUNK, count - 1)
+		out.append(_furniture_chunk.bind(road, parent, st, start, stop, chunk))
+		start = stop
+		chunk += 1
+	out.append(func() -> void:
+		_furniture_state(road, st)
+		parent.add_child(st["body"]))
+	return out
+
+
+## The state the furniture's chunks share (made by the first chunk built).
+func _furniture_state(road: RoadPath, st: Dictionary) -> void:
+	if not st.is_empty():
+		return
+	st["rails"] = {-1: guardrail_rows(road, -1), 1: guardrail_rows(road, 1)}
+	st["post"] = PropMeshes.box(Vector3(0.14, 1.0, 0.1), Vector3(0, 0.25, 0), Color.WHITE, true)
 	var delin := MeshData.new()
 	delin.use_colors = true
 	delin.append(PropMeshes.box(Vector3(0.12, 1.0, 0.12), Vector3(0, 0.5, 0), Color(0.92, 0.92, 0.9)))
 	delin.append(PropMeshes.box(Vector3(0.13, 0.18, 0.13), Vector3(0, 0.82, 0), Color(0.08, 0.08, 0.08)))
 	delin.append(PropMeshes.box(Vector3(0.14, 0.08, 0.14), Vector3(0, 0.74, 0), Color(0.95, 0.6, 0.1)))
+	st["delin"] = delin
 	var body := StaticBody3D.new()
 	body.name = "%s_guardrail_col" % road.id
 	body.collision_layer = LAYER_BARRIER
 	body.collision_mask = 0
-	var medians := median_ranges(road)
-	while start < count - 1:
-		var stop := mini(start + ROWS_PER_CHUNK, count - 1)
-		var median := MeshData.new()
-		if not medians.is_empty():
-			_median_chunk(median, body, road, medians, start, stop)
-			stats["median_tris"] += median.indices.size() / 3
-		var beam := MeshData.new()
-		var posts := MeshData.new()
-		var paint := MeshData.new()
-		paint.use_colors = true
+	st["body"] = body
+	st["medians"] = median_ranges(road)
+
+
+func _furniture_chunk(road: RoadPath, parent: Node3D, st: Dictionary, start: int, stop: int, chunk: int) -> void:
+	_furniture_state(road, st)
+	var p := road.profile
+	var w := p.paved_half_width()
+	var rails: Dictionary = st["rails"]
+	var post: MeshData = st["post"]
+	var delin: MeshData = st["delin"]
+	var body: StaticBody3D = st["body"]
+	var medians: Array = st["medians"]
+	var median := MeshData.new()
+	if not medians.is_empty():
+		_median_chunk(median, body, road, medians, start, stop)
+		stats["median_tris"] += median.indices.size() / 3
+	var beam := MeshData.new()
+	var posts := MeshData.new()
+	var paint := MeshData.new()
+	paint.use_colors = true
+	for side: int in [-1, 1]:
+		var need: PackedByteArray = rails[side]
+		var lateral: float = side * (w + 0.75)
+		# beams: continuous runs inside this chunk
+		var i := start
+		while i < stop:
+			if need[i] and need[i + 1]:
+				var j := i
+				while j + 1 <= stop and need[j + 1]:
+					j += 1
+				_beam(beam, road, i, j, lateral, side)
+				_barrier_boxes(body, road, i, j, lateral, 0.3, 0.85)
+				stats["guardrail_m"] += road.row_s[j] - road.row_s[i]
+				i = j
+			else:
+				i += 1
+		for i2 in range(start, stop):
+			if need[i2] and i2 % 2 == 0:
+				var fr := road.frame_at(road.row_s[i2], lateral)
+				var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), fr.origin - Vector3(0, 0.05, 0))
+				posts.append(post, xf)
+	# delineators every N m where there is no guardrail
+	if p.delineator_spacing > 0.0:
 		for side: int in [-1, 1]:
 			var need: PackedByteArray = rails[side]
-			var lateral: float = side * (w + 0.75)
-			# beams: continuous runs inside this chunk
-			var i := start
-			while i < stop:
-				if need[i] and need[i + 1]:
-					var j := i
-					while j + 1 <= stop and need[j + 1]:
-						j += 1
-					_beam(beam, road, i, j, lateral, side)
-					_barrier_boxes(body, road, i, j, lateral, 0.3, 0.85)
-					stats["guardrail_m"] += road.row_s[j] - road.row_s[i]
-					i = j
-				else:
-					i += 1
-			for i2 in range(start, stop):
-				if need[i2] and i2 % 2 == 0:
-					var fr := road.frame_at(road.row_s[i2], lateral)
-					var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), fr.origin - Vector3(0, 0.05, 0))
-					posts.append(post, xf)
-		# delineators every N m where there is no guardrail
-		if p.delineator_spacing > 0.0:
-			for side: int in [-1, 1]:
-				var need: PackedByteArray = rails[side]
-				var vflag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
-				var s := ceilf(road.row_s[start] / p.delineator_spacing) * p.delineator_spacing
-				while s < road.row_s[stop]:
-					var ri := road.row_at(s)
-					if not need[ri] and not (road.row_flags[ri] & (vflag | RoadPath.BRIDGE)):
-						var fr := road.frame_at(s, side * (w + 1.3))
-						var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), fr.origin - Vector3(0, 0.1, 0))
-						paint.append(delin, xf)
-					s += p.delineator_spacing
-		var mesh := ArrayMesh.new()
-		beam.commit(mesh, guard_metal)
-		posts.commit(mesh, mats.metal)
-		paint.commit(mesh, mats.painted)
-		median.commit(mesh, mats.concrete)
-		if mesh.get_surface_count() > 0:
-			var mi := MeshInstance3D.new()
-			mi.name = "%s_furniture_%03d" % [road.id, chunk]
-			mi.mesh = mesh
-			mi.visibility_range_end = FURNITURE_RANGE
-			parent.add_child(mi)
-		start = stop
-		chunk += 1
-	parent.add_child(body)
+			var vflag := RoadPath.NO_VERGE_L if side < 0 else RoadPath.NO_VERGE_R
+			var s := ceilf(road.row_s[start] / p.delineator_spacing) * p.delineator_spacing
+			while s < road.row_s[stop]:
+				var ri := road.row_at(s)
+				if not need[ri] and not (road.row_flags[ri] & (vflag | RoadPath.BRIDGE)):
+					var fr := road.frame_at(s, side * (w + 1.3))
+					var xf := Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), fr.origin - Vector3(0, 0.1, 0))
+					paint.append(delin, xf)
+				s += p.delineator_spacing
+	var mesh := ArrayMesh.new()
+	beam.commit(mesh, guard_metal)
+	posts.commit(mesh, mats.metal)
+	paint.commit(mesh, mats.painted)
+	median.commit(mesh, mats.concrete)
+	if mesh.get_surface_count() > 0:
+		var mi := MeshInstance3D.new()
+		mi.name = "%s_furniture_%03d" % [road.id, chunk]
+		mi.mesh = mesh
+		mi.visibility_range_end = FURNITURE_RANGE
+		parent.add_child(mi)
 
 
 # ------------------------------------------------------------------ median barrier

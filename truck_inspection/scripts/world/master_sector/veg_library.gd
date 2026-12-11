@@ -162,6 +162,11 @@ static func load_all() -> void:
 		return
 	info = JSON.parse_string(f.get_as_text())
 	var cut := load("res://materials/world/foliage_cut.gdshader") as Shader
+	# (round 19) the shadow level's leaves: the outline only (foliage_shadow.gdshader). Measured on
+	# the road in the dense forest (software renderer, docs/informes round 19): the shadow level was
+	# about 70 % of the frame there, nearly all of it the leaf cards filling the 4096 shadow map;
+	# with this shader that part costs about 60 % less, the same shadow (outline, wind, fade).
+	var leaf_shadow := load("res://materials/world/foliage_shadow.gdshader") as Shader
 	var opaque := load("res://materials/world/foliage_opaque.gdshader") as Shader
 	for id in SPECIES:
 		var bb: Array = bands(id)
@@ -187,7 +192,7 @@ static func load_all() -> void:
 		var light := load(DIR + "%s_lod1.res" % base_of(id)) as ArrayMesh
 		if light != null:
 			var n0 := materials.size()
-			lods.append(_with_band(light, Vector2(0.0, shadow_reach), Vector2(0.0, fade_width(shadow_reach)), cut, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
+			lods.append(_with_band(light, Vector2(0.0, shadow_reach), Vector2(0.0, fade_width(shadow_reach)), leaf_shadow, opaque, crown, SATURATION.get(kind, 1.0), WIND.get(kind, 0.03), LEAF_TINT.get(kind, Color.WHITE)))
 			shadow_materials.append_array(materials.slice(n0))
 		meshes[id] = lods
 		var imp: Dictionary = info.get(base_of(id), {}).get("impostor", {})

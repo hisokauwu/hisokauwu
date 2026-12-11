@@ -101,6 +101,7 @@ func checks_master() -> void:
 	test_night_light()
 	test_sunset_and_moon()
 	test_vegetation()
+	test_forest_perf_structure()
 	test_tree_priority()
 	test_bridge_vegetation()
 	test_bridge_water()
@@ -4995,3 +4996,473 @@ func test_fog_weather() -> void:
 	info("fog: " + "; ".join(rows))
 	check("fog: depth fog, clear near the truck (under 3 % at 60 m), growing with distance, mountains seen in clear and cloudy weather, thicker from clear to cloudy, rain and fog; plants, their shadows and the horizon on the same curve; the horizon trees, far pictures and the camera's far end cut only where the haze has taken them",
 		ok, "; ".join(rows))
+
+
+## Forest audit (round 19, --mtonly=forest_audit; in a window: xvfb-run). The same places as
+## frame_profile (PLACES_CACHE), the chase camera, a graphics preset (PROFILE_PRESET, default
+## balanced). Per place: the render time with everything, then with each group of the scene
+## hidden in turn (its share of the render time), the sun's shadow off (the shadow pass), the
+## visible plant instances per level, and the overdraw (Viewport.DEBUG_DRAW_OVERDRAW: the mean
+## brightness of the picture with every drawn surface added). Then FOREST_DRIVE_M m driven at
+## 90 km/h along the road through the pine forest (kinematic, 30 frames a second of game time):
+## main-thread time per frame (in a headless run that is the CPU's whole work, nothing drawn),
+## the streaming's and the vegetation's own times, and the worst frames.
+var audit_out := {}
+
+
+func forest_audit() -> void:
+	var preset := OS.get_environment("PROFILE_PRESET")
+	if preset == "":
+		preset = "balanced"
+	var gs: Variant = load("res://scripts/graphics_settings.gd")
+	gs.apply_preset(preset)
+	var w := OS.get_environment("AUDIT_WEATHER")
+	if w != "":
+		GraphicsSettings.set_value("weather", w)
+		wd.tod.set_weather(w)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	info("audit preset %s, weather %s: %s" % [preset, wd.tod.weather, gs.describe()])
+	var vp := get_viewport()
+	var headless := DisplayServer.get_name() == "headless"
+	Engine.max_fps = 0
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	var places := await _fixed_places()
+	var only_places := OS.get_environment("AUDIT_PLACES")
+	if not headless:
+		for pl in places:
+			if only_places != "" and not (str(pl[0]) in only_places.split(",")):
+				continue
+			var xf: Transform3D = pl[1]
+			for s in reg.tiles.keys():
+				if reg._distance(s, MasterSectorDefinition.to_master(xf.origin)) > 3000.0:
+					reg._free_tile(s)
+			place(xf)
+			reg.stream_now(xf.origin, 1500.0)
+			main.camera.current = true
+			md.streaming = true
+			await _seconds(2.0)
+			md.streaming = false
+			var r := {}
+			var base := await _gpu_ms(12)
+			var base_td := await _tri_draws(vp)
+			r["all_ms"] = base
+			r["all_tris_draws"] = base_td
+			r["instances"] = _veg_instances()
+			for g in _audit_groups():
+				var nodes: Array = g[1]
+				var was := []
+				for n: Node3D in nodes:
+					was.append(n.visible)
+					n.visible = false
+				var m := await _gpu_ms(12)
+				var td := await _tri_draws(vp)
+				for i in nodes.size():
+					(nodes[i] as Node3D).visible = was[i]
+				# [ms (noisy in software), nodes, camera tris, camera draws, shadow tris, shadow draws]
+				r[g[0]] = [snappedf(base - m, 0.1), nodes.size(), base_td[0] - td[0], base_td[1] - td[1], base_td[2] - td[2], base_td[3] - td[3]]
+			var sun := _sun()
+			var sh := sun.shadow_enabled
+			sun.shadow_enabled = false
+			r["sun_shadow"] = [snappedf(base - await _gpu_ms(12), 0.1), 1]
+			sun.shadow_enabled = sh
+			r["overdraw"] = await _overdraw(OS.get_environment("AUDIT_DIR"), "overdraw_%s.png" % pl[0])
+			var vg: Array = _audit_groups().filter(func(e: Array) -> bool: return e[0] == "veg_all")
+			for n: Node3D in vg[0][1]:
+				n.visible = false
+			r["overdraw_no_veg"] = await _overdraw(OS.get_environment("AUDIT_DIR"), "overdraw_noveg_%s.png" % pl[0])
+			for n: Node3D in vg[0][1]:
+				n.visible = true
+			audit_out[pl[0]] = r
+			info("audit %s: %s" % [pl[0], r])
+			var dir := OS.get_environment("AUDIT_DIR")
+			if dir != "":
+				DirAccess.make_dir_recursive_absolute(dir)
+				await shot(dir, "audit_%s.jpg" % pl[0])
+	# the drive through the forest
+	var dist := float(OS.get_environment("FOREST_DRIVE_M")) if OS.get_environment("FOREST_DRIVE_M") != "" else 2500.0
+	if dist <= 0.0:
+		Engine.max_fps = 30
+		return
+	var which := OS.get_environment("DRIVE_PLACE")
+	var pine_xf: Transform3D = places[1][1]
+	for pl in places:
+		if pl[0] == which:
+			pine_xf = pl[1]
+	var road: RoadPath = null
+	var bs := 0.0
+	var bd := INF
+	for rd: RoadPath in reg.roads:
+		var nr := rd.nearest(pine_xf.origin)
+		var o := rd.frame_at(nr.x).origin
+		var d := Vector2(o.x, o.z).distance_to(Vector2(pine_xf.origin.x, pine_xf.origin.z))
+		if d < bd:
+			bd = d
+			road = rd
+			bs = nr.x
+	var dirn := 1.0 if bs + dist < road.length else -1.0
+	var s0 := clampf(bs - dirn * 200.0, 5.0, road.length - 5.0)
+	var lane := road.profile.drive_lane(1)
+	place(road.frame_at(s0, lane, 1 if dirn > 0 else -1))
+	for s in reg.tiles.keys():
+		if reg._distance(s, MasterSectorDefinition.to_master(road.frame_at(s0).origin)) > 3000.0:
+			reg._free_tile(s)
+	reg.stream_now(road.frame_at(s0).origin, 1500.0)
+	md.streaming = true
+	await _seconds(2.0)
+	if OS.get_environment("AUDIT_NO_ROUTE") != "":
+		# diagnosis only: the minimap's route check (every 2 s) left out
+		for mm in wd.find_children("*", "Control", true, false):
+			if mm.get_script() == load("res://scripts/world/world_minimap.gd"):
+				mm.set("_route_acc", -1.0e9)
+				info("audit: the minimap's route check left out (diagnosis)")
+	var vs := reg.veg_stream
+	vs.stats["rebuild_ms_max"] = 0.0
+	vs.stats["apply_ms_max"] = 0.0
+	vs.stats["gather_ms_max"] = 0.0
+	var reb0 := int(vs.stats["rebuilds"])
+	var built0 := int(reg.stats_stream["built"])
+	reg.stats_stream["max_job_ms"] = 0.0
+	reg.stats_stream["big_jobs"] = []
+	var f0 := md.frame_ms.size()
+	var frames := PackedFloat32Array()
+	var t_prev := Time.get_ticks_usec()
+	var step := 25.0 / 30.0
+	var n := int(dist / step)
+	var worst_at := 0.0
+	var worst := 0.0
+	var spikes := [] # [m, frame ms, stream ms]
+	for f in n:
+		var s := clampf(s0 + dirn * f * step, 5.0, road.length - 5.0)
+		var xf := road.frame_at(s, lane, 1 if dirn > 0 else -1)
+		truck.global_transform = Transform3D(xf.basis, xf.origin + Vector3(0, 0.6, 0))
+		truck.linear_velocity = xf.basis.z * 25.0 * (1.0 if dirn > 0 else -1.0)
+		await get_tree().process_frame
+		var t := Time.get_ticks_usec()
+		var ms := (t - t_prev) / 1000.0
+		t_prev = t
+		if f > 2:
+			frames.append(ms)
+			if ms > 20.0 and spikes.size() < 12:
+				spikes.append([snappedf(f * step, 1.0), snappedf(ms, 0.1), snappedf(md.frame_ms[-1] if md.frame_ms.size() > 0 else 0.0, 0.1)])
+			if ms > worst:
+				worst = ms
+				worst_at = f * step
+	var sorted := frames.duplicate()
+	sorted.sort()
+	var sm := md.frame_ms.slice(f0)
+	var sm_sorted := sm.duplicate()
+	sm_sorted.sort()
+	var over := 0
+	for v in frames:
+		if v > 33.3:
+			over += 1
+	var drive := {"road": road.display_name.strip_edges(), "m": dist, "frames": frames.size(),
+		"frame_ms_mean": snappedf(_mean(frames), 0.01), "frame_ms_median": snappedf(sorted[sorted.size() / 2], 0.01),
+		"frame_ms_p95": snappedf(sorted[int(sorted.size() * 0.95)], 0.01), "frame_ms_p99": snappedf(sorted[int(sorted.size() * 0.99)], 0.01),
+		"frame_ms_worst": snappedf(worst, 0.1), "worst_at_m": snappedf(worst_at, 1.0), "frames_over_33ms": over,
+		"stream_ms_mean": snappedf(_mean(sm), 0.01), "stream_ms_p99": snappedf(sm_sorted[int(sm_sorted.size() * 0.99)] if sm_sorted.size() > 0 else 0.0, 0.01),
+		"stream_ms_worst": snappedf(sm_sorted[-1] if sm_sorted.size() > 0 else 0.0, 0.1),
+		"sectors_built": int(reg.stats_stream["built"]) - built0, "sector_job_ms_max": snappedf(float(reg.stats_stream["max_job_ms"]), 0.1),
+		"sector_job_max_what": str(reg.stats_stream.get("max_job_what", "")), "spikes": spikes, "jobs_over_8ms": reg.stats_stream.get("big_jobs", []),
+		"veg_rebuilds": int(vs.stats["rebuilds"]) - reb0, "veg_apply_ms_max": snappedf(float(vs.stats["apply_ms_max"]), 0.1),
+		"veg_gather_ms_max (worker)": snappedf(float(vs.stats["gather_ms_max"]), 0.1),
+		"veg_near": vs.stats["near"], "veg_middle": vs.stats["middle"], "veg_shadow": vs.stats["shadow"],
+		"static_mem_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1),
+		"nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT)}
+	audit_out["drive"] = drive
+	info("audit drive (%s): %s" % ["headless: CPU only" if headless else "window", drive])
+	Engine.max_fps = 30
+
+
+func _mean(a: PackedFloat32Array) -> float:
+	if a.is_empty():
+		return 0.0
+	var s := 0.0
+	for v in a:
+		s += v
+	return s / a.size()
+
+
+## The mean render time (CPU-side render + GPU as measured) over n frames after two.
+func _gpu_ms(n: int) -> float:
+	var vp := get_viewport()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var s := 0.0
+	for i in n:
+		await get_tree().process_frame
+		s += RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid()) + RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
+	return snappedf(s / n, 0.1)
+
+
+## The groups of the scene for the audit: [name, nodes].
+func _audit_groups() -> Array:
+	var vs := reg.veg_stream
+	var g := {"veg_all": [], "veg_full_model": [], "veg_light_model": [], "veg_shadow_level": [], "far_pictures": [], "sim_tree_shadows": [],
+		"horizon_trees": [], "horizon_terrain": [], "terrain": [], "truck": [truck]}
+	for n in vs.find_children("*", "MultiMeshInstance3D", true, false):
+		if "_lod0_" in n.name:
+			g["veg_full_model"].append(n)
+		elif "_lod1shadow_" in n.name:
+			g["veg_shadow_level"].append(n)
+		elif "_lod1_" in n.name:
+			g["veg_light_model"].append(n)
+		elif n.name.begins_with("FarTrees_"):
+			g["far_pictures"].append(n)
+		elif n.name.begins_with("TreeShadows_"):
+			g["sim_tree_shadows"].append(n)
+	for n in reg.find_children("FarTrees_*", "MultiMeshInstance3D", true, false):
+		if not (n in g["far_pictures"]):
+			g["far_pictures"].append(n)
+	for n in reg.find_children("TreeShadows_*", "MultiMeshInstance3D", true, false):
+		if not (n in g["sim_tree_shadows"]):
+			g["sim_tree_shadows"].append(n)
+	for n in reg.find_children("HorizonTrees_*", "MultiMeshInstance3D", true, false):
+		g["horizon_trees"].append(n)
+	for n in reg.find_children("Horizon_*", "MeshInstance3D", true, false):
+		g["horizon_terrain"].append(n)
+	for n in reg.find_children("Terrain*", "MeshInstance3D", true, false):
+		g["terrain"].append(n)
+	g["veg_all"] = g["veg_full_model"] + g["veg_light_model"] + g["veg_shadow_level"] + g["far_pictures"] + g["sim_tree_shadows"] + g["horizon_trees"]
+	var out := []
+	for k in g:
+		out.append([k, g[k]])
+	return out
+
+
+## Visible plant instances per level and kind (MultiMesh visible counts of the shown nodes).
+func _veg_instances() -> Dictionary:
+	var out := {}
+	for g in _audit_groups():
+		if g[0] == "veg_all" or g[0] == "truck" or g[0].begins_with("terrain") or g[0] == "horizon_terrain":
+			continue
+		var n := 0
+		var shown := 0
+		for mi: MultiMeshInstance3D in g[1]:
+			if mi.is_visible_in_tree() and mi.multimesh:
+				var c := mi.multimesh.visible_instance_count
+				n += mi.multimesh.instance_count if c < 0 else c
+				shown += 1
+		out[g[0]] = [n, shown]
+	return out
+
+
+## Mean overdraw: the picture drawn with DEBUG_DRAW_OVERDRAW (each surface adds a fixed amount),
+## its mean brightness over the frame, as layers (the brightness of one layer measured on the sky
+## free picture is not known here: the raw mean and the share of pixels at 4+ / 8+ layers).
+func _overdraw(dir := "", file := "") -> Dictionary:
+	var vp := get_viewport()
+	vp.debug_draw = Viewport.DEBUG_DRAW_OVERDRAW
+	await _ticks(3)
+	var img := vp.get_texture().get_image()
+	if img and dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+		img.save_png(dir.path_join(file))
+	vp.debug_draw = Viewport.DEBUG_DRAW_DISABLED
+	await _ticks(2)
+	if img == null:
+		return {}
+	img.resize(320, 180, Image.INTERPOLATE_NEAREST)
+	var s := 0.0
+	var mx := 0.0
+	for y in 180:
+		for x in 320:
+			var c := img.get_pixel(x, y)
+			var v := maxf(c.r, maxf(c.g, c.b))
+			s += v
+			mx = maxf(mx, v)
+	return {"mean": snappedf(s / (320.0 * 180.0), 0.001), "max": snappedf(mx, 0.001)}
+
+
+## A/B render time at one place (round 19 audit, --mtonly=forest_ab, in a window): conditions
+## toggled in turn, twice, so a drift of the machine does not read as a difference. AB_PLACE:
+## a place of _fixed_places (default vista_montes, the road in the dense forest).
+func forest_ab() -> void:
+	var gs: Variant = load("res://scripts/graphics_settings.gd")
+	gs.apply_preset(OS.get_environment("PROFILE_PRESET") if OS.get_environment("PROFILE_PRESET") != "" else "balanced")
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var vp := get_viewport()
+	Engine.max_fps = 0
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	var places := await _fixed_places()
+	var want := OS.get_environment("AB_PLACE") if OS.get_environment("AB_PLACE") != "" else "vista_montes"
+	var xf: Transform3D = places.filter(func(e: Array) -> bool: return e[0] == want)[0][1]
+	place(xf)
+	reg.stream_now(xf.origin, 1500.0)
+	main.camera.current = true
+	md.streaming = true
+	await _seconds(3.0)
+	md.streaming = false
+	var groups := {}
+	for g in _audit_groups():
+		groups[g[0]] = g[1]
+	var sun: DirectionalLight3D = wd.tod.sun
+	var lean := load("res://materials/world/foliage_shadow.gdshader") as Shader
+	var cut := load("res://materials/world/foliage_cut.gdshader") as Shader
+	var leaf_sm := VegLibrary.shadow_materials.filter(func(m: ShaderMaterial) -> bool: return m.shader == cut or m.shader == lean)
+	var reach0 := VegLibrary.shadow_reach
+	var aniso0 := vp.anisotropic_filtering_level
+	var conds := {
+		"shadow_leaves_full_shader": func(on: bool) -> void:
+			# (the shadow level's leaves on the camera's leaf shader, as before round 19)
+			for m: ShaderMaterial in leaf_sm:
+				m.shader = cut if on else lean,
+		"atlas_2048": func(on: bool) -> void:
+			RenderingServer.directional_shadow_atlas_set_size(2048 if on else 4096, true),
+		"shadow_reach_36": func(on: bool) -> void:
+			VegLibrary.set_shadow_reach(36.0 if on else reach0)
+			reg.veg_stream.update(xf.origin, true),
+		"half_shadow_instances": func(on: bool) -> void:
+			for n: MultiMeshInstance3D in groups["veg_shadow_level"]:
+				var mm := n.multimesh
+				if mm == null:
+					continue
+				if on:
+					n.set_meta("vic", mm.visible_instance_count)
+					var c := mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+					mm.visible_instance_count = c / 2
+				elif n.has_meta("vic"):
+					mm.visible_instance_count = int(n.get_meta("vic")),
+		"no_aniso": func(on: bool) -> void:
+			vp.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED if on else aniso0,
+		"all": func(on: bool) -> void: pass,
+		"no_shadow_level": func(on: bool) -> void:
+			for n: Node3D in groups["veg_shadow_level"]:
+				n.visible = not on,
+		"sun_shadow_off": func(on: bool) -> void:
+			sun.shadow_enabled = not on,
+		"no_full_models": func(on: bool) -> void:
+			for n: Node3D in groups["veg_full_model"]:
+				n.visible = not on,
+		"no_light_models": func(on: bool) -> void:
+			for n: Node3D in groups["veg_light_model"]:
+				n.visible = not on,
+		"no_far_pictures": func(on: bool) -> void:
+			for n: Node3D in groups["far_pictures"]:
+				n.visible = not on,
+		"no_sim_shadows": func(on: bool) -> void:
+			for n: Node3D in groups["sim_tree_shadows"]:
+				n.visible = not on,
+		"no_horizon_trees": func(on: bool) -> void:
+			for n: Node3D in groups["horizon_trees"]:
+				n.visible = not on,
+	}
+	var res := {}
+	for rep in 2:
+		for c in conds:
+			(conds[c] as Callable).call(true)
+			var ms := await _gpu_ms(10)
+			var td := await _tri_draws(vp)
+			(conds[c] as Callable).call(false)
+			if not res.has(c):
+				res[c] = []
+			res[c].append([ms, td])
+	info("ab %s: %s" % [want, res])
+	# the same shadow? the picture with the shadow level's leaves on each shader, the wind stopped
+	var winds := []
+	for m in VegLibrary.materials:
+		var sm := m as ShaderMaterial
+		if sm and sm.get_shader_parameter("wind_sway") != null:
+			winds.append([sm, sm.get_shader_parameter("wind_sway"), sm.get_shader_parameter("wind_flutter")])
+			sm.set_shader_parameter("wind_sway", 0.0)
+			sm.set_shader_parameter("wind_flutter", 0.0)
+	var pics := []
+	for use_lean in [true, false]:
+		for m: ShaderMaterial in leaf_sm:
+			m.shader = lean if use_lean else cut
+		await _ticks(4)
+		await RenderingServer.frame_post_draw
+		pics.append(vp.get_texture().get_image())
+	for m: ShaderMaterial in leaf_sm:
+		m.shader = lean
+	for e in winds:
+		e[0].set_shader_parameter("wind_sway", e[1])
+		e[0].set_shader_parameter("wind_flutter", e[2])
+	var a: Image = pics[0]
+	var b: Image = pics[1]
+	var diff := Image.create(a.get_width(), a.get_height(), false, Image.FORMAT_RGB8)
+	var sum := 0.0
+	var big := 0
+	var mx := 0.0
+	for y in a.get_height():
+		for x in a.get_width():
+			var ca := a.get_pixel(x, y)
+			var cb := b.get_pixel(x, y)
+			var d := maxf(absf(ca.r - cb.r), maxf(absf(ca.g - cb.g), absf(ca.b - cb.b)))
+			sum += d
+			mx = maxf(mx, d)
+			if d > 3.0 / 255.0:
+				big += 1
+			diff.set_pixel(x, y, Color(d * 8.0, d * 8.0, d * 8.0))
+	var npx := a.get_width() * a.get_height()
+	var dir := OS.get_environment("AUDIT_DIR")
+	if dir != "":
+		DirAccess.make_dir_recursive_absolute(dir)
+		a.save_jpg(dir.path_join("shadow_new_shader.jpg"), 0.92)
+		b.save_jpg(dir.path_join("shadow_old_shader.jpg"), 0.92)
+		diff.save_png(dir.path_join("shadow_diff_x8.png"))
+	ab_same = {"mean_diff_255": snappedf(sum / npx * 255.0, 0.01), "max_diff_255": snappedf(mx * 255.0, 1.0), "pixels_over_3_pct": snappedf(100.0 * big / npx, 0.01)}
+	info("ab same shadow (new vs old leaf shadow shader, wind stopped): %s" % [ab_same])
+	Engine.max_fps = 30
+
+
+var ab_same := {}
+
+
+
+## (round 19) What the forest frame-rate work changed, checked as structure (the measurements are in
+## docs/informes, round 19): the shadow level's leaves draw on the lean shadow shader (the outline
+## only), the camera's levels keep the full leaf shader; every bridge is built in sections of at
+## most RoadBuilder.BRIDGE_SECTION_ROWS rows and every road's furniture in one job per chunk, so no
+## single main-thread job of a sector builds a whole viaduct or a whole road's guardrails; the
+## sections of a long bridge together hold the deck rows of the bridge once each (the shared rows
+## at the cuts twice: the same deck).
+func test_forest_perf_structure() -> void:
+	var lean := 0
+	var not_lean := 0
+	for m in VegLibrary.shadow_materials:
+		var sm := m as ShaderMaterial
+		if sm.shader.resource_path.ends_with("foliage_shadow.gdshader"):
+			lean += 1
+		elif sm.shader.resource_path.ends_with("foliage_cut.gdshader"):
+			not_lean += 1
+	var cam_lean := 0
+	for id in VegLibrary.level_materials:
+		for lv: Array in VegLibrary.level_materials[id]:
+			for m in lv:
+				if (m as ShaderMaterial).shader.resource_path.ends_with("foliage_shadow.gdshader"):
+					cam_lean += 1
+	check("forest frame rate: the shadow level's leaves on the lean shadow shader, the camera's levels on the full leaf shader",
+		lean > 0 and not_lean == 0 and cam_lean == 0, "shadow leaves lean %d, on the full shader %d; camera levels on the shadow shader %d" % [lean, not_lean, cam_lean])
+	var rb: RoadBuilder = reg.road_builder
+	var longest := 0
+	var worst_section := 0
+	var bridges := 0
+	var rows_ok := true
+	var furn_ok := true
+	var dummy := Node3D.new()
+	for rd: RoadPath in reg.roads:
+		for rng in RoadBuilder.bridge_ranges(rd):
+			bridges += 1
+			longest = maxi(longest, rng.y - rng.x)
+		var before: int = rb.stats["bridges"]
+		var jobs := rb.bridge_jobs(rd, dummy, reg.terrain)
+		rb.stats["bridges"] = before
+		var covered := 0
+		for j: Callable in jobs:
+			var a: Array = j.get_bound_arguments()
+			var sec: Vector2i = a[4]
+			worst_section = maxi(worst_section, sec.y - sec.x)
+			covered += sec.y - sec.x
+		var want := 0
+		for rng in RoadBuilder.bridge_ranges(rd):
+			want += rng.y - rng.x
+		rows_ok = rows_ok and covered == want
+		var fj := rb.furniture_jobs(rd, dummy)
+		furn_ok = furn_ok and fj.size() == ceili(float(maxi(rd.rows() - 1, 0)) / RoadBuilder.ROWS_PER_CHUNK) + 1
+	dummy.free()
+	check("loading spikes: long bridges built in sections (one job each), the furniture one job per chunk",
+		bridges > 0 and worst_section <= RoadBuilder.BRIDGE_SECTION_ROWS and longest > RoadBuilder.BRIDGE_SECTION_ROWS and rows_ok and furn_ok,
+		"%d bridges, the longest %d rows, the largest section %d rows (at most %d), every bridge row in one section %s, furniture jobs per chunk %s" % [bridges, longest, worst_section, RoadBuilder.BRIDGE_SECTION_ROWS, rows_ok, furn_ok])

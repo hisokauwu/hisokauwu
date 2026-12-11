@@ -523,10 +523,14 @@ func _tile_jobs(s: Vector2i) -> Array:
 			jobs.append(_timed.bind(s, "roads", road_builder._build_chunk.bind(piece, start, stop, node, k)))
 			start = stop
 			k += 1
-		jobs.append(_timed.bind(s, "bridges_tunnels", func() -> void:
-			road_builder.build_bridges(piece, node, ter)
-			road_builder.build_tunnels(piece, node)))
-		jobs.append(_timed.bind(s, "furniture", road_builder.build_furniture.bind(piece, node)))
+		# (round 19) bridges and tunnels as separate jobs, a long viaduct in sections
+		# (RoadBuilder.bridge_jobs): built at once they were the longest main-thread job of a
+		# sector (up to 220 ms in one frame on the test machine)
+		for bj in road_builder.bridge_jobs(piece, node, ter):
+			jobs.append(_timed.bind(s, "bridges", bj))
+		jobs.append(_timed.bind(s, "tunnels", road_builder.build_tunnels.bind(piece, node)))
+		for fj in road_builder.furniture_jobs(piece, node):
+			jobs.append(_timed.bind(s, "furniture", fj))
 	var town: TownLayout = ter.town
 	if town:
 		jobs.append(_timed.bind(s, "town", func() -> void:
@@ -563,7 +567,9 @@ func _tile_jobs(s: Vector2i) -> Array:
 		t["ready"] = true
 		stats_stream["built"] += 1
 		stats_stream["last_ms"] = t["ms"]
-		stats_stream["max_job_ms"] = maxf(float(stats_stream.get("max_job_ms", 0.0)), float(t.get("max_job", 0.0)))
+		if float(t.get("max_job", 0.0)) > float(stats_stream.get("max_job_ms", 0.0)):
+			stats_stream["max_job_ms"] = float(t.get("max_job", 0.0))
+			stats_stream["max_job_what"] = str(t.get("max_job_what", ""))
 		stats_stream["compute_ms"] = ter.compute_ms)
 	return jobs
 
@@ -577,7 +583,14 @@ func _timed(s: Vector2i, what: String, job: Callable) -> void:
 		return
 	t["ms"] += ms
 	t["parts"][what] = float(t["parts"].get(what, 0.0)) + ms
-	t["max_job"] = maxf(float(t.get("max_job", 0.0)), ms)
+	if ms > 8.0:
+		var big: Array = stats_stream.get("big_jobs", [])
+		if big.size() < 200:
+			big.append([what, snappedf(ms, 0.1)])
+		stats_stream["big_jobs"] = big
+	if ms > float(t.get("max_job", 0.0)):
+		t["max_job"] = ms
+		t["max_job_what"] = what
 
 
 ## Tree density or distance changed (graphics settings): the far pictures of every built sector
