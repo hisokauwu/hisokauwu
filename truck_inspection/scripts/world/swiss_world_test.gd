@@ -102,6 +102,7 @@ func checks_master() -> void:
 	test_sunset_and_moon()
 	test_vegetation()
 	test_forest_perf_structure()
+	await test_phone_perf_round20()
 	test_tree_priority()
 	test_bridge_vegetation()
 	test_bridge_water()
@@ -5466,3 +5467,177 @@ func test_forest_perf_structure() -> void:
 	check("loading spikes: long bridges built in sections (one job each), the furniture one job per chunk",
 		bridges > 0 and worst_section <= RoadBuilder.BRIDGE_SECTION_ROWS and longest > RoadBuilder.BRIDGE_SECTION_ROWS and rows_ok and furn_ok,
 		"%d bridges, the longest %d rows, the largest section %d rows (at most %d), every bridge row in one section %s, furniture jobs per chunk %s" % [bridges, longest, worst_section, RoadBuilder.BRIDGE_SECTION_ROWS, rows_ok, furn_ok])
+
+
+## CPU audit (round 20, --mtonly=cpu_audit, headless): what each system costs the main thread per
+## frame while driving. The truck is carried at 90 km/h back and forth along 600 m of the road at
+## the start (loaded once first, so the streaming is in its steady state), Engine.max_fps 0. Per
+## condition 240 frames: the frame time (headless: all of it is the CPU's work), mean and p95; the
+## conditions in turn, twice (A B A B …), so a drift of the machine does not read as a cost.
+var cpu_out := {}
+
+
+func cpu_audit() -> void:
+	Engine.max_fps = 0
+	# headless, nothing is drawn: the engine sleeps low_processor_usage_mode_sleep_usec (6.9 ms) every
+	# frame; without it the frame time is the work alone
+	var sleep0 := OS.low_processor_usage_mode_sleep_usec
+	OS.low_processor_usage_mode_sleep_usec = 0
+	var sp := reg.spawn_xf.origin
+	var road: RoadPath = null
+	var bs := 0.0
+	var bd := INF
+	for rd: RoadPath in reg.roads:
+		if rd.rows() < 2 or rd.length < 800.0:
+			continue
+		var nr := rd.nearest(sp)
+		var o := rd.frame_at(nr.x).origin
+		var d := Vector2(o.x, o.z).distance_to(Vector2(sp.x, sp.z))
+		if d < bd:
+			bd = d
+			road = rd
+			bs = nr.x
+	var s0 := clampf(bs, 15.0, road.length - 615.0)
+	var lane := road.profile.drive_lane(1)
+	md.streaming = true
+	var pos := [s0, 1]
+	var drive := func(frames: int) -> Array:
+		var wall := PackedFloat32Array()
+		var t_prev := Time.get_ticks_usec()
+		for f in frames:
+			pos[0] = float(pos[0]) + int(pos[1]) * 25.0 / 30.0
+			if pos[0] > s0 + 600.0 or pos[0] < s0:
+				pos[1] = -int(pos[1])
+				pos[0] = clampf(float(pos[0]), s0, s0 + 600.0)
+			var xf := road.frame_at(float(pos[0]), lane, int(pos[1]))
+			truck.place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.3, 0)), 25.0)
+			await get_tree().process_frame
+			var t := Time.get_ticks_usec()
+			if f > 2:
+				wall.append((t - t_prev) / 1000.0)
+			t_prev = t
+		var srt := wall.duplicate()
+		srt.sort()
+		return [_mean(wall), srt[int(srt.size() * 0.95)]]
+	place(road.frame_at(s0, lane, 1))
+	reg.stream_now(road.frame_at(s0).origin, 1500.0)
+	await drive.call(1600) # the stretch loaded, the rings in place
+	# the far landscape's planning alone (MasterHorizon.update), as while driving: 600 calls, the
+	# point moved 25/30 m each (90 km/h at 30 frames a second), once a frame
+	var hz_t := 0
+	md.streaming = false # only these calls (the game's own, at the truck, would alternate with them)
+	for f in 600:
+		var hs := s0 + fmod(f * 25.0 / 30.0, 600.0)
+		var hp := road.frame_at(hs).origin
+		await get_tree().process_frame
+		var t0 := Time.get_ticks_usec()
+		reg.horizon.update(hp)
+		hz_t += Time.get_ticks_usec() - t0
+	md.streaming = true
+	cpu_out["horizon_update_ms"] = snappedf(hz_t / 600.0 / 1000.0, 0.001)
+	info("cpu audit: the far landscape's update %.3f ms a call (600 calls while moving)" % cpu_out["horizon_update_ms"])
+	var nodes := {"minimap": [wd.minimap], "world_hud": [wd.hud], "time_of_day": [wd.tod], "wheel_dust": [wd.dust],
+		"truck_recovery": [wd.recovery], "engine_audio": [main.sound], "truck_lights": [main.lights],
+		"driving_ui": [main.get("controls")], "truck": [truck], "camera": [main.camera], "vegetation": [reg.veg_stream],
+		"terrain_light": [wd.tod.terrain_light] if wd.tod.terrain_light else [], "streaming": []}
+	var conds := ["base"] + nodes.keys()
+	var res := {}
+	for rep in 2:
+		for c: String in conds:
+			var undo := []
+			if c == "streaming":
+				md.streaming = false
+			elif c != "base":
+				for n: Node in nodes[c]:
+					undo.append([n, n.process_mode])
+					n.process_mode = Node.PROCESS_MODE_DISABLED
+			var r: Array = await drive.call(240)
+			md.streaming = true
+			for u in undo:
+				(u[0] as Node).process_mode = u[1]
+			var acc: Array = res.get(c, [0.0, 0.0])
+			res[c] = [acc[0] + r[0] / 2.0, acc[1] + r[1] / 2.0]
+	var base: Array = res["base"]
+	var out := {"base_frame_ms_mean": snappedf(base[0], 0.01), "base_frame_ms_p95": snappedf(base[1], 0.01)}
+	for c in conds:
+		if c != "base":
+			out[c] = [snappedf(base[0] - res[c][0], 0.01), snappedf(base[1] - res[c][1], 0.01)]
+	out["horizon_update_ms"] = cpu_out.get("horizon_update_ms", -1.0)
+	cpu_out = out
+	info("cpu audit (headless, ms saved per frame when the system is off: [mean, p95]): %s" % out)
+	OS.low_processor_usage_mode_sleep_usec = sleep0
+	Engine.max_fps = 30
+
+
+## (20 Dec 2026, round 20) The phone's performance test is in the pause menu and its report works
+## (headless: no phone, the lines that read the phone say "no disponible"); the far landscape plans
+## its sectors again only when needed (it took 0.54 ms of every frame): not after 5 m, again after
+## 15 m and whenever a sector was put in place or freed.
+func test_phone_perf_round20() -> void:
+	var items: Array = main.get("extra_menu_items")
+	var has_item := items.any(func(e: Array) -> bool: return e[0] == "benchmark")
+	var b: PhoneBenchmark = wd.bench
+	b._vp = get_viewport()
+	var dev := b._device_info()
+	var tmp := b._temps()
+	var fr := []
+	for i in 120:
+		fr.append(16.7 if i % 4 else 25.0)
+	var sm := b._new_samples()
+	sm["frame"] = fr
+	sm["gpu"] = fr.map(func(v: float) -> float: return v * 0.5)
+	sm["rcpu"] = fr.map(func(_v: float) -> float: return 3.0)
+	sm["game"] = fr.map(func(_v: float) -> float: return 2.0)
+	sm["draws"] = fr.map(func(_v: float) -> float: return 300.0)
+	sm["tris"] = fr.map(func(_v: float) -> float: return 900000.0)
+	var line := b._summary(sm)
+	var fps_ok := line.contains("53.3 FPS") and line.contains("GPU 9.4 ms") # 90 × 16.7 + 30 × 25 ms
+	check("phone performance test: in the pause menu (PERFORMANCE TEST…), its report reads the phone and sums the frames",
+		has_item and dev.size() >= 7 and tmp != "" and fps_ok and "triángulos" in line,
+		"[menu %s, %d lines about the phone, temperature '%s', a summary: %s]" % [has_item, dev.size(), tmp, line.left(160)])
+	# the far landscape's planning
+	var hz := reg.horizon
+	md.streaming = false
+	await get_tree().process_frame
+	var p := truck.global_position
+	hz._plan_busy = false
+	hz._task_keys.clear()
+	hz._plan_age = 0.0
+	hz._plan_version = reg.tiles_version
+	hz._plan_m = MasterSectorDefinition.to_master(p)
+	var m0: Vector2 = hz._plan_m
+	hz.update(p + Vector3(5.0, 0.0, 0.0))
+	var skipped: bool = hz._plan_m == m0
+	hz.update(p + Vector3(15.0, 0.0, 0.0))
+	var planned: bool = hz._plan_m != m0
+	var m1: Vector2 = hz._plan_m
+	hz._plan_busy = false
+	hz._task_keys.clear()
+	hz._plan_age = 0.0
+	reg.tiles_version += 1
+	hz.update(p + Vector3(16.0, 0.0, 0.0))
+	var on_version: bool = hz._plan_m != m1
+	md.streaming = true
+	check("far landscape: its sectors planned again after 10 m, when a sector changed or work finished (not every frame)",
+		skipped and planned and on_version, "[after 5 m skipped %s, after 15 m planned %s, a sector changed: planned %s]" % [skipped, planned, on_version])
+
+
+## Pictures of the phone's performance test (round 20, --mtonly=bench_shots, in a window; env
+## BENCH_DIR): its menu, the test under way, the results with COPY / CLOSE.
+func bench_shots() -> void:
+	var dir := OS.get_environment("BENCH_DIR")
+	DirAccess.make_dir_recursive_absolute(dir)
+	main.open_menu("MENU")
+	await _ticks(3)
+	wd._on_menu("benchmark")
+	await _ticks(3)
+	await shot(dir, "prueba_menu.jpg")
+	main.close_menu()
+	wd.bench.time_mul = 0.08
+	wd.bench.start(1)
+	await _seconds(6.0)
+	await shot(dir, "prueba_en_marcha.jpg")
+	while wd.bench.running:
+		await get_tree().process_frame
+	await _ticks(3)
+	await shot(dir, "prueba_resultados.jpg")

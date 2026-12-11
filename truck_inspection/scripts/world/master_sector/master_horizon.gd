@@ -26,8 +26,15 @@ const SINK := 4.0 ## the horizon's ground lies this much under the sectors' (whe
 const TREE_CELL := 14.0 ## one draw of the tree placement per cell (m)
 const TREE_FREE_EXTRA := 1500.0
 const MAX_TASKS := 2
+const PLAN_STEP := 10.0 ## m the truck moves before the sectors are planned again (see update)
+const PLAN_MAX_AGE := 0.5 ## s: planned again at least this often
 
 var region: MasterSectorRegion
+var _plan_m := Vector2(INF, INF)
+var _plan_version := -1
+var _plan_age := 0.0
+var _plan_busy := true
+var _task_keys: Array[Vector2i] = []
 var model: MasterTerrainModel
 var terrain_mat: ShaderMaterial
 var chunks := {} ## Vector2i sector -> {"grid": Dictionary, "task", "tree_task", "trees": PackedFloat32Array, "mesh_node", "tree_node", ...}
@@ -82,11 +89,32 @@ func update(local: Vector3) -> void:
 			if tn:
 				for q in tn.get_children():
 					(q as MultiMeshInstance3D).visibility_range_end = tree_reach() + TREE_QUARTER_MARGIN
+		_plan_busy = true # the trees' reach changed (the weather): plan now
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam != null:
 		var far := minf(WorldDrive.CAMERA_FAR, fog_view_end)
 		if not is_equal_approx(cam.far, far):
 			cam.far = far
+	# (20 Dec 2026, round 20: this planning over the ~80 sectors within 10 km took 0.54 ms of every
+	# frame on the PC, the largest part of the game's own CPU time while driving, for a result that
+	# only changes when the truck has moved, a sector was put in place or freed, or work is under
+	# way) it runs again after PLAN_STEP m (the horizon overlaps the sectors' own ground by 300 m:
+	# CUT), whenever a sector changed, a worker task finished or a mesh is still to make, and at
+	# least every 0.5 s.
+	_plan_age += get_process_delta_time()
+	var version := region.tiles_version if region else 0
+	var task_done := false
+	for s in _task_keys:
+		var tc: Dictionary = chunks.get(s, {})
+		if (tc.get("task", -1) >= 0 and WorkerThreadPool.is_task_completed(tc["task"])) \
+				or (tc.get("tree_task", -1) >= 0 and WorkerThreadPool.is_task_completed(tc["tree_task"])):
+			task_done = true
+			break
+	if not _plan_busy and not task_done and version == _plan_version and m.distance_to(_plan_m) < PLAN_STEP and _plan_age < PLAN_MAX_AGE:
+		return
+	_plan_m = m
+	_plan_version = version
+	_plan_age = 0.0
 	var running := 0
 	for s in chunks:
 		var c: Dictionary = chunks[s]
@@ -165,6 +193,17 @@ func update(local: Vector3) -> void:
 				if c.get(k) != null:
 					(c[k] as Node).queue_free()
 			chunks.erase(s)
+	# meshes still to make (one of each a frame): plan again next frame; tasks under way: again as
+	# soon as one has finished (the slots are full until then, nothing new could start)
+	_plan_busy = false
+	_task_keys.clear()
+	for s in chunks:
+		var c: Dictionary = chunks[s]
+		if c.get("task", -1) >= 0 or c.get("tree_task", -1) >= 0:
+			_task_keys.append(s)
+		if (c.has("md") and c.get("mesh_node") == null) \
+				or (c.has("trees") and c.get("tree_node") == null and (c["trees"] as PackedFloat32Array).size() > 0):
+			_plan_busy = true
 
 
 ## Blocks until every wanted sector's terrain and trees are made (the tests).

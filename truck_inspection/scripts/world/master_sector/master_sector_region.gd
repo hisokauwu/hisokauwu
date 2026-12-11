@@ -57,6 +57,7 @@ var _jobs_for := Vector2i(-9999, -9999)
 var _junction_node := Node3D.new()
 var town_centres: Array = [] ## the map's places, for the zoning of the town plots
 var building_mat: ShaderMaterial
+var tiles_version := 0 ## +1 whenever a sector is put in place or freed (MasterHorizon plans again)
 var veg_stream: MasterVegetation ## the user's trees and plants (streamed with the sectors)
 var bridge_waters: Array = [] ## (11 Dec 2026) the bridges over water and their river patch (BridgeWater.crossings)
 var _wave_scene: PackedScene
@@ -565,6 +566,7 @@ func _tile_jobs(s: Vector2i) -> Array:
 			stats["veg_ms_max"] = maxf(float(stats.get("veg_ms_max", 0.0)), ter.veg_ms)))
 	jobs.append(func() -> void:
 		t["ready"] = true
+		tiles_version += 1
 		stats_stream["built"] += 1
 		stats_stream["last_ms"] = t["ms"]
 		if float(t.get("max_job", 0.0)) > float(stats_stream.get("max_job_ms", 0.0)):
@@ -608,6 +610,7 @@ func rebuild_far_trees() -> void:
 
 ## Frees a sector (never waits: one still computing is freed once its thread is done).
 func _free_tile(s: Vector2i) -> void:
+	tiles_version += 1
 	if s == _jobs_for and not _jobs.is_empty():
 		return # being built: freed on a later frame
 	var t: Dictionary = tiles[s]

@@ -25,6 +25,7 @@ var hud: WorldHud
 var recovery: TruckRecovery
 var minimap: WorldMinimap
 var full_map: WorldFullMap
+var bench: PhoneBenchmark
 var dust: WheelDust
 var build_ms := 0.0
 var playable_ms := 0.0 ## program start -> the loading screen closes (the truck can drive)
@@ -121,7 +122,16 @@ func _ready() -> void:
 	map_layer.add_child(full_map)
 	full_map.setup(minimap, driving)
 	full_map.teleport_requested.connect(teleport_to)
-	driving.set("extra_menu_items", [["teleport", "TELEPORT…"], ["routes_map", "ROUTES MAP"]])
+	# (20 Dec 2026) the performance test for the phone (PhoneBenchmark)
+	PhoneBenchmark.register_texts()
+	bench = PhoneBenchmark.new()
+	bench.name = "PhoneBenchmark"
+	bench.wd = self
+	add_child(bench)
+	bench.finished.connect(func(t: String) -> void:
+		print("BENCHMARK:\n" + t)
+		bench.show_results(self, t))
+	driving.set("extra_menu_items", [["teleport", "TELEPORT…"], ["routes_map", "ROUTES MAP"], ["benchmark", "PERFORMANCE TEST…"]])
 	(driving.get("menu") as UiMenu).chosen.connect(_on_menu)
 	dust = WheelDust.new()
 	dust.name = "WheelDust"
@@ -142,6 +152,16 @@ func _ready() -> void:
 		var t := SwissWorldTest.new()
 		add_child(t)
 		t.run.call_deferred(self)
+	for a in args:
+		if a.begins_with("--benchmark"):
+			# -- --benchmark[=warm] [--bench-time=0.3] [--benchmark-quit]: the phone test from the command line
+			for b in args:
+				if b.begins_with("--bench-time="):
+					bench.time_mul = float(b.substr(13))
+			await get_tree().create_timer(1.0).timeout
+			await bench.start(4 if a == "--benchmark=warm" else 1)
+			if "--benchmark-quit" in args:
+				get_tree().quit()
 
 
 ## Closed while still loading (the region is not in the tree yet): its sectors still computing on
@@ -320,6 +340,18 @@ func _on_menu(item: String) -> void:
 		"teleport", "routes_map":
 			(driving.get("menu") as UiMenu).hide() # the map keeps the game paused
 			full_map.open_mode("teleport" if item == "teleport" else "routes")
+		"benchmark":
+			var items := [["bench_quick", "QUICK TEST (≈3 MIN)"], ["bench_warm", "WITH WARM-UP (≈12 MIN)"]]
+			if bench.last_text != "":
+				items.append(["bench_last", "LAST RESULTS"])
+			items.append(["back", "BACK"])
+			(driving.get("menu") as UiMenu).open("PERFORMANCE TEST", items, PhoneBenchmark.BODY)
+		"bench_quick", "bench_warm":
+			driving.call("close_menu")
+			bench.start(4 if item == "bench_warm" else 1)
+		"bench_last":
+			driving.call("close_menu")
+			bench.show_results(self, bench.last_text)
 
 
 ## Moves the truck to the lane of the road nearest to the map point `w` (world x, z), facing
