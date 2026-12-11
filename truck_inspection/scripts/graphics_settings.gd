@@ -47,8 +47,11 @@ const CHOICES := {
 	"bloom": ["off", "low", "medium", "high"],
 	"vignette": ["off", "low", "medium", "high"],
 	# (13 Dec 2026) the weather: the distance fog, the light and the sky (TimeOfDay.WEATHER)
-	"weather": ["clear", "cloudy", "rain", "fog"],
+	"weather": ["day_fog", "clear", "cloudy", "rain", "fog"],
 }
+## (15 Dec 2026) Raised when the default weather changes: a weather saved under an older one is
+## replaced by the new default once (load_saved).
+const WEATHER_REV := 2
 ## Menu captions (English keys, translated by I18n) and the names of the values.
 const LABELS := {
 	"tree_density": "TREE DENSITY: %s", "tree_distance": "TREE DISTANCE: %s", "aniso": "ANISOTROPIC: %s",
@@ -63,7 +66,7 @@ const VALUE_NAMES := {
 	"fxaa": "FXAA", "msaa2": "MSAA 2x", "msaa4": "MSAA 4x", "30": "30 FPS", "45": "45 FPS", "60": "60 FPS",
 	"very_long": "VERY LONG", "agx": "AgX", "aces": "ACES", "original": "ORIGINAL", "natural": "NATURAL",
 	"cinematic": "CINEMATIC", "warm": "WARM", "cool": "COOL",
-	"clear": "CLEAR", "cloudy": "CLOUDY", "rain": "RAIN", "fog": "FOG",
+	"day_fog": "DAY WITH FOG", "clear": "CLEAR", "cloudy": "CLOUDY", "rain": "RAIN", "fog": "FOG",
 }
 ## The three looks of the picture (image filters): ORIGINAL is the picture as it was (AgX and the
 ## light grade of 8 Dec 2026, nothing else); REALISTIC: ACES, a natural grade and LUT, a subtle
@@ -124,7 +127,7 @@ static func defaults() -> Dictionary:
 	var d := (PRESETS["balanced"] if OS.has_feature("mobile") else PRESETS["quality"]).duplicate()
 	d["fps"] = "30"
 	d["auto_res"] = "off"
-	d["weather"] = "clear"
+	d["weather"] = "day_fog" # (15 Dec 2026) the default: DÍA CON NIEBLA
 	d.merge(FIXED, true)
 	d.merge(LOOKS["realistic"])
 	if OS.has_feature("mobile"):
@@ -157,7 +160,12 @@ static func load_saved() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(file) != OK:
 		return
+	# (15 Dec 2026) a weather saved before DÍA CON NIEBLA became the default (no weather_rev) is
+	# not kept: the game starts once with the new default, and from then on the player's choice
+	var old_weather := int(cfg.get_value(SECTION, "weather_rev", 0)) < WEATHER_REV
 	for k in KEYS:
+		if k == "weather" and old_weather:
+			continue
 		var v := str(cfg.get_value(SECTION, k, values.get(k, "")))
 		if v in CHOICES[k]:
 			values[k] = v
@@ -170,6 +178,7 @@ static func save() -> void:
 	cfg.load(file) # keeps the language and anything else in the file
 	for k in KEYS:
 		cfg.set_value(SECTION, k, values[k])
+	cfg.set_value(SECTION, "weather_rev", WEATHER_REV)
 	cfg.save(file)
 
 

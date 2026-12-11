@@ -24,6 +24,12 @@ uniform float moon_vis = 0.0;
 // of overcast_color (the fog's colour) that keeps a little of the clouds' shading
 uniform float overcast = 0.0;
 uniform vec3 overcast_color : source_color = vec3(0.69, 0.72, 0.77);
+// (15 Dec 2026) DÍA CON NIEBLA: the scene's fog over the sky only near the horizon, where the
+// fogged land meets it (the clouds above stay clear), and the clouds a little more contrasted
+// against the blue (0 = the panorama as it is: the other weathers)
+uniform float horizon_haze = 0.0;
+uniform vec3 haze_color : source_color = vec3(0.70, 0.75, 0.80);
+uniform float cloud_boost = 0.0;
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
@@ -45,6 +51,15 @@ void sky() {
 	day *= mix(1.0, 0.82, golden);
 	// overcast: grey, brighter towards the horizon, the panorama's clouds only as soft shading
 	float plum = dot(pano, vec3(0.3, 0.55, 0.15));
+	// clouds clearer: white where the panorama is cloud (bright, little blue cast), the blue
+	// between them a little deeper
+	float sat = max(pano.r, max(pano.g, pano.b)) - min(pano.r, min(pano.g, pano.b));
+	float cloud = smoothstep(0.45, 0.85, plum) * (1.0 - smoothstep(0.12, 0.3, sat / max(plum, 0.05)));
+	day = mix(day, mix(day * vec3(0.88, 0.94, 1.02), day * 1.1, cloud), clamp(cloud_boost, 0.0, 1.0) * (1.0 - golden));
+	day = mix(day, day * vec3(0.9, 0.95, 1.0) + vec3(0.06) * cloud, max(cloud_boost - 1.0, 0.0) * (1.0 - golden));
+	// the horizon in the haze: the fog's colour rising from the horizon to about 12 degrees
+	// (a bank of mist on the land, the blue sky and its clouds above it)
+	day = mix(day, haze_color, horizon_haze * (1.0 - smoothstep(0.0, 0.21, up)));
 	vec3 grey = overcast_color * mix(1.0, 0.82, smoothstep(0.0, 0.7, up)) * (0.86 + 0.28 * clamp(plum / 0.9, 0.0, 1.0));
 	day = mix(day, grey * mix(1.0, 0.85, golden), overcast);
 	// night: dark blue gradient with the clouds barely visible

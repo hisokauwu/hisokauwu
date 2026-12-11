@@ -18,6 +18,12 @@ func run(p: WorldDrive) -> void:
 	main = wd.driving
 	truck = main.get("truck")
 	main.input.set_physics_process(false)
+	# (15 Dec 2026) the game now starts in DÍA CON NIEBLA (fog to 1.9 km); the horizon, far trees and
+	# roadside-row checks are written for the clear weather's 10 km view, so they run in it
+	# (tests never save settings: GraphicsSettings.persist is false). test_fog_weather checks each
+	# weather, DÍA CON NIEBLA and the default included.
+	GraphicsSettings.set_value("weather", "clear")
+	wd.tod.set_weather("clear")
 	await _ticks(2)
 	print("WORLDTEST: info static build %.0f ms %s, start sectors %.0f ms" % [md.build_ms, reg.step_ms, md.start_ms])
 	var shots := ""
@@ -4953,6 +4959,32 @@ func test_fog_weather() -> void:
 		ok = ok and near_ok and grows and mountains and not_white and hz_ok and sh_ok and cap_ok and fp_ok and ve_ok and band_ok and thicker
 		rows.append("%s: 60 m %.3f, 1 km %.2f, 3 km %.2f, 10 km %.2f, colour %s, horizon trees to %.0f m, far end %.0f m%s" % [w, amount.call(60.0), a1k, amount.call(3000.0), amount.call(10000.0), c.to_html(false), te, cam.far,
 			"" if near_ok and grows and mountains and not_white and hz_ok and sh_ok and cap_ok and fp_ok and ve_ok and band_ok and thicker else " (near %s grows %s mountains %s colour %s horizon %s shadows %s trees %s pictures %s far %s band %s thicker %s)" % [near_ok, grows, mountains, not_white, hz_ok, sh_ok, cap_ok, fp_ok, ve_ok, band_ok, thicker]])
+	# (15 Dec 2026) DÍA CON NIEBLA: NIEBLA's fog (curve, colour, what it culls, the camera's end)
+	# in DESPEJADO's light (sun, ambient, shadows, cloud shadows) under a clear sky with its clouds
+	# (no overcast, little fog over the sky, the sky's horizon hazed in the fog's colour)
+	wd.tod.set_weather("clear")
+	await _ticks(2)
+	var lit := [wd.tod.sun_energy, env.ambient_light_energy, wd.tod.sun.shadow_opacity, wd.tod.cloud_amount]
+	wd.tod.set_weather("fog")
+	await _ticks(2)
+	var fog_env := [env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, env.fog_density, env.fog_light_color, get_viewport().get_camera_3d().far, MasterHorizon.tree_end(), VegLibrary.far_reach()]
+	wd.tod.set_weather("day_fog")
+	await _ticks(2)
+	var lit2 := [wd.tod.sun_energy, env.ambient_light_energy, wd.tod.sun.shadow_opacity, wd.tod.cloud_amount]
+	var dfog := [env.fog_depth_begin, env.fog_depth_end, env.fog_depth_curve, env.fog_density, env.fog_light_color, get_viewport().get_camera_3d().far, MasterHorizon.tree_end(), VegLibrary.far_reach()]
+	var same_light := true
+	for i in lit.size():
+		same_light = same_light and is_equal_approx(float(lit[i]), float(lit2[i]))
+	var same_fog := true
+	for i in fog_env.size():
+		same_fog = same_fog and (fog_env[i] == dfog[i] if fog_env[i] is Color else is_equal_approx(float(fog_env[i]), float(dfog[i])))
+	var ps := wd.tod.pano_sky
+	var sky_ok: bool = ps == null or (is_zero_approx(float(ps.get_shader_parameter("overcast"))) and float(ps.get_shader_parameter("horizon_haze")) > 0.5
+		and (ps.get_shader_parameter("haze_color") as Color).is_equal_approx(env.fog_light_color) and float(ps.get_shader_parameter("cloud_boost")) > 0.0)
+	var sky_clear := env.fog_sky_affect <= 0.3
+	var dflt: bool = GraphicsSettings.defaults()["weather"] == "day_fog" and I18n.ES.get("DAY WITH FOG", "") == "DÍA CON NIEBLA"
+	ok = ok and same_light and same_fog and sky_ok and sky_clear and dflt
+	rows.append("day_fog: light as clear %s %s, fog as fog %s, sky clouds kept %s (overcast 0, horizon haze, fog over the sky %.2f), the default %s" % [same_light, lit2, same_fog, sky_ok, env.fog_sky_affect, dflt])
 	wd.tod.set_weather(was)
 	await _ticks(2)
 	info("fog: " + "; ".join(rows))

@@ -142,6 +142,7 @@ const ES := {
 	"ON": "SÍ",
 	"VERY LONG": "MUY LARGA",
 	"WEATHER: %s": "TIEMPO: %s",
+	"DAY WITH FOG": "DÍA CON NIEBLA",
 	"CLEAR": "DESPEJADO",
 	"CLOUDY": "NUBLADO",
 	"RAIN": "LLUVIA",

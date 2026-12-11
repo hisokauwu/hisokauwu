@@ -73,6 +73,15 @@ const WEATHER := {
 	"fog": {"fog": Vector4(15.0, 1900.0, 0.6, 1.0), "color": Color(0.74, 0.76, 0.78), "sky_affect": 0.95,
 		"sun": 0.45, "ambient": 0.92, "shadow": 0.35, "clouds": 0.0, "overcast": 0.75,
 		"horizon_trees": 0.0, "far_pictures": 1950.0, "view_end": 2150.0},
+	# (15 Dec 2026, the owner: DÍA CON NIEBLA, the default) NIEBLA's fog exactly (curve, colour,
+	# distances, what it culls) in DESPEJADO's light (sun, ambient, shadows, cloud shadows, a
+	# clear sky). The sky keeps its clouds: the fog covers it only a little (sky_affect), and the
+	# sky shader hazes its lower band (sky_haze) where the fogged land meets it; cloud_boost
+	# makes the clouds stand out more against the blue
+	"day_fog": {"fog": Vector4(15.0, 1900.0, 0.6, 1.0), "color": Color(0.74, 0.76, 0.78), "sky_affect": 0.12,
+		"sun": 1.0, "ambient": 1.0, "shadow": 1.0, "clouds": 1.0, "overcast": 0.0,
+		"horizon_trees": 0.0, "far_pictures": 1950.0, "view_end": 2150.0,
+		"sky_haze": 0.9, "cloud_boost": 1.6},
 }
 
 
@@ -263,6 +272,8 @@ func _apply(with_sky: bool) -> void:
 		pano_sky.set_shader_parameter("moon_vis", moon_visibility() * (1.0 - float(wp["overcast"])))
 		pano_sky.set_shader_parameter("overcast", float(wp["overcast"]))
 		pano_sky.set_shader_parameter("overcast_color", wp["color"])
+		pano_sky.set_shader_parameter("horizon_haze", float(wp.get("sky_haze", 0.0)))
+		pano_sky.set_shader_parameter("cloud_boost", float(wp.get("cloud_boost", 0.0)))
 	if sky and with_sky:
 		sky.sky_top_color = top
 		sky.sky_horizon_color = hor
@@ -272,6 +283,8 @@ func _apply(with_sky: bool) -> void:
 	env.ambient_light_energy = lerpf(0.35, _base_ambient, daylight) * float(wp["ambient"])
 	var fogc: Color = wp["color"]
 	env.fog_light_color = fogc.lerp(night_hor, 1.0 - daylight).lerp(Color(0.95, 0.68, 0.5), golden * 0.5 * (1.0 - float(wp["overcast"])))
+	if pano_sky and with_sky:
+		pano_sky.set_shader_parameter("haze_color", env.fog_light_color) # the sky's horizon haze = the fog
 	var fd: Vector4 = wp["fog"]
 	env.fog_depth_begin = fd.x
 	env.fog_depth_end = fd.y
