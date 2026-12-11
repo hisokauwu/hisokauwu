@@ -479,7 +479,7 @@ func _gather_all(p: Vector2, secs: Array, pts := PackedVector4Array()) -> Dictio
 				# to the next instead of being reallocated
 				var n := buf.size() / 12
 				if n > 0:
-					buf.resize(ceili(float(n) / CAP_STEP) * CAP_STEP * 12)
+					_pad(buf, n)
 				# the same instances as the MultiMesh holds already (the truck moved, this quadrant's
 				# ring did not change): nothing to send to the GPU on the main thread
 				var key := "%s|%d|%d" % [id, lod, q]
@@ -504,6 +504,31 @@ func _gather_all(p: Vector2, secs: Array, pts := PackedVector4Array()) -> Dictio
 	res["trunks"] = cand
 	res["ms"] = (Time.get_ticks_usec() - t0) / 1000.0
 	return res
+
+
+## Pads a ring's buffer (n instances) to its capacity, a multiple of CAP_STEP instances, with
+## copies of its first instance (round 21). The padding is never drawn (visible_instance_count
+## stops before it), but Godot 4.5 sizes a MultiMesh's bounding box over ALL its instances when
+## the buffer is set (MeshStorage::_multimesh_set_buffer → _multimesh_re_create_aabb with
+## multimesh->instances). Padded with zeros, every box reached from the trees to the world's
+## origin (0, 0, 0), kilometres away: no quadrant was ever left out, neither by the camera nor by
+## the sun's shadow splits, so every tree within the shadow's reach, behind the camera too, was
+## drawn into both shadow splits. Copies of a real tree keep the box around the ring's own trees.
+static var tight_bounds := true ## (the tests compare with the old zero padding: false)
+
+
+static func _pad(buf: PackedFloat32Array, n: int) -> void:
+	var cap := ceili(float(n) / CAP_STEP) * CAP_STEP
+	if cap == n:
+		return
+	if not tight_bounds:
+		buf.resize(cap * 12)
+		return
+	var fill := buf.slice(0, 12)
+	while fill.size() < (cap - n) * 12:
+		fill.append_array(fill)
+	fill.resize((cap - n) * 12)
+	buf.append_array(fill)
 
 
 ## Puts the rings into the quadrant MultiMeshes (main thread); trunks near the truck.

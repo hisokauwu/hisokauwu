@@ -290,7 +290,15 @@ func wanted_sectors(local: Vector3, radius := LOAD_RADIUS) -> Array[Vector2i]:
 
 ## Called every frame with the truck's position: starts the missing sectors (threads; also the
 ## neighbours their roads read), builds at most one sector whose data is ready, frees far sectors.
+## (round 21) What stream() did in its last call, in ms: the phone test lists it for every slow frame
+## (where a 200–500 ms frame on the phone came from). Sectors freed, worker results collected,
+## main-thread build jobs (and which), the vegetation rings, the far landscape.
+var frame_log := {}
+
+
 func stream(local: Vector3) -> void:
+	var tl0 := Time.get_ticks_usec()
+	frame_log = {"free": 0.0, "freed": 0, "poll": 0.0, "jobs": 0.0, "what": [], "veg": 0.0, "horizon": 0.0}
 	_focus = Vector2(local.x, local.z)
 	var wanted := wanted_sectors(local)
 	# ahead of the truck (direction of travel over the last AHEAD_STEP m) the sectors are loaded
@@ -317,10 +325,16 @@ func stream(local: Vector3) -> void:
 	for s in wanted:
 		_need(s, needed)
 	var m := MasterSectorDefinition.to_master(local)
+	var tf := Time.get_ticks_usec()
 	for s in tiles.keys():
 		if not needed.has(s) and _distance(s, m) > KEEP_RADIUS:
 			_free_tile(s)
+			frame_log["freed"] += 1
+	var tp := Time.get_ticks_usec()
+	frame_log["free"] = (tp - tf) / 1000.0
 	_poll()
+	frame_log["poll"] = (Time.get_ticks_usec() - tp) / 1000.0
+	frame_log["wanted"] = (tf - tl0) / 1000.0
 	# the main-thread jobs of the nearest wanted sector whose data (and its roads' neighbours')
 	# is ready, under a time budget per frame
 	var t0 := Time.get_ticks_usec()
@@ -335,10 +349,16 @@ func stream(local: Vector3) -> void:
 			if _jobs.is_empty():
 				break
 		(_jobs.pop_front() as Callable).call()
+	var tv := Time.get_ticks_usec()
+	frame_log["jobs"] = (tv - t0) / 1000.0
 	if veg_stream:
 		veg_stream.update(local)
+	var th := Time.get_ticks_usec()
+	frame_log["veg"] = (th - tv) / 1000.0
 	if horizon:
 		horizon.update(local)
+	frame_log["horizon"] = (Time.get_ticks_usec() - th) / 1000.0
+	frame_log["total"] = (Time.get_ticks_usec() - tl0) / 1000.0
 
 
 ## Builds every wanted sector now (blocking): the start, and the tests.
@@ -580,6 +600,9 @@ func _timed(s: Vector2i, what: String, job: Callable) -> void:
 	var t0 := Time.get_ticks_usec()
 	job.call()
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	var fl: Array = frame_log.get("what", [])
+	if fl.size() < 8:
+		fl.append("%s %.1f" % [what, ms])
 	var t: Dictionary = tiles.get(s, {})
 	if t.is_empty():
 		return

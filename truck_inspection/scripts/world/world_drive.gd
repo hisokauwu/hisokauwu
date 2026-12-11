@@ -261,6 +261,11 @@ func _world_shadows(sun: DirectionalLight3D) -> void:
 	if sun == null:
 		return
 	_sun = sun
+	# (round 21) the shadow level's leaves only where their shadow can be seen (ShadowViewCull)
+	shadow_cull = ShadowViewCull.new()
+	shadow_cull.name = "ShadowViewCull"
+	shadow_cull.sun = sun
+	add_child(shadow_cull)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_fade_start = 0.75
 	sun.directional_shadow_blend_splits = false
@@ -268,6 +273,7 @@ func _world_shadows(sun: DirectionalLight3D) -> void:
 
 
 var _sun: DirectionalLight3D
+var shadow_cull: ShadowViewCull
 
 
 ## The shadow's reach from the graphics settings (9 Dec 2026; was: 90 m on computers, 60 m on

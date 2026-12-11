@@ -156,6 +156,7 @@ static func load_all() -> void:
 	if loaded:
 		return
 	loaded = true
+	ShadowViewCull.register_globals() # (round 21) read by the shadow level's leaf shader
 	var f := FileAccess.open(DIR + "species.json", FileAccess.READ)
 	if f == null:
 		push_warning("VegLibrary: %sspecies.json missing (run tools/build_vegetation.gd)" % DIR)

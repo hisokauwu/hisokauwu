@@ -103,6 +103,7 @@ func checks_master() -> void:
 	test_vegetation()
 	test_forest_perf_structure()
 	await test_phone_perf_round20()
+	await test_round21_shadow_spikes()
 	test_tree_priority()
 	test_bridge_vegetation()
 	test_bridge_water()
@@ -5144,8 +5145,8 @@ func forest_audit() -> void:
 		t_prev = t
 		if f > 2:
 			frames.append(ms)
-			if ms > 20.0 and spikes.size() < 12:
-				spikes.append([snappedf(f * step, 1.0), snappedf(ms, 0.1), snappedf(md.frame_ms[-1] if md.frame_ms.size() > 0 else 0.0, 0.1)])
+			if ms > 20.0 and spikes.size() < 40:
+				spikes.append([snappedf(f * step, 1.0), snappedf(ms, 0.1), snappedf(md.frame_ms[-1] if md.frame_ms.size() > 0 else 0.0, 0.1), reg.frame_log.duplicate(true)])
 			if ms > worst:
 				worst = ms
 				worst_at = f * step
@@ -5622,6 +5623,112 @@ func test_phone_perf_round20() -> void:
 		skipped and planned and on_version, "[after 5 m skipped %s, after 15 m planned %s, a sector changed: planned %s]" % [skipped, planned, on_version])
 
 
+## (round 21) The sun's shadow in the forest and the frame-time spikes: the rings' bounding boxes
+## stay around their trees; the camera's view for the shadow level's leaves (planes, splits, the
+## test as the shader does it); the minimap recomputes a route on a worker thread; the phone test
+## lists slow frames with what the main thread did and has the round's A/B switches.
+func test_round21_shadow_spikes() -> void:
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	main.camera.current = true
+	await _ticks(4)
+	# 1. bounding boxes of the ring MultiMeshes (were up to ~10 km: to the world's origin)
+	var vs := reg.veg_stream
+	vs._applied.clear()
+	vs.update(truck.global_position, true)
+	await _ticks(2)
+	var worst := 0.0
+	var rings := 0
+	for n: MultiMeshInstance3D in vs.find_children("*_lod*", "MultiMeshInstance3D", true, false):
+		if n.visible and n.multimesh and n.multimesh.visible_instance_count > 0:
+			rings += 1
+			# the box Godot makes from the buffer: every instance in it, padding included
+			var bf := n.multimesh.buffer
+			var bb := AABB(Vector3(bf[3], bf[7], bf[11]), Vector3.ZERO)
+			for k in range(12, bf.size(), 12):
+				bb = bb.expand(Vector3(bf[k + 3], bf[k + 7], bf[k + 11]))
+			worst = maxf(worst, bb.size.length())
+	var pad := PackedFloat32Array([1, 0, 0, 5, 0, 1, 0, 6, 0, 0, 1, 7])
+	MasterVegetation._pad(pad, 1)
+	var pad_ok := pad.size() == MasterVegetation.CAP_STEP * 12 and pad[pad.size() - 9] == 5.0 and pad[pad.size() - 1] == 7.0
+	check("forest shadows: each ring of trees keeps a bounding box around its own trees (padding copies a tree, no box to the world's origin)",
+		rings > 0 and worst < 600.0 and pad_ok, "[%d rings, largest box diagonal %.0f m, padding copies the first tree %s]" % [rings, worst, pad_ok])
+	# 2. the camera's view for the shadow level
+	var cam := get_viewport().get_camera_3d()
+	var sv: ShadowViewCull = wd.shadow_cull
+	var on := ShadowViewCull.sent_on
+	var cx := cam.get_global_transform_interpolated()
+	var fwd := -cx.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var g := func(d: float, side: float) -> Vector3:
+		var q := cx.origin + fwd * d + Vector3(-fwd.z, 0.0, fwd.x) * side
+		return Vector3(q.x, reg.ground(q.x, q.z), q.z)
+	var ahead: bool = ShadowViewCull.casts_into_view(g.call(12.0, 0.0), 15.0)
+	var behind: bool = ShadowViewCull.casts_into_view(g.call(-60.0, 0.0), 15.0)
+	var far_side: bool = ShadowViewCull.casts_into_view(g.call(10.0, 70.0), 15.0)
+	var beyond: bool = ShadowViewCull.casts_into_view(g.call(140.0, 0.0), 15.0)
+	var sp := ShadowViewCull.sent_split
+	var near_first: bool = ShadowViewCull.casts_into_split(g.call(8.0, 0.0), 15.0, 0)
+	var far_only_second: bool = ShadowViewCull.casts_into_split(g.call(32.0, 0.0), 6.0, 1) and not ShadowViewCull.casts_into_split(g.call(32.0, 0.0), 6.0, 0)
+	check("forest shadows: the leaves' shadow is drawn only where it can be seen (ahead yes; far behind, far to the side, beyond the shadow no), each split its own depths",
+		sv != null and on and ahead and not behind and not far_side and not beyond and sp.x > 0.0 and sp.y > sp.x and near_first and far_only_second,
+		"[on %s, ahead %s, 60 m behind %s, 70 m aside %s, 140 m ahead %s, split squares %.1f / %.1f m from %.1f m, near tree in split 1 %s, a 6 m tree 32 m ahead only in split 2 %s]" % [
+			on, ahead, behind, far_side, beyond, sp.x, sp.y, sp.z, near_first, far_only_second])
+	# 3. the minimap: a route recomputed on a worker thread when the truck is off it
+	var mm: WorldMinimap = wd.minimap
+	var rerouted := false
+	var call_ms := 0.0
+	var off0 := 0.0
+	var off1 := 0.0
+	var started := false
+	if not mm.destinations.is_empty():
+		mm.update_now()
+		# a stale route 3 km away, as after a teleport or a wrong turn
+		var c := mm.centre_world
+		mm.route = {"points": PackedVector2Array([c + Vector2(3000, 3000), c + Vector2(3100, 3000)])}
+		mm.route_cum = PackedFloat32Array([0.0, 100.0])
+		mm.route_seg = 0
+		mm.route_along = 0.0
+		mm.route_proj = c + Vector2(3000, 3000)
+		mm._update_remaining()
+		off0 = mm.route_off
+		var t0 := Time.get_ticks_usec()
+		mm._check_route()
+		call_ms = (Time.get_ticks_usec() - t0) / 1000.0
+		started = mm._route_task >= 0
+		var w0 := Time.get_ticks_msec()
+		while mm._route_task >= 0 and Time.get_ticks_msec() - w0 < 20000: # the pool may be busy with sectors
+			await get_tree().process_frame
+		info("round 21 minimap: the route came back after %d ms (worker thread)" % (Time.get_ticks_msec() - w0))
+		mm.update_now()
+		off1 = mm.route_off
+		rerouted = started and mm._route_task < 0 and not (mm.route.get("points", PackedVector2Array()) as PackedVector2Array).is_empty() and off1 < WorldMinimap.OFF_ROUTE
+	if not started:
+		info("round 21 minimap: destinations %d, the worker was not started" % mm.destinations.size())
+	check("minimap: off the route, the new route is found on a worker thread (the frame does not wait for it) and put in place",
+		rerouted and call_ms < 5.0, "[off the route by %.0f m, the check took %.2f ms on the main thread, after: %.1f m off the new route]" % [off0, call_ms, off1])
+	# 4. the phone test: the round's A/B and the slow frames with their cause
+	var b: PhoneBenchmark = wd.bench
+	b._vp = get_viewport()
+	b._rid = get_viewport().get_viewport_rid()
+	b._spikes.clear()
+	b._spike_count = 0
+	b.running = true
+	b._phase = "prueba"
+	b._spike_prev = Time.get_ticks_usec() - 120000
+	b._note_spike(Time.get_ticks_usec(), 3.0)
+	b.running = false
+	var lines := b._spike_lines()
+	var spike_ok := b._spike_count == 1 and "\n".join(lines).contains("streaming") and "\n".join(lines).contains("[prueba]")
+	var undo: Callable = b._set_cond("r21_off")
+	var off_ok := not ShadowViewCull.enabled and not MasterVegetation.tight_bounds
+	undo.call()
+	var back_ok := ShadowViewCull.enabled and MasterVegetation.tight_bounds and ShadowViewCull.per_split
+	check("phone test: slow frames listed with what the main thread did, and the round's shadow changes can be switched off one by one (A/B)",
+		spike_ok and off_ok and back_ok and reg.frame_log.has("veg"), "[a 120 ms frame: %s; round 21 off %s, back on %s]" % [lines[-1].strip_edges().left(140), off_ok, back_ok])
+
+
 ## Pictures of the phone's performance test (round 20, --mtonly=bench_shots, in a window; env
 ## BENCH_DIR): its menu, the test under way, the results with COPY / CLOSE.
 func bench_shots() -> void:
@@ -5641,3 +5748,189 @@ func bench_shots() -> void:
 		await get_tree().process_frame
 	await _ticks(3)
 	await shot(dir, "prueba_resultados.jpg")
+
+
+## (round 21) The sun's shadow in the dense forest (--mtonly=shadow_audit, in a window: xvfb-run).
+## At the phone test's forest place (PhoneBenchmark.FOREST_POINT), stopped, the chase camera:
+## triangles and draw calls of the camera pass and of the shadow pass (Godot's own counters), the
+## render time (software here: only big differences mean anything), and the bounding boxes of the
+## shadow level's MultiMeshes, for each of SHADOW_CONDS (env, comma-separated; default all).
+func shadow_audit() -> void:
+	var vp := get_viewport()
+	Engine.max_fps = 0
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var p := PhoneBenchmark.FOREST_POINT
+	var road: RoadPath = null
+	var bs := 0.0
+	var bd := INF
+	for rd: RoadPath in reg.roads:
+		if rd.rows() < 2 or rd.length < 600.0:
+			continue
+		var nr := rd.nearest(p)
+		var o := rd.frame_at(nr.x).origin
+		var d := Vector2(o.x - p.x, o.z - p.z).length()
+		if d < bd:
+			bd = d
+			road = rd
+			bs = nr.x
+	var xf := road.frame_at(bs, road.profile.drive_lane(1), 1)
+	place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.3, 0)))
+	reg.stream_now(xf.origin, 1500.0)
+	main.camera.current = true
+	md.streaming = true
+	await _seconds(3.0)
+	md.streaming = false
+	var conds := OS.get_environment("SHADOW_CONDS")
+	var list := ["before", "old_bounds", "no_view_cull", "no_per_split", "now", "leaf_shadow_off", "sun_shadow_off"] if conds == "" else Array(conds.split(","))
+	var out := {}
+	# the wind and the clouds stopped: the pictures of each condition can be compared pixel by pixel
+	var winds := []
+	for m in VegLibrary.materials:
+		var sm := m as ShaderMaterial
+		if sm and sm.get_shader_parameter("wind_sway") != null:
+			winds.append([sm, sm.get_shader_parameter("wind_sway"), sm.get_shader_parameter("wind_flutter")])
+			sm.set_shader_parameter("wind_sway", 0.0)
+			sm.set_shader_parameter("wind_flutter", 0.0)
+	Engine.time_scale = 0.0
+	var views := OS.get_environment("SHADOW_VIEWS")
+	for view: String in (["chase@11"] if views == "" else Array(views.split(","))):
+		var vk := view + "|"
+		var vparts := view.split("@")
+		main.camera.set_mode(DrivingCamera.Mode.CABIN if vparts[0] == "cabin" else DrivingCamera.Mode.CHASE)
+		var vxf := xf
+		if vparts[0] == "back": # the truck the other way round: the sun on the other side of the view
+			vxf = road.frame_at(bs, road.profile.drive_lane(1), -1)
+		place(Transform3D(vxf.basis, vxf.origin + Vector3(0, 0.3, 0)))
+		# the light settled at that hour (the mountains' light map is worked out on a thread and
+		# blended in over a few seconds), then everything stopped
+		Engine.time_scale = 1.0
+		var hr := float(vparts[1]) if vparts.size() > 1 else 11.0
+		wd.tod.hour = hr
+		wd.tod.apply()
+		await _ticks(8) # (in software each frame is ~3 s of game time)
+		wd.tod.hour = hr
+		wd.tod.apply()
+		await _ticks(10)
+		Engine.time_scale = 0.0
+		await _ticks(10)
+		var pics := {}
+		for c: String in list:
+			var pre := c in ["before", "before2", "old_bounds", "no_view_cull", "no_per_split"]
+			var undo := _shadow_cond(c) if pre else Callable()
+			reg.veg_stream._applied.clear()
+			reg.veg_stream.update(xf.origin, true)
+			if not pre:
+				undo = _shadow_cond(c)
+			await _ticks(4)
+			await RenderingServer.frame_post_draw
+			pics[c] = vp.get_texture().get_image()
+			var td := await _tri_draws(vp)
+			var ms := await _gpu_ms(10)
+			var boxes := []
+			var drawn := 0
+			var culled := 0
+			var split_culled := [0, 0]
+			for n: MultiMeshInstance3D in reg.veg_stream.find_children("*_lod1shadow_*", "MultiMeshInstance3D", true, false):
+				if n.visible and n.multimesh and n.multimesh.visible_instance_count > 0:
+					drawn += n.multimesh.visible_instance_count
+					for k in n.multimesh.visible_instance_count:
+						var t := n.multimesh.get_instance_transform(k)
+						if not ShadowViewCull.casts_into_view(t.origin, t.basis.y.length()):
+							culled += 1
+						for sp in 2:
+							if not ShadowViewCull.casts_into_split(t.origin, t.basis.y.length(), sp):
+								split_culled[sp] += 1
+					boxes.append(snappedf(n.get_aabb().size.length(), 1.0))
+			boxes.sort()
+			out[vk + c] = {"camera_tris": td[0], "camera_draws": td[1], "shadow_tris": td[2], "shadow_draws": td[3], "render_ms": ms,
+				"shadow_level_instances": drawn, "view_culled": culled, "split_culled": split_culled, "split": ShadowViewCull.sent_split, "shc_on": ShadowViewCull.sent_on, "shadow_level_nodes": boxes.size(), "box_diagonals_m": boxes}
+			info("shadow audit %s%s: %s" % [vk, c, out[vk + c]])
+			var dir := OS.get_environment("SHADOW_DIR")
+			if dir != "":
+				DirAccess.make_dir_recursive_absolute(dir)
+				await shot(dir, "sombra_%s%s.png" % [vk.replace("|", "_"), c])
+			undo.call()
+		# the same picture? each condition against "before" (as round 20)
+		if pics.has("before"):
+			for c in pics:
+				if c == "before":
+					continue
+				var d := _img_diff(pics["before"], pics[c], OS.get_environment("SHADOW_DIR"), "diferencia_%s%s_x8.png" % [vk.replace("|", "_"), c])
+				out[vk + c]["diff_vs_before"] = d
+				info("shadow audit picture %s%s vs before: %s" % [vk, c, d])
+	Engine.time_scale = 1.0
+	for e in winds:
+		e[0].set_shader_parameter("wind_sway", e[1])
+		e[0].set_shader_parameter("wind_flutter", e[2])
+	shadow_audit_out = out
+	reg.veg_stream._applied.clear()
+	reg.veg_stream.update(xf.origin, true)
+	Engine.max_fps = 30
+
+
+var shadow_audit_out := {}
+
+
+## Mean and largest difference of two pictures (0–255), the share of pixels changed by more than
+## 3/255; the difference ×8 saved in dir if given.
+func _img_diff(a: Image, b: Image, dir: String, file: String) -> Dictionary:
+	var diff := Image.create(a.get_width(), a.get_height(), false, Image.FORMAT_RGB8)
+	var sum := 0.0
+	var big := 0
+	var mx := 0.0
+	for y in a.get_height():
+		for x in a.get_width():
+			var ca := a.get_pixel(x, y)
+			var cb := b.get_pixel(x, y)
+			var d := maxf(absf(ca.r - cb.r), maxf(absf(ca.g - cb.g), absf(ca.b - cb.b)))
+			sum += d
+			mx = maxf(mx, d)
+			if d > 3.0 / 255.0:
+				big += 1
+			diff.set_pixel(x, y, Color(d * 8.0, d * 8.0, d * 8.0))
+	if dir != "":
+		diff.save_png(dir.path_join(file))
+	var npx := a.get_width() * a.get_height()
+	return {"mean": snappedf(sum / npx * 255.0, 0.01), "max": roundi(mx * 255.0), "changed_pct": snappedf(100.0 * big / npx, 0.01)}
+
+
+## One condition of the shadow audit; returns how to put it back.
+func _shadow_cond(c: String) -> Callable:
+	match c:
+		"old_bounds":
+			MasterVegetation.tight_bounds = false
+			return func() -> void: MasterVegetation.tight_bounds = true
+		"cull_all_debug": # (diagnosis: every plant culled, to see that the shader reads the planes)
+			ShadowViewCull.debug_cull_all = true
+			return func() -> void: ShadowViewCull.debug_cull_all = false
+		"debug_split1_off", "debug_split2_off": # (diagnosis: the shader tells the splits apart)
+			ShadowViewCull.debug_split = 1 if c == "debug_split1_off" else 2
+			return func() -> void: ShadowViewCull.debug_split = 0
+		"no_per_split":
+			ShadowViewCull.per_split = false
+			return func() -> void: ShadowViewCull.per_split = true
+		"no_view_cull":
+			ShadowViewCull.enabled = false
+			return func() -> void: ShadowViewCull.enabled = true
+		"before", "before2": # both round 21 changes off: as the APK of round 20
+			MasterVegetation.tight_bounds = false
+			ShadowViewCull.enabled = false
+			return func() -> void:
+				MasterVegetation.tight_bounds = true
+				ShadowViewCull.enabled = true
+		"leaf_shadow_off":
+			var hid := []
+			for n: MultiMeshInstance3D in reg.veg_stream.find_children("*_lod1shadow_*", "MultiMeshInstance3D", true, false):
+				if n.visible:
+					hid.append(n)
+					n.visible = false
+			return func() -> void:
+				for n: MultiMeshInstance3D in hid:
+					n.visible = true
+		"sun_shadow_off":
+			var v: String = GraphicsSettings.values["shadows"]
+			GraphicsSettings.values["shadows"] = "off"
+			return func() -> void: GraphicsSettings.values["shadows"] = v
+	return func() -> void: pass

@@ -245,6 +245,7 @@ func _process(delta: float) -> void:
 	if _acc >= 1.0 / REFRESH:
 		_acc = 0.0
 		update_now()
+	_poll_reroute()
 	_route_acc += delta
 	if _route_acc >= ROUTE_EVERY:
 		_route_acc = 0.0
@@ -316,7 +317,59 @@ func next_destination() -> void:
 	update_route()
 
 
+## (round 21) The route recomputed on a worker thread when the truck has left it (_check_route,
+## every ROUTE_EVERY s while off the route, as before): finding the road under the truck (every
+## sample of every road) and the shortest way (Dijkstra over the whole road graph) took 20–40 ms on
+## the main thread of the test PC, a frame of 100–200 ms on a phone, every 2 s for as long as the
+## player drove off the suggested route. The route found is put in place when the thread is done
+## (a few frames later), exactly as update_route() would; a change of destination meanwhile (or
+## update_route() itself, which still works at once) drops the thread's result.
+static var async_reroute := true
+var _route_task := -1
+var _route_task_out := {}
+var _route_gen := 0 ## bumped by every route put in place: a thread started before is stale
+
+
+func _start_reroute() -> void:
+	if _route_task >= 0:
+		return
+	var d := destination()
+	if d.is_empty() or truck == null:
+		update_route()
+		return
+	var pos := truck.global_position
+	var bz := truck.global_transform.basis.z
+	var gen := _route_gen
+	var pl := planner
+	_route_task_out = {}
+	_route_task = WorkerThreadPool.add_task(func() -> void:
+		var here := pl.locate(pos)
+		var r0: RoadPath = here[0]
+		var s0: float = here[1]
+		var fwd := 1 if bz.dot(r0.frame_at(s0).basis.z) >= 0.0 else -1
+		_route_task_out = {"gen": gen, "pos": pos, "route": pl.route(r0, s0, fwd, d["road"], float(d["s"]))}, true, "minimap route") # high priority: ahead of queued sector jobs
+
+
+func _poll_reroute() -> void:
+	if _route_task < 0 or not WorkerThreadPool.is_task_completed(_route_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_route_task)
+	_route_task = -1
+	var res := _route_task_out
+	_route_task_out = {}
+	if res.is_empty() or int(res["gen"]) != _route_gen:
+		return
+	_apply_route(res["route"], res["pos"])
+
+
+func _exit_tree() -> void:
+	if _route_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_route_task)
+		_route_task = -1
+
+
 func update_route() -> void:
+	_route_gen += 1
 	route = {}
 	route_cum = PackedFloat32Array()
 	route_along = 0.0
@@ -334,7 +387,19 @@ func update_route() -> void:
 	var s0: float = here[1]
 	var t := r0.frame_at(s0)
 	var fwd := 1 if truck.global_transform.basis.z.dot(t.basis.z) >= 0.0 else -1
-	route = planner.route(r0, s0, fwd, d["road"], float(d["s"]))
+	_apply_route(planner.route(r0, s0, fwd, d["road"], float(d["s"])), truck.global_position)
+
+
+## Puts a route in place (found here or on the worker thread): its lengths, the progress along it.
+func _apply_route(r: Dictionary, from: Vector3) -> void:
+	_route_gen += 1
+	route = r
+	route_cum = PackedFloat32Array()
+	route_along = 0.0
+	route_seg = 0
+	route_off = 0.0
+	centre_world = Vector2(from.x, from.z) if truck == null else Vector2(truck.global_position.x, truck.global_position.z)
+	route_proj = centre_world
 	var pts: PackedVector2Array = route.get("points", PackedVector2Array())
 	var acc := 0.0
 	for i in pts.size():
@@ -359,7 +424,10 @@ func _check_route() -> void:
 		return
 	_update_remaining()
 	if route_off > OFF_ROUTE:
-		update_route()
+		if async_reroute:
+			_start_reroute()
+		else:
+			update_route()
 
 
 func _update_remaining() -> void:

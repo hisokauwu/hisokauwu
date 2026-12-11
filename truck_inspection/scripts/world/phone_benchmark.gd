@@ -117,6 +117,9 @@ func start(n_rounds: int) -> void:
 	running = true
 	cancelled = false
 	rounds = n_rounds
+	_spikes.clear()
+	_spike_count = 0
+	_spike_prev = 0
 	_vp = get_viewport()
 	_rid = _vp.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_rid, true)
@@ -138,6 +141,7 @@ func start(n_rounds: int) -> void:
 			if cancelled:
 				break
 			out.append_array(await _place_block(place))
+	out.append_array(_spike_lines())
 	if cancelled:
 		out.append("")
 		out.append("(prueba cancelada)")
@@ -273,6 +277,13 @@ func _ab(name_es: String, forest: bool) -> PackedStringArray:
 		["msaa_off", "sin MSAA"],
 		["sun_shadow_off", "sin sombra del sol"]])
 	if forest:
+		# (round 21) the shadow changes, each one off on its own, and all of them off (= round 20)
+		conds.append_array([["r21_off", "ronda 21 desactivada (como la APK anterior)"],
+			["bounds_off", "  sin cajas ajustadas de los árboles"],
+			["view_cull_off", "  sin filtro de vista en la sombra de las hojas"],
+			["split_off", "  sin filtro por corte de sombra"],
+			["shadow_hard", "(diagnóstico) filtro de sombra duro"],
+			["shadow_2048", "(diagnóstico) mapa de sombras 2048"]])
 		conds.append_array([["leaf_shadow_off", "sin la sombra de las hojas (nivel de sombra)"],
 			["full_off", "sin modelos completos cercanos"],
 			["light_off", "sin modelos ligeros"],
@@ -347,6 +358,32 @@ func _set_cond(c: String) -> Callable:
 			var v: String = GraphicsSettings.values["shadows"]
 			GraphicsSettings.values["shadows"] = "off"
 			return func() -> void: GraphicsSettings.values["shadows"] = v
+		"r21_off", "bounds_off", "view_cull_off", "split_off":
+			var vc := ShadowViewCull.enabled
+			var ps := ShadowViewCull.per_split
+			var tb := MasterVegetation.tight_bounds
+			if c == "r21_off" or c == "view_cull_off":
+				ShadowViewCull.enabled = false
+			if c == "split_off":
+				ShadowViewCull.per_split = false
+			if c == "r21_off" or c == "bounds_off":
+				MasterVegetation.tight_bounds = false
+				_rings_again()
+			return func() -> void:
+				ShadowViewCull.enabled = vc
+				ShadowViewCull.per_split = ps
+				if MasterVegetation.tight_bounds != tb:
+					MasterVegetation.tight_bounds = tb
+					_rings_again()
+		"shadow_hard", "shadow_2048":
+			var sh := GraphicsSettings.shadow()
+			if c == "shadow_hard":
+				RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+			else:
+				RenderingServer.directional_shadow_atlas_set_size(2048, true)
+			return func() -> void:
+				RenderingServer.directional_soft_shadow_filter_set_quality(int(sh[3]) as RenderingServer.ShadowQuality)
+				RenderingServer.directional_shadow_atlas_set_size(int(sh[2]), true)
 		"leaf_shadow_off", "full_off", "light_off", "far_off":
 			var nodes := _group(c)
 			var was := []
@@ -358,6 +395,14 @@ func _set_cond(c: String) -> Callable:
 					if is_instance_valid(nodes[i]):
 						(nodes[i] as Node3D).visible = was[i]
 	return func() -> void: pass
+
+
+## The rings around the truck put into their MultiMeshes again (round 21 A/B: their bounding boxes).
+func _rings_again() -> void:
+	var vs: MasterVegetation = wd.get("mregion").get("veg_stream")
+	if vs:
+		vs._applied.clear()
+		vs.update((wd.call("truck") as Node3D).global_position, true)
 
 
 func _group(c: String) -> Array:
@@ -399,6 +444,8 @@ func _frame_end() -> void:
 	var t := Time.get_ticks_usec()
 	var game := (t - _p_start) / 1000.0 + _ph_acc
 	_ph_acc = 0.0
+	if running:
+		_note_spike(t, game)
 	if not _rec:
 		_skip = true
 		return
@@ -413,6 +460,49 @@ func _frame_end() -> void:
 	(_samples["rcpu"] as Array).append(RenderingServer.viewport_get_measured_render_time_cpu(_rid) + RenderingServer.get_frame_setup_time_cpu())
 	(_samples["draws"] as Array).append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	(_samples["tris"] as Array).append(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+
+
+## (round 21) Every frame of the whole test over SPIKE_MS (measured or not: loading, the A/B
+## changes too), with what the frame did: the main thread's game time and, of it, the streaming
+## (sectors freed, build jobs and which, the vegetation rings, the far landscape), the render's CPU
+## time (a shader or pipeline compiled while drawing shows here), the GPU time, the memory.
+const SPIKE_MS := 50.0
+var _phase := ""
+var _spikes := []
+var _spike_prev := 0
+var _spike_count := 0
+
+
+func _note_spike(t: int, game: float) -> void:
+	var fr := (t - _spike_prev) / 1000.0 if _spike_prev > 0 else 0.0
+	_spike_prev = t
+	if fr < SPIKE_MS:
+		return
+	_spike_count += 1
+	var reg: Node = wd.get("mregion")
+	var fl: Dictionary = reg.get("frame_log") if reg else {}
+	var st := ""
+	if not fl.is_empty():
+		st = "streaming %.1f (liberar %.1f×%d, trabajos %.1f %s, árboles cercanos %.1f, paisaje lejano %.1f)" % [
+			float(fl.get("total", 0.0)), float(fl.get("free", 0.0)), int(fl.get("freed", 0)), float(fl.get("jobs", 0.0)),
+			str(fl.get("what", [])), float(fl.get("veg", 0.0)), float(fl.get("horizon", 0.0))]
+	var e := [fr, "%.0f ms [%s] · juego %.1f ms · %s · CPU render %.1f · GPU %.1f · mem %.0f MB" % [fr, _phase, game, st,
+		RenderingServer.viewport_get_measured_render_time_cpu(_rid) + RenderingServer.get_frame_setup_time_cpu(),
+		RenderingServer.viewport_get_measured_render_time_gpu(_rid), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0]]
+	_spikes.append(e)
+	if _spikes.size() > 40: # the 40 worst are kept
+		_spikes.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		_spikes.resize(40)
+
+
+func _spike_lines() -> PackedStringArray:
+	var out := PackedStringArray()
+	out.append("")
+	out.append("Tirones (fotogramas de más de %d ms) en toda la prueba: %d. Los peores:" % [int(SPIKE_MS), _spike_count])
+	_spikes.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for i in mini(_spikes.size(), 15):
+		out.append("   " + str(_spikes[i][1]))
+	return out
 
 
 func _physics_process(delta: float) -> void:
@@ -618,6 +708,7 @@ func _make_overlay() -> void:
 
 
 func _status_text(s: String) -> void:
+	_phase = s
 	if _status:
 		_status.text = "Prueba de rendimiento — no toques la pantalla. %s" % s
 

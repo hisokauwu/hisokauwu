@@ -55,8 +55,74 @@ varying vec3 v_crown; // view-space normal of the crown as one rounded mass (cro
 
 #include "res://materials/world/veg_dither.gdshaderinc"
 
+#ifdef FOLIAGE_SHADOW
+// (round 21) Only the plants whose shadow can fall on what the camera sees are drawn into the
+// sun's shadow map. Godot fits each shadow split around a sphere holding the camera's slice of
+// view: a square much larger than the part seen, so the leaves beside and behind the camera were
+// drawn into it too (the phone: the shadow level's leaves ~7 ms of GPU in the dense forest, all of
+// it filling the shadow map). Here the plant's bounding sphere is swept along the sun's light down
+// to the ground below it; if that whole volume is outside one plane of the camera's view (its four
+// sides, behind the camera, or beyond the shadow's distance), with a margin for a frame's movement,
+// its triangles collapse to a point and fill nothing. Set every frame by ShadowViewCull (the
+// camera's planes, world space, normals pointing out of the view); shc_on 0 = off.
+global uniform float shc_on;
+global uniform vec4 shc_p0;
+global uniform vec4 shc_p1;
+global uniform vec4 shc_p2;
+global uniform vec4 shc_p3;
+global uniform vec4 shc_p4; // behind the camera
+global uniform vec4 shc_p5; // beyond the shadow's distance
+global uniform vec4 shc_light; // xyz: where the sun's light goes (down), w: the margin (m)
+// (ShadowViewCull._send_splits) half size of the first split's square, of the second's, the depth
+// where the second starts, on (w > 0.5): each split only gets the plants whose shadow can fall on
+// its own depth range of the view
+global uniform vec4 shc_split;
+
+bool shc_outside(vec4 pl, vec3 a, vec3 b, float r) {
+	return dot(pl.xyz, a) - pl.w > r && dot(pl.xyz, b) - pl.w > r;
+}
+
+bool shc_casts_into_view(vec3 o, float h, float split_hs) {
+	vec3 c = o + vec3(0.0, 0.55 * h, 0.0); // the middle of the plant (models 1 high, crowns ~0.6 wide)
+	float r = 0.7 * h + shc_light.w;
+	// down to 12 m below its foot (slopes), along the light; at most 150 m
+	float drop = 0.55 * h + 12.0;
+	vec3 e = c + shc_light.xyz * min(drop / max(-shc_light.y, 0.08), 150.0);
+	vec4 near_p = shc_p4;
+	vec4 far_p = shc_p5;
+	if (shc_split.w > 0.5) {
+		bool first = abs(split_hs - shc_split.x) < 0.12 * shc_split.x;
+		bool second = abs(split_hs - shc_split.y) < 0.12 * shc_split.y;
+		if (shc_split.w > 1.5) { // (the tests: 2 = nothing in the first split, 3 = nothing in the second)
+			return !((first && shc_split.w < 2.5) || (second && shc_split.w > 2.5));
+		}
+		if (first && !second) {
+			// the first split: depths up to where the second starts (shc_p5 is at the shadow's end)
+			far_p.w -= (shc_p5.w + shc_p4.w) - shc_split.z; // (p5.w + p4.w = the shadow's distance)
+		} else if (second && !first) {
+			near_p.w -= shc_split.z;
+		}
+	}
+	return !(shc_outside(shc_p0, c, e, r) || shc_outside(shc_p1, c, e, r) || shc_outside(shc_p2, c, e, r)
+		|| shc_outside(shc_p3, c, e, r) || shc_outside(near_p, c, e, r) || shc_outside(far_p, c, e, r));
+}
+#endif
+
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
+#ifdef FOLIAGE_SHADOW
+	// a plant whose shadow is not seen: every vertex to one point (nothing drawn), and none of the
+	// wind's work below
+	if (shc_on > 0.5 && !shc_casts_into_view(o, length(MODEL_MATRIX[1].xyz), 1.0 / PROJECTION_MATRIX[0][0])) {
+		VERTEX = vec3(0.0);
+		v_k = vec2(0.0);
+		v_keep = 0.0;
+		v_tri = 0.0;
+		v_inst = 0.0;
+		v_h = 0.0;
+		v_crown = vec3(0.0, 1.0, 0.0);
+	} else {
+#endif
 	float d = veg_dist(o.xz, focus.xz);
 	v_k = veg_band_keeps(d, band, fade);
 	v_keep = min(v_k.x, v_k.y);
@@ -84,6 +150,9 @@ void vertex() {
 	if (v_keep <= 0.0) {
 		VERTEX = vec3(0.0);
 	}
+#ifdef FOLIAGE_SHADOW
+	}
+#endif
 }
 
 vec4 foliage_albedo(vec2 uv) {
