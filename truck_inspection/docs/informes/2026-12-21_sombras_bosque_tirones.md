@@ -215,4 +215,4 @@ Hasta tener esos números **no puedo decir que el móvil vaya más rápido**. Lo
 
 ## 9. APK
 
-APK_PENDIENTE
+APK de esta ronda (CI correcto, run 48796768708): https://github.com/hisokauwu/hisokauwu/actions/runs/48796768708/artifacts/16527928973
