@@ -19,11 +19,9 @@ func run(p: WorldDrive) -> void:
 	truck = main.get("truck")
 	main.input.set_physics_process(false)
 	# (15 Dec 2026) the game now starts in DÍA CON NIEBLA (fog to 1.9 km); the horizon, far trees and
-	# roadside-row checks are written for the clear weather's 10 km view, so they run in it
-	# (tests never save settings: GraphicsSettings.persist is false). test_fog_weather checks each
+	# roadside-row checks are written for the clear weather's 10 km view, so the world test is built in
+	# it (GraphicsSettings.setup, --worldtest; tests never save settings). test_fog_weather checks each
 	# weather, DÍA CON NIEBLA and the default included.
-	GraphicsSettings.set_value("weather", "clear")
-	wd.tod.set_weather("clear")
 	await _ticks(2)
 	print("WORLDTEST: info static build %.0f ms %s, start sectors %.0f ms" % [md.build_ms, reg.step_ms, md.start_ms])
 	var shots := ""
@@ -848,6 +846,7 @@ func test_vegetation() -> void:
 		int(regions.get("pine", 0)) >= 3 and int(regions.get("leafy", 0)) >= 3 and int(regions.get("mixed", 0)) * 2 < zoned, "%s" % regions)
 	# 3. where it grows (every instance of the loaded sectors)
 	var on_road := 0
+	var close_list := []
 	var on_water := 0
 	var on_paved := 0
 	var total := 0
@@ -883,8 +882,14 @@ func test_vegetation() -> void:
 				# between vertices where a road bends the interpolation is no distance: they read
 				# 3.8-6.5 m at row trees 7.0-8.4 m away.
 				var d := _road_distance_exact(p) if row_keys.has(_key4(p.x, p.y)) else ter.distance_to_road(p.x, p.y)
+				# (15 Dec 2026) the vertices' interpolation reads short between vertices (above): a plant
+				# it puts too close is measured again at the plant itself before it counts
+				if d < clear - 0.05:
+					d = _road_distance_exact(p)
 				if d < clear - 0.05:
 					on_road += 1
+					if close_list.size() < 4:
+						close_list.append("%s %s %.2f m" % [kind, MasterSectorDefinition.to_master(_v3(p)), d])
 				if d < worst:
 					worst = d
 					worst_at = p
@@ -898,7 +903,7 @@ func test_vegetation() -> void:
 						junction_min = minf(junction_min, p.distance_to(q))
 	check("vegetation: no tree within 7 m of a road, no bush within 4 m, nothing on water or a paved area (loaded sectors)",
 		total > 1000 and on_road == 0 and on_water == 0 and on_paved == 0,
-		"%d instances: %d too close to a road (closest %.1f m at %s), %d on water, %d on a paved area" % [total, on_road, worst, MasterSectorDefinition.to_master(_v3(worst_at)), on_water, on_paved])
+		"%d instances: %d too close to a road (closest %.1f m at %s), %d on water, %d on a paved area" % [total, on_road, worst, MasterSectorDefinition.to_master(_v3(worst_at)), on_water, on_paved] + (" %s" % [close_list] if close_list.size() > 0 else ""))
 	var jrun := float(reg.stats.get("veg_junction_min", INF))
 	check("vegetation: the junctions keep their sight lines (no tree within 45 m of a junction's centre, every sector built in this run)",
 		int(reg.stats.get("veg_junctions", 0)) >= 2 and jrun >= 45.0 and junction_min >= 45.0,

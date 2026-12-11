@@ -148,6 +148,10 @@ static func setup() -> void:
 	for a in args:
 		if a in ["--worldtest", "--drivetest", "--viewtest"]:
 			persist = false
+		# (15 Dec 2026) the world checks (10 km horizon, far trees, roadside rows) are written for the
+		# clear weather: the world is built in it from the start, as before DÍA CON NIEBLA was the default
+		if a == "--worldtest":
+			values["weather"] = "clear"
 	for a in args:
 		if a.begins_with("--gfxfile="):
 			file = a.substr(10)

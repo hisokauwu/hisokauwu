@@ -108,7 +108,14 @@ Resultados:
 | worldtest | **PASS** (85 comprobaciones, 0 fallos), incluida la prueba nueva de DÍA CON NIEBLA |
 | viewtest | **PASS** (89 comprobaciones, 0 fallos) |
 
-Nota sincera: en la primera pasada, el worldtest falló en 5 comprobaciones del horizonte (vista a 10 km, árboles del horizonte, filas de árboles hasta 4,5 km). No era un error del juego: esas pruebas están escritas para DESPEJADO y, como el juego ahora empieza con niebla, veían solo hasta 2,15 km. Ahora el worldtest pone DESPEJADO al empezar, solo durante la prueba, sin guardar nada. Después lo repetí y pasó entero. Cada tiempo, incluido DÍA CON NIEBLA y el valor por defecto, se sigue comprobando en `test_fog_weather`.
+Nota sincera sobre las pruebas:
+- **Primera pasada en mi máquina**: el worldtest falló en 5 comprobaciones del horizonte (vista a 10 km, árboles del horizonte, filas de árboles hasta 4,5 km). No era un error del juego: esas pruebas están escritas para DESPEJADO y, como el juego ahora empieza con niebla, veían solo hasta 2,15 km.
+- **Primer arreglo**: cambiar a DESPEJADO al empezar la prueba. En mi máquina pasó, pero en GitHub (CI) falló 1 comprobación de vegetación. El mundo ya se había construido con niebla y, al cambiar de tiempo, se cargaron más sectores que antes (36 159 plantas en vez de 27 334). En uno de esos sectores la medida aproximada dio una planta "demasiado cerca" de la carretera.
+- **Arreglo final**:
+  - en modo worldtest, el mundo se construye desde el principio con DESPEJADO, igual que antes de este cambio (solo en la prueba; el juego normal empieza con DÍA CON NIEBLA y nada se guarda);
+  - la comprobación de vegetación ahora vuelve a medir con exactitud, en la propia planta, cuando la medida aproximada dice "demasiado cerca", y escribe cuál es.
+- Después del arreglo, el worldtest pasa entero otra vez, con las mismas 27 334 plantas de siempre.
+- Cada tiempo, incluidos DÍA CON NIEBLA y el valor por defecto, se sigue comprobando en `test_fog_weather`.
 
 ## 7. Rendimiento
 
