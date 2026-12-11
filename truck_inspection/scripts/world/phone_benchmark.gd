@@ -31,15 +31,17 @@ const DRIVE_SPEED := 25.0 ## m/s (90 km/h)
 const AB_SETTLE_S := 1.0
 const AB_MEASURE_S := 2.0
 
-const BODY := "Do not touch the screen while it runs. At the end press COPY."
+const BODY := "Do not touch the screen. At the end: COPY or SHARE."
+const SHARE := "SHARE FULL REPORT"
 const TEXTS := {
 	"PERFORMANCE TEST…": "PRUEBA DE RENDIMIENTO…",
 	"PERFORMANCE TEST": "PRUEBA DE RENDIMIENTO",
 	"QUICK TEST (≈3 MIN)": "PRUEBA RÁPIDA (≈3 MIN)",
 	"WITH WARM-UP (≈12 MIN)": "CON CALENTAMIENTO (≈12 MIN)",
 	"LAST RESULTS": "ÚLTIMOS RESULTADOS",
+	SHARE: "COMPARTIR INFORME COMPLETO",
 	"BACK": "VOLVER",
-	BODY: "No toques la pantalla mientras dura. Al final pulsa COPIAR.",
+	BODY: "No toques la pantalla. Al final: COPIAR o COMPARTIR.",
 }
 
 var wd: Node ## WorldDrive
@@ -751,6 +753,16 @@ func show_results(parent: Node, t: String) -> void:
 		DisplayServer.clipboard_set(t)
 		copy.text = "COPIADO ✓")
 	row.add_child(copy)
+	# the saved TXT, whole, through Android's share menu (ChatGPT, Drive, Files, mail…)
+	var share := Button.new()
+	share.name = "Share"
+	share.text = "COMPARTIR INFORME COMPLETO"
+	share.custom_minimum_size = Vector2(340, 56)
+	share.disabled = _saved_res_path == ""
+	share.pressed.connect(func() -> void:
+		var r := share_report(_saved_res_path)
+		share.text = "COMPARTIR INFORME COMPLETO" if r == "" else r)
+	row.add_child(share)
 	var close := Button.new()
 	close.text = "CERRAR"
 	close.custom_minimum_size = Vector2(220, 56)
@@ -759,10 +771,14 @@ func show_results(parent: Node, t: String) -> void:
 	var path_l := Label.new()
 	path_l.text = "Guardado en: %s" % _saved_path
 	path_l.add_theme_font_size_override("font_size", 13)
+	path_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	path_l.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	path_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(path_l)
 
 
-var _saved_path := ""
+var _saved_path := "" ## shown on screen (the file system's path)
+var _saved_res_path := "" ## the same file for FileAccess ("" when it could not be saved)
 
 
 func _save(t: String) -> void:
@@ -780,5 +796,75 @@ func _save(t: String) -> void:
 		f.store_string(t)
 		f.close()
 		_saved_path = ProjectSettings.globalize_path(path)
+		_saved_res_path = path
 	else:
 		_saved_path = "(no se pudo guardar)"
+		_saved_res_path = ""
+
+
+## The newest saved report (Pictures/TruckDrive, else user://benchmark), "" when there is none.
+static func latest_report() -> String:
+	var best := ""
+	var best_t := -1
+	var pics := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	var dirs := ["user://benchmark"]
+	if pics != "":
+		dirs.push_front(pics.path_join("TruckDrive"))
+	for d: String in dirs:
+		if not DirAccess.dir_exists_absolute(d):
+			continue
+		for f in DirAccess.get_files_at(d):
+			if not (f.begins_with("rendimiento_") and f.ends_with(".txt")):
+				continue
+			var p := d.path_join(f)
+			var t := int(FileAccess.get_modified_time(p))
+			if t > best_t or (t == best_t and f > best.get_file()):
+				best_t = t
+				best = p
+	return best
+
+
+## Opens the saved TXT and shares its whole text through Android's share menu (ACTION_SEND
+## with the text and the file itself, so it can go to ChatGPT, mail or chat apps, or be saved
+## in Drive or Files). Elsewhere the file is opened with the system's text viewer. Returns ""
+## when the menu was asked for, else what went wrong (Spanish, for the button).
+func share_report(path: String) -> String:
+	if path == "" or not FileAccess.file_exists(path):
+		return "NO HAY INFORME GUARDADO"
+	var body := FileAccess.get_file_as_string(path)
+	if body.strip_edges() == "":
+		return "NO SE PUDO LEER EL INFORME"
+	var abs_path := ProjectSettings.globalize_path(path)
+	if not Engine.has_singleton("AndroidRuntime"):
+		return "" if OS.shell_open(abs_path) == OK else "NO SE PUDO ABRIR EL ARCHIVO"
+	var rt: Object = Engine.get_singleton("AndroidRuntime")
+	var act: Object = rt.call("getActivity")
+	if act == null:
+		return "NO SE PUDO ABRIR EL MENÚ"
+	var job := func() -> void: _share_android(act, abs_path, body)
+	act.call("runOnUiThread", rt.call("createRunnableFromGodotCallable", job))
+	return ""
+
+
+## (Android UI thread) The share menu with the report's text and, when Godot's FileProvider can
+## give a link to the file, the TXT itself (read permission granted to the app chosen).
+static func _share_android(act: Object, abs_path: String, body: String) -> void:
+	var intent_c: Object = JavaClassWrapper.wrap("android.content.Intent")
+	if intent_c == null:
+		return
+	var it: Object = intent_c.call("Intent", "android.intent.action.SEND")
+	if it == null:
+		return
+	it.call("setType", "text/plain")
+	it.call("putExtra", "android.intent.extra.SUBJECT", "Truck Drive · " + abs_path.get_file())
+	it.call("putExtra", "android.intent.extra.TEXT", body)
+	var fp: Object = JavaClassWrapper.wrap("androidx.core.content.FileProvider")
+	var file_c: Object = JavaClassWrapper.wrap("java.io.File")
+	if fp != null and file_c != null:
+		var f: Object = file_c.call("File", abs_path)
+		var uri: Object = fp.call("getUriForFile", act, str(act.call("getPackageName")) + ".fileprovider", f) if f != null else null
+		if uri != null:
+			it.call("putExtra", "android.intent.extra.STREAM", uri)
+			it.call("addFlags", 1) # FLAG_GRANT_READ_URI_PERMISSION
+	var chooser: Object = intent_c.call("createChooser", it, "Compartir informe completo")
+	act.call("startActivity", chooser if chooser != null else it)

@@ -350,6 +350,8 @@ func _on_menu(item: String) -> void:
 			var items := [["bench_quick", "QUICK TEST (≈3 MIN)"], ["bench_warm", "WITH WARM-UP (≈12 MIN)"]]
 			if bench.last_text != "":
 				items.append(["bench_last", "LAST RESULTS"])
+			if PhoneBenchmark.latest_report() != "":
+				items.append(["bench_share", PhoneBenchmark.SHARE])
 			items.append(["back", "BACK"])
 			(driving.get("menu") as UiMenu).open("PERFORMANCE TEST", items, PhoneBenchmark.BODY)
 		"bench_quick", "bench_warm":
@@ -358,6 +360,8 @@ func _on_menu(item: String) -> void:
 		"bench_last":
 			driving.call("close_menu")
 			bench.show_results(self, bench.last_text)
+		"bench_share": # the newest saved TXT, whole, through Android's share menu
+			bench.share_report(PhoneBenchmark.latest_report())
 
 
 ## Moves the truck to the lane of the road nearest to the map point `w` (world x, z), facing

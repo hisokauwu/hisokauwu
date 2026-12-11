@@ -104,6 +104,7 @@ func checks_master() -> void:
 	test_forest_perf_structure()
 	await test_phone_perf_round20()
 	await test_round21_shadow_spikes()
+	await test_bench_share()
 	test_tree_priority()
 	test_bridge_vegetation()
 	test_bridge_water()
@@ -5729,6 +5730,46 @@ func test_round21_shadow_spikes() -> void:
 		spike_ok and off_ok and back_ok and reg.frame_log.has("veg"), "[a 120 ms frame: %s; round 21 off %s, back on %s]" % [lines[-1].strip_edges().left(140), off_ok, back_ok])
 
 
+## The phone test's SHARE FULL REPORT: the newest saved TXT is found, the results screen has the
+## button next to COPY (kept), the test's menu offers it, and with no file it says so. (Android's
+## share menu itself can only be seen on the phone; here it would open the file in a text viewer,
+## so share_report is not called with a real file.)
+func test_bench_share() -> void:
+	var b: PhoneBenchmark = wd.bench
+	var body := "PRUEBA DE RENDIMIENTO — prueba del botón compartir\nlínea 2\n"
+	b._save(body)
+	var saved := b._saved_res_path
+	var latest := PhoneBenchmark.latest_report()
+	var same := saved != "" and latest != "" and FileAccess.get_file_as_string(latest) == body
+	b.show_results(self, body)
+	await _ticks(2)
+	var layer: Node = get_child(get_child_count() - 1)
+	var labels := []
+	var share_on := false
+	for bt: Button in layer.find_children("*", "Button", true, false):
+		labels.append(bt.text)
+		if bt.text == "COMPARTIR INFORME COMPLETO":
+			share_on = not bt.disabled
+	layer.queue_free()
+	var no_file := b.share_report("")
+	var gone := b.share_report("user://benchmark/no_existe.txt")
+	main.open_menu("MENU")
+	await _ticks(2)
+	wd._on_menu("benchmark")
+	await _ticks(2)
+	var in_menu := driving_menu().item_button("bench_share") != null
+	main.close_menu()
+	await _ticks(2)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(saved))
+	check("phone test: SHARE FULL REPORT next to COPY (kept) on the results, in the test's menu, sharing the newest saved TXT",
+		same and share_on and "COPIAR" in labels and in_menu and no_file == "NO HAY INFORME GUARDADO" and gone == "NO HAY INFORME GUARDADO",
+		"[saved and found again %s, buttons %s, in the menu %s, with no file: %s]" % [same, labels, in_menu, no_file])
+
+
+func driving_menu() -> UiMenu:
+	return wd.driving.get("menu") as UiMenu
+
+
 ## Pictures of the phone's performance test (round 20, --mtonly=bench_shots, in a window; env
 ## BENCH_DIR): its menu, the test under way, the results with COPY / CLOSE.
 func bench_shots() -> void:
@@ -5748,6 +5789,15 @@ func bench_shots() -> void:
 		await get_tree().process_frame
 	await _ticks(3)
 	await shot(dir, "prueba_resultados.jpg")
+	for c in wd.get_children():
+		if c is CanvasLayer and (c as CanvasLayer).layer == 20:
+			c.queue_free() # the results screen (CLOSE)
+	main.open_menu("MENU")
+	await _ticks(3)
+	wd._on_menu("benchmark")
+	await _ticks(3)
+	await shot(dir, "prueba_menu_despues.jpg")
+	main.close_menu()
 
 
 ## (round 21) The sun's shadow in the dense forest (--mtonly=shadow_audit, in a window: xvfb-run).
