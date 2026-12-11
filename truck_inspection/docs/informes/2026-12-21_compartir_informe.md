@@ -63,4 +63,4 @@ El test nuevo comprueba:
 
 ## 7. APK
 
-APK_PENDIENTE
+APK con el botón nuevo (CI correcto, run 48811262879): https://github.com/hisokauwu/hisokauwu/actions/runs/48811262879/artifacts/16535613906
