@@ -179,4 +179,4 @@ Herramientas de medida nuevas en `swiss_world_test.gd`:
 
 ## 9. APK
 
-APK_LINK
+CI correcto (run 48706527846, todas las pruebas en verde): https://github.com/hisokauwu/hisokauwu/actions/runs/48706527846/artifacts/16484234700
