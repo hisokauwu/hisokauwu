@@ -172,12 +172,15 @@ func add_sector(s: Vector2i, v: VegSector) -> void:
 	_last = Vector2(INF, INF) # cut the rings again (this sector may be in them)
 
 
-func remove_sector(s: Vector2i) -> void:
+func remove_sector(s: Vector2i, far := false) -> void:
 	if not sectors.has(s):
 		return
 	(sectors[s] as VegSector).terrain = null # breaks the terrain <-> vegetation cycle so both are freed
 	sectors.erase(s)
-	_last = Vector2(INF, INF)
+	# (round 22) a sector let go far behind (beyond the region's KEEP_RADIUS, km from the rings) has
+	# no tree in them: no new cut (the sectors now go a few per frame, each would cut them again)
+	if not far:
+		_last = Vector2(INF, INF)
 
 
 ## Far pictures of a sector's trees, chunks [c0, c1) (1 km each): built with the sector, freed with it.

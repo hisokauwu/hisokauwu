@@ -107,7 +107,14 @@ const DISTANCE := {"short": Vector3(1.0, 0.8, 0.4), "medium": Vector3(1.0, 1.0, 
 ## reach is what costs on the phone) but its map is 4096 (was 1024: 16 times the texels, the first
 ## split's from about 8 to 2 cm on the ground) with the soft filter (was hard, one tap: square
 ## edges), split at half the reach. Beyond it the simulated shadows (tree_shadow.gdshader).
-const SHADOW := {"low": [35.0, 0.5, 4096, 2], "medium": [60.0, 0.33, 2048, 1], "high": [90.0, 0.25, 4096, 2]}
+## (round 22) the map is 2048 again, with the split at 30 % of the reach (10.5 m): measured on the
+## Infinix GT30 Pro (dense forest), the 2048 map took less GPU time than the 4096 one (a quarter of
+## the texels for the leaves to fill), and with the nearer split the shadow next to the truck keeps
+## the detail it had (about 1.5 × 3 cm on the ground, was 1.3 × 2.6); from 10.5 to 35 m about
+## 5 × 10 cm (was 2.4 × 4.9 cm from 17.5 m), softened by the same filter. The old map is the phone
+## test's A/B "shadow_4096".
+const SHADOW_OLD_LOW := [35.0, 0.5, 4096, 2]
+const SHADOW := {"low": [35.0, 0.3, 2048, 2], "medium": [60.0, 0.33, 2048, 1], "high": [90.0, 0.25, 4096, 2]}
 const TEX_BIAS := {"low": 1.0, "medium": 0.5, "high": 0.0}
 const ANISO := {"off": Viewport.ANISOTROPY_DISABLED, "2x": Viewport.ANISOTROPY_2X, "4x": Viewport.ANISOTROPY_4X, "8x": Viewport.ANISOTROPY_8X, "16x": Viewport.ANISOTROPY_16X}
 
@@ -304,6 +311,24 @@ static func shadows_on() -> bool:
 ## [distance, split, map size, filter] of the chosen shadow quality (off: the low values, unused).
 static func shadow() -> Array:
 	return SHADOW.get(get_value("shadows"), SHADOW["low"])
+
+
+## (round 22) The phone test's / the shadow audit's A/B of the sun's shadow map; returns how to put
+## it back. shadow_hard: the hard filter; shadow_4096: the map and split before round 22.
+static func shadow_condition(c: String, sun: DirectionalLight3D) -> Callable:
+	var sh := shadow()
+	var split := sun.directional_shadow_split_1 if sun else 0.0
+	if c == "shadow_hard":
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+	elif c == "shadow_4096":
+		RenderingServer.directional_shadow_atlas_set_size(int(SHADOW_OLD_LOW[2]), true)
+		if sun:
+			sun.directional_shadow_split_1 = float(SHADOW_OLD_LOW[1])
+	return func() -> void:
+		RenderingServer.directional_soft_shadow_filter_set_quality(int(sh[3]) as RenderingServer.ShadowQuality)
+		RenderingServer.directional_shadow_atlas_set_size(int(sh[2]), true)
+		if sun and is_instance_valid(sun):
+			sun.directional_shadow_split_1 = split
 
 
 ## Everything, now (the viewport given once by the scene: register()).

@@ -387,14 +387,16 @@ func teleport_to(w: Vector2) -> void:
 	best_s = clampf(best_s, 15.0, maxf(best.length - 15.0, 15.0))
 	var xf := best.frame_at(best_s, best.profile.drive_lane(1), 1)
 	var t0 := Time.get_ticks_msec()
-	await load_around(xf.origin, "Teleporting")
-	teleport_ms = Time.get_ticks_msec() - t0
-	tr.place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.3, 0)))
-	tr.handbrake = true
-	tr.drivetrain.set_selector("N", 0.0)
-	var assists: Variant = driving.get("assists")
-	if assists:
-		assists.reset()
+	# (round 22) the truck is put there as soon as the ground is in place, before the game runs again
+	# under the loading screen (load_around): there the streaming already follows it
+	await load_around(xf.origin, "Teleporting", func() -> void:
+		teleport_ms = Time.get_ticks_msec() - t0
+		tr.place(Transform3D(xf.basis, xf.origin + Vector3(0, 0.3, 0)))
+		tr.handbrake = true
+		tr.drivetrain.set_selector("N", 0.0)
+		var assists: Variant = driving.get("assists")
+		if assists:
+			assists.reset())
 	tr.reset_physics_interpolation()
 	(driving.get("camera") as Node).call("reset_physics_interpolation")
 	minimap.update_now()
@@ -410,7 +412,7 @@ var _jump_loading := false
 ## the game is paused behind a see-through panel with a progress bar while the sectors there are
 ## computed on the worker threads (the road pieces read several sectors: about 26 on the PC,
 ## ~14 s), then they are put in place. The screen never freezes.
-func load_around(p: Vector3, what: String) -> void:
+func load_around(p: Vector3, what: String, place := Callable()) -> void:
 	while _jump_loading: # one at a time
 		await get_tree().process_frame
 	_jump_loading = true
@@ -434,12 +436,21 @@ func load_around(p: Vector3, what: String) -> void:
 			break
 		await get_tree().process_frame
 	mregion.stream_now(p, JUMP_RADIUS) # everything computed: only puts the sectors in place
-	_loading.queue_free()
-	_loading = null
+	if place.is_valid(): # (the truck moved there now: the frames below stream around it, not the old place)
+		place.call()
+	# (round 22) the physics engine (Jolt) builds the new sectors' collision shapes on its first step
+	# after the pause (it is stopped while paused): ~1.3 s in one frame on the PC after a jump, seen
+	# as a freeze once the loading screen had gone. Now it happens behind the loading screen: the
+	# game runs again under it for JUMP_SETTLE_FRAMES frames.
 	if not was_paused:
 		driving.call("set_paused", false)
+		for i in JUMP_SETTLE_FRAMES:
+			await get_tree().process_frame
+	_loading.queue_free()
+	_loading = null
 	_jump_loading = false
 var teleport_ms := 0 ## how long the last teleport waited for the ground
+const JUMP_SETTLE_FRAMES := 3 ## frames run under the loading screen after a jump (see load_around)
 const JUMP_RADIUS := 900.0 ## sectors built at once after a jump (the full LOAD_RADIUS took ~13 s)
 
 

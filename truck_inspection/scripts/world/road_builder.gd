@@ -341,7 +341,7 @@ func build_bridges(road: RoadPath, parent: Node3D, terrain: WorldTerrain) -> voi
 ## rows (6.4 km); built at once they took 100-220 ms in one frame on the test machine (a stutter
 ## while driving into a sector). The sections are the same geometry, cut at shared rows, and each
 ## has its own box, so the renderer also leaves out the sections that are out of view.
-const BRIDGE_SECTION_ROWS := 160
+const BRIDGE_SECTION_ROWS := 80 ## (round 22: was 160; a 320 m section took 18-27 ms in one frame on the PC)
 
 
 ## The bridges of a road as jobs (Callables), each long bridge in sections of BRIDGE_SECTION_ROWS.
@@ -635,6 +635,9 @@ func build_furniture(road: RoadPath, parent: Node3D) -> void:
 func furniture_jobs(road: RoadPath, parent: Node3D) -> Array[Callable]:
 	var out: Array[Callable] = []
 	var st := {}
+	# (round 22) the shared state (the guardrails' rows along the whole road) as a job of its own:
+	# with the first chunk it took 15-20 ms in one frame on the PC
+	out.append(_furniture_state.bind(road, st))
 	var count := road.rows()
 	var start := 0
 	var chunk := 0

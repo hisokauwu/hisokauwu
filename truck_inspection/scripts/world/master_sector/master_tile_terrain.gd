@@ -209,6 +209,20 @@ func build_meshes(parent: Node3D, material: Material, c0: int, c1: int) -> void:
 		_meshes[ci] = []
 
 
+## (round 22) The collision's heights (in spacing units, NAN in the holes), made on the worker
+## thread with the sector's data (MasterSectorRegion._start_tile): on the main thread this loop
+## took ~17 ms of the collision's job on the PC.
+var collision_h := PackedFloat32Array()
+
+
+func collision_heights() -> PackedFloat32Array:
+	var scaled := PackedFloat32Array()
+	scaled.resize(heights.size())
+	for k in heights.size():
+		scaled[k] = NAN if hole[k] else heights[k] / spacing
+	return scaled
+
+
 func build_collision(parent: Node3D) -> void:
 	var body := StaticBody3D.new()
 	body.name = "TerrainCollision"
@@ -217,11 +231,8 @@ func build_collision(parent: Node3D) -> void:
 	var shape := HeightMapShape3D.new()
 	shape.map_width = n
 	shape.map_depth = n
-	var scaled := PackedFloat32Array()
-	scaled.resize(heights.size())
-	for k in heights.size():
-		scaled[k] = NAN if hole[k] else heights[k] / spacing
-	shape.map_data = scaled
+	shape.map_data = collision_h if collision_h.size() == heights.size() else collision_heights()
+	collision_h = PackedFloat32Array() # (the shape has its own copy)
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
 	cs.scale = Vector3(spacing, spacing, spacing)

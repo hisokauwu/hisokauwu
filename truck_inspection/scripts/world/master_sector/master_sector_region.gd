@@ -33,6 +33,17 @@ const LOAD_RADIUS := 2600.0 ## sectors closer than this (to the truck) are built
 const KEEP_RADIUS := 3800.0 ## and freed beyond this
 const OVERVIEW_SPACING := 160.0
 const FRAME_BUDGET_US := 6000 ## main-thread time per frame for building sectors
+## (round 22) Sectors that fall behind are let go a few per frame, the farthest first, and their
+## nodes are freed over the next frames (on the phone, a jump let go of 17-18 sectors in one frame:
+## a freeze of about a second). spread_frees false: as before (the A/B of the phone test).
+static var spread_frees := true
+const FREE_PER_FRAME := 2 ## sectors let go per frame at most
+const TRASH_BUDGET_US := 1500 ## main-thread time per frame for freeing let-go sectors' nodes
+const TERRAIN_CHUNKS_PER_JOB := 2
+const START_PER_FRAME := 2 ## sectors whose data is started per frame while driving (a jump
+## started ~15 at once: 40-60 ms on the PC); the nearest first
+var _trash: Array[Node] = [] ## the let-go sectors' nodes still to free (hidden)
+var _starts_left := -1 ## new sectors stream() may still start this frame (-1: no limit)
 const AHEAD_DIST := 1500.0 ## look-ahead point in the direction of travel
 const AHEAD_EXTRA := 500.0 ## sectors are loaded this much further out ahead of the truck
 const AHEAD_STEP := 25.0 ## the direction of travel is taken over this distance
@@ -315,21 +326,31 @@ func stream(local: Vector3) -> void:
 	# (9 Dec 2026) the sectors ahead first: nearest first, a sector ahead counting as up to 40 %
 	# nearer than one behind at the same distance, so the land and trees the truck drives towards
 	# are built before those it leaves
-	if _ahead_dir != Vector2.ZERO:
+	if _ahead_dir != Vector2.ZERO or spread_frees:
 		var mm := MasterSectorDefinition.to_master(local)
 		var key := func(s: Vector2i) -> float:
 			var v := MasterWorld.sector_rect(s).get_center() - mm
 			return v.length() - 0.4 * maxf(v.dot(_ahead_dir), 0.0)
 		wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return key.call(a) < key.call(b))
 	var needed := {}
+	# (round 22) a few new sectors per frame, the nearest first (the rest on the next frames)
+	_starts_left = START_PER_FRAME if spread_frees else -1
 	for s in wanted:
 		_need(s, needed)
+	_starts_left = -1
 	var m := MasterSectorDefinition.to_master(local)
 	var tf := Time.get_ticks_usec()
+	var gone := []
 	for s in tiles.keys():
 		if not needed.has(s) and _distance(s, m) > KEEP_RADIUS:
-			_free_tile(s)
+			gone.append(s)
+	if spread_frees and gone.size() > FREE_PER_FRAME:
+		gone.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _distance(a, m) > _distance(b, m))
+		gone.resize(FREE_PER_FRAME)
+	for s: Vector2i in gone:
+		if tiles.has(s) and _free_tile(s, true):
 			frame_log["freed"] += 1
+	_empty_trash()
 	var tp := Time.get_ticks_usec()
 	frame_log["free"] = (tp - tf) / 1000.0
 	_poll()
@@ -342,7 +363,7 @@ func stream(local: Vector3) -> void:
 		if _jobs.is_empty():
 			_jobs_for = Vector2i(-9999, -9999)
 			for s in wanted:
-				if not tiles[s]["ready"] and _can_build(s):
+				if tiles.has(s) and not tiles[s]["ready"] and _can_build(s):
 					_jobs_for = s
 					_jobs = _tile_jobs(s)
 					break
@@ -384,13 +405,17 @@ func _distance(s: Vector2i, m: Vector2) -> float:
 func _need(s: Vector2i, needed := {}) -> void:
 	needed[s] = true
 	if not tiles.has(s):
+		if _starts_left == 0:
+			return # started on a later frame (its neighbours with it)
 		_start_tile(s)
+		_starts_left -= 1
 	for piece: RoadPiece in pieces.get(s, []):
 		for t: Vector2i in piece_touch[piece.id]:
 			if _in_zone(t):
 				needed[t] = true
 				if not tiles.has(t):
 					_start_tile(t)
+					_starts_left -= 1 if _starts_left > 0 else 0
 
 
 func _in_zone(s: Vector2i) -> bool:
@@ -434,6 +459,8 @@ func _can_build(s: Vector2i) -> bool:
 		for t: Vector2i in piece_touch[piece.id]:
 			if tiles.has(t) and not tiles[t]["computed"]:
 				return false
+			if not tiles.has(t) and _in_zone(t):
+				return false # (round 22) its roads read a sector not started yet
 	return true
 
 
@@ -456,6 +483,7 @@ func _start_tile(s: Vector2i) -> void:
 		jpts.append(Vector2(o.x, o.z))
 	var task := WorkerThreadPool.add_task(func() -> void:
 		t.compute(model, rs, areas)
+		t.collision_h = t.collision_heights()
 		var b0 := Time.get_ticks_usec()
 		t.town = MasterTownPlanner.plan(t, paved, centres, rs)
 		AlpineBuildings.build_layout(t.town, hash(s) + 101)
@@ -514,11 +542,12 @@ func _tile_jobs(s: Vector2i) -> Array:
 	t["ms"] = 0.0
 	t["parts"] = {}
 	var jobs := []
-	jobs.append(_timed.bind(s, "terrain", func() -> void:
+	jobs.append(_timed.bind(s, "terrain collision", func() -> void:
 		add_child(node)
 		ter.build_collision(node)))
-	for c0 in range(0, ter.mesh_count(), 5):
-		jobs.append(_timed.bind(s, "terrain", ter.build_meshes.bind(node, mats.terrain, c0, c0 + 5)))
+	# (round 22) 2 render chunks per job (were 5: 15-19 ms in one frame on the PC)
+	for c0 in range(0, ter.mesh_count(), TERRAIN_CHUNKS_PER_JOB):
+		jobs.append(_timed.bind(s, "terrain", ter.build_meshes.bind(node, mats.terrain, c0, c0 + TERRAIN_CHUNKS_PER_JOB)))
 	jobs.append(_timed.bind(s, "water", func() -> void:
 		var wm := ter.water_mesh(bridge_waters)
 		if not wm.is_empty():
@@ -632,31 +661,58 @@ func rebuild_far_trees() -> void:
 
 
 ## Frees a sector (never waits: one still computing is freed once its thread is done).
-func _free_tile(s: Vector2i) -> void:
+func _free_tile(s: Vector2i, far := false) -> bool:
 	tiles_version += 1
 	if s == _jobs_for and not _jobs.is_empty():
-		return # being built: freed on a later frame
+		return false # being built: freed on a later frame
 	var t: Dictionary = tiles[s]
 	if not t["computed"]:
 		if not WorkerThreadPool.is_task_completed(t["task"]):
-			return
+			return false
 		_wait(s)
 	if _last_tile == t["terrain"]:
 		_last_tile = null
 	if veg_stream:
-		veg_stream.remove_sector(s)
+		veg_stream.remove_sector(s, far)
 	var ter: MasterTileTerrain = t["terrain"]
 	if ter.veg:
 		ter.veg.terrain = null # no reference cycle: the sector's data is freed with it
 		ter.veg = null
 	if t["node"]:
 		var nd: Node = t["node"]
-		if nd.is_inside_tree():
-			nd.queue_free()
-		else:
+		if not nd.is_inside_tree():
 			nd.free()
+		elif spread_frees and far:
+			_to_trash(nd)
+		else:
+			nd.queue_free()
 	tiles.erase(s)
 	stats_stream["freed"] += 1
+	return true
+
+
+## (round 22) A let-go sector's nodes: hidden now (it is beyond KEEP_RADIUS: nothing of it is seen
+## anyway), then freed under TRASH_BUDGET_US a frame, a node without children at a time (the
+## deepest last child), the sector's node last.
+func _to_trash(nd: Node) -> void:
+	if nd is Node3D:
+		(nd as Node3D).visible = false
+	_trash.append(nd)
+
+
+func _empty_trash() -> void:
+	var t0 := Time.get_ticks_usec()
+	while not _trash.is_empty() and Time.get_ticks_usec() - t0 < TRASH_BUDGET_US:
+		var root: Node = _trash[0]
+		if not is_instance_valid(root):
+			_trash.pop_front()
+			continue
+		var n := root
+		while n.get_child_count() > 0:
+			n = n.get_child(n.get_child_count() - 1)
+		if n == root:
+			_trash.pop_front()
+		n.free()
 
 
 ## The shaped terrain data at a local position (its sector computed), else null.

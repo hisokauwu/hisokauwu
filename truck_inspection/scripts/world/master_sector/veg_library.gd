@@ -424,6 +424,17 @@ static func set_shadow_reach(r: float) -> void:
 	_shadow_params()
 
 
+## (round 22) the shadow level's leaves: how many mip levels smaller their outline is read
+## (foliage_shadow.gdshader mip_bias; the phone test's A/B puts 0).
+static var shadow_mip_bias := 1.0
+static func set_shadow_mip_bias(b: float) -> void:
+	shadow_mip_bias = b
+	for m in shadow_materials:
+		var sm := m as ShaderMaterial
+		if sm and sm.shader and sm.shader.resource_path.ends_with("foliage_shadow.gdshader"):
+			sm.set_shader_parameter("mip_bias", b)
+
+
 ## The scene's fog, every frame (TimeOfDay): the plants take its colour and its depth curve
 ## (begin, end, curve, density: Godot's depth fog, materials/world/veg_fog.gdshaderinc), times
 ## veg_fog_keep.

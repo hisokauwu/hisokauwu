@@ -309,8 +309,21 @@ func test_map_modes() -> void:
 	var t_end := Time.get_ticks_msec() + 120000 # wall time: the sectors compute on worker threads
 	while wd.last_teleport == Vector3.INF and Time.get_ticks_msec() < t_end:
 		await get_tree().process_frame
+	if wd.last_teleport != Vector3.INF:
+		info("teleport landed: %s" % _ground_report(wd.last_teleport))
 	var closed: bool = shown and not get_tree().paused and wd._loading == null
-	await _seconds(3.0)
+	# (round 22) the sectors left behind are let go a few per frame, the loaded ones stay
+	var freed_max := 0
+	var freed_sum := 0
+	var tw_end := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < tw_end:
+		await get_tree().process_frame
+		freed_max = maxi(freed_max, int(reg.frame_log.get("freed", 0)))
+		freed_sum += int(reg.frame_log.get("freed", 0))
+	var lm := MasterSectorDefinition.to_master(wd.last_teleport)
+	var here_ok: bool = reg.tiles.has(MasterWorld.sector_of(lm.x, lm.y)) and reg.tiles[MasterWorld.sector_of(lm.x, lm.y)]["ready"]
+	check("streaming (round 22): after the teleport the sectors left behind are freed at most %d per frame (%d freed in 3 s, at most %d in one frame) and the sector under the truck stays built" % [MasterSectorRegion.FREE_PER_FRAME, freed_sum, freed_max],
+		freed_max <= MasterSectorRegion.FREE_PER_FRAME and freed_sum > 0 and here_ok, "sector under the truck built %s" % here_ok)
 	var tp := truck.global_position
 	var land := wd.last_teleport
 	var near_road := INF
@@ -319,6 +332,8 @@ func test_map_modes() -> void:
 		if absf(sl.y) < near_road:
 			near_road = absf(sl.y)
 	var ground := land.y # the lane's surface (the road may be on a bridge or an embankment)
+	if land != Vector3.INF and absf(tp.y - ground) >= 3.0: # (round 22, diagnosis of a fall)
+		info("teleport fall: %s" % _ground_report(land))
 	check("teleport: pause menu -> map, a tap near Arosa moves the truck onto the nearest road's lane, upright and settled (%.0f m from the tapped point)" % Vector2(tp.x, tp.z).distance_to(target),
 		has_items and tmode and closed and full_ok and land != Vector3.INF and Vector2(tp.x, tp.z).distance_to(Vector2(land.x, land.z)) < 6.0 and near_road < 8.0 and absf(tp.y - ground) < 3.0 and truck.global_transform.basis.y.y > 0.95,
 		"mode %s, map closed + progress panel + resumed %s, %.1f m from the lane centre, %.2f m above the lane, up %.2f, ground built in %d ms" % [tmode, closed, near_road, tp.y - ground, truck.global_transform.basis.y.y, wd.teleport_ms])
@@ -5464,7 +5479,8 @@ func test_forest_perf_structure() -> void:
 			want += rng.y - rng.x
 		rows_ok = rows_ok and covered == want
 		var fj := rb.furniture_jobs(rd, dummy)
-		furn_ok = furn_ok and fj.size() == ceili(float(maxi(rd.rows() - 1, 0)) / RoadBuilder.ROWS_PER_CHUNK) + 1
+		# one per chunk, the shared state's own job (round 22) and the collision body's
+		furn_ok = furn_ok and fj.size() == ceili(float(maxi(rd.rows() - 1, 0)) / RoadBuilder.ROWS_PER_CHUNK) + 2
 	dummy.free()
 	check("loading spikes: long bridges built in sections (one job each), the furniture one job per chunk",
 		bridges > 0 and worst_section <= RoadBuilder.BRIDGE_SECTION_ROWS and longest > RoadBuilder.BRIDGE_SECTION_ROWS and rows_ok and furn_ok,
@@ -5730,6 +5746,125 @@ func test_round21_shadow_spikes() -> void:
 		spike_ok and off_ok and back_ok and reg.frame_log.has("veg"), "[a 120 ms frame: %s; round 21 off %s, back on %s]" % [lines[-1].strip_edges().left(140), off_ok, back_ok])
 
 
+## (round 22) Frame times around sector loading and freeing (--mtonly=stream_audit, headless):
+## as the phone test does, a jump (WorldDrive.load_around) to the forest place, then STREAM_S s
+## (default 60) carried along the road at 90 km/h; then a jump back to where the truck started and
+## the same drive there. Per frame: the wall time between frames (the deletion of freed nodes at
+## the frame's end included), how many sectors were let go, the streaming's own breakdown. Env
+## STREAM_OLD=1: the round 21 freeing (every far sector at once, its nodes freed together).
+func stream_audit() -> void:
+	if OS.get_environment("STREAM_OLD") != "":
+		MasterSectorRegion.spread_frees = false
+	var secs := float(OS.get_environment("STREAM_S")) if OS.get_environment("STREAM_S") != "" else 60.0
+	var start := truck.global_position
+	var out := {"spread_frees": MasterSectorRegion.spread_frees}
+	var legs := [["forest", Vector2(PhoneBenchmark.FOREST_POINT.x, PhoneBenchmark.FOREST_POINT.z)], ["back", Vector2(start.x, start.z)]]
+	if OS.get_environment("STREAM_LEGS") == "forest":
+		legs.resize(1)
+	for leg: Array in legs:
+		var p2: Vector2 = leg[1]
+		var road: RoadPath = null
+		var bs := 0.0
+		var bd := INF
+		for rd: RoadPath in reg.roads:
+			if rd.rows() < 2 or rd.length < 2600.0:
+				continue
+			var nr := rd.nearest(Vector3(p2.x, 0.0, p2.y))
+			var o := rd.frame_at(nr.x).origin
+			var d := Vector2(o.x - p2.x, o.z - p2.y).length()
+			if d < bd:
+				bd = d
+				road = rd
+				bs = nr.x
+		var dist := 25.0 * secs
+		var dirn := 1.0 if bs + dist < road.length else -1.0
+		var lane := road.profile.drive_lane(1)
+		var xf0 := road.frame_at(bs, lane, 1 if dirn > 0 else -1)
+		var nodes0 := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)
+		var tj := Time.get_ticks_msec()
+		place(xf0)
+		await wd.load_around(xf0.origin, "Loading")
+		var jump_ms := Time.get_ticks_msec() - tj
+		if OS.get_environment("STREAM_FORCE_DRAW") != "":
+			var td := Time.get_ticks_usec()
+			RenderingServer.force_sync()
+			var ts := Time.get_ticks_usec()
+			RenderingServer.force_draw(false, 0.0)
+			info("stream audit force_sync %.1f ms, force_draw %.1f ms" % [(ts - td) / 1000.0, (Time.get_ticks_usec() - ts) / 1000.0])
+		# (diagnosis) where the first frame after the jump goes
+		var marks := []
+		var t_base := Time.get_ticks_usec()
+		var mark := func(what: String) -> void: marks.append("%s %.1f" % [what, (Time.get_ticks_usec() - t_base) / 1000.0])
+		var c1 := func() -> void: mark.call("pre_draw")
+		var c2 := func() -> void: mark.call("post_draw")
+		var c3 := func() -> void: mark.call("physics")
+		RenderingServer.frame_pre_draw.connect(c1)
+		RenderingServer.frame_post_draw.connect(c2)
+		get_tree().physics_frame.connect(c3)
+		mark.call_deferred("deferred (end of process)")
+		md.streaming = true
+		var frames := PackedFloat32Array()
+		var spikes := []
+		var freed_max := 0
+		var freed_all := 0
+		var trash_max := 0
+		var phys_max := 0.0
+		var phys_over := 0
+		var t_prev := Time.get_ticks_usec()
+		var n := int(secs * 60.0)
+		for f in n:
+			var sd := clampf(bs + dirn * f * 25.0 / 60.0, 5.0, road.length - 5.0)
+			var xf := road.frame_at(sd, lane, 1 if dirn > 0 else -1)
+			truck.global_transform = Transform3D(xf.basis, xf.origin + Vector3(0, 0.6, 0))
+			truck.linear_velocity = xf.basis.z * 25.0 * dirn
+			await get_tree().process_frame
+			var t := Time.get_ticks_usec()
+			var ms := (t - t_prev) / 1000.0
+			t_prev = t
+			var fl: Dictionary = reg.frame_log
+			var phys := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+			phys_max = maxf(phys_max, phys)
+			if phys > 10.0:
+				phys_over += 1
+			freed_max = maxi(freed_max, int(fl.get("freed", 0)))
+			freed_all += int(fl.get("freed", 0))
+			trash_max = maxi(trash_max, reg._trash.size())
+			frames.append(ms)
+			if f == 2:
+				RenderingServer.frame_pre_draw.disconnect(c1)
+				RenderingServer.frame_post_draw.disconnect(c2)
+				get_tree().physics_frame.disconnect(c3)
+				info("stream audit first frames: %s" % [marks])
+			elif f < 2:
+				mark.call("process_frame %d" % f)
+			if ms > 25.0 and spikes.size() < 30:
+				spikes.append([f, snappedf(ms, 0.1), fl.duplicate(true), "process %.1f physics %.1f nav %.1f" % [
+					Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+					Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0]])
+		var sorted := frames.duplicate()
+		sorted.sort()
+		var over50 := 0
+		var over100 := 0
+		for v in frames:
+			over50 += 1 if v > 50.0 else 0
+			over100 += 1 if v > 100.0 else 0
+		# the old sectors' nodes are all gone after a while (no leak)
+		for i in 600:
+			if reg._trash.is_empty():
+				break
+			await get_tree().process_frame
+		out[leg[0]] = {"jump_ms": jump_ms, "frames": frames.size(), "median": snappedf(sorted[sorted.size() / 2], 0.01),
+			"p99": snappedf(sorted[int(sorted.size() * 0.99)], 0.01), "p999": snappedf(sorted[int(sorted.size() * 0.999)], 0.01),
+			"worst": snappedf(sorted[-1], 0.1), "over_50ms": over50, "over_100ms": over100,
+			"sectors_freed": freed_all, "freed_in_one_frame_max": freed_max, "trash_max": trash_max, "physics_ms_max": snappedf(phys_max, 0.1), "physics_over_10ms": phys_over, "trash_left": reg._trash.size(),
+			"nodes_before": nodes0, "nodes_after": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "tiles": reg.tiles.size(),
+			"static_mem_mb": snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1), "spikes": spikes}
+		info("stream audit %s: %s" % [leg[0], JSON.stringify(out[leg[0]])])
+	md.streaming = false
+	stream_audit_out = out
+var stream_audit_out := {}
+
+
 ## The phone test's SHARE FULL REPORT: the newest saved TXT is found, the results screen has the
 ## button next to COPY (kept), the test's menu offers it, and with no file it says so. (Android's
 ## share menu itself can only be seen on the phone; here it would open the file in a text viewer,
@@ -5848,6 +5983,10 @@ func shadow_audit() -> void:
 	for view: String in (["chase@11"] if views == "" else Array(views.split(","))):
 		var vk := view + "|"
 		var vparts := view.split("@")
+		# (round 22) time running again before the truck and the camera move (stopped, the camera's
+		# smoothing divided by a zero step: every transform NaN in the second view)
+		Engine.time_scale = 1.0
+		await _ticks(2)
 		main.camera.set_mode(DrivingCamera.Mode.CABIN if vparts[0] == "cabin" else DrivingCamera.Mode.CHASE)
 		var vxf := xf
 		if vparts[0] == "back": # the truck the other way round: the sun on the other side of the view
@@ -5855,7 +5994,6 @@ func shadow_audit() -> void:
 		place(Transform3D(vxf.basis, vxf.origin + Vector3(0, 0.3, 0)))
 		# the light settled at that hour (the mountains' light map is worked out on a thread and
 		# blended in over a few seconds), then everything stopped
-		Engine.time_scale = 1.0
 		var hr := float(vparts[1]) if vparts.size() > 1 else 11.0
 		wd.tod.hour = hr
 		wd.tod.apply()
@@ -5952,6 +6090,17 @@ func _shadow_cond(c: String) -> Callable:
 		"old_bounds":
 			MasterVegetation.tight_bounds = false
 			return func() -> void: MasterVegetation.tight_bounds = true
+		"shadow_4096", "shadow_hard": # (round 22) the map before / the hard filter
+			return GraphicsSettings.shadow_condition(c, wd.get("_sun"))
+		"leaf_mip_off":
+			VegLibrary.set_shadow_mip_bias(0.0)
+			return func() -> void: VegLibrary.set_shadow_mip_bias(1.0)
+		"r22_off": # both, as the APK before round 22
+			var u := GraphicsSettings.shadow_condition("shadow_4096", wd.get("_sun"))
+			VegLibrary.set_shadow_mip_bias(0.0)
+			return func() -> void:
+				u.call()
+				VegLibrary.set_shadow_mip_bias(1.0)
 		"cull_all_debug": # (diagnosis: every plant culled, to see that the shader reads the planes)
 			ShadowViewCull.debug_cull_all = true
 			return func() -> void: ShadowViewCull.debug_cull_all = false
@@ -5984,3 +6133,47 @@ func _shadow_cond(c: String) -> Callable:
 			GraphicsSettings.values["shadows"] = "off"
 			return func() -> void: GraphicsSettings.values["shadows"] = v
 	return func() -> void: pass
+
+
+## (round 22, diagnosis) --mtonly=teleport_probe: the teleport near Arosa, then what is under the
+## lane where the truck lands (ray down), and whether the sectors around it are built.
+func teleport_probe() -> void:
+	var places := {}
+	for pl in sdef.world.places:
+		places[str(pl["name"])] = Vector2(float(pl["x"]), float(pl["z"]))
+	var target := MasterSectorDefinition.to_local(places.get("Arosa", Vector2(21760, 6560)))
+	md.streaming = true
+	get_tree().paused = true
+	await wd.teleport_to(target)
+	get_tree().paused = false
+	var land: Vector3 = wd.last_teleport
+	await _frames(2)
+	var space := truck.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(land + Vector3(0, 5, 0), land + Vector3(0, -200, 0))
+	q.exclude = [truck.get_rid()]
+	var hit := space.intersect_ray(q)
+	var m := MasterSectorDefinition.to_master(land)
+	var s := MasterWorld.sector_of(m.x, m.y)
+	var t: Dictionary = reg.tiles.get(s, {})
+	info("teleport probe: land %s sector %s ready %s; ray hit %s at %s (%.2f m below the lane); ground %.2f" % [land, s, t.get("ready", "none"),
+		hit.get("collider", null), hit.get("position", Vector3.ZERO), land.y - (hit.get("position", Vector3(0, -999, 0)) as Vector3).y, reg.ground(land.x, land.z)])
+	for c in 30:
+		await _frames(10)
+		if c % 5 == 0:
+			info("teleport probe: truck at %s (%.2f m from the lane height)" % [truck.global_position, truck.global_position.y - land.y])
+
+
+## (round 22, diagnosis) What is under `land`: a ray down, the sector there and its build state.
+func _ground_report(land: Vector3) -> String:
+	var space := truck.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(land + Vector3(0, 5, 0), land + Vector3(0, -200, 0))
+	q.exclude = [truck.get_rid()]
+	var hit := space.intersect_ray(q)
+	var m := MasterSectorDefinition.to_master(land)
+	var s := MasterWorld.sector_of(m.x, m.y)
+	var t: Dictionary = reg.tiles.get(s, {})
+	var nd: Node = t.get("node", null)
+	var bodies := 0
+	if nd and is_instance_valid(nd):
+		bodies = nd.find_children("*", "StaticBody3D", true, false).size()
+	return "sector %s in tiles %s computed %s ready %s node %s in tree %s visible %s bodies %d; jobs_for %s (%d left), trash %d; ray %s at %s; truck %s paused %s" % [s, not t.is_empty(), t.get("computed"), t.get("ready"), nd != null, nd != null and is_instance_valid(nd) and nd.is_inside_tree(), nd != null and is_instance_valid(nd) and (nd as Node3D).visible, bodies, reg._jobs_for, reg._jobs.size(), reg._trash.size(), hit.get("collider"), hit.get("position"), truck.global_position, get_tree().paused]

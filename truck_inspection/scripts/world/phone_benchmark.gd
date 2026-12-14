@@ -285,7 +285,8 @@ func _ab(name_es: String, forest: bool) -> PackedStringArray:
 			["view_cull_off", "  sin filtro de vista en la sombra de las hojas"],
 			["split_off", "  sin filtro por corte de sombra"],
 			["shadow_hard", "(diagnóstico) filtro de sombra duro"],
-			["shadow_2048", "(diagnóstico) mapa de sombras 2048"]])
+			["shadow_4096", "ronda 22: mapa de sombras 4096 como antes (ahora 2048)"],
+			["leaf_mip_off", "ronda 22: hojas en la sombra sin la textura reducida"]])
 		conds.append_array([["leaf_shadow_off", "sin la sombra de las hojas (nivel de sombra)"],
 			["full_off", "sin modelos completos cercanos"],
 			["light_off", "sin modelos ligeros"],
@@ -377,15 +378,12 @@ func _set_cond(c: String) -> Callable:
 				if MasterVegetation.tight_bounds != tb:
 					MasterVegetation.tight_bounds = tb
 					_rings_again()
-		"shadow_hard", "shadow_2048":
-			var sh := GraphicsSettings.shadow()
-			if c == "shadow_hard":
-				RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
-			else:
-				RenderingServer.directional_shadow_atlas_set_size(2048, true)
-			return func() -> void:
-				RenderingServer.directional_soft_shadow_filter_set_quality(int(sh[3]) as RenderingServer.ShadowQuality)
-				RenderingServer.directional_shadow_atlas_set_size(int(sh[2]), true)
+		"shadow_hard", "shadow_4096":
+			return GraphicsSettings.shadow_condition(c, wd.get("_sun"))
+		"leaf_mip_off":
+			var b := VegLibrary.shadow_mip_bias
+			VegLibrary.set_shadow_mip_bias(0.0)
+			return func() -> void: VegLibrary.set_shadow_mip_bias(b)
 		"leaf_shadow_off", "full_off", "light_off", "far_off":
 			var nodes := _group(c)
 			var was := []
