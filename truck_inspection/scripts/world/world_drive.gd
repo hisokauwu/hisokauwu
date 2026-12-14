@@ -62,6 +62,12 @@ func _ready() -> void:
 	# the sectors around the start, computed on worker threads while the bar moves
 	var t1 := Time.get_ticks_msec()
 	var sp := mregion.spawn_xf.origin
+	# (phase B, 14 Dec 2026) the saved game: money, bought parts, fitted parts and the truck's place.
+	# The game starts where the truck was left (the sectors there are built now); "reset" still goes
+	# to the map's start.
+	var saved_xf: Variant = _start_game_state(args)
+	if saved_xf is Transform3D:
+		sp = (saved_xf as Transform3D).origin
 	var wanted := mregion.wanted_sectors(sp, START_RADIUS) # the rest streams in while driving
 	mregion.urgent = true # every worker thread while the loading screen waits
 	for s in wanted:
@@ -95,6 +101,8 @@ func _ready() -> void:
 	driving.add_child(mregion)
 	(driving.get_node("Truck") as Node3D).transform = mregion.spawn_xf
 	add_child(driving)
+	if game_state:
+		_place_at_saved(saved_xf)
 	var cam := driving.get_node("Camera3D") as Camera3D
 	cam.far = CAMERA_FAR
 	_closer_chase_camera(cam)
@@ -148,6 +156,11 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--worldshots=") or a.begins_with("--vegshots=") or a.begins_with("--medianshots=") or a.begins_with("--mtonly="):
 			testing = true
+	for a in args:
+		if a.begins_with("--savetest="):
+			var st := SaveWorldTest.new()
+			add_child(st)
+			st.run.call_deferred(self, a.trim_prefix("--savetest="))
 	if testing:
 		var t := SwissWorldTest.new()
 		add_child(t)
@@ -456,6 +469,48 @@ const JUMP_RADIUS := 900.0 ## sectors built at once after a jump (the full LOAD_
 
 func truck() -> Node3D:
 	return driving.get_node("Truck") if driving else null
+
+
+var game_state: GameState ## the saved game (null in the automated tests, which never touch it)
+const SAVE_SCENE_ID := "world_drive"
+
+
+## Loads (or creates) the saved game. The automated tests run without it unless they name their
+## own file (--save-path=...): the player's save is never touched by a test. Returns the saved
+## truck transform for this world, or null.
+func _start_game_state(args: PackedStringArray) -> Variant:
+	var path := SaveGame.DEFAULT_PATH
+	var testing := false
+	for a in args:
+		if a == "--worldtest" or a.begins_with("--worldshots=") or a.begins_with("--vegshots=") \
+				or a.begins_with("--medianshots=") or a.begins_with("--mtonly=") or a.begins_with("--benchmark"):
+			testing = true
+	var own_path := false
+	for a in args:
+		if a.begins_with("--save-path="):
+			path = a.trim_prefix("--save-path=")
+			own_path = true
+	if testing and not own_path:
+		return null
+	game_state = GameState.new(path)
+	add_child(game_state)
+	var st := game_state.start(null, SAVE_SCENE_ID)
+	print("SAVE: %s, balance %d, %s" % [["new game", "loaded", "recovered from the backup", "recovered from the temporary file", "DAMAGED (not written this session)"][st],
+		game_state.economy.balance, "saved place" if game_state.saved_transform(SAVE_SCENE_ID) != null else "map start"])
+	return game_state.saved_transform(SAVE_SCENE_ID)
+
+
+## The truck at its saved place (stopped, parking brake, N), then followed by the game state.
+func _place_at_saved(saved_xf: Variant) -> void:
+	var tr := truck() as TruckVehicle
+	if saved_xf is Transform3D:
+		var xf: Transform3D = saved_xf
+		tr.place(Transform3D(xf.basis.orthonormalized(), xf.origin + Vector3(0, 0.3, 0)))
+		tr.handbrake = true
+		tr.drivetrain.set_selector("N", 0.0)
+	game_state.truck = tr
+	if game_state.save.status == SaveGame.Status.DAMAGED:
+		driving.call("flash", I18n.t("The saved game is damaged: it is kept as it is and this session is not saved"))
 
 
 func _process(_delta: float) -> void:

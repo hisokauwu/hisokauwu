@@ -1,0 +1,22 @@
+== Arranque 1 (partida nueva, compra, salir) ==
+SAVE: new game, balance 50000, map start
+SAVETEST: OK   new save: status NEW and exactly 50 000  [status 0, balance 50000]
+SAVETEST: OK   select cab paint  []
+SAVETEST: OK   select beacon  []
+SAVETEST: OK   total 1 600  [1600]
+SAVETEST: OK   confirm OK  []
+SAVETEST: OK   saved after the purchase  []
+SAVETEST: OK   balance 48 400  [48400]
+SAVETEST: PASS (7 checks, 0 failed)
+
+== Arranque 2 (misma partida, comprobar) ==
+SAVE: loaded, balance 48400, saved place
+SAVETEST: OK   expectations of the first run  []
+SAVETEST: OK   save loaded (not new): status LOADED  [status 1]
+SAVETEST: OK   balance kept after the restart (not reset to 50 000)  [48400 vs 48400]
+SAVETEST: OK   bought parts still owned  []
+SAVETEST: OK   fitted setup restored  []
+SAVETEST: OK   truck back at its saved place (< 2 m)  [0.00 m]
+SAVETEST: OK   truck standing on the ground  []
+SAVETEST: OK   same heading (< 5°)  [0.0°]
+SAVETEST: PASS (8 checks, 0 failed)

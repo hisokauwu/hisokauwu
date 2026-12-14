@@ -1,0 +1,85 @@
+SAVEUNIT: OK   catalogue: unique ids
+SAVEUNIT: OK   catalogue: every part that is sold has a price (only stock parts are free)  [[]]
+SAVEUNIT: OK   catalogue: generic names only (no brands or model codes)  [[]]
+SAVEUNIT: OK   catalogue: only the existing chassis and cab
+SAVEUNIT: OK   catalogue: 10 engines, 4 gearboxes
+SAVEUNIT: OK   prices: the biggest upgrade fits in 50 000  [48500]
+SAVEUNIT: OK   stock truck: stock engine, gearbox, chassis, cab
+SAVEUNIT: OK   stock truck: compatible
+SAVEUNIT: OK   new game: status NEW
+SAVEUNIT: OK   new game: exactly 50 000  [50000]
+SAVEUNIT: OK   new game: the save file is written at once
+SAVEUNIT: OK   new game: no temporary file left
+SAVEUNIT: OK   preview: select L6 510
+SAVEUNIT: OK   preview: the price shows  [12000]
+SAVEUNIT: OK   preview: the truck itself is unchanged
+SAVEUNIT: OK   cancel: no money taken
+SAVEUNIT: OK   cancel: the truck as before
+SAVEUNIT: OK   cancel: not owned
+SAVEUNIT: OK   cancelled order cannot be confirmed afterwards
+SAVEUNIT: OK   two parts: total 20 000  [20000]
+SAVEUNIT: OK   confirm: OK
+SAVEUNIT: OK   confirm: exactly the total taken (30 000 left)  [30000]
+SAVEUNIT: OK   confirm: fitted
+SAVEUNIT: OK   confirm: owned
+SAVEUNIT: OK   confirm: saved after the purchase
+SAVEUNIT: OK   confirm twice: no second charge
+SAVEUNIT: OK   the same operation id cannot be charged again
+SAVEUNIT: OK   back to the stock engine: free
+SAVEUNIT: OK   free change: confirm OK, balance unchanged
+SAVEUNIT: OK   refit a bought engine: free (never charged twice)
+SAVEUNIT: OK   refit: confirm OK, balance unchanged
+SAVEUNIT: OK   no change: NO_CHANGES, nothing taken
+SAVEUNIT: OK   too expensive: total 48 500  [48500]
+SAVEUNIT: OK   too expensive: INSUFFICIENT_FUNDS
+SAVEUNIT: OK   too expensive: no money taken
+SAVEUNIT: OK   too expensive: truck unchanged, nothing bought, not saved
+SAVEUNIT: OK   economy: refuses negative / zero / unaffordable charges
+SAVEUNIT: OK   paint: any colour accepted
+SAVEUNIT: OK   paint: a non-colour refused
+SAVEUNIT: OK   paint: 1 200
+SAVEUNIT: OK   paint: another colour is a new paint job (1 200)
+SAVEUNIT: OK   paint: a colour already paid is free
+SAVEUNIT: OK   paint: the original colours are always free
+SAVEUNIT: OK   paint: 2 400 spent in all  [47600]
+SAVEUNIT: OK   accessory: taking it off is allowed and free
+SAVEUNIT: OK   accessory: refitting a bought one is free
+SAVEUNIT: OK   accessory: one item per slot (no duplicates)
+SAVEUNIT: OK   a required slot cannot be emptied
+SAVEUNIT: OK   wrong slot refused
+SAVEUNIT: OK   restart: status LOADED, not a new game
+SAVEUNIT: OK   restart: balance kept (not reset to 50 000)  [42600]
+SAVEUNIT: OK   restart: bought parts kept
+SAVEUNIT: OK   restart: fitted setup kept
+SAVEUNIT: OK   restart: ledger kept (old operation ids still refused)
+SAVEUNIT: OK   loading never resets the balance (1 234 stays 1 234)  [1234]
+SAVEUNIT: OK   autosave: not before 2 minutes
+SAVEUNIT: OK   autosave: at 2 minutes
+SAVEUNIT: OK   autosave: the clock starts again after a save
+SAVEUNIT: OK   saved when Android sends the game to the background
+SAVEUNIT: OK   saved on exit
+SAVEUNIT: OK   exit save holds the latest balance
+SAVEUNIT: OK   position: saved and loaded
+SAVEUNIT: OK   position: heading kept
+SAVEUNIT: OK   position: only for its own scene
+SAVEUNIT: OK   damaged file: the backup is used  [status 2]
+SAVEUNIT: OK   damaged file: the balance of the backup (46 000)  [46000]
+SAVEUNIT: OK   damaged file: repaired at once
+SAVEUNIT: OK   edited balance: not trusted (checksum), backup used  [status 2, 46000]
+SAVEUNIT: OK   all damaged: status DAMAGED, read-only
+SAVEUNIT: OK   all damaged: no new 50 000 save written over them
+SAVEUNIT: OK   all damaged: the files are left exactly as they were
+SAVEUNIT: OK   main file missing: the backup is used, not a new game  [status 2, 31000]
+SAVEUNIT: OK   only the temporary file left: it is used  [status 3, 22000]
+SAVEUNIT: OK   backup holds the previous save
+SAVEUNIT: OK   V8 770 on the stock gearbox (2 800 N·m): refused
+SAVEUNIT: OK   V8 770 after the 16-speed: accepted
+SAVEUNIT: OK   back to the stock gearbox with the V8 770 fitted: refused
+SAVEUNIT: OK   extra retarder on the 12-speed direct (built in): refused
+SAVEUNIT: OK   parts that were never bought: stock part fitted instead  [["bull_bar", "engine"]]
+SAVEUNIT: OK   fixed setup: balance untouched
+SAVEUNIT: OK   unknown slots of a newer version are kept
+SAVEUNIT: OK   newer version: loaded, balance kept  [status 1]
+SAVEUNIT: OK   newer version: unknown sections and keys written back
+SAVEUNIT: OK   newer version: version number not lowered
+SAVEUNIT: PASS (84 checks, 0 failed)

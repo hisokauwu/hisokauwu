@@ -40,6 +40,27 @@
 
 Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
 
+## Economy and saved game tests (phase B, 14 Dec 2026)
+
+See `docs/SAVEGAME.md`.
+
+- `godot --headless --path truck_inspection --script res://scripts/game/game_save_test.gd`
+  runs 84 checks:
+  - catalogue: generic names, prices, existing chassis and cab only;
+  - new game = 50 000;
+  - preview, cancel, confirm, no double charge, not enough money;
+  - colours already paid;
+  - restart keeps the balance and the parts;
+  - saves every 2 minutes, on exit and when the game goes to the background;
+  - truck position;
+  - damaged, edited and missing files, the `.bak` and the `.tmp`;
+  - newer save versions.
+
+  It writes only to `user://savetest_unit/`.
+- The restart in the real world runs twice on the same file:
+  `world_drive.tscn -- --savetest=write --save-path=<file>`, then `--savetest=check`.
+- The world, drive and view tests never create or touch `user://savegame.cfg`.
+
 ## Driving mode tests
 
 ```
