@@ -223,4 +223,6 @@ Hasta tener esos números **no puedo decir que el móvil vaya más rápido ni a 
 
 ## 9. APK
 
-ENLACE_APK
+APK ARM64 (debug), compilada por CI (run 49382959365, todo en verde):
+
+https://github.com/hisokauwu/hisokauwu/actions/runs/49382959365/artifacts/16806815613
