@@ -1,0 +1,36 @@
+MEASURE: truck: mass 8200 kg, peak torque 2200 N·m, gears 12, final drive 2.85, wheel radius 0.52 m, speed limit 120 km/h
+MEASURE: power: peak 323 kW, 39.3 kW/t unladen
+MEASURE: brake capacity: 60 kN = 0.74 g at the unladen mass (grip 0.90)
+MEASURE: top gear at the governor: 144 km/h (without the limiter)
+MEASURE: acceleration, flat, full throttle: 0–30 5.9 s, 0–50 10.2 s, 0–60 12.4 s, 0–80 17.0 s, 0–88 18.9 s, 0–100 23.5 s, 199 m to 80 km/h
+MEASURE: top speed, flat, limiter 120 km/h: 118.4 km/h (after 200 s, 6.5 km)
+MEASURE: top speed, flat, limiter off: 140.0 km/h (after 200 s, 7.6 km)
+MEASURE: downhill 7 %, coast: km/h at 500 m 87, 1000 m 91, 1500 m 91, 2000 m 91, 2500 m 91, 3000 m 91, 3500 m 91; max 90.9 km/h; gear 12, 1322 rpm; retarder up to 16 %
+MEASURE: downhill 7 %, hold 80 with the brake: km/h at 500 m 80, 1000 m 80, 1500 m 80, 2000 m 80, 2500 m 80, 3000 m 80, 3500 m 80; max 80.3 km/h; gear 12, 1167 rpm, mean brake 4 %; retarder up to 13 %
+MEASURE: brake pressure 0 → 90 %: 0.40 s (brake_lag 0.18 s)
+MEASURE: full braking 80 → 0 km/h, straight: 38.1 m, 3.3 s, mean 6.39 m/s² (0.65 g), peak 6.94 m/s², ABS active 0.0 s, locked wheel-ticks 0, drift 0.00 m, yaw -0.00°
+MEASURE: steering step 50 % at 80 km/h: road wheels 1.7° (rate up to 10.0 °/s), lateral 0.35 g peak / 0.34 g after 4 s, yaw rate peak 8.8 °/s, body slip up to 0.2°
+MEASURE: steering step 100 % at 80 km/h: road wheels 3.4° (rate up to 10.0 °/s), lateral 0.64 g peak / 0.62 g after 4 s, yaw rate peak 16.5 °/s, body slip up to 0.6°
+MEASURE: road-wheel steering rate: 10 km/h 30.0 °/s, 50 km/h 20.3 °/s, 80 km/h 10.0 °/s
+MEASURE: full brake + steering 50 % at 80 km/h: stopped in 3.3 s, heading turned 21°, yaw rate peak 11.7 °/s, body slip up to 5.1°, lateral up to 0.40 g, ABS 0.1 s; slip peak at 4 km/h, above 30 km/h up to 0.7°; road wheels 0.2° → up to 7.8° as the speed fell
+MEASURE: full brake + steering 100 % at 80 km/h: stopped in 3.5 s, heading turned 46°, yaw rate peak 17.9 °/s, body slip up to 16.8° (SPIN), lateral up to 0.62 g, ABS 0.5 s; slip peak at 4 km/h, above 30 km/h up to 2.1°; road wheels 0.2° → up to 25.2° as the speed fell
+MEASURE: steady R 250 m at 79 km/h: steering input 0.21, road wheels 0.7°, yaw rate 3.79 °/s, lateral 0.15 g, off the circle -1.62 m, body slip -0.1°, yaw rate over the last 10 s 3.60…6.27 °/s (steady: v/R = 5.02 °/s)
+MEASURE: full braking in the R 250 m curve from 80 km/h, wheel held: stopped in 3.2 s, heading turned 9°, body slip up to 1.8°, yaw rate up to 1.31 × v/R, left the circle -0.83 m wide / 1.60 m inside; slip peak at 4 km/h, above 30 km/h up to 0.3°; road wheels 0.7° → up to 2.8° as the speed fell
+MEASURE: rollover, step at 50 km/h: max roll 1.7°, lowest wheel load 7933 N
+MEASURE: rollover, step at 70 km/h: max roll 1.7°, lowest wheel load 7955 N
+MEASURE: rollover, step at 90 km/h: max roll 1.7°, lowest wheel load 8864 N
+MEASURE: rollover, fishhook at 60 km/h: max roll 1.7°, lowest wheel load 8420 N
+MEASURE: rollover, fishhook at 80 km/h: max roll 1.7°, lowest wheel load 8734 N
+MEASURE: rollover, fishhook at 90 km/h: max roll 1.6°, lowest wheel load 8841 N
+MEASURE: tilt table (parked across a side slope): stands on 60°, tips over at none up to 60°
+MEASURE: full lock uphill across a 15° side slope at 40 km/h: max roll against the slope 2.0°, upright, 21 km/h at the end
+MEASURE: full lock uphill across a 15° side slope at 60 km/h: max roll against the slope 2.0°, upright, 38 km/h at the end
+MEASURE: full lock uphill across a 20° side slope at 40 km/h: max roll against the slope 2.0°, upright, 8 km/h at the end
+MEASURE: full lock uphill across a 20° side slope at 60 km/h: max roll against the slope 2.1°, upright, 31 km/h at the end
+MEASURE: sliding sideways into a 0.25 m kerb at 20 km/h: max roll 3°, stays on its wheels
+MEASURE: sliding sideways into a 0.25 m kerb at 35 km/h: max roll 97° — TIPPED OVER
+MEASURE: sliding sideways into a 0.25 m kerb at 50 km/h: max roll 114° — TIPPED OVER
+MEASURE: sliding sideways into a 0.50 m kerb at 20 km/h: max roll 3°, stays on its wheels
+MEASURE: sliding sideways into a 0.50 m kerb at 35 km/h: max roll 22°, stays on its wheels
+MEASURE: sliding sideways into a 0.50 m kerb at 50 km/h: max roll 109° — TIPPED OVER
+MEASURE: ---- summary ----

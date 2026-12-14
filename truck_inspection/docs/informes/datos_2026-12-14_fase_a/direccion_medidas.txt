@@ -1,0 +1,14 @@
+MEASURE: steering setup: max 35°, max lateral 0.66 g, high-speed curve 1.0, expo 0.50 / 0.00, rate 30 → 10 °/s, wheelbase 3.642 m, track 2.049 m
+MEASURE: steering map 10 km/h: 27°touch→1.77° 0.01g R118 | 68°touch→4.65° 0.02g R45 | 135°touch→10.94° 0.04g R19 | 202°touch→20.51° 0.08g R10 | 270°touch→35.00° 0.15g R6
+MEASURE: steering map 30 km/h: 27°touch→1.07° 0.04g R196 | 68°touch→2.79° 0.09g R76 | 135°touch→6.45° 0.21g R33 | 202°touch→11.89° 0.39g R18 | 270°touch→20.24° 0.64g R11
+MEASURE: steering map 50 km/h: 27°touch→0.57° 0.04g R448 | 68°touch→1.46° 0.13g R150 | 135°touch→3.11° 0.27g R71 | 202°touch→5.15° 0.44g R43 | 270°touch→7.82° 0.63g R30
+MEASURE: steering map 80 km/h: 27°touch→0.34° 0.05g R1043 | 68°touch→0.84° 0.17g R281 | 135°touch→1.69° 0.34g R143 | 202°touch→2.54° 0.49g R98 | 270°touch→3.42° 0.62g R78
+MEASURE: steering map 90 km/h: 27°touch→0.28° 0.04g R1416 | 68°touch→0.69° 0.18g R352 | 135°touch→1.39° 0.34g R180 | 202°touch→2.10° 0.49g R125 | 270°touch→2.81° 0.61g R100
+MEASURE: lane change 3.5 m at 50 km/h in 3.0 s: input 0.47 (touch 128°), road wheels ≤ 2.91°, offset 3.49 m, lateral ≤ 0.25 g, body slip ≤ 0.88°, heading error at the end 0.1°
+MEASURE: lane change 3.5 m at 80 km/h in 3.0 s: input 0.36 (touch 98°), road wheels ≤ 1.22°, offset 3.47 m, lateral ≤ 0.25 g, body slip ≤ 0.17°, heading error at the end -0.1°
+MEASURE: lane change 3.5 m at 90 km/h in 3.0 s: input 0.36 (touch 98°), road wheels ≤ 1.01°, offset 3.50 m, lateral ≤ 0.25 g, body slip ≤ 0.28°, heading error at the end -0.1°
+MEASURE: steering step 0.30 (touch 81°) at 10 km/h: yaw rate 4.2 °/s (lat 0.02 g), 90 % after 0.18 s; reversed: yaw rate changes sign after 0.20 s
+MEASURE: steering step 0.30 (touch 81°) at 30 km/h: yaw rate 7.6 °/s (lat 0.11 g), 90 % after 0.18 s; reversed: yaw rate changes sign after 0.17 s
+MEASURE: steering step 0.30 (touch 81°) at 50 km/h: yaw rate 6.3 °/s (lat 0.16 g), 90 % after 0.23 s; reversed: yaw rate changes sign after 0.15 s
+MEASURE: steering step 0.30 (touch 81°) at 90 km/h: yaw rate 4.8 °/s (lat 0.21 g), 90 % after 0.33 s; reversed: yaw rate changes sign after 0.18 s
+MEASURE: ---- summary ----
