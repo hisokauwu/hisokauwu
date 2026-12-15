@@ -60,6 +60,7 @@ func _run() -> void:
 	_test_position()
 	_test_damaged()
 	_test_compat_and_versions()
+	_test_powertrain_and_limiter()
 	print("SAVEUNIT: %s (%d checks, %d failed)" % ["PASS" if fails == 0 else "FAIL", checks, fails])
 	quit(0 if fails == 0 else 1)
 
@@ -367,3 +368,109 @@ func _test_compat_and_versions() -> void:
 	c2.load(_path("future"))
 	check("newer version: unknown sections and keys written back", int(c2.get_value("cargo", "jobs_done", 0)) == 3 and str(c2.get_value("economy", "future_key", "")) == "kept")
 	check("newer version: version number not lowered", int(c2.get_value("meta", "version", 0)) == 7)
+
+
+## Phase C: a stand-in for the driving truck (GameState only reads its config and drivetrain).
+class FakeTruck:
+	extends Node3D
+	var config := VehicleConfig.new()
+	var drivetrain: TruckDrivetrain
+
+	func _init() -> void:
+		drivetrain = TruckDrivetrain.new(config)
+
+
+func _peak_nm(c: VehicleConfig) -> float:
+	var m := 0.0
+	for v in c.torque_nm:
+		m = maxf(m, v)
+	return m
+
+
+## Phase C: engine and gearbox bought, fitted, re-fitted free, applied to the truck, saved and
+## loaded again; the speed limiter setting saved and loaded.
+func _test_powertrain_and_limiter() -> void:
+	var gs := _state("power")
+	var tr := FakeTruck.new()
+	gs.attach_truck(tr)
+	check("phase C: a new game has the limiter on at 120 km/h", gs.limiter_on and gs.limiter_kmh == 120.0 and tr.config.speed_limit_kmh == 120.0)
+	check("phase C: the stock truck gets the stock engine and gearbox (= the driving defaults)",
+		tr.config.torque_nm == VehicleConfig.new().torque_nm and tr.config.gear_ratios.size() == 12 and tr.config.retarder_torque == 2500.0)
+	# buy V8 770 + 16-speed: charged once, applied to the truck at once
+	var o := gs.new_order()
+	o.select("gearbox", "gb_16_overdrive")
+	o.select("engine", "eng_v8_770")
+	check("phase C: V8 770 + 16-speed costs 45 000", o.total() == 45000, str(o.total()))
+	var w0 := gs.save.writes
+	check("phase C: purchase confirmed", o.confirm() == PurchaseOrder.Result.OK)
+	check("phase C: charged exactly once (5 000 left), saved", gs.economy.balance == 5000 and gs.save.writes == w0 + 1, str(gs.economy.balance))
+	check("phase C: the truck has the V8 (3 700 N·m, governor 2 050) and 16 gears at once, no retarder",
+		_peak_nm(tr.config) == 3700.0 and tr.config.max_rpm == 2050.0 and tr.config.gear_ratios.size() == 16 and tr.config.retarder_torque == 0.0,
+		"%.0f N·m, %d gears" % [_peak_nm(tr.config), tr.config.gear_ratios.size()])
+	check("phase C: charging the same order again is refused", o.confirm() == PurchaseOrder.Result.ALREADY_CLOSED and gs.economy.balance == 5000)
+	# fitting owned parts again: free
+	o = gs.new_order()
+	o.select("engine", "eng_l6_450")
+	o.select("gearbox", "gb_12_direct")
+	check("phase C: back to the stock engine and gearbox: free, applied", o.total() == 0 and o.confirm() == PurchaseOrder.Result.OK
+		and gs.economy.balance == 5000 and _peak_nm(tr.config) == 2200.0 and tr.config.gear_ratios.size() == 12)
+	o = gs.new_order()
+	o.select("gearbox", "gb_16_overdrive")
+	o.select("engine", "eng_v8_770")
+	check("phase C: the V8 and the 16-speed again: owned, free, applied", o.total() == 0 and o.confirm() == PurchaseOrder.Result.OK
+		and gs.economy.balance == 5000 and _peak_nm(tr.config) == 3700.0)
+	# not owned and not affordable: refused, truck unchanged
+	o = gs.new_order()
+	o.select("retarder", "retarder")
+	o.select("engine", "eng_v8_750")
+	check("phase C: unaffordable parts are not fitted", o.confirm() == PurchaseOrder.Result.INSUFFICIENT_FUNDS and _peak_nm(tr.config) == 3700.0 and gs.economy.balance == 5000)
+	# gearbox too weak for the engine: refused by the order, truck unchanged
+	o = gs.new_order()
+	o.select("gearbox", "gb_12_direct")
+	check("phase C: a gearbox too weak for the fitted V8 cannot be chosen", o.select("gearbox", "gb_12_direct") != "" or o.confirm() == PurchaseOrder.Result.INCOMPATIBLE)
+	check("phase C: ... and the truck keeps the 16-speed", tr.config.gear_ratios.size() == 16)
+	# limiter: off, then 95; saved each time
+	var w1 := gs.save.writes
+	gs.set_limiter(false, gs.limiter_kmh)
+	check("phase C: limiter off: no speed limit in the truck, saved", is_inf(tr.config.speed_limit_kmh) and gs.save.writes == w1 + 1)
+	gs.set_limiter(true, 95.0)
+	check("phase C: limiter on at 95", tr.config.speed_limit_kmh == 95.0 and gs.limiter_on)
+	gs.set_limiter(true, 1000.0)
+	check("phase C: limiter values are kept within 40-180 km/h", gs.limiter_kmh == 180.0)
+	gs.set_limiter(true, 95.0)
+	_drop(gs)
+	tr.free()
+	# closed and opened again: everything back, also in the truck
+	var gs2 := _state("power")
+	var tr2 := FakeTruck.new()
+	gs2.attach_truck(tr2)
+	check("phase C: after a restart the V8 770 and the 16-speed are fitted and applied",
+		gs2.setup.item_id("engine") == "eng_v8_770" and gs2.setup.item_id("gearbox") == "gb_16_overdrive" and _peak_nm(tr2.config) == 3700.0 and tr2.config.gear_ratios.size() == 16)
+	check("phase C: after a restart the limiter is on at 95 and the balance is 5 000",
+		gs2.limiter_on and gs2.limiter_kmh == 95.0 and tr2.config.speed_limit_kmh == 95.0 and gs2.economy.balance == 5000)
+	gs2.set_limiter(false, 95.0)
+	_drop(gs2)
+	var gs3 := _state("power")
+	check("phase C: limiter off is kept after a restart", not gs3.limiter_on)
+	_drop(gs3)
+	tr2.free()
+	# a phase-B save (no settings section) and a save with nonsense in it: the defaults
+	var cfg := ConfigFile.new()
+	var gs4 := _state("old")
+	_drop(gs4)
+	cfg.load(_path("old"))
+	cfg.erase_section("settings")
+	cfg.set_value("meta", "checksum", SaveGame._checksum(cfg))
+	cfg.save(_path("old"))
+	var gs5 := _state("old")
+	check("phase C: a phase-B save (no settings) loads with the limiter on at 120, balance kept",
+		gs5.save.status == SaveGame.Status.LOADED and gs5.limiter_on and gs5.limiter_kmh == 120.0 and gs5.economy.balance == 50000)
+	_drop(gs5)
+	cfg.load(_path("old"))
+	cfg.set_value("settings", "limiter_on", "maybe")
+	cfg.set_value("settings", "limiter_kmh", "fast")
+	cfg.set_value("meta", "checksum", SaveGame._checksum(cfg))
+	cfg.save(_path("old"))
+	var gs6 := _state("old")
+	check("phase C: limiter values of the wrong type are ignored (on, 120)", gs6.limiter_on and gs6.limiter_kmh == 120.0)
+	_drop(gs6)

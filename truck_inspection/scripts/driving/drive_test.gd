@@ -15,6 +15,14 @@ func run(p_main: Node3D) -> void:
 	main.input.set_physics_process(false) # the tests drive the truck's inputs directly
 	await _ticks(2)
 	_apply_whatif()
+	if "--powertest" in OS.get_cmdline_user_args(): # phase C: engines, gearboxes, limiter
+		var pt := PowertrainTest.new(self)
+		await pt.run()
+		main.sound._exit_tree()
+		OS.delay_msec(300)
+		await _ticks(2)
+		get_tree().quit(0 if pt.fails == 0 else 1)
+		return
 	if "--measure" in OS.get_cmdline_user_args():
 		await measure_physics()
 		main.sound._exit_tree()

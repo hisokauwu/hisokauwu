@@ -40,6 +40,21 @@
 
 Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
 
+## Engine, gearbox and speed limiter tests (phase C, 14 Dec 2026)
+
+See `docs/POWERTRAIN.md`.
+
+- `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --drivetest --powertest`
+  (about 15 minutes) runs every engine and gearbox of the catalogue in the real truck physics:
+  curves (power and torque against the catalogue), acceleration of every engine, 7 % uphill,
+  automatic shifting of every gearbox, manual +/−, reverse and neutral, the limiter (120, 80,
+  off, manual), engine braking, the retarder (built-in, bought, none) and the top speed against
+  the calculation (± 3 %). Prints `POWERTEST: OK|FAIL …` and `POWERTEST: PASS|FAIL`.
+- `game_save_test.gd` (below) has the phase-C checks too: purchase charged once, owned parts
+  fitted free, applied to the truck, engine/gearbox/limiter saved and loaded, old saves.
+- The world restart test (below) also buys an engine and a gearbox, sets the limiter and checks
+  them after the restart, then drives off.
+
 ## Economy and saved game tests (phase B, 14 Dec 2026)
 
 See `docs/SAVEGAME.md`.

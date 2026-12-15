@@ -49,6 +49,7 @@ var _crank_timer := 0.0
 var _n_driven := 2
 var _free_engine := false
 var _dt := 1.0 / 60.0
+var _tc_mult := 1.0 ## torque converter multiplication used this tick (1 = none / locked)
 
 
 func _init(config: VehicleConfig) -> void:
@@ -283,6 +284,7 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 	# (TruckVehicle._solve_tyres pulls the driven wheels towards the engine speed with at most
 	# this torque); the engine speed is integrated in post_step() with the torque that was used.
 	_free_engine = true
+	_tc_mult = 1.0
 	var cap_wheel := 0.0
 	var omega_sync := 0.0
 	if gear != 0 and not shifting and engine_state == EngineState.RUNNING:
@@ -297,6 +299,9 @@ func pre_step(dt: float, wheel_omega: float, speed_ms: float, braking: bool) -> 
 		clutch_engage = move_toward(clutch_engage, want, dt * 4.0)
 		cap_wheel = clutch_engage * c.clutch_max_torque * absf(ratio) * eff / _n_driven
 		omega_sync = rpm * RPM_TO_RAD / ratio
+		# torque converter (automatic gearbox): multiplies the torque while it slips
+		_tc_mult = torque_converter_mult(in_rpm)
+		cap_wheel *= _tc_mult
 	if shifting and engine_state == EngineState.RUNNING and _shift_target != 0:
 		# rev-match towards the new gear
 		var target_rpm := clampf(absf(wheel_omega * ratio_for(_shift_target)) / RPM_TO_RAD, c.idle_rpm, c.max_rpm)
@@ -333,11 +338,34 @@ func post_step(wheel_omega: float, clutch_wheel_torque := 0.0) -> void:
 	var ratio := total_ratio()
 	var t_clutch := 0.0
 	if ratio != 0.0:
-		t_clutch = clutch_wheel_torque / (ratio * c.driveline_efficiency)
+		t_clutch = clutch_wheel_torque / (ratio * c.driveline_efficiency * _tc_mult)
 	rpm += (engine_torque - t_clutch) / c.engine_inertia * _dt / RPM_TO_RAD
 	rpm = maxf(rpm, 0.0)
 	if engine_state == EngineState.RUNNING and rpm < c.stall_rpm:
 		stop_engine()
+
+
+## Torque converter multiplication at this turbine speed (gearbox input, rpm): the stall ratio
+## with the turbine stopped, 1 from the coupling point. 1 without a converter.
+func torque_converter_mult(turbine_rpm: float) -> float:
+	if c.torque_converter_ratio <= 1.0 or rpm < 1.0:
+		return 1.0
+	var sr := clampf(absf(turbine_rpm) / rpm, 0.0, 1.0)
+	return lerpf(c.torque_converter_ratio, 1.0, clampf(sr / c.torque_converter_coupling, 0.0, 1.0))
+
+
+## Phase C: the config's engine or gearbox was changed (another gearbox may have fewer gears).
+## A gear the new gearbox does not have becomes its top gear; a gear change in progress ends.
+func on_config_changed() -> void:
+	var n := gear_count()
+	if shifting:
+		shifting = false
+		gear = _shift_target
+	if gear > n:
+		gear = n
+		clutch_locked = false
+	rpm = clampf(rpm, 0.0, c.max_rpm) if engine_state == EngineState.RUNNING else rpm
+	gear_changed.emit(gear)
 
 
 func _engine_torque(r: float, thr: float) -> float:
@@ -378,5 +406,8 @@ func _auto_shift(wheel_omega: float, speed_ms: float, braking: bool) -> void:
 			return
 	if gear > 1 and cur < down_rpm:
 		var lower := absf(wheel_omega * ratio_for(gear - 1)) / RPM_TO_RAD
-		if lower < c.max_rpm * 0.95 and (clutch_locked or gear > c.auto_start_gear):
+		# (phase C) no downshift into a gear the upshift rule would leave at once (gearboxes with
+		# big steps: the 6-speed automatic); near idle it still goes down
+		var would_hunt := lower >= up_rpm and cur > c.idle_rpm * 1.25
+		if lower < c.max_rpm * 0.95 and (clutch_locked or gear > c.auto_start_gear) and not would_hunt:
 			_begin_shift(gear - 1)

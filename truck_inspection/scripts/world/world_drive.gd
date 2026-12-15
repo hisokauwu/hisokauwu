@@ -139,7 +139,11 @@ func _ready() -> void:
 	bench.finished.connect(func(t: String) -> void:
 		print("BENCHMARK:\n" + t)
 		bench.show_results(self, t))
-	driving.set("extra_menu_items", [["teleport", "TELEPORT…"], ["routes_map", "ROUTES MAP"], ["benchmark", "PERFORMANCE TEST…"]])
+	var extra := [["teleport", "TELEPORT…"], ["routes_map", "ROUTES MAP"], ["benchmark", "PERFORMANCE TEST…"]]
+	if game_state: # (phase C) the speed limiter is a setting of the saved game
+		LimiterMenu.register_texts()
+		extra.insert(0, [LimiterMenu.ITEM, "SPEED LIMITER…"])
+	driving.set("extra_menu_items", extra)
 	(driving.get("menu") as UiMenu).chosen.connect(_on_menu)
 	dust = WheelDust.new()
 	dust.name = "WheelDust"
@@ -351,6 +355,8 @@ func _phone_render_scale() -> void:
 ## Pause menu: "teleport" opens the map in teleport mode (a tap there moves the truck), "routes
 ## map" opens the see-through map of the roads with their numbers and the place names.
 func _on_menu(item: String) -> void:
+	if game_state and LimiterMenu.handle(item, driving.get("menu") as UiMenu, game_state):
+		return
 	match item:
 		"reset_yes":
 			# back at the start, maybe far from here (after a teleport or a long drive): its ground
@@ -508,7 +514,7 @@ func _place_at_saved(saved_xf: Variant) -> void:
 		tr.place(Transform3D(xf.basis.orthonormalized(), xf.origin + Vector3(0, 0.3, 0)))
 		tr.handbrake = true
 		tr.drivetrain.set_selector("N", 0.0)
-	game_state.truck = tr
+	game_state.attach_truck(tr) # (phase C) its fitted engine, gearbox, retarder and limiter
 	if game_state.save.status == SaveGame.Status.DAMAGED:
 		driving.call("flash", I18n.t("The saved game is damaged: it is kept as it is and this session is not saved"))
 

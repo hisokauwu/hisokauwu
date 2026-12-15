@@ -3,7 +3,8 @@
 ## Saved: when the game is closed or sent to the background (Android), after every purchase and
 ## every 2 minutes. 50 000 only when no save exists at all (a brand-new game); a save that is
 ## loaded - also after a game update - keeps its balance.
-## Phase B: the fitted parts are stored only; nothing applies them to the truck yet.
+## Phase C: the fitted engine, gearbox and retarder and the speed limiter setting are put into the
+## truck (Powertrain.apply) when the truck is attached and after every purchase or change.
 class_name GameState
 extends Node
 
@@ -21,6 +22,9 @@ var scene_id := "" ## where the position belongs ("world_drive")
 ## Saved position: {"scene", "transform"}; {} = none (start at the map's start).
 var position := {}
 var setup_fixes := PackedStringArray() ## parts of a damaged / edited save replaced by stock
+## Speed limiter (the player's setting, saved): on at 120 km/h by default; off = no limit at all.
+var limiter_on := true
+var limiter_kmh := Powertrain.LIMITER_DEFAULT_KMH
 var is_new_game := false
 var autosave_seconds := AUTOSAVE_SECONDS
 var save_count := 0
@@ -69,6 +73,8 @@ func start(p_truck: Node3D = null, p_scene := "") -> SaveGame.Status:
 		ownership = Ownership.new()
 		setup = TruckSetup.new()
 		position = {}
+		limiter_on = true
+		limiter_kmh = Powertrain.LIMITER_DEFAULT_KMH
 	else:
 		if not _apply(data):
 			# readable and verified, but not usable by this version: treated as damaged
@@ -87,6 +93,8 @@ func _new_game() -> void:
 	ownership = Ownership.new()
 	setup = TruckSetup.new()
 	position = {}
+	limiter_on = true
+	limiter_kmh = Powertrain.LIMITER_DEFAULT_KMH
 
 
 func _apply(data: Dictionary) -> bool:
@@ -100,6 +108,15 @@ func _apply(data: Dictionary) -> bool:
 	ownership = o
 	setup = TruckSetup.new()
 	setup_fixes = setup.from_dict((data.get("truck", {}) as Dictionary).get("setup", {}), ownership)
+	# settings (phase C): a save without them (phase B) or with values this version does not
+	# understand keeps the defaults
+	var st: Dictionary = data.get("settings", {})
+	limiter_on = true
+	limiter_kmh = Powertrain.LIMITER_DEFAULT_KMH
+	if typeof(st.get("limiter_on")) == TYPE_BOOL:
+		limiter_on = st["limiter_on"]
+	if typeof(st.get("limiter_kmh")) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(st["limiter_kmh"])):
+		limiter_kmh = Powertrain.clamp_limit(float(st["limiter_kmh"]))
 	var pos: Dictionary = data.get("position", {})
 	position = {}
 	if pos.has("scene") and typeof(pos.get("transform")) == TYPE_TRANSFORM3D:
@@ -113,9 +130,40 @@ func new_order() -> PurchaseOrder:
 	return PurchaseOrder.new(self)
 
 
-## Called by PurchaseOrder after a confirmed purchase.
+## Called by PurchaseOrder after a confirmed purchase (or a fitted part already owned).
 func on_purchase(_order: PurchaseOrder) -> void:
+	apply_to_truck()
 	save_now("purchase")
+
+
+## The driving truck: its engine, gearbox, retarder and speed limiter become the fitted ones.
+func attach_truck(p_truck: Node3D) -> void:
+	truck = p_truck
+	apply_to_truck()
+
+
+## Puts the fitted parts and the limiter into the truck's config (the drivetrain reads it every
+## tick). Returns "" or why nothing changed.
+func apply_to_truck() -> String:
+	if truck == null or not is_instance_valid(truck) or not (truck.get("config") is VehicleConfig):
+		return "no_truck"
+	var why := Powertrain.apply(truck.get("config"), setup, limiter_on, limiter_kmh)
+	if why != "":
+		push_warning("GameState: engine/gearbox not applied: " + why)
+		return why
+	var dt: Variant = truck.get("drivetrain")
+	if dt is TruckDrivetrain:
+		(dt as TruckDrivetrain).on_config_changed()
+	return ""
+
+
+## The speed limiter setting: applied at once and saved.
+func set_limiter(on: bool, kmh: float) -> void:
+	limiter_on = on
+	limiter_kmh = Powertrain.clamp_limit(kmh)
+	if truck != null and is_instance_valid(truck) and truck.get("config") is VehicleConfig:
+		Powertrain.set_limiter(truck.get("config"), limiter_on, limiter_kmh)
+	save_now("settings")
 
 
 ## Saved transform for `scene` (or null).
@@ -136,6 +184,7 @@ func save_now(reason: String) -> bool:
 		"ownership": {"items": ownership.to_array()},
 		"truck": {"setup": setup.to_dict()},
 		"position": position.duplicate() if not position.is_empty() else {"scene": ""},
+		"settings": {"limiter_on": limiter_on, "limiter_kmh": limiter_kmh},
 	}
 	_since_save = 0.0
 	var ok := save.write_game(data)

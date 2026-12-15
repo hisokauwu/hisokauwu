@@ -16,7 +16,7 @@ extends RefCounted
 
 const VERSION := 1
 const DEFAULT_PATH := "user://savegame.cfg"
-const DATA_SECTIONS := ["economy", "ownership", "truck", "position"]
+const DATA_SECTIONS := ["economy", "ownership", "truck", "position", "settings"] ## "settings": phase C (limiter)
 
 enum Status { NEW, LOADED, RECOVERED_BACKUP, RECOVERED_TEMP, DAMAGED }
 

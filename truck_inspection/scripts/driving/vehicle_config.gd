@@ -110,12 +110,19 @@ extends Resource
 
 @export_group("Engine")
 ## rpm -> full-load torque (N·m). Generic heavy diesel curve.
-@export var torque_rpm := PackedFloat32Array([500.0, 800.0, 1000.0, 1400.0, 1700.0, 2000.0, 2200.0])
+## Phase C (14 Dec 2026): the defaults are the stock engine of the workshop catalogue ("L6 450",
+## 450 hp / 2200 N·m), built by Powertrain.engine() like every other engine: full torque from
+## 1100 rpm to 1437 rpm, then constant power (331 kW) to the 1900 rpm rated speed, governor
+## fall to 0 at 2250 rpm. The game puts the fitted engine here (Powertrain.apply); this curve is
+## what the stand-alone driving scene and its tests use.
+## Before phase C: [500, 800, 1000, 1400, 1700, 2000, 2200] rpm, [960, 1650, 2100, 2200, 1800,
+## 1350, 0] N·m (peak 325 kW = 441 hp at 1525 rpm).
+@export var torque_rpm := PackedFloat32Array([500.0, 800.0, 1000.0, 1100.0, 1436.6, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2250.0])
 ## Peak 2200 N·m at 1000 rpm, about 320 kW at 1700 rpm (8 Dec 2026, the owner: acceleration
 ## too weak; was 1800 N·m / 242 kW, 0–80 km/h in 20.4 s and only 88 km/h after 23 s): a 13-litre
 ## truck diesel's curve. 0–80 km/h about 16 s for the tractor alone; above that the air drag
 ## makes every km/h harder to gain.
-@export var torque_nm := PackedFloat32Array([960.0, 1650.0, 2100.0, 2200.0, 1800.0, 1350.0, 0.0])
+@export var torque_nm := PackedFloat32Array([960.0, 1650.0, 2100.0, 2200.0, 2200.0, 2107.0, 1975.4, 1859.2, 1755.9, 1663.5, 0.0])
 @export var idle_rpm := 600.0
 @export var max_rpm := 2100.0 ## governor cut-off
 @export var stall_rpm := 350.0
@@ -128,6 +135,11 @@ extends Resource
 @export var reverse_ratio := 13.0
 @export var final_drive := 2.85
 @export var driveline_efficiency := 0.92
+## Torque converter of an automatic gearbox (phase C): stall torque ratio while the converter slips
+## (pulling away), falling to 1 at torque_converter_coupling (turbine / pump speed); then it locks up
+## like the clutch. 0 = no converter (a dry clutch, the automated gearboxes).
+@export var torque_converter_ratio := 0.0
+@export_range(0.5, 0.95) var torque_converter_coupling := 0.85
 @export var clutch_max_torque := 2700.0 ## at the gearbox input (2500 with the 1800 N·m engine; 3100 gave a 26–31 m/s³ jerk pulling away from rolling backwards); pulling away in 1st stays within the jerk limit
 @export var launch_rpm := 1200.0 ## engine speed the automatic clutch holds while pulling away at full throttle
 @export var shift_time := 0.7 ## torque interruption of an automated truck gearbox (was 0.45 s; 0.9 s nearly stopped the truck on an 8 % hill start)

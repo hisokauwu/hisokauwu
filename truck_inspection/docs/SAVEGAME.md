@@ -15,6 +15,11 @@ No physics, map, control, model or protected file was changed.
 | `[ownership]` | `items`: bought item ids (`id` or `id:variant`, e.g. `paint_cab:#c01010`) |
 | `[truck]` | `setup`: slot -> [item id, variant] (the fitted parts) |
 | `[position]` | `scene` ("world_drive") and `transform` of the truck |
+| `[settings]` | (phase C) `limiter_on` (bool, default true) and `limiter_kmh` (40–180, default 120). A phase-B save without this section, or with values of the wrong type, loads with the defaults |
+
+Phase C: the fitted engine, gearbox and retarder and the limiter are applied to the driving truck
+when it is attached (`GameState.attach_truck`) and after every confirmed order
+(`GameState.on_purchase` → `Powertrain.apply`). See `docs/POWERTRAIN.md`.
 
 ## Rules
 
