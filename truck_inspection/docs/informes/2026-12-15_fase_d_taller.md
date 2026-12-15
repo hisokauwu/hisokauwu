@@ -127,4 +127,10 @@ Nota: en una primera vuelta el worldtest dio 94/95 por una medida de tiempo de l
 
 ## Commit, push y APK
 
-COMMIT_AQUI
+- Commit: `870cca2` en la rama `ccr-1eff2db8-f8t7ff`.
+- Push: hecho.
+- APK: la compilación de GitHub Actions terminó bien (corrida 49437258622).
+- Enlace del APK: https://github.com/hisokauwu/hisokauwu/actions/runs/49437258622/artifacts/16833095093
+- Este informe se agregó en un commit aparte, después del APK.
+
+Me detengo aquí. No empiezo la Fase E ni la Fase F sin tu autorización.
