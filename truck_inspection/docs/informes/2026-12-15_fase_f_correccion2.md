@@ -214,7 +214,10 @@ Todas con el código final:
 
 ## 9. Commit, push y APK
 
-COMMIT_APK
+- Commit del trabajo: `e878d10` (rama `ccr-1eff2db8-f8t7ff`). Este informe con el enlace va en un commit aparte, solo de documentación.
+- CI: ejecución 49623241181, **éxito**.
+- **APK:** https://github.com/hisokauwu/hisokauwu/actions/runs/49623241181/artifacts/16919223971
+- Comprobación de rutas protegidas: solo cambié archivos de la lista permitida (`truck_vehicle.gd`, `vehicle_config.gd`, `truck_drivetrain.gd`, `drive_test.gd`). No toqué escenas, assets, `export_presets.cfg`, workflows ni la lista de CI.
 
 ## 10. Lo que necesito de ti
 
