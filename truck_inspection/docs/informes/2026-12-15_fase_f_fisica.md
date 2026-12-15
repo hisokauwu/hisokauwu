@@ -218,7 +218,9 @@ Todos los archivos de `scripts/driving` que modifiqué están en la lista permit
 ## 11. Commit, push y APK
 
 - Rama: `ccr-1eff2db8-f8t7ff`.
-- Commit, push y enlace del APK: los pongo en el mensaje de entrega y abajo cuando la CI termine.
+- Commit de la fase: `a23a4bc`, subido a la rama.
+- CI: ejecución 49532499614, **correcta** (la protección de archivos de la CI pasó).
+- APK (debug, arm64): https://github.com/hisokauwu/hisokauwu/actions/runs/49532499614/artifacts/16876081921
 
 ## Datos
 
