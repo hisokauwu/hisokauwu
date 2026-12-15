@@ -210,6 +210,8 @@ Pruebas nuevas: `road_curve_test.gd` (curvas del mapa), `truck_size_measure.gd` 
 
 ## 7. Commit, push y APK
 
-(ver el mensaje final: commit, push a `ccr-1eff2db8-f8t7ff` y enlace al APK de la CI)
+- Commits: `3192b47` (cambios y pruebas) y `1dae0db` (informe, capturas y registros), rama `ccr-1eff2db8-f8t7ff`.
+- CI: ejecución 49572680197, **correcta** (la protección de archivos también pasó).
+- APK: https://github.com/hisokauwu/hisokauwu/actions/runs/49572680197/artifacts/16896398049
 
 **Me detengo aquí. No empiezo la Fase G sin tu autorización.**
