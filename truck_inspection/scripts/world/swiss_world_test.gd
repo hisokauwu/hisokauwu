@@ -1126,7 +1126,13 @@ func test_roads_follow_graph() -> void:
 	var worst_at := ""
 	var total := 0.0
 	var parts := PackedStringArray()
+	var workshop_road: RoadPath = null
 	for r in reg.roads:
+		# the truck workshop's access road (Phase E) is added on purpose: it is not a road of the
+		# master graph, so it is checked on its own below
+		if WorkshopSite.injected and r.id == "M_" + WorkshopSite.ROAD_ID:
+			workshop_road = r
+			continue
 		var seg_ids := _segments_of(r)
 		var mine := lines.filter(func(l: Dictionary) -> bool: return str(l["id"]) in seg_ids)
 		# a branch's end is reshaped into the square approach to its junction (cut back until it is
@@ -1161,6 +1167,19 @@ func test_roads_follow_graph() -> void:
 	info("3D roads: " + "; ".join(parts))
 	check("roads follow the master graph: every 3D road lies on its graph road (max offset < 40 m outside the junction approaches, curves are fitted with radii)",
 		worst < 40.0, "max %.1f m at %s; %d roads, %.1f km" % [worst, worst_at, reg.roads.size(), total / 1000.0])
+	if WorkshopSite.injected:
+		var ok := workshop_road != null and workshop_road.length < 600.0
+		var far := 0.0
+		if ok:
+			var a1 := WorkshopSite.a1_point
+			var site := WorkshopSite.to_local2(Vector2(0.0, WorkshopSite.ROAD_END_Z))
+			var s := 0.0
+			while s <= workshop_road.length:
+				var o := workshop_road.frame_at(s).origin
+				far = maxf(far, _dist_to_line(Vector2(o.x, o.z), PackedVector2Array([a1, site])))
+				s += 25.0
+		check("the only road not in the master graph is the workshop's short access road, straight from the A1 to the yard",
+			ok and far < 15.0, "%s, %.0f m long, up to %.1f m off its line" % ["found" if workshop_road else "missing", workshop_road.length if workshop_road else 0.0, far])
 
 
 ## Graph length inside the zone (minus the edge strip) that a 3D road covers, per category.

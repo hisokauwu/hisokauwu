@@ -6,9 +6,11 @@
   clear of every driving control (tested). It reads `GameState.economy.balance` every frame and
   never shows a number of its own: `$ 50 000` on a brand-new game, the saved balance after a load,
   the new balance right after a purchase (also while the game is paused).
-- **Workshop**: pause menu → **WORKSHOP…** (`TALLER…`), world scene with a saved game only.
-  `scripts/game/garage_ui.gd` (`GarageUi`). The game stays paused; EXIT (or Android back) closes it
-  and the pause menu comes back. While it is open the world behind it is not drawn
+- **Workshop**: (phase E) only in the truck workshop's hall near Lüen, with the truck parked over
+  the inspection pit or in the flat service bay: the **ABRIR TALLER** button at the top of the
+  screen (`WorkshopBay`, see `docs/WORLD.md` → Truck workshop). It is no longer in the pause menu.
+  World scene with a saved game only. `scripts/game/garage_ui.gd` (`GarageUi`). The game stays
+  paused; EXIT (or Android back) closes it and the truck is driven on from where it stands. While it is open the world behind it is not drawn
   (`Viewport.disable_3d`), so it costs only the small preview.
 - **3D preview**: `scripts/game/garage_preview.gd` (`GaragePreview`). A truck of its own
   (`TruckModel.build`, the same model and fit as the driving truck) in a `SubViewport` with its own

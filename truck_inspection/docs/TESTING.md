@@ -40,6 +40,20 @@
 
 Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
 
+## Truck workshop in the world (phase E, 15 Dec 2026)
+
+See `docs/WORLD.md` → Truck workshop.
+
+- Inspection pit prototype (flat test floor, the real pit and kerbs): `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --pittest`
+  (add `--shots=<abs dir>` under xvfb for pictures): 10 checks, `PITTEST: PASS|FAIL`. Perfect line,
+  0.30 / 0.60 / −0.60 m off, steering back, reverse, 10 km/h, 10 km/h 0.30 m off, stopped over the pit.
+- In the world: `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --workshoptest= --save-path=<abs dir>/savegame.cfg`
+  (or under xvfb with `--rendering-method mobile --resolution 1280x720 --fixed-fps 30` and
+  `--workshoptest=<shots dir>` for pictures; a new, empty save folder): 36 checks,
+  `WORKSHOPTEST: PASS|FAIL`. Location and road connection, scale, driving in from the A1 through the
+  gate and the east door onto the pit (inputs only), the button, opening the Phase D screen, a
+  purchase, closing, driving out of the west door, and every service position condition.
+
 ## Workshop and money on screen tests (phase D, 15 Dec 2026)
 
 See `docs/GARAGE.md`.

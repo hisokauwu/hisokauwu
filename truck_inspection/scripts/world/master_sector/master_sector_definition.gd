@@ -300,6 +300,8 @@ func layout(r: WorldRegion) -> void:
 			joining = true
 			break
 	chains = chains.filter(func(c: Dictionary) -> bool: return (c["pts"] as PackedVector2Array).size() >= 2)
+	# (phase E) the truck workshop's access road, a branch of the A1 like the others
+	WorkshopSite.inject(chains)
 	# 2. junctions: the main road passes through; every other road meeting it ends at its edge.
 	# A minor road that crosses it is split into two roads (a crossroads = two T-junctions). The
 	# splits go one at a time, with the incidences found again after each (a road can be split at
@@ -383,6 +385,7 @@ func layout(r: WorldRegion) -> void:
 		if _trim_branches(r, chains, branches, paths, built, orig) == 0:
 			break
 	_finish_layout(r, chains, branches, paths, built)
+	WorkshopSite.after_layout(r)
 
 
 ## Returns how many roads were trimmed (fitted again) in this pass.
@@ -605,6 +608,8 @@ func _reverse(c: Dictionary) -> void:
 
 
 func _node_local(k: int) -> Vector2:
+	if k == WorkshopSite.VNODE:
+		return WorkshopSite.a1_point
 	var n: Dictionary = world.data["nodes"][k]
 	return Vector2(float(n["x"]), float(n["z"])) - ORIGIN
 
@@ -626,6 +631,8 @@ func _radii(pts: PackedVector2Array, cat: String) -> PackedFloat32Array:
 
 
 func _display(c: Dictionary) -> String:
+	if c.has("display"):
+		return str(c["display"])
 	var names := []
 	for part in str(c["road"]).split("+"):
 		var rid := part.split("/")[0]
@@ -652,6 +659,10 @@ func destinations(r: WorldRegion) -> Array:
 				best = rd
 		if best:
 			out.append({"name": p["name"], "road": best, "s": r.s_near(best, q)})
+	# (phase E) the truck workshop: the end of its access road, at the yard's gate
+	var wr := WorkshopSite.road(r)
+	if wr:
+		out.append({"name": WorkshopSite.MAP_NAME, "road": wr, "s": maxf(wr.length - 25.0, 0.0)})
 	return out
 
 
@@ -662,6 +673,10 @@ func map_places(r: WorldRegion) -> Array:
 	for p in places_in_zone:
 		out.append({"name": p["name"], "kind": kinds.get(str(p["kind"]), "town"), "pos": to_local(Vector2(float(p["x"]), float(p["z"]))), "destination": i})
 		i += 1
+	# (phase E) the truck workshop (the same index as in destinations())
+	if WorkshopSite.road(r):
+		WorkshopBay.register_texts()
+		out.append({"name": WorkshopSite.MAP_NAME, "kind": "industrial", "pos": WorkshopSite.site_origin_local(), "destination": i})
 	return out
 
 

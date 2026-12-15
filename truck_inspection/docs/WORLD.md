@@ -328,3 +328,40 @@ primitives per view, and a primitive breakdown per world layer.
 
 ### The existing driving test suite
 It is unchanged and still runs on `driving.tscn` (`--drivetest`, 140 checks).
+
+
+## Truck workshop near Lüen (phase E, 15 Dec 2026)
+
+A real building in the world, reached by driving; the workshop screen (Phase D) opens only inside it.
+
+- **Where**: Lüen di Horgenstein (industrial place of IMAGE 3, master (19200, 6336)) lies on a
+  hillside ~900 m from the nearest road. The workshop stands on the flat valley floor beside it:
+  hall centre master (19150, 6702) = Godot (−2034, 583.7, −12306), 369 m from Lüen's point. A new
+  rural road **"Acceso al taller"** (`M_TALLER`, 9.6 m paved, 464 m, grade ≤ 5.1 %) leaves the A1
+  (`M_A1_S38_S29`, flat and straight there) in a T-junction built by the same layout code as the
+  map's other junctions (`WorkshopSite.inject`: a virtual graph node on the A1's chain) and ends in
+  the yard. On the full map and minimap as "Taller de camiones" (also a GPS destination).
+- **Code**: `scripts/world/workshop/` — `workshop_site.gd` (place, road), `workshop_builder.gd`
+  (hall, interior, yard, fence, signs, lights; called from `MasterLandmarks.build_static`),
+  `workshop_pit.gd` (pit), `workshop_kit.gd` (merged meshes and colliders), `workshop_materials.gd`,
+  `workshop_bay.gd` (service positions and the button), `pit_test.gd`, `workshop_test.gd`.
+- **Hall**: 44 × 30 m steel portal frame, eaves 8 m, ridge 10 m; concrete plinth, cladding, ribbon
+  windows, roof lights, gutters; two drive-through lanes with doors 5.0 × 5.5 m at both ends (lane
+  z +7: inspection pit; lane z −7: flat bay with four mobile column lifts). Inside: racks, benches with
+  tool boards, tool cabinets, oil station, parts washer, tyre rack, compressor, engine crane, jacks,
+  glazed office, fire extinguishers, walkway and lane markings, LED high-bay lamps.
+- **Pit**: 0.70 m wide, 12 m open + 2 m grates at both ends, 1.5 m deep, steel edge angles and
+  safety stripes, wall lights, ladder, pit jack; guide kerbs at ±1.30 m (0.35 m high, frictionless:
+  they steer the tyre, never catch it) opening to ±2.30 m over 6 m at both ends.
+- **Yard**: 110 × 84 m concrete, 12 truck stalls, fence with an open sliding gate, totem sign, wall
+  sign, light poles (night lights), containers, AdBlue/diesel tanks, skip.
+- **Ground**: two flat areas: the hall's (lowered 1.9 m: the terrain stays under the pit) and the
+  yard's; trees and town buildings keep off them like other paved areas.
+- **Service positions** (`WorkshopBay`): in the hall, in a lane; over the pit both axles between the
+  marks at the pit's open ends (±5.5 m) and the axles' centre ≤ 0.15 m from the pit's line, or in the
+  bay between the lifts (±3.6 m, ≤ 0.5 m off); square (≤ 3°, either way round); four wheels on the
+  ground; stopped (< 0.5 km/h) for 1 s. Then **ABRIR TALLER** at the top centre, under the money;
+  otherwise a hint (line up / straighten / drive forward / back up / stop). Nothing anywhere else.
+- **Cost**: ~26 000 triangles in a few merged meshes per visibility group: shell 3 km, yard 1.5 km,
+  props 600 m, fence 400 m, interior 300 m, small details 140 m; 4 hall lights (no shadows) fade out
+  from 70 m; ~90 box colliders. Nothing is computed by the bay detector further than 90 m away.

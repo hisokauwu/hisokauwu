@@ -143,12 +143,18 @@ func _ready() -> void:
 	if game_state: # (phase C) the speed limiter is a setting of the saved game
 		LimiterMenu.register_texts()
 		extra.insert(0, [LimiterMenu.ITEM, "SPEED LIMITER…"])
-		# (phase D) the workshop and the money on screen
+		# (phase D) the money on screen; (phase E) the workshop screen opens only in the workshop's
+		# hall near Lüen, with the truck parked over the pit or in the service bay (WorkshopBay):
+		# it is no longer in the pause menu
 		GarageUi.register_texts()
-		extra.insert(0, [GarageUi.ITEM, "WORKSHOP…"])
 		money_hud = MoneyHud.new()
 		hud.add_child(money_hud)
 		money_hud.setup(game_state)
+		if WorkshopBuilder.node:
+			bay = WorkshopBay.new()
+			add_child(bay)
+			bay.setup(driving.get_node("Truck") as TruckVehicle, self)
+			bay.open_requested.connect(open_garage)
 	driving.set("extra_menu_items", extra)
 	(driving.get("menu") as UiMenu).chosen.connect(_on_menu)
 	dust = WheelDust.new()
@@ -171,6 +177,11 @@ func _ready() -> void:
 			var gt := GarageTest.new()
 			add_child(gt)
 			gt.run.call_deferred(self, a.trim_prefix("--garagetest="))
+	for a in args:
+		if a.begins_with("--workshoptest="): # (phase E) drive into the workshop, its own save file
+			var wt := WorkshopTest.new()
+			add_child(wt)
+			wt.run.call_deferred(self, a.trim_prefix("--workshoptest="))
 	for a in args:
 		if a.begins_with("--savetest="):
 			var st := SaveWorldTest.new()
@@ -368,9 +379,6 @@ func _phone_render_scale() -> void:
 func _on_menu(item: String) -> void:
 	if game_state and LimiterMenu.handle(item, driving.get("menu") as UiMenu, game_state):
 		return
-	if game_state and item == GarageUi.ITEM:
-		open_garage()
-		return
 	match item:
 		"reset_yes":
 			# back at the start, maybe far from here (after a teleport or a long drive): its ground
@@ -495,11 +503,17 @@ var garage: GarageUi ## (phase D) the workshop screen (made the first time it is
 var money_hud: MoneyHud ## (phase D) the balance at the top of the screen
 
 
-## (phase D) The workshop, from the pause menu: the game stays paused; EXIT brings the pause menu
-## back. Only with a saved game (money and parts belong to it).
+var bay: WorkshopBay ## (phase E) the service positions of the workshop hall
+
+
+## (phase D) The workshop screen; (phase E) opened by WorkshopBay's button with the truck parked in
+## the hall (also called by GarageTest): the game is paused while it is open; EXIT returns to the
+## truck where it stands. Only with a saved game (money and parts belong to it).
 func open_garage() -> void:
 	if game_state == null:
 		return
+	if bay:
+		bay.enabled = false
 	var menu := driving.get("menu") as UiMenu
 	menu.hide()
 	if garage == null:
@@ -511,8 +525,11 @@ func open_garage() -> void:
 		garage = GarageUi.new()
 		layer.add_child(garage)
 		garage.closed.connect(func() -> void:
-			if driving and not driving.get("menu").visible:
-				driving.call("open_menu", "PAUSED"))
+			if bay:
+				bay.enabled = true
+			# back to the truck (Android back may have opened the pause menu on the way: closed too)
+			if driving:
+				driving.call("close_menu"))
 	driving.call("set_paused", true)
 	garage.open(game_state, driving, (truck() as TruckVehicle).config)
 

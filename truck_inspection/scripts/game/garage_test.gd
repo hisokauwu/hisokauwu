@@ -67,10 +67,9 @@ func _garage() -> GarageUi:
 
 
 func _open() -> GarageUi:
-	var menu := driving.get("menu") as UiMenu
-	driving.call("open_menu", "PAUSED")
-	await _frames(2)
-	menu.chosen.emit(GarageUi.ITEM)
+	# (phase E) in the game the workshop opens only from WorkshopBay's button, with the truck
+	# parked in the hall (WorkshopTest drives it there); this test of the screen opens it directly
+	wd.call("open_garage")
 	await _frames(4)
 	return _garage()
 
@@ -114,7 +113,9 @@ func test_money_hud() -> void:
 # 4: every category opens and shows only catalogue items
 func test_open_and_categories() -> void:
 	var g := await _open()
-	check("WORKSHOP… in the pause menu opens the workshop (game paused)", g != null and g.visible and get_tree().paused)
+	check("the workshop screen opens (game paused)", g != null and g.visible and get_tree().paused)
+	var menu_items: Array = driving.get("extra_menu_items")
+	check("the pause menu has no WORKSHOP item (phase E: only in the workshop hall)", not menu_items.any(func(it: Array) -> bool: return it[0] == GarageUi.ITEM), str(menu_items))
 	check("the pause menu is hidden under the workshop", not (driving.get("menu") as UiMenu).visible)
 	check("the world behind is not drawn while the workshop is open", get_viewport().disable_3d)
 	await _shot("02_taller_motores")
@@ -257,7 +258,7 @@ func test_preview_and_cancel() -> void:
 		_driving_mesh("Exterior_28").get_surface_override_material(0) == cab_before and TruckAccessories.fitted(truck.model.root).is_empty())
 	g.exit()
 	await _frames(4)
-	check("EXIT: workshop closed, pause menu back", not g.visible and (driving.get("menu") as UiMenu).visible)
+	check("EXIT: workshop closed, back to the truck (not paused, no pause menu)", not g.visible and not (driving.get("menu") as UiMenu).visible and not get_tree().paused)
 	check("EXIT: nothing charged", gs.economy.balance == bal and gs.economy.ledger.size() == 0, "%d" % gs.economy.balance)
 	check("EXIT: the truck's setup as before", gs.setup.same_as(setup_before))
 	check("EXIT: the driving truck looks as before", _driving_mesh("Exterior_28").get_surface_override_material(0) == cab_before and TruckAccessories.fitted(truck.model.root).is_empty())
@@ -376,7 +377,7 @@ func test_back_navigation() -> void:
 	g.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	driving.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	await _frames(5)
-	check("back again: workshop closed (cancelled), pause menu shown", not g.visible and (driving.get("menu") as UiMenu).visible and gs.economy.balance == bal and gs.setup.variant("visor") == CatalogItem.ORIGINAL)
+	check("back again: workshop closed (cancelled), back to the truck", not g.visible and not (driving.get("menu") as UiMenu).visible and gs.economy.balance == bal and gs.setup.variant("visor") == CatalogItem.ORIGINAL)
 	driving.call("close_menu")
 	await _frames(3)
 	check("driving again: not paused", not get_tree().paused)

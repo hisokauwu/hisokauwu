@@ -15,6 +15,9 @@ static func build_static(region: MasterSectorRegion) -> void:
 	region.add_child(parent)
 	_dam(region)
 	_road_ends(region)
+	# (phase E) the truck workshop near Lüen, with its yard, at the end of its access road
+	if WorkshopSite.injected:
+		WorkshopBuilder.build(region)
 
 
 ## A box whose every face has the colour (PropMeshes.box codes its top face for roof shaders).

@@ -91,6 +91,10 @@ func _ready() -> void:
 		var vt := DriveViewTest.new()
 		add_child(vt)
 		vt.run.call_deferred(self)
+	elif "--pittest" in args: # (phase E) the workshop's inspection pit prototype
+		var pt := PitTest.new()
+		add_child(pt)
+		pt.run.call_deferred(self)
 
 
 func _exit_tree() -> void:
