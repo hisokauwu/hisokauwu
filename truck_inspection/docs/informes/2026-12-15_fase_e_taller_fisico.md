@@ -212,6 +212,8 @@ Nota: en las capturas del prototipo los bordillos amarillos se ven verde oliva p
 
 ## 10. Commit y APK
 
-COMMIT_APK
+- Commit: `ee4c0f8`, en la rama `ccr-1eff2db8-f8t7ff`.
+- CI: run 49483939921, **éxito**.
+- APK: https://github.com/hisokauwu/hisokauwu/actions/runs/49483939921/artifacts/16853531534
 
 **Me detengo aquí. No empiezo la Fase F sin tu autorización.**
