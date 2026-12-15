@@ -226,6 +226,35 @@ prints the same numbers and never fails). Before → after:
   0.000 → 0.002 (it does not glow); no burnt-out pixels.
 * **Size**: not changed (see the first correction round).
 
+### Phase F third correction round: cornering and steering capability (15 Dec 2026)
+
+* **Measured cause** (`--physfmeasure --physfonly=corner`: each speed 30/50/70/80/90/120 km/h held
+  7 s at inputs 0.25/0.5/0.7/0.85/1.0, per-axle slip, grip used, load share, tyre force in the body
+  frame; plus 0 → 1 ramps):
+  1. *The suspension pushed the truck outward.* Each wheel's spring load was applied along the
+     body's up axis; in a turn the body rolls outward, so part of that load (about 0.05 g at 0.8 g)
+     pushed the truck to the outside of the curve. The tyres made 0.84 g but the path only 0.79 g.
+     The same effect pushed the truck forward while the nose dived under braking.
+  2. *Weak input mapping.* At 90 km/h inputs 0.25/0.5/0.7 gave only 0.18/0.34/0.46 g (the old
+     0.66 g "normal" limit minus understeer), then 0.7 → 0.9 jumped to the grip limit and the last
+     10 % drove the front tyres to 11° slip, past their peak (~9.5°): extra lock, no extra turn.
+  3. *Grip ceiling (physical, not changed).* Full input saturates the front axle (100 % of its grip)
+     while the rear uses ~75 %: a front-heavy tractor (60 % on the front axle) understeers at the
+     limit. Grip, tyre curve, weight, CoM, wheelbase and Ackermann were checked and left as they are.
+* **Fix.** `load_along_ground_normal` (true): the suspension load acts along the road's normal (a
+  road holds the tyre up, perpendicular to its surface). `max_lateral_g` 0.66 → 0.8 (the base range
+  of the wheel now reaches the grip the tyres really give), `steer_overlimit_from` 0.7 → 0.8,
+  `steer_overlimit_deg` 8 → 4 (the last 20 % reaches the tyre peak instead of passing it). No side
+  force added, no grip added.
+* **Before → after** (steady, `corner_before/after`): 90 km/h inputs 0.25/0.5/0.7/0.85/1.0:
+  0.18/0.34/0.46/0.74/0.79 g → 0.24/0.47/0.61/0.72/0.84 g; full input R 74 → 71 m, front slip
+  11.2° → 8.2°, understeer 8.1° → 5.0°; 50 km/h full: 0.78 → 0.83 g, R 24 → 23 m; 30 km/h full
+  0.73 → 0.77 g. Rear grip used ≤ 76 %, body slip ≤ 2.1° at speed, 3D wheels = physics (0.00°).
+  Map curves (`--curvetest`, 35/35 both): less input for the same curve (R 100 m at 90 km/h
+  0.77 → 0.64, now stays in its lane: 1.06 → 0.95 m off; R 59 m at 90 km/h 7.2 → 5.9 m off, still
+  too fast for that bend). Lane change ±22 % at 80 km/h: 3.65 → 5.0 m sideways, still settles.
+  Braking: 90 → 0 km/h 49.9 → 49.1 m (load along the road instead of the diving body).
+
 ## Performance (target: stable 30 FPS on the Infinix GT30 Pro)
 
 * Frame rate capped at 30 FPS by default (the menu switches to 60); physics stays at 60 Hz with

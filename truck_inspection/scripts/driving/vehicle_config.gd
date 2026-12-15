@@ -45,6 +45,12 @@ extends Resource
 @export var anti_roll_front := 30000.0
 @export var anti_roll_rear := 20000.0
 @export var bump_stop_rate := 900000.0 ## N/m beyond travel_up
+## Phase F, 3rd correction round: the wheel load acts along the road's normal at the contact (as the
+## ground pushes on a tyre), not along the body's up axis. With the body axis, the roll of the body
+## in a curve tilted the load outward: a sideways force of load × sin(roll) pushed the truck out of
+## every curve (0.84 g of tyre side force gave 0.79 g of turn at the grip limit), and a diving nose
+## pushed it forward under braking. false = as before (A/B tests).
+@export var load_along_ground_normal := true
 @export var force_height := 0.35 ## tyre forces act this far above the contact (roll-centre approx.)
 
 @export_group("Tyres")
@@ -71,7 +77,13 @@ extends Resource
 ## acceleration plus the extra tyre slip angle it needs (keeps a full-lock swipe on a touchscreen
 ## from spinning the truck at speed). 0.6 before the device test; 0.7 with the full front slip
 ## angle reached 0.8 g and failed the lane-change and braking-in-a-turn tests, so 0.66.
-@export var max_lateral_g := 0.66
+## Phase F 3rd correction round: 0.66 -> 0.8. Measured (--physfonly=corner, steady input held): with
+## 0.66 the normal range was spread over the whole wheel, so 70 % of the wheel gave only 0.46 g at
+## 90 km/h, 70–90 % jumped to 0.75 g and the last 10 % only pushed the front tyres past their peak
+## (11° slip, no more turn). With 0.8 (and the over-limit below from 80 %, +4°) the response grows
+## evenly: 25/50/70/85/100 % → 0.24/0.47/0.61/0.72/0.84 g at 90 km/h, full input at the front
+## tyres' peak (8° slip). The grip limit is the tyres' (front axle 100 % used), not this value.
+@export var max_lateral_g := 0.8
 ## Response curve at speed: while the speed limit above is active, steering input u gives
 ## 1 - (1 - |u|)^this of the limited angle instead of |u| (1 = linear).
 ## Scania phase: 1.0 (was 2.5). Measured with 2.5: at 80–90 km/h 27° of touch-wheel rotation already
@@ -86,8 +98,10 @@ extends Resource
 ## steer_overlimit_from) now turns the wheels up to this many degrees further (front tyre slip
 ## towards its peak, about 9.6° for the lateral curve below), never past max_steer_deg. Below that
 ## point of the input nothing changes (lane changes, normal curves).
-@export var steer_overlimit_deg := 8.0
-@export_range(0.3, 0.95) var steer_overlimit_from := 0.7
+## Phase F 3rd correction round: 8° from 70 % -> 4° from 80 % (with max_lateral_g 0.8 the normal
+## range already reaches 0.72 g; 4° more brings the front tyres to their peak, 8° went 3° past it).
+@export var steer_overlimit_deg := 4.0
+@export_range(0.3, 0.95) var steer_overlimit_from := 0.8
 ## Progressive input (exponential curve, as on game wheels and RC radios): steering input u gives
 ## (1 - e)·|u| + e·|u|³ of the allowed angle, e from steer_expo_low (up to steer_rate_low_kmh) to
 ## steer_expo_high (from steer_rate_high_kmh). Centre gain 1 - e; full lock is unchanged (parking).

@@ -333,6 +333,8 @@ func test_grip() -> void:
 	# to 8° more (steer_overlimit_deg), so full input reaches the tyres' grip peak instead of stopping
 	# below it. These checks fed a constant full input (±1.0, a full-lock manoeuvre), which now uses
 	# the tyres' whole grip: the limits below allow that grip (was: rear slip < 3°) but still no spin.
+	# (Third correction round: the base range now reaches 0.8 g and the extra is +4° from 80 % of the
+	#  input, see vehicle_config steer_overlimit_*; the limits below are unchanged.)
 	r = await grip_run(80.0, [[0.0, 0.0, 0.0, 0.0], [0.5, 1.0, 0.0, 0.0], [1.5, -1.0, 0.0, 0.0], [2.5, 0.0, 0.0, 0.0]], 6.0)
 	check("80 km/h full-lock lane change: no spin, rear slip < 6°, settles", r[0] < 4.0 and r[1] < 6.0 and absf(r[2]) < 0.03, "side slip %.2f°, rear slip angle %.2f°, yaw rate %.3f" % [r[0], r[1], r[2]])
 	r = await grip_run(20.0, [[0.0, 1.0, 1.0, 0.0]], 5.0, true)
@@ -432,8 +434,15 @@ func test_steering_speeds() -> void:
 	# Phase F correction round: full input goes past the old 0.66 g limit (up to +8°), so the three
 	# full-input references at speed are new (before: 50 km/h 10.290 / 0.5318, 70 km/h 5.152 / 0.3640,
 	# 90 km/h 3.270 / 0.2781); part inputs (below 70 % of the wheel) are unchanged.
-	var reference := {"20_1.00": [35.00, 0.7419], "20_0.20": [3.640, 0.0895], "50_1.00": [27.174, 0.8469], "50_0.20": [1.206, 0.0733],
-		"70_1.00": [15.808, 0.5665], "90_1.00": [12.469, 0.4228], "90_0.20": [0.599, 0.0597], "90_0.05": [0.149, 0.0169]}
+	# Phase F third correction round (cornering): the suspension load now acts along the road's normal
+	# (the rolled body no longer pushes the truck outward) and the wheel's base range reaches 0.8 g
+	# (was 0.66 g; over-limit from 0.8 of the input, up to +4°, was from 0.7 up to +8°). New references
+	# from the same deterministic run; before: 20_1.00 35.00 / 0.7419, 50_1.00 27.174 / 0.8469,
+	# 50_0.20 1.206 / 0.0733, 70_1.00 15.808 / 0.5665, 90_1.00 12.469 / 0.4228, 90_0.20 0.599 / 0.0597,
+	# 90_0.05 0.149 / 0.0169 (20_0.20 unchanged). Full input now turns harder with less wheel angle
+	# (the front tyres stay at their grip peak instead of passing it).
+	var reference := {"20_1.00": [35.00, 0.7772], "20_0.20": [3.640, 0.0895], "50_1.00": [23.759, 0.8416], "50_0.20": [1.533, 0.0932],
+		"70_1.00": [12.924, 0.5744], "90_1.00": [9.491, 0.4363], "90_0.20": [0.827, 0.0825], "90_0.05": [0.206, 0.0187]}
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
@@ -452,22 +461,26 @@ func test_steering_speeds() -> void:
 			#  centre of mass, ahead of the rear axle, moves sideways by geometry)
 			#  (correction round: full input reaches the grip peak, ~0.8 g: lat < 0.85 g, rear slip < 6°;
 			#  were 0.75 g and 4°; a turn tighter than 20 m is the low-speed geometric case as well)
+			#  (third correction round: without the false outward push of the rolled body the grip peak
+			#  is ~0.86 g; the limit is now the tyres' friction coefficient, 0.9 g; was 0.85 g)
 			r.up_y > 0.97 and r.roll < 8.0 and r.rear_slip < 6.0 and (r.side_slip < 4.0 or c[0] < 30.0 or r.radius < 20.0) and r.yaw_rate > 0.0
-			and r.lat_g < 0.85 and r.min_load > 1000.0, _fmt(r))
+			and r.lat_g < 0.9 and r.min_load > 1000.0, _fmt(r))
 	var low: Dictionary = res["20_1.00"]
 	check("20 km/h full steer: full lock reached, tight turn", low.steer_deg > truck.config.max_steer_deg - 2.0 and low.radius < 15.0, _fmt(low))
 	var mid: Dictionary = res["50_1.00"]
-	check("50 km/h full steer: wheels clearly turned (≥ 8°), strong turn", mid.steer_deg > 8.0 and mid.lat_g > 0.5 and mid.lat_g < 0.75, _fmt(mid))
+	# (third correction round: up to the tyres' friction, < 0.9 g; was < 0.75 g)
+	check("50 km/h full steer: wheels clearly turned (≥ 8°), strong turn", mid.steer_deg > 8.0 and mid.lat_g > 0.5 and mid.lat_g < 0.9, _fmt(mid))
 	var m70: Dictionary = res["70_1.00"]
-	check("70 km/h full steer: wheels turned (≥ 4°), at most the grip peak (< 0.85 g)", m70.steer_deg > 4.0 and m70.lat_g < 0.85, _fmt(m70))
+	check("70 km/h full steer: wheels turned (≥ 4°), at most the grip peak (< 0.9 g; was < 0.85)", m70.steer_deg > 4.0 and m70.lat_g < 0.9, _fmt(m70))
 	var hi: Dictionary = res["90_1.00"]
-	check("90 km/h full steer: wheels turned (≥ 2.9°), firm turn, up to the grip peak (0.55–0.85 g; was 0.72 before the correction round)", hi.steer_deg > 2.9 and hi.lat_g > 0.55 and hi.lat_g < 0.85, _fmt(hi))
+	check("90 km/h full steer: wheels turned (≥ 2.9°), firm turn, up to the grip peak (0.55–0.9 g; was 0.72, then 0.85)", hi.steer_deg > 2.9 and hi.lat_g > 0.55 and hi.lat_g < 0.9, _fmt(hi))
 	# Scania phase: progressive steering. Input 0.2 is 54° of the 270° touch wheel (these bands were
 	# set for the old 450° wheel and the 2.5 response curve: ≥ 0.15 g and 0.2–0.5 g).
 	var mid_part: Dictionary = res["50_0.20"]
 	check("50 km/h, 54° of touch wheel (input 0.2): gentle but clear turn (0.06–0.15 g)", mid_part.lat_g > 0.06 and mid_part.lat_g < 0.15, _fmt(mid_part))
 	var hi_part: Dictionary = res["90_0.20"]
-	check("90 km/h, 54° of touch wheel (input 0.2): follows a highway curve, not twitchy (0.08–0.2 g, R < 700 m)", hi_part.lat_g > 0.08 and hi_part.lat_g < 0.2 and hi_part.radius < 700.0, _fmt(hi_part))
+	# (third correction round: input 0.2 now gives ~0.2 g, R ~280 m at 84 km/h; upper bound 0.2 → 0.25 g)
+	check("90 km/h, 54° of touch wheel (input 0.2): follows a highway curve, not twitchy (0.08–0.25 g, R < 700 m)", hi_part.lat_g > 0.08 and hi_part.lat_g < 0.25 and hi_part.radius < 700.0, _fmt(hi_part))
 	var hi_tiny: Dictionary = res["90_0.05"]
 	check("90 km/h small correction (~22° of touch wheel): gentle (< 0.12 g)", hi_tiny.lat_g < 0.12 and hi_tiny.lat_g > 0.01, _fmt(hi_tiny))
 	var hi_270: Dictionary = res["90_0.33"]
@@ -2610,9 +2623,11 @@ func test_steering_progressive() -> void:
 		var f: Array = _mres["map_%d_1.00" % kmh]
 		var small: Array = _mres["map_%d_0.10" % kmh]
 		# (correction round: full input reaches the grip peak, ≤ 0.85 g; was ≤ 0.7, the old stability limit)
-		hw_ok = hw_ok and f[1] >= 0.55 and f[1] <= 0.85 and small[1] <= 0.08
+		# (third correction round: grip peak ≤ 0.9 g, the tyres' friction; 27° of touch wheel gives
+		#  ~0.10 g, R ~600 m, a gentle highway curve; was 0.04–0.05 g with limit 0.08 g)
+		hw_ok = hw_ok and f[1] >= 0.55 and f[1] <= 0.9 and small[1] <= 0.12
 		hw += "%d km/h: full %.2f g, 27° of touch %.2f g; " % [kmh, f[1], small[1]]
-	check("80–90 km/h: full input turns firmly up to the grip peak (0.55–0.85 g), small corrections stay small (≤ 0.08 g)", hw_ok, hw)
+	check("80–90 km/h: full input turns firmly up to the grip peak (0.55–0.9 g), small corrections stay small (≤ 0.12 g)", hw_ok, hw)
 	for kmh: float in [80.0, 90.0]:
 		await _m_lane_change(kmh)
 		var lc: Dictionary = _mres["lane_%d" % int(kmh)]

@@ -1,0 +1,87 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+DRIVING: truck LODs on 14 meshes (300233 triangles)
+PHYSF: config load_along_ground_normal = false
+PHYSF: config max_lateral_g = 0.66
+PHYSF: config steer_overlimit_from = 0.7
+PHYSF: config steer_overlimit_deg = 8.0
+PHYSF: setup: mass 8200 kg, CoM (0.0, 1.1, -0.49), inertia (29000.0, 30000.0, 9000.0); axle loads front 4958 kg / rear 3242 kg (60 % front)
+PHYSF: suspension: front 1.60 Hz / rear 1.50 Hz, damping ratio 0.38, springs 250531 / 143995 N/m per wheel, dampers 18940 / 11612 N·s/m, anti-roll 30000 / 20000 N/m, travel +0.12 / -0.16 m
+PHYSF: tyres: grip 0.90, rear factor 1.15, lateral B 14.0 C 1.35, lateral reserve 0.60
+PHYSF: brakes: front 10500 / rear 5000 N·m per wheel, lag 0.18 s, ABS true
+PHYSF: steering: max 35°, max lateral 0.66 g, rate 30 → 10 °/s, visual gain 1.00
+CORNER:  30 km/h in 0.25 | wheels  2.71° (geo  2.66°, understeer  0.05°) | lat 0.09 g, R     78 m, yaw  6.13 °/s, speed  30 | slip front  0.33° rear  0.29°, body  1.33° | grip used front  11 % rear   9 % | min wheel load 14867 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.10 g, tyre long force 0.00 g
+CORNER:  30 km/h in 0.50 | wheels  6.26° (geo  6.13°, understeer  0.13°) | lat 0.21 g, R     34 m, yaw 14.13 °/s, speed  30 | slip front  0.79° rear  0.67°, body  3.05° | grip used front  25 % rear  22 % | min wheel load 13451 N | 3D sync 0.00° | front load 61 %, loads 1.00 mg, tyre side force 0.22 g, tyre long force -0.01 g
+CORNER:  30 km/h in 0.70 | wheels 10.27° (geo  9.99°, understeer  0.29°) | lat 0.34 g, R     21 m, yaw 23.14 °/s, speed  30 | slip front  1.38° rear  1.14°, body  4.96° | grip used front  42 % rear  35 % | min wheel load 11791 N | 3D sync 0.00° | front load 61 %, loads 1.00 mg, tyre side force 0.37 g, tyre long force -0.03 g
+CORNER:  30 km/h in 0.85 | wheels 16.34° (geo 15.51°, understeer  0.83°) | lat 0.54 g, R     13 m, yaw 36.30 °/s, speed  30 | slip front  2.59° rear  1.94°, body  7.66° | grip used front  67 % rear  55 % | min wheel load  9255 N | 3D sync 0.00° | front load 62 %, loads 1.00 mg, tyre side force 0.57 g, tyre long force -0.07 g
+CORNER:  30 km/h in 1.00 | wheels 28.14° (geo 21.34°, understeer  6.80°) | lat 0.73 g, R      9 m, yaw 50.02 °/s, speed  29 | slip front  9.40° rear  2.91°, body 10.59° | grip used front  99 % rear  71 % | min wheel load  6614 N | 3D sync 0.00° | front load 63 %, loads 1.00 mg, tyre side force 0.77 g, tyre long force -0.14 g
+CORNER:  50 km/h in 0.25 | wheels  1.44° (geo  1.37°, understeer  0.07°) | lat 0.13 g, R    152 m, yaw  5.23 °/s, speed  50 | slip front  0.47° rear  0.40°, body  0.42° | grip used front  15 % rear  13 % | min wheel load 14494 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.14 g, tyre long force 0.01 g
+CORNER:  50 km/h in 0.50 | wheels  3.06° (geo  2.89°, understeer  0.17°) | lat 0.27 g, R     72 m, yaw 11.03 °/s, speed  50 | slip front  1.03° rear  0.87°, body  0.88° | grip used front  33 % rear  28 % | min wheel load 12859 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.29 g, tyre long force 0.00 g
+CORNER:  50 km/h in 0.70 | wheels  4.61° (geo  4.30°, understeer  0.31°) | lat 0.40 g, R     48 m, yaw 16.40 °/s, speed  50 | slip front  1.63° rear  1.34°, body  1.27° | grip used front  49 % rear  41 % | min wheel load 11335 N | 3D sync 0.00° | front load 61 %, loads 1.00 mg, tyre side force 0.43 g, tyre long force -0.00 g
+CORNER:  50 km/h in 0.85 | wheels  8.04° (geo  7.00°, understeer  1.04°) | lat 0.65 g, R     30 m, yaw 26.58 °/s, speed  50 | slip front  3.41° rear  2.42°, body  1.84° | grip used front  80 % rear  65 % | min wheel load  8463 N | 3D sync 0.00° | front load 61 %, loads 1.00 mg, tyre side force 0.70 g, tyre long force -0.02 g
+CORNER:  50 km/h in 1.00 | wheels 15.93° (geo  8.65°, understeer  7.27°) | lat 0.78 g, R     24 m, yaw 32.31 °/s, speed  49 | slip front 10.33° rear  3.08°, body  2.20° | grip used front 100 % rear  75 % | min wheel load  6986 N | 3D sync 0.00° | front load 61 %, loads 1.00 mg, tyre side force 0.83 g, tyre long force -0.03 g
+CORNER:  70 km/h in 0.25 | wheels  1.00° (geo  0.91°, understeer  0.09°) | lat 0.17 g, R    230 m, yaw  4.82 °/s, speed  70 | slip front  0.61° rear  0.52°, body  0.03° | grip used front  20 % rear  17 % | min wheel load 14151 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.18 g, tyre long force 0.02 g
+CORNER:  70 km/h in 0.50 | wheels  2.02° (geo  1.80°, understeer  0.22°) | lat 0.33 g, R    116 m, yaw  9.56 °/s, speed  70 | slip front  1.28° rear  1.06°, body  0.03° | grip used front  40 % rear  33 % | min wheel load 12319 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.35 g, tyre long force 0.01 g
+CORNER:  70 km/h in 0.70 | wheels  2.86° (geo  2.49°, understeer  0.37°) | lat 0.45 g, R     84 m, yaw 13.20 °/s, speed  70 | slip front  1.88° rear  1.52°, body -0.01° | grip used front  55 % rear  46 % | min wheel load 10922 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.49 g, tyre long force 0.01 g
+CORNER:  70 km/h in 0.85 | wheels  5.55° (geo  4.00°, understeer  1.54°) | lat 0.72 g, R     52 m, yaw 21.11 °/s, speed  69 | slip front  4.29° rear  2.76°, body -0.34° | grip used front  88 % rear  71 % | min wheel load  7976 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.77 g, tyre long force 0.02 g
+CORNER:  70 km/h in 1.00 | wheels 12.35° (geo  4.50°, understeer  7.85°) | lat 0.78 g, R     46 m, yaw 23.33 °/s, speed  68 | slip front 10.97° rear  3.11°, body -0.39° | grip used front 100 % rear  75 % | min wheel load  7273 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.84 g, tyre long force 0.02 g
+CORNER:  80 km/h in 0.25 | wheels  0.83° (geo  0.73°, understeer  0.10°) | lat 0.17 g, R    286 m, yaw  4.42 °/s, speed  80 | slip front  0.64° rear  0.54°, body -0.10° | grip used front  21 % rear  18 % | min wheel load 14105 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.19 g, tyre long force 0.02 g
+CORNER:  80 km/h in 0.50 | wheels  1.66° (geo  1.43°, understeer  0.23°) | lat 0.34 g, R    146 m, yaw  8.67 °/s, speed  79 | slip front  1.33° rear  1.09°, body -0.23° | grip used front  41 % rear  35 % | min wheel load 12246 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.36 g, tyre long force 0.02 g
+CORNER:  80 km/h in 0.70 | wheels  2.34° (geo  1.95°, understeer  0.39°) | lat 0.46 g, R    107 m, yaw 11.79 °/s, speed  79 | slip front  1.93° rear  1.54°, body -0.36° | grip used front  56 % rear  47 % | min wheel load 10896 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.49 g, tyre long force 0.02 g
+CORNER:  80 km/h in 0.85 | wheels  4.88° (geo  3.16°, understeer  1.73°) | lat 0.73 g, R     66 m, yaw 18.92 °/s, speed  79 | slip front  4.55° rear  2.83°, body -0.92° | grip used front  90 % rear  73 % | min wheel load  7924 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.78 g, tyre long force 0.03 g
+CORNER:  80 km/h in 1.00 | wheels 11.45° (geo  3.44°, understeer  8.01°) | lat 0.78 g, R     61 m, yaw 20.32 °/s, speed  77 | slip front 11.26° rear  3.21°, body -1.13° | grip used front 100 % rear  74 % | min wheel load  7095 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.83 g, tyre long force 0.04 g
+CORNER:  90 km/h in 0.25 | wheels  0.69° (geo  0.58°, understeer  0.10°) | lat 0.18 g, R    359 m, yaw  3.97 °/s, speed  89 | slip front  0.65° rear  0.55°, body -0.19° | grip used front  21 % rear  18 % | min wheel load 14137 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.19 g, tyre long force 0.03 g
+CORNER:  90 km/h in 0.50 | wheels  1.37° (geo  1.14°, understeer  0.24°) | lat 0.34 g, R    184 m, yaw  7.74 °/s, speed  89 | slip front  1.33° rear  1.09°, body -0.41° | grip used front  41 % rear  35 % | min wheel load 12287 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.37 g, tyre long force 0.03 g
+CORNER:  90 km/h in 0.70 | wheels  1.93° (geo  1.54°, understeer  0.39°) | lat 0.46 g, R    136 m, yaw 10.46 °/s, speed  89 | slip front  1.92° rear  1.53°, body -0.60° | grip used front  56 % rear  46 % | min wheel load 10971 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.49 g, tyre long force 0.03 g
+CORNER:  90 km/h in 0.85 | wheels  4.38° (geo  2.52°, understeer  1.86°) | lat 0.74 g, R     83 m, yaw 16.99 °/s, speed  88 | slip front  4.71° rear  2.86°, body -1.33° | grip used front  91 % rear  73 % | min wheel load  7933 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.79 g, tyre long force 0.04 g
+CORNER:  90 km/h in 1.00 | wheels 10.93° (geo  2.80°, understeer  8.13°) | lat 0.79 g, R     74 m, yaw 18.43 °/s, speed  86 | slip front 11.23° rear  3.11°, body -1.41° | grip used front 100 % rear  75 % | min wheel load  7099 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.84 g, tyre long force 0.03 g
+CORNER: 120 km/h in 0.25 | wheels  0.45° (geo  0.34°, understeer  0.12°) | lat 0.18 g, R    622 m, yaw  3.03 °/s, speed 118 | slip front  0.66° rear  0.55°, body -0.34° | grip used front  21 % rear  18 % | min wheel load 14279 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.19 g, tyre long force 0.05 g
+CORNER: 120 km/h in 0.50 | wheels  0.90° (geo  0.65°, understeer  0.26°) | lat 0.34 g, R    323 m, yaw  5.83 °/s, speed 118 | slip front  1.34° rear  1.08°, body -0.69° | grip used front  41 % rear  34 % | min wheel load 12476 N | 3D sync 0.00° | front load 59 %, loads 1.00 mg, tyre side force 0.36 g, tyre long force 0.05 g
+CORNER: 120 km/h in 0.70 | wheels  1.27° (geo  0.86°, understeer  0.41°) | lat 0.45 g, R    243 m, yaw  7.75 °/s, speed 118 | slip front  1.89° rear  1.48°, body -0.96° | grip used front  55 % rear  45 % | min wheel load 11254 N | 3D sync 0.00° | front load 59 %, loads 1.00 mg, tyre side force 0.48 g, tyre long force 0.05 g
+CORNER: 120 km/h in 0.85 | wheels  3.56° (geo  1.45°, understeer  2.11°) | lat 0.75 g, R    144 m, yaw 12.93 °/s, speed 117 | slip front  4.95° rear  2.84°, body -1.97° | grip used front  92 % rear  73 % | min wheel load  7595 N | 3D sync 0.00° | front load 59 %, loads 1.00 mg, tyre side force 0.80 g, tyre long force 0.07 g
+CORNER: 120 km/h in 1.00 | wheels 10.04° (geo  1.74°, understeer  8.30°) | lat 0.79 g, R    120 m, yaw 14.56 °/s, speed 110 | slip front 11.35° rear  3.06°, body -2.01° | grip used front 100 % rear  76 % | min wheel load  7014 N | 3D sync 0.00° | front load 60 %, loads 1.00 mg, tyre side force 0.84 g, tyre long force 0.03 g
+CORNER: ramp 70 km/h t 0.5 s in 0.06 | wheels  0.24° | lat 0.04 g yaw  1.01 °/s speed  70 | slip front  0.08° rear  0.03° | used front   5 % rear   4 %
+CORNER: ramp 70 km/h t 1.0 s in 0.12 | wheels  0.49° | lat 0.06 g yaw  1.64 °/s speed  70 | slip front  0.23° rear  0.05° | used front   8 % rear   5 %
+CORNER: ramp 70 km/h t 1.5 s in 0.19 | wheels  0.74° | lat 0.11 g yaw  3.34 °/s speed  70 | slip front  0.43° rear  0.31° | used front  14 % rear  10 %
+CORNER: ramp 70 km/h t 2.0 s in 0.25 | wheels  0.99° | lat 0.16 g yaw  4.54 °/s speed  70 | slip front  0.60° rear  0.46° | used front  20 % rear  15 %
+CORNER: ramp 70 km/h t 2.5 s in 0.31 | wheels  1.24° | lat 0.20 g yaw  5.73 °/s speed  70 | slip front  0.76° rear  0.59° | used front  24 % rear  19 %
+CORNER: ramp 70 km/h t 3.0 s in 0.37 | wheels  1.50° | lat 0.24 g yaw  6.93 °/s speed  70 | slip front  0.92° rear  0.72° | used front  29 % rear  23 %
+CORNER: ramp 70 km/h t 3.5 s in 0.44 | wheels  1.77° | lat 0.28 g yaw  8.24 °/s speed  69 | slip front  1.09° rear  0.88° | used front  34 % rear  28 %
+CORNER: ramp 70 km/h t 4.0 s in 0.50 | wheels  2.02° | lat 0.32 g yaw  9.13 °/s speed  69 | slip front  1.26° rear  0.96° | used front  39 % rear  31 %
+CORNER: ramp 70 km/h t 4.5 s in 0.56 | wheels  2.27° | lat 0.36 g yaw 10.42 °/s speed  70 | slip front  1.43° rear  1.11° | used front  44 % rear  35 %
+CORNER: ramp 70 km/h t 5.0 s in 0.62 | wheels  2.53° | lat 0.40 g yaw 11.56 °/s speed  70 | slip front  1.62° rear  1.26° | used front  48 % rear  39 %
+CORNER: ramp 70 km/h t 5.5 s in 0.69 | wheels  2.79° | lat 0.44 g yaw 12.69 °/s speed  70 | slip front  1.81° rear  1.41° | used front  53 % rear  43 %
+CORNER: ramp 70 km/h t 6.0 s in 0.75 | wheels  3.26° | lat 0.49 g yaw 14.24 °/s speed  70 | slip front  2.17° rear  1.57° | used front  61 % rear  47 %
+CORNER: ramp 70 km/h t 6.5 s in 0.81 | wheels  4.42° | lat 0.60 g yaw 17.76 °/s speed  69 | slip front  3.07° rear  1.98° | used front  76 % rear  57 %
+CORNER: ramp 70 km/h t 7.0 s in 0.87 | wheels  6.29° | lat 0.73 g yaw 21.87 °/s speed  69 | slip front  4.81° rear  2.65° | used front  91 % rear  70 %
+CORNER: ramp 70 km/h t 7.5 s in 0.94 | wheels  8.87° | lat 0.80 g yaw 23.89 °/s speed  69 | slip front  7.55° rear  3.23° | used front  99 % rear  78 %
+CORNER: ramp 70 km/h t 8.0 s in 1.00 | wheels 12.17° | lat 0.80 g yaw 23.27 °/s speed  68 | slip front 10.97° rear  3.25° | used front 100 % rear  78 %
+CORNER: ramp 70 km/h t 8.5 s in 1.00 | wheels 12.33° | lat 0.78 g yaw 23.03 °/s speed  68 | slip front 10.94° rear  3.03° | used front 100 % rear  75 %
+CORNER: ramp 70 km/h t 9.0 s in 1.00 | wheels 12.34° | lat 0.78 g yaw 23.46 °/s speed  68 | slip front 10.90° rear  3.07° | used front 100 % rear  75 %
+CORNER: ramp 70 km/h t 9.5 s in 1.00 | wheels 12.35° | lat 0.78 g yaw 23.42 °/s speed  68 | slip front 10.97° rear  3.13° | used front 100 % rear  75 %
+CORNER: ramp 70 km/h t 10.0 s in 1.00 | wheels 12.35° | lat 0.78 g yaw 23.29 °/s speed  68 | slip front 10.98° rear  3.12° | used front 100 % rear  75 %
+CORNER: ramp 90 km/h t 0.5 s in 0.06 | wheels  0.17° | lat 0.04 g yaw  0.83 °/s speed  90 | slip front  0.07° rear  0.02° | used front   5 % rear   4 %
+CORNER: ramp 90 km/h t 1.0 s in 0.12 | wheels  0.34° | lat 0.05 g yaw  1.15 °/s speed  90 | slip front  0.20° rear  0.03° | used front   7 % rear   5 %
+CORNER: ramp 90 km/h t 1.5 s in 0.19 | wheels  0.51° | lat 0.10 g yaw  2.66 °/s speed  89 | slip front  0.39° rear  0.26° | used front  13 % rear   9 %
+CORNER: ramp 90 km/h t 2.0 s in 0.25 | wheels  0.68° | lat 0.16 g yaw  3.71 °/s speed  89 | slip front  0.61° rear  0.47° | used front  20 % rear  15 %
+CORNER: ramp 90 km/h t 2.5 s in 0.31 | wheels  0.85° | lat 0.20 g yaw  4.68 °/s speed  89 | slip front  0.77° rear  0.60° | used front  25 % rear  20 %
+CORNER: ramp 90 km/h t 3.0 s in 0.37 | wheels  1.02° | lat 0.24 g yaw  5.64 °/s speed  89 | slip front  0.94° rear  0.74° | used front  30 % rear  24 %
+CORNER: ramp 90 km/h t 3.5 s in 0.44 | wheels  1.20° | lat 0.29 g yaw  6.58 °/s speed  89 | slip front  1.11° rear  0.88° | used front  35 % rear  28 %
+CORNER: ramp 90 km/h t 4.0 s in 0.50 | wheels  1.37° | lat 0.33 g yaw  7.50 °/s speed  89 | slip front  1.29° rear  1.02° | used front  40 % rear  32 %
+CORNER: ramp 90 km/h t 4.5 s in 0.56 | wheels  1.54° | lat 0.37 g yaw  8.40 °/s speed  89 | slip front  1.46° rear  1.15° | used front  45 % rear  36 %
+CORNER: ramp 90 km/h t 5.0 s in 0.62 | wheels  1.71° | lat 0.40 g yaw  9.27 °/s speed  89 | slip front  1.64° rear  1.29° | used front  49 % rear  40 %
+CORNER: ramp 90 km/h t 5.5 s in 0.69 | wheels  1.89° | lat 0.44 g yaw 10.10 °/s speed  89 | slip front  1.83° rear  1.43° | used front  54 % rear  44 %
+CORNER: ramp 90 km/h t 6.0 s in 0.75 | wheels  2.26° | lat 0.50 g yaw 11.38 °/s speed  89 | slip front  2.19° rear  1.58° | used front  61 % rear  48 %
+CORNER: ramp 90 km/h t 6.5 s in 0.81 | wheels  3.32° | lat 0.62 g yaw 14.77 °/s speed  89 | slip front  3.22° rear  2.06° | used front  78 % rear  59 %
+CORNER: ramp 90 km/h t 7.0 s in 0.87 | wheels  5.08° | lat 0.75 g yaw 18.22 °/s speed  89 | slip front  5.23° rear  2.83° | used front  94 % rear  73 %
+CORNER: ramp 90 km/h t 7.5 s in 0.94 | wheels  7.55° | lat 0.81 g yaw 18.90 °/s speed  88 | slip front  8.08° rear  3.35° | used front 100 % rear  80 %
+CORNER: ramp 90 km/h t 8.0 s in 1.00 | wheels 10.71° | lat 0.80 g yaw 17.78 °/s speed  88 | slip front 11.26° rear  3.20° | used front 100 % rear  78 %
+CORNER: ramp 90 km/h t 8.5 s in 1.00 | wheels 10.85° | lat 0.78 g yaw 18.02 °/s speed  87 | slip front 11.15° rear  2.99° | used front 100 % rear  74 %
+CORNER: ramp 90 km/h t 9.0 s in 1.00 | wheels 10.86° | lat 0.79 g yaw 18.50 °/s speed  87 | slip front 11.19° rear  3.11° | used front 100 % rear  75 %
+CORNER: ramp 90 km/h t 9.5 s in 1.00 | wheels 10.87° | lat 0.79 g yaw 18.26 °/s speed  87 | slip front 11.28° rear  3.15° | used front 100 % rear  75 %
+CORNER: ramp 90 km/h t 10.0 s in 1.00 | wheels 10.88° | lat 0.79 g yaw 18.18 °/s speed  87 | slip front 11.24° rear  3.10° | used front 100 % rear  75 %
+CORNER: done
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)

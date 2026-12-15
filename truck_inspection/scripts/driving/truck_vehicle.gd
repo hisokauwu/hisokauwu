@@ -126,7 +126,13 @@ func _physics_process(delta: float) -> void:
 			# the suspension cannot shove a truck lying on its side back onto its wheels.
 			var facing := w.hit_normal.dot(up)
 			var dir := up
-			if facing < 0.95:
+			if config.load_along_ground_normal:
+				# Phase F 3rd correction: the road holds the tyre up along its own normal; the
+				# side and fore-aft forces are the tyre's friction (_solve_tyres). Along the body's
+				# up axis, the load of a body leaning out of a curve pushed the truck outward
+				# (load × sin(roll): ~0.05 g at 0.8 g) and a diving nose pushed it forward.
+				dir = w.hit_normal
+			elif facing < 0.95:
 				dir = up.lerp(w.hit_normal, 1.0 - smoothstep(0.8, 0.95, facing)).normalized()
 			apply_force(dir * w.load_n, w.hit_point - xf.origin)
 	_solve_tyres(xf, delta)

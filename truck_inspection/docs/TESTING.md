@@ -74,6 +74,13 @@ See `docs/DRIVING.md` → Phase F.
   reproduces the brakes and steering before the round; `--brakespeeds=`, `--brakemodes=`.
 - `--physftest` adds "full steering while braking from 90 km/h" (input 0.5 and 1.0 at 70/50/30 km/h vs
   unbraked); `--physfonly=brakesteer`, `--physfset=<name=value,...>`, `--physftrace` for one case.
+- `--physfmeasure --physfonly=corner` (third correction round): steady cornering at `--cornerspeeds=`
+  (default 30,50,70,80,90,120) and `--cornerinputs=` (default 0.25,0.5,0.7,0.85,1.0), 7 s each,
+  `CORNER:` lines with wheel angle, geometric angle, understeer, lateral g, radius, front/rear slip,
+  grip used per axle, front load share, minimum wheel load and 3D sync; then 0 → 1 ramps over 8 s at
+  `--cornerramps=` (default 70,90; empty for none). Before the round:
+  `--physfset=load_along_ground_normal=false,max_lateral_g=0.66,steer_overlimit_from=0.7,steer_overlimit_deg=8`
+  (the same values work with `--curveset=`).
 - `--nightshots=<abs dir> --nightround1`: the night of the first correction round; the log adds the
   brightness of the verge, far land, mountains/sky band and truck body.
 

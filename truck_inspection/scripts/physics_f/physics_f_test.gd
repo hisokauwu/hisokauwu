@@ -41,6 +41,10 @@ func run(p_main: Node3D) -> void:
 	_build_floor()
 	await _ticks(2)
 	_setup_info()
+	if "--physfonly=corner" in OS.get_cmdline_user_args():
+		await measure_corner_chain()
+		get_tree().quit(0)
+		return
 	if "--physfonly=brakesteer" in OS.get_cmdline_user_args():
 		await test_brake_and_full_steer()
 		get_tree().quit(0)
@@ -848,3 +852,127 @@ func test_grip_limits() -> void:
 	res["asr_spin"] = snappedf(spin, 0.01)
 	check("traction control limits wheel spin on a slippery surface (spin < 3 m/s, the truck moves)",
 		spin < 3.0 and truck.speed_kmh() > 3.0, "spin %.1f m/s, %.0f km/h" % [spin, truck.speed_kmh()])
+
+
+# ------------------------------------------------------------------ Phase F 3rd correction: cornering chain
+
+## Per-axle state averaged over a window: slip angles (°), side-force use of the axle's grip.
+func _axle_state() -> Dictionary:
+	var c := truck.config
+	var out := {"fa": 0.0, "ra": 0.0, "fu": 0.0, "ru": 0.0, "fn": 0.0, "rn": 0.0, "minload": INF}
+	var nf := 0
+	var nr := 0
+	var ff := 0.0
+	var fr := 0.0
+	for w in truck.wheels:
+		if not w.contact:
+			out["minload"] = 0.0
+			continue
+		out["minload"] = minf(out["minload"], w.load_n)
+		var a := rad_to_deg(atan2(absf(w.lat_speed), maxf(absf(w.long_speed), 0.1)))
+		var mu := c.grip * (1.0 if w.is_front else c.rear_grip_factor)
+		if w.is_front:
+			out["fa"] += a
+			nf += 1
+			ff += absf(w.force_lat)
+			out["fn"] += mu * w.load_n
+		else:
+			out["ra"] += a
+			nr += 1
+			fr += absf(w.force_lat)
+			out["rn"] += mu * w.load_n
+	out["fa"] /= maxf(nf, 1)
+	out["ra"] /= maxf(nr, 1)
+	var n_front := 0.0
+	var nt := 0.0
+	var fy_body := 0.0
+	var fx_body := 0.0
+	var bx := truck.global_transform.basis.x
+	var bz := truck.global_transform.basis.z
+	for w in truck.wheels:
+		if not w.contact:
+			continue
+		nt += w.load_n
+		if w.is_front:
+			n_front += w.load_n
+		var head := truck.global_transform.basis * Basis(Vector3.UP, w.steer).z
+		var latv := Vector3.UP.cross(head).normalized()
+		var f := head * w.force_long + latv * w.force_lat
+		fy_body += f.dot(bx)
+		fx_body += f.dot(bz)
+	out["fshare"] = n_front / maxf(nt, 1.0)
+	out["ntot_g"] = nt / (truck.mass * g)
+	out["fy_g"] = fy_body / (truck.mass * g)
+	out["fx_g"] = fx_body / (truck.mass * g)
+	out["fu"] = ff / maxf(out["fn"], 1.0)
+	out["ru"] = fr / maxf(out["rn"], 1.0)
+	return out
+
+
+## Steady steering input held at each speed: what the input gives at the wheels and what the tyres
+## make of it (lateral g, radius, understeer, slip angles, how much of each axle's grip is used).
+## `--physfonly=corner` (measurement only, no checks).
+func measure_corner_chain() -> void:
+	var dt := 1.0 / 60.0
+	var L := truck.wheelbase
+	var speeds := [30.0, 50.0, 70.0, 80.0, 90.0, 120.0]
+	var inputs := [0.25, 0.5, 0.7, 0.85, 1.0]
+	var ramps := [70.0, 90.0]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--cornerspeeds="):
+			speeds = Array(a.trim_prefix("--cornerspeeds=").split(",")).map(func(x): return float(x))
+		if a.begins_with("--cornerinputs="):
+			inputs = Array(a.trim_prefix("--cornerinputs=").split(",")).map(func(x): return float(x))
+		if a.begins_with("--cornerramps="):
+			ramps = Array(a.trim_prefix("--cornerramps=").split(",", false)).map(func(x): return float(x))
+	for kmh in speeds:
+		for u in inputs:
+			_start(0.0, -1300.0, kmh)
+			await _settle(kmh)
+			_reset_pv()
+			var acc := {"lat": 0.0, "yaw": 0.0, "beta": 0.0, "fa": 0.0, "ra": 0.0, "fu": 0.0, "ru": 0.0, "kmh": 0.0, "sync": 0.0, "fshare": 0.0, "ntot_g": 0.0, "fy_g": 0.0, "fx_g": 0.0}
+			var minload := INF
+			var n := 0
+			for i in 420:
+				truck.steer_input = u
+				_hold(kmh)
+				await _ticks(1)
+				var s := _sample(dt)
+				if i >= 300:
+					var ax := _axle_state()
+					acc["lat"] += s["lat"]
+					acc["yaw"] += s["yaw"]
+					acc["beta"] += s["beta"]
+					acc["kmh"] += s["kmh"]
+					for k in ["fa", "ra", "fu", "ru", "fshare", "ntot_g", "fy_g", "fx_g"]:
+						acc[k] += ax[k]
+					minload = minf(minload, ax["minload"])
+					for w in truck.wheels:
+						if w.is_front:
+							acc["sync"] = maxf(acc["sync"], absf(rad_to_deg(w.visual_steer - w.steer)))
+					n += 1
+			for k in ["lat", "yaw", "beta", "fa", "ra", "fu", "ru", "kmh", "fshare", "ntot_g", "fy_g", "fx_g"]:
+				acc[k] /= n
+			var v := float(acc["kmh"]) / 3.6
+			var radius := v / maxf(deg_to_rad(absf(acc["yaw"])), 0.0001)
+			var delta := rad_to_deg(truck.steer_angle)
+			var geo := rad_to_deg(atan(L / radius))
+			print("CORNER: %3d km/h in %.2f | wheels %5.2f° (geo %5.2f°, understeer %5.2f°) | lat %.2f g, R %6.0f m, yaw %5.2f °/s, speed %3.0f | slip front %5.2f° rear %5.2f°, body %5.2f° | grip used front %3.0f %% rear %3.0f %% | min wheel load %5.0f N | 3D sync %.2f° | front load %2.0f %%, loads %.2f mg, tyre side force %.2f g, tyre long force %.2f g" % [
+				kmh, u, delta, geo, delta - geo, acc["lat"] / g, radius, acc["yaw"], acc["kmh"], acc["fa"], acc["ra"], acc["beta"],
+				100.0 * acc["fu"], 100.0 * acc["ru"], minload, acc["sync"], 100.0 * acc["fshare"], acc["ntot_g"], acc["fy_g"], acc["fx_g"]])
+	# ramp: input 0 -> 1 over 8 s at 70 and 90 km/h: where the lateral acceleration stops growing
+	for kmh in ramps:
+		_start(0.0, -1300.0, kmh)
+		await _settle(kmh)
+		_reset_pv()
+		for i in 600:
+			var u := minf(i * dt / 8.0, 1.0)
+			truck.steer_input = u
+			_hold(kmh)
+			await _ticks(1)
+			var s := _sample(dt)
+			if i % 30 == 29:
+				var ax := _axle_state()
+				print("CORNER: ramp %d km/h t %.1f s in %.2f | wheels %5.2f° | lat %.2f g yaw %5.2f °/s speed %3.0f | slip front %5.2f° rear %5.2f° | used front %3.0f %% rear %3.0f %%" % [
+					kmh, i * dt, u, rad_to_deg(truck.steer_angle), s["lat"] / g, s["yaw"], s["kmh"], ax["fa"], ax["ra"], 100.0 * ax["fu"], 100.0 * ax["ru"]])
+	print("CORNER: done")
