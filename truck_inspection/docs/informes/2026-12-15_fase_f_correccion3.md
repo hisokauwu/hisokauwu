@@ -178,7 +178,9 @@ Formato: distancia máxima al centro del carril / volante usado.
 
 ## 8. Commit, push y APK
 
-COMMIT_APK
+- Commit del trabajo: `992b9d5` (rama `ccr-1eff2db8-f8t7ff`). Este informe con el enlace va en un commit aparte, solo de documentación.
+- CI: ejecución 49646274445, **éxito**.
+- **APK:** https://github.com/hisokauwu/hisokauwu/actions/runs/49646274445/artifacts/16930966611
 
 Comprobación de rutas protegidas: solo cambié archivos permitidos (`truck_vehicle.gd`, `vehicle_config.gd`, `drive_test.gd`) y no protegidos (`physics_f/`, `docs/`). No toqué:
 
