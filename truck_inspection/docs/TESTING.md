@@ -40,6 +40,15 @@
 
 Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
 
+## Workshop and money on screen tests (phase D, 15 Dec 2026)
+
+See `docs/GARAGE.md`.
+
+- `xvfb-run -a -s "-screen 0 1280x720x24" godot --path truck_inspection --rendering-method mobile --resolution 1280x720 --fixed-fps 30 res://scenes/world_drive.tscn -- --garagetest=<shots dir> --save-path=<abs dir>/savegame.cfg`
+  (a new, empty save folder): 77 checks, prints `GARAGETEST: OK|FAIL …` and `GARAGETEST: PASS|FAIL`.
+- The world restart test also checks the looks (red cab, one beacon) and the money on screen
+  before and after the restart.
+
 ## Engine, gearbox and speed limiter tests (phase C, 14 Dec 2026)
 
 See `docs/POWERTRAIN.md`.

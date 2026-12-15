@@ -44,6 +44,14 @@ func run(p_wd: Node, mode: String) -> void:
 		check("confirm OK", order.confirm() == PurchaseOrder.Result.OK)
 		check("saved after the purchase", gs.save.writes == writes_before + 1)
 		check("balance 48 400", gs.economy.balance == 48400, str(gs.economy.balance))
+		# phase D: the looks on the driving truck and the money on screen at once
+		var hud := wd.get("money_hud") as MoneyHud
+		# process_frame fires before the nodes' _process: wait a few frames for the HUD refresh
+		for _f in 3:
+			await get_tree().process_frame
+		check("phase D: HUD shows 48 400 after the purchase", hud != null and hud.label.text == MoneyHud.money(48400), hud.label.text if hud else "no HUD")
+		check("phase D: the driving truck shows the red cab and one beacon", _cab_color(truck) == Color("#c01010")
+			and TruckAccessories.fitted(truck.model.root) == ["acc_beacon"], str(TruckAccessories.fitted(truck.model.root)))
 		# phase C: a stronger engine and the 16-speed, fitted to the driving truck at once
 		check("phase C: the stock truck drives with the stock engine and gearbox", truck.config.torque_nm == VehicleConfig.new().torque_nm and truck.drivetrain.gear_count() == 12)
 		order = gs.new_order()
@@ -79,6 +87,14 @@ func run(p_wd: Node, mode: String) -> void:
 		check("phase C: engine and gearbox restored and driving (L6 510, 16 gears, 2 500 N·m)",
 			gs.setup.item_id("engine") == "eng_l6_510" and gs.setup.item_id("gearbox") == "gb_16_overdrive"
 			and Array(truck.config.torque_nm).max() == 2500.0 and truck.drivetrain.gear_count() == 16 and truck.config.retarder_torque == 0.0)
+		check("phase D: the looks are back on the driving truck (red cab, one beacon)", _cab_color(truck) == Color("#c01010")
+			and TruckAccessories.fitted(truck.model.root) == ["acc_beacon"], str(TruckAccessories.fitted(truck.model.root)))
+		var hud := wd.get("money_hud") as MoneyHud
+		# process_frame fires before the nodes' _process: wait a few frames for the HUD refresh
+		for _f in 3:
+			await get_tree().process_frame
+		check("phase D: HUD shows the saved balance after the restart", hud != null and hud.label.text == MoneyHud.money(int(e.get_value("expect", "balance", -1))),
+			hud.label.text if hud else "no HUD")
 		check("phase C: limiter restored at 100 km/h", gs.limiter_on and gs.limiter_kmh == 100.0 and truck.config.speed_limit_kmh == 100.0)
 		var xf: Transform3D = e.get_value("expect", "transform", Transform3D())
 		var d := Vector2(truck.global_position.x - xf.origin.x, truck.global_position.z - xf.origin.z).length()
@@ -99,6 +115,12 @@ func run(p_wd: Node, mode: String) -> void:
 		check("phase C: the restored truck pulls away in D (16-speed)", truck.speed_kmh() > 15.0 and truck.drivetrain.gear >= 2,
 			"%.1f km/h in gear %d" % [truck.speed_kmh(), truck.drivetrain.gear])
 		_finish()
+
+
+func _cab_color(truck: TruckVehicle) -> Variant:
+	var mi := truck.model.root.find_child("Exterior_28", true, false) as MeshInstance3D
+	var m := mi.get_surface_override_material(0) if mi else null
+	return (m as ShaderMaterial).get_shader_parameter("paint_color") if m is ShaderMaterial else null
 
 
 func _finish() -> void:

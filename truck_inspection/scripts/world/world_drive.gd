@@ -143,6 +143,12 @@ func _ready() -> void:
 	if game_state: # (phase C) the speed limiter is a setting of the saved game
 		LimiterMenu.register_texts()
 		extra.insert(0, [LimiterMenu.ITEM, "SPEED LIMITER…"])
+		# (phase D) the workshop and the money on screen
+		GarageUi.register_texts()
+		extra.insert(0, [GarageUi.ITEM, "WORKSHOP…"])
+		money_hud = MoneyHud.new()
+		hud.add_child(money_hud)
+		money_hud.setup(game_state)
 	driving.set("extra_menu_items", extra)
 	(driving.get("menu") as UiMenu).chosen.connect(_on_menu)
 	dust = WheelDust.new()
@@ -160,6 +166,11 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--worldshots=") or a.begins_with("--vegshots=") or a.begins_with("--medianshots=") or a.begins_with("--mtonly="):
 			testing = true
+	for a in args:
+		if a.begins_with("--garagetest="): # (phase D) the workshop, with its own save file
+			var gt := GarageTest.new()
+			add_child(gt)
+			gt.run.call_deferred(self, a.trim_prefix("--garagetest="))
 	for a in args:
 		if a.begins_with("--savetest="):
 			var st := SaveWorldTest.new()
@@ -357,6 +368,9 @@ func _phone_render_scale() -> void:
 func _on_menu(item: String) -> void:
 	if game_state and LimiterMenu.handle(item, driving.get("menu") as UiMenu, game_state):
 		return
+	if game_state and item == GarageUi.ITEM:
+		open_garage()
+		return
 	match item:
 		"reset_yes":
 			# back at the start, maybe far from here (after a teleport or a long drive): its ground
@@ -475,6 +489,32 @@ const JUMP_RADIUS := 900.0 ## sectors built at once after a jump (the full LOAD_
 
 func truck() -> Node3D:
 	return driving.get_node("Truck") if driving else null
+
+
+var garage: GarageUi ## (phase D) the workshop screen (made the first time it is opened)
+var money_hud: MoneyHud ## (phase D) the balance at the top of the screen
+
+
+## (phase D) The workshop, from the pause menu: the game stays paused; EXIT brings the pause menu
+## back. Only with a saved game (money and parts belong to it).
+func open_garage() -> void:
+	if game_state == null:
+		return
+	var menu := driving.get("menu") as UiMenu
+	menu.hide()
+	if garage == null:
+		var layer := CanvasLayer.new()
+		layer.name = "GarageLayer"
+		layer.layer = 6 # above the driving UI and the maps
+		layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(layer)
+		garage = GarageUi.new()
+		layer.add_child(garage)
+		garage.closed.connect(func() -> void:
+			if driving and not driving.get("menu").visible:
+				driving.call("open_menu", "PAUSED"))
+	driving.call("set_paused", true)
+	garage.open(game_state, driving, (truck() as TruckVehicle).config)
 
 
 var game_state: GameState ## the saved game (null in the automated tests, which never touch it)

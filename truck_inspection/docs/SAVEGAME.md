@@ -67,3 +67,9 @@ when it is attached (`GameState.attach_truck`) and after every confirmed order
 
 The `--savetest=write` and `--savetest=check` runs must use the same file. Use an empty folder,
 because `write` expects a new game.
+
+## Phase D (15 Dec 2026)
+
+The workshop (`docs/GARAGE.md`) uses this save as it is: no new section. Paint, livery, rims,
+extras, interior and accessories are slots of `truck.setup`; bought colours and parts are in
+`ownership`. After a load they are shown on the truck again (`GameState.apply_looks`).

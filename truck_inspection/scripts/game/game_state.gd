@@ -5,6 +5,8 @@
 ## loaded - also after a game update - keeps its balance.
 ## Phase C: the fitted engine, gearbox and retarder and the speed limiter setting are put into the
 ## truck (Powertrain.apply) when the truck is attached and after every purchase or change.
+## Phase D: the fitted looks (paint, livery, rims, extras, interior, accessories) are shown on the
+## truck's model (TruckLooks.apply) at the same moments.
 class_name GameState
 extends Node
 
@@ -154,7 +156,16 @@ func apply_to_truck() -> String:
 	var dt: Variant = truck.get("drivetrain")
 	if dt is TruckDrivetrain:
 		(dt as TruckDrivetrain).on_config_changed()
+	apply_looks()
 	return ""
+
+
+## (phase D) The fitted paint, livery, rims, extras, interior and accessories shown on the driving
+## truck's model. Returns false when the model has none of these parts (another model).
+func apply_looks() -> bool:
+	if truck == null or not is_instance_valid(truck) or not (truck.get("model") is TruckModel):
+		return false
+	return TruckLooks.apply(truck.get("model"), setup, truck.get_node_or_null("Lights"))
 
 
 ## The speed limiter setting: applied at once and saved.
