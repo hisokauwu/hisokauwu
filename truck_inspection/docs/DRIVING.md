@@ -189,6 +189,43 @@ prints the same numbers and never fails). Before → after:
   small light. The truck body stays dark at night because its default paint is fully metallic
   (reflects only the dark sky): not changed (proposal in the report).
 
+### Phase F second correction round: braking, cornering, night (15 Dec 2026)
+
+* **Braking cause.** Fixed brake torques per axle (front 10,500, rear 5,000 N·m) plus the retarder
+  on the rear axle put about half the braking on the light rear axle of the unladen tractor (front
+  share 47–56 % in normal and progressive stops; the rear carries ~40 % of the weight and loses
+  some under braking). On the map's −9.7 % downhill a progressive stop from 82–91 km/h ran the
+  tyres at 8–9 % slip with the rear stepping out (rear slip angle 1.2–1.3°, body slip 0.7–0.8°).
+* **Fix (no extra brake force).** Load-sensing distribution (EBS / ALB valve, `ebs_load_sensing`):
+  each wheel's brake is capped at `ebs_grip_use` 0.8 of the grip its own (smoothed, 0.12 s) load
+  gives; `brake_torque_front` / `_rear` stay the maximum. The retarder may use at most
+  `retarder_grip_share` 0.35 of the rear budget and the service brake gives only what the pedal asks
+  beyond the retarder (blending; only torque against the way the wheel rolls counts, none below
+  ~4 km/h). The distribution fades in over 3–6 km/h like ABS/EBS: at walking pace and at a stop the
+  brake holds with its full torque (pulling away kept its jerk at 24.7 m/s³; with the cap at all
+  speeds it was 26.7). ABS unchanged. An ESC was tried and removed (no measured benefit,
+  false triggers in tight turns).
+* **Measured** (`--brakemeasure`, real map sites: flat, −9.7 % downhill, uphill, an R 180–450 m bend
+  and braking into it; 30/50/80/90 km/h; normal 35 % pedal, progressive 0 → 70 % in 2 s, emergency
+  100 %). Before → after: checks 174/179 → 179/179; front share 47–67 % → 63–73 %; downhill
+  progressive rear slip angle 1.27° → 0.02°, slip 9 % → 3 %; emergency flat 0.64–0.70 g → 0.60–0.65 g
+  (90 km/h 45.1 → 48.6 m), still inside UN R13; normal stop 2.9–3.6 → 2.4–2.5 m/s² (the retarder no
+  longer adds unlimited rear braking); no lock, ABS never needed, in lane (≤ 0.13 m), no creep after
+  the stop (pedal held 1 cm, released 0).
+* **Steering while braking.** The hold that stops a held wheel from turning further as the truck
+  slows opened at 0.5 °/s: braking from 90 km/h, input 0.5 gave 1.7° at 30 km/h (6.3° unbraked) and
+  full input only 12.8° (27.3° unbraked). Now full input always reaches the full angle of the current
+  speed (`steer_full_while_braking`) and part inputs open at `steer_open_rate_braking_deg` 3 °/s
+  (input 0.5: 4.1° at 30 km/h). The highway angles are unchanged (`--curvetest` 35/35 before and
+  after, R 59–330 m, 30–120 km/h, differences ≤ 0.15°).
+* **Night environment** (`time_of_day.gd`): moonlight 0.3 → 0.65, night ambient 0.55 → 1.1, night
+  sky top (0.035, 0.05, 0.1) / horizon (0.11, 0.145, 0.22), sky energy 0.25 → 0.4; the distance haze
+  follows the horizon colour. No material, headlight or dashboard change, no new light. Measured
+  (`--nightshots`, mean luminance, low beam): chase verge 0.138 → 0.190, far land 0.103 → 0.149,
+  mountains/sky band 0.028 → 0.074; cabin verge 0.057 → 0.092, far land 0.018 → 0.054; truck body
+  0.000 → 0.002 (it does not glow); no burnt-out pixels.
+* **Size**: not changed (see the first correction round).
+
 ## Performance (target: stable 30 FPS on the Infinix GT30 Pro)
 
 * Frame rate capped at 30 FPS by default (the menu switches to 60); physics stays at 60 Hz with

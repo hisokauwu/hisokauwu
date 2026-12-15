@@ -107,8 +107,14 @@ extends Resource
 ## (°/s of road wheel) above 30 km/h, rising to steer_rate_deg at 10 km/h (so a junction can still
 ## be taken right after braking). Without it, a steering wheel held still in a curve turned the
 ## road wheels further as the speed fell (3.4° → 35° from 80 km/h to a stop) and the truck swung
-## into the curve.
-@export var steer_open_rate_braking_deg := 0.5
+## into the curve. Phase F 2nd correction round: 0.5 -> 3 °/s. At 0.5 °/s a part input stayed
+## where it was at the start of the braking (brake 50 % from 90 km/h, input 0.5: 1.8° at 30 km/h,
+## 6.3° without braking): braking into a curve the truck hardly turned. At 3 °/s the angle follows
+## the speed down to ~50 km/h and reaches 4.1° at 30 km/h, still without the swing into the curve.
+@export var steer_open_rate_braking_deg := 3.0
+## Phase F, 2nd correction round: full steering input still reaches the full angle of the current
+## speed while braking (the hold above applies to part inputs only). false = as before (A/B tests).
+@export var steer_full_while_braking := true
 ## Cabin steering wheel / road-wheel angle (display only: the physics steers the road wheels).
 ## Heavy trucks: about 20:1 (17–24:1); with max_steer_deg 35 the wheel turns 700° each way, about
 ## 3.9 turns lock to lock (was 18).
@@ -191,6 +197,24 @@ extends Resource
 ## in the friction circle after the side force of the last tick, times this factor (1.05 = the
 ## earlier straight-line cap).
 @export var abs_grip_factor := 1.05
+## Phase F, second correction round (the player: "the truck slides instead of slowing down in a
+## controlled way"). Load-sensing brake distribution (EBS / ALB valve), as on every truck: the
+## pressure each wheel gets follows the load on it, so no wheel is asked for more than ebs_grip_use
+## of the grip its load gives. On the unladen tractor the rear axle carries only ~40 % of the weight
+## and loses part of it under braking; with fixed torques and the retarder on top, half the braking
+## went to the light rear axle (front share 47–56 % in normal and progressive stops) and on the
+## map's −9.7 % downhill a progressive stop from 82–91 km/h ran the tyres at 8–9 % slip above
+## 10 km/h with the rear stepping out (rear slip angle 1.2–1.3°, body slip 0.7–0.8°). With it: front
+## share 63–73 %, slip ≤ 5 %, rear slip angle ≤ 0.6° (`--brakemeasure`). The brake force is not
+## raised anywhere: brake_torque_front / _rear stay the most a wheel can get.
+@export var ebs_load_sensing := true
+@export_range(0.5, 1.0) var ebs_grip_use := 0.8
+## time constant of the load each wheel's brake follows (s): the valve follows the axle load, not
+## every bump of the road
+@export var ebs_load_tau := 0.12
+## The retarder brakes the rear axle only: it may use at most this share of the rear tyres' grip
+## budget (ebs_grip_use × grip × load), the service brake adds what the pedal asks beyond it.
+@export_range(0.1, 1.0) var retarder_grip_share := 0.35
 
 @export_group("Retarder")
 ## Hydraulic transmission retarder on the gearbox output (N·m there; × final drive at the axle).

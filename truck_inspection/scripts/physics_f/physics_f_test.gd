@@ -28,12 +28,23 @@ func run(p_main: Node3D) -> void:
 	main = p_main
 	truck = main.truck
 	measure_only = "--physfmeasure" in OS.get_cmdline_user_args()
+	# --physfset=name=value,... : truck config overrides (A/B: the state before a change)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--physfset="):
+			for kv in a.trim_prefix("--physfset=").split(","):
+				var p2 := kv.split("=")
+				truck.config.set(p2[0], (p2[1] == "true") if p2[1] in ["true", "false"] else float(p2[1]))
+				print("PHYSF: config %s = %s" % [p2[0], truck.config.get(p2[0])])
 	main.input.set_physics_process(false)
 	main.input.assists.reset()
 	g = truck._gravity.length()
 	_build_floor()
 	await _ticks(2)
 	_setup_info()
+	if "--physfonly=brakesteer" in OS.get_cmdline_user_args():
+		await test_brake_and_full_steer()
+		get_tree().quit(0)
+		return
 	await test_steering_speeds()
 	await test_steering_response()
 	await test_lane_change(80.0)
@@ -43,6 +54,7 @@ func run(p_main: Node3D) -> void:
 		await test_braking(v)
 	await test_brake_progressive()
 	await test_emergency()
+	await test_brake_and_full_steer()
 	await test_abs_off()
 	await test_engine_braking()
 	await test_retarder()
@@ -504,15 +516,72 @@ func test_emergency() -> void:
 		absf(r["yaw"]) > 3.0 and r["beta"] < 5.0, "yaw %.1f°, slip %.2f°" % [r["yaw"], r["beta"]])
 
 
+## (Phase F, 2nd correction round) Braking into a tight bend: 90 km/h, brake pedal 50 %, steering
+## input 0.5 or 1.0 from the start. Road-wheel angle as the truck slows, compared with what the
+## same input gives at that speed without braking; heading turned and body slip.
+func test_brake_and_full_steer() -> void:
+	var dt := 1.0 / 60.0
+	for u in [0.5, 1.0]:
+		_start(0.0, -1300.0, 90.0)
+		await _settle(90.0)
+		_reset_pv()
+		var h0 := truck.global_transform.basis.z
+		var marks := {70: -1.0, 50: -1.0, 30: -1.0}
+		var beta := 0.0
+		var rear := 0.0
+		var t := 0.0
+		while truck.speed_kmh() > 5.0 and t < 20.0:
+			truck.throttle_input = 0.0
+			truck.brake_input = 0.5
+			truck.steer_input = u
+			await _ticks(1)
+			t += dt
+			var sm := _sample(dt)
+			if sm["kmh"] > 15.0:
+				beta = maxf(beta, absf(sm["beta"]))
+				for w in truck.wheels:
+					if not w.is_front and w.contact and absf(w.long_speed) > 2.0:
+						rear = maxf(rear, rad_to_deg(atan2(absf(w.lat_speed), absf(w.long_speed))))
+			if "--physftrace" in OS.get_cmdline_user_args() and int(t * 60.0) % 6 == 0:
+				var wl := []
+				for w in truck.wheels:
+					wl.append("%s%s load %.0f fx %.0f fy %.0f sa %.1f b %.0f" % ["F" if w.is_front else "R", "L" if w.is_left else "R", w.load_n, w.force_long, w.force_lat, rad_to_deg(atan2(w.lat_speed, absf(w.long_speed))), w.brake_torque])
+				print("PHYSF: trace u %.1f t %.2f %.0f km/h steer %.1f° yaw %.1f °/s beta %.1f | %s" % [u, t, sm["kmh"], rad_to_deg(truck.steer_angle), sm["yaw"], sm["beta"], " | ".join(wl)])
+			for k in marks:
+				if marks[k] < 0.0 and truck.speed_kmh() <= k:
+					marks[k] = rad_to_deg(absf(truck.steer_angle))
+		var parts := []
+		var ok := true
+		for k in marks:
+			var free := rad_to_deg(absf(truck.steer_target(u, k, truck.steer_normal_max(k / 3.6), truck.steer_normal_max(k / 3.6))))
+			parts.append("%d km/h %.1f° (not braking %.1f°)" % [k, marks[k], free])
+			res["brakesteer_%d_%d" % [roundi(u * 100.0), k]] = snappedf(marks[k], 0.01)
+			if u >= 1.0 and marks[k] < free * 0.8:
+				ok = false
+		var yaw := _heading_change(h0, truck.global_transform.basis.z)
+		truck.brake_input = 0.0
+		truck.steer_input = 0.0
+		m("brake + steer", "90 km/h, brake 50 %%, steering input %.1f: road wheels %s; heading turned %.0f° (a tight turn as the truck slows, not a spin), body slip above 15 km/h up to %.2f° (at the centre of mass: grows with a tight turn by itself), rear tyres' slip angle up to %.2f°" % [u, ", ".join(parts), yaw, beta, rear])
+		res["brakesteer_%d_beta" % roundi(u * 100.0)] = snappedf(beta, 0.01)
+		res["brakesteer_%d_rear" % roundi(u * 100.0)] = snappedf(rear, 0.01)
+		if u >= 1.0:
+			check("full steering while braking from 90 km/h: the wheels reach (≥ 80 %%) the angle full input gives at that speed without braking, and the rear axle holds (rear tyres' slip angle < 5°: no spin)",
+				ok and rear < 5.0, ", ".join(parts) + ", rear slip angle %.2f°" % rear)
+
+
 ## The same emergency stop with ABS switched off: the wheels lock, the sliding tyres lose part of
 ## their grip (grip_slide_factor) and the truck loses directional control (it slews round), which
 ## ABS prevents. The stopping distance is not compared: the ABS stop is limited by the brake torque
 ## (about 0.7 g), so a locked slide can end a few metres shorter; what ABS buys is control.
 func test_abs_off() -> void:
 	var c := truck.config
+	# (2nd correction round) ABS and the load-sensing valve are one system (EBS): both off
 	c.abs_enabled = false
+	var keep_ebs := c.ebs_load_sensing
+	c.ebs_load_sensing = false
 	var r: Dictionary = await _brake_run(90.0, 1.0, 0.25, 0.5)
 	c.abs_enabled = true
+	c.ebs_load_sensing = keep_ebs
 	m("no ABS", "full brake at 90 km/h + 25 %% steering after 0.5 s, ABS off: %.1f m, %.2f s, heading turned %.1f°, wheel slip up to %.0f %%, locked wheel-ticks %d" % [
 		r["dist"], r["time"], r["yaw"], r["slip"] * 100.0, r["locked"]])
 	res["noabs_m"] = snappedf(r["dist"], 0.1)

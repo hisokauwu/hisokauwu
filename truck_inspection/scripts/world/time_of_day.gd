@@ -20,6 +20,24 @@ const NIGHT_AMBIENT_MIX := 0.6
 const NIGHT_AMBIENT_ENERGY := 0.55
 ## test only (the night before/after pictures): the night exactly as before the correction round
 static var legacy_night := false
+## Phase F second correction round (the player: the surroundings are still too dark: grass, trees,
+## roadside, mountains). A clear night under a full moon: the land keeps its shapes and some of
+## its colour and the mountains stand out against a dim blue horizon, still clearly night. Only
+## the light of the world changes (moon, ambient, sky, the haze over the distance); no material is
+## brightened, the headlights and the dashboard stay as they are.
+##  * moonlight 0.3 -> 0.65 (lights the land, the trees and everything else the same way)
+##  * night ambient energy 0.55 -> 1.1 (the shadowed side and the land beyond the moon's shadows)
+##  * night sky: top (0.02, 0.03, 0.07) -> NIGHT_SKY_TOP, horizon (0.05, 0.07, 0.12) -> NIGHT_SKY_HOR,
+##    sky energy at night 0.25 -> NIGHT_SKY_ENERGY: the ridges show as silhouettes against it
+##  * the distance haze (fog) at night takes the horizon's moonlit colour, so far slopes fade into
+##    a dim blue instead of into black
+const MOON_ENERGY_2 := 0.65
+const NIGHT_AMBIENT_ENERGY_2 := 1.1
+const NIGHT_SKY_TOP := Color(0.035, 0.05, 0.1)
+const NIGHT_SKY_HOR := Color(0.11, 0.145, 0.22)
+const NIGHT_SKY_ENERGY := 0.4
+## test only: the night of the first correction round (before/after pictures of this round)
+static var night_round1 := false
 const MOON_COLOR := Color(0.62, 0.72, 1.0)
 ## the sun near the horizon: golden, then orange-red in the last degrees (8 Dec 2026)
 const SUN_GOLD := Color(1.0, 0.76, 0.5)
@@ -255,7 +273,7 @@ func _apply(with_sky: bool) -> void:
 		# moon: opposite side, dim and blue, with soft shadows. The sun has faded to 0 at -3
 		# degrees and the moon fades in from 0 there, so the light never jumps when it changes side.
 		sun.rotation_degrees = moon_rot
-		sun.light_energy = (0.22 if legacy_night else MOON_ENERGY) * smoothstep(-3.0, -14.0, elev) * float(wp["sun"])
+		sun.light_energy = (0.22 if legacy_night else (MOON_ENERGY if night_round1 else MOON_ENERGY_2)) * smoothstep(-3.0, -14.0, elev) * float(wp["sun"])
 		sun.light_color = MOON_COLOR
 		sun.shadow_enabled = sun.light_energy > 0.03 and GraphicsSettings.shadows_on()
 		land_strength = smoothstep(-6.0, -14.0, elev) * 0.8
@@ -266,8 +284,9 @@ func _apply(with_sky: bool) -> void:
 	if sun.is_inside_tree():
 		VegLibrary.set_sun(-sun.global_transform.basis.z, smoothstep(2.0, 12.0, elev) if elev > -3.0 else 0.0)
 	env.fog_sun_scatter = SUN_SCATTER * golden * smoothstep(-4.0, 2.0, elev) * (1.0 - float(wp["overcast"]))
-	var night_top := Color(0.02, 0.03, 0.07)
-	var night_hor := Color(0.05, 0.07, 0.12)
+	var old_sky := legacy_night or night_round1
+	var night_top := Color(0.02, 0.03, 0.07) if old_sky else NIGHT_SKY_TOP
+	var night_hor := Color(0.05, 0.07, 0.12) if old_sky else NIGHT_SKY_HOR
 	var top := night_top.lerp(def.sky_top, daylight)
 	var hor := night_hor.lerp(def.sky_horizon, daylight).lerp(Color(0.95, 0.62, 0.4), golden * 0.7)
 	if pano_sky and with_sky:
@@ -288,8 +307,8 @@ func _apply(with_sky: bool) -> void:
 		sky.sky_horizon_color = hor
 		sky.ground_horizon_color = def.ground_horizon * (0.15 + 0.85 * daylight)
 		sky.ground_bottom_color = def.ground_horizon * 0.5 * (0.15 + 0.85 * daylight)
-		sky.sky_energy_multiplier = lerpf(0.25, 1.0, daylight)
-	env.ambient_light_energy = lerpf(0.35 if legacy_night else NIGHT_AMBIENT_ENERGY, _base_ambient, daylight) * float(wp["ambient"])
+		sky.sky_energy_multiplier = lerpf(0.25 if old_sky else NIGHT_SKY_ENERGY, 1.0, daylight)
+	env.ambient_light_energy = lerpf(0.35 if legacy_night else (NIGHT_AMBIENT_ENERGY if night_round1 else NIGHT_AMBIENT_ENERGY_2), _base_ambient, daylight) * float(wp["ambient"])
 	env.ambient_light_color = NIGHT_AMBIENT
 	env.ambient_light_sky_contribution = 1.0 if legacy_night else 1.0 - NIGHT_AMBIENT_MIX * (1.0 - daylight)
 	var fogc: Color = wp["color"]

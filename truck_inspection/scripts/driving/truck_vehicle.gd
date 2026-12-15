@@ -26,6 +26,7 @@ var handbrake := true ## parking brake (rear axle)
 var steer_angle := 0.0 ## centre road-wheel angle (rad), + = left
 var _steer_limit := PI ## speed limit on the steering angle as last applied (rad), see _update_steering
 var brake_pressure := 0.0 ## 0..1, follows brake_input with the air-brake lag
+var _brake_load := PackedFloat32Array() ## per wheel: the load its brake valve follows (N, smoothed)
 var asr_active := false ## anti-slip regulation is cutting engine torque
 var drivetrain: TruckDrivetrain
 var wheelbase := 3.642 ## from VehicleConfig (set in _setup_wheels)
@@ -206,9 +207,23 @@ func _update_drive_and_brakes(dt: float) -> void:
 		if w.driven and absf(w.long_speed) > 1.0 and absf(w.lat_speed) > cut_tan * absf(w.long_speed):
 			abs_driven = true
 	drivetrain.retarder_abs_cut = abs_driven
+	# (Phase F, 2nd correction) load-sensing brakes: each wheel's brake follows its (smoothed) load
+	if _brake_load.size() != wheels.size():
+		_brake_load.resize(wheels.size())
+		for i in wheels.size():
+			_brake_load[i] = wheels[i].load_n
+	var k_load := 1.0 - exp(-dt / maxf(c.ebs_load_tau, 0.001))
+	var ret_limit := INF
+	for i in wheels.size():
+		var w := wheels[i]
+		_brake_load[i] = lerpf(_brake_load[i], w.load_n if w.contact else 0.0, k_load)
+		if c.ebs_load_sensing and w.driven:
+			ret_limit = minf(ret_limit, _brake_budget(i) * c.retarder_grip_share)
+	drivetrain.retarder_wheel_limit = ret_limit
 	var out := drivetrain.pre_step(dt, _driven_omega(), speed, brake_pressure > 0.05)
 	var parked := handbrake or drivetrain.selector == "P"
-	for w in wheels:
+	for i in wheels.size():
+		var w := wheels[i]
 		w.drive_torque = out[0] if w.driven else 0.0
 		w.extra_inertia = out[1] if w.driven else 0.0
 		w.clutch_cap = out[2] if w.driven else 0.0
@@ -223,7 +238,18 @@ func _update_drive_and_brakes(dt: float) -> void:
 				w.abs_factor = minf(1.0, w.abs_factor + dt * 6.0)
 		else:
 			w.abs_factor = 1.0
-		var b := brake_pressure * w.abs_factor * (c.brake_torque_front if w.is_front else c.brake_torque_rear)
+		var b_max := c.brake_torque_front if w.is_front else c.brake_torque_rear
+		if c.ebs_load_sensing:
+			# the distribution acts while rolling (faded in over 3-6 km/h, as EBS/ABS): at walking
+			# pace and at a stop the brake holds with its full torque (no change to hill hold and
+			# pulling away against a dragging brake)
+			b_max = lerpf(b_max, minf(b_max, _brake_budget(i)), smoothstep(0.83, 1.67, absf(w.long_speed)))
+		var b := brake_pressure * w.abs_factor * b_max
+		if c.ebs_load_sensing and w.driven and absf(w.long_speed) > 1.0:
+			# blending: the retarder / engine braking already gives part of what the pedal asks of
+			# this wheel. Only torque against the way the wheel rolls counts, and none near a stop
+			# (there the service brake holds the truck on its own).
+			b = maxf(b - maxf(-w.drive_torque * signf(w.long_speed), 0.0), 0.0)
 		if c.abs_enabled and absf(w.long_speed) > 1.5 and w.contact:
 			# pressure modulation: about the torque the tyre can transmit at its current load,
 			# less the side force it is using in a turn (friction circle, last tick's side force)
@@ -236,6 +262,13 @@ func _update_drive_and_brakes(dt: float) -> void:
 		if parked and not w.is_front:
 			b += c.parking_brake_torque
 		w.brake_torque = b
+
+
+## Brake torque the load-sensing valve allows wheel i (N·m): ebs_grip_use of the grip its load gives.
+func _brake_budget(i: int) -> float:
+	var c := config
+	var w := wheels[i]
+	return c.ebs_grip_use * c.grip * (1.0 if w.is_front else c.rear_grip_factor) * _brake_load[i] * w.radius
 
 
 func _suspension(w: TruckWheel, space: PhysicsDirectSpaceState3D, xf: Transform3D, up: Vector3, dt: float) -> void:
@@ -303,13 +336,14 @@ func _update_steering(dt: float) -> void:
 	var c := config
 	var v := absf(linear_velocity.dot(global_transform.basis.z))
 	var max_rad := steer_normal_max(v)
+	var full_rad := max_rad # the end of the normal range at this speed, not held (full input)
 	# while braking the limit opens only slowly as the speed falls (a held wheel keeps its angle)
 	var kmh := v * 3.6
 	if brake_pressure > 0.1 and max_rad > _steer_limit:
 		var open_rate := lerpf(c.steer_rate_deg, c.steer_open_rate_braking_deg, smoothstep(10.0, 30.0, kmh))
 		max_rad = minf(max_rad, _steer_limit + deg_to_rad(open_rate) * dt)
 	_steer_limit = max_rad
-	var target := steer_target(steer_input, kmh, max_rad)
+	var target := steer_target(steer_input, kmh, max_rad, full_rad if c.steer_full_while_braking else max_rad)
 	var rate := lerpf(c.steer_rate_deg, c.steer_rate_high_deg, smoothstep(c.steer_rate_low_kmh, c.steer_rate_high_kmh, kmh))
 	steer_angle = move_toward(steer_angle, target, deg_to_rad(rate) * dt)
 	for w in wheels:
@@ -341,7 +375,14 @@ func steer_normal_max(v: float) -> float:
 ## steer_overlimit_deg of extra front tyre slip past the angle for the grip limit (never past the
 ## static full lock). Past the grip the tyres scrub and the truck runs wide (understeer): the
 ## steering itself no longer stops short of the curve.
-func steer_target(input: float, kmh: float, max_rad: float) -> float:
+##
+## full_rad (Phase F, 2nd correction round): the end of the normal range at this speed without the
+## hold while braking (steer_normal_max). The over-limit part of the input reaches past it, so full
+## input gives the same wheel angle braking or not: a held part input keeps its angle while the
+## truck slows (stability), but full input can still take the tighter curve the lower speed
+## allows. Before, braking from 90 to 30 km/h left full input at about 13° instead of 35°
+## (28° on the flat at 30 km/h): the truck ran straight on in a hairpin while braking.
+func steer_target(input: float, kmh: float, max_rad: float, full_rad := -1.0) -> float:
 	var c := config
 	var static_max := deg_to_rad(c.max_steer_deg)
 	var u := clampf(input, -1.0, 1.0)
@@ -352,7 +393,9 @@ func steer_target(input: float, kmh: float, max_rad: float) -> float:
 	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
 	var curved := 1.0 - pow(1.0 - shaped, c.high_speed_response)
 	var angle := lerpf(shaped, curved, blend) * max_rad
-	var extra := minf(deg_to_rad(c.steer_overlimit_deg), static_max - max_rad)
+	if full_rad < max_rad:
+		full_rad = max_rad
+	var extra := minf(full_rad + deg_to_rad(c.steer_overlimit_deg), static_max) - max_rad
 	if extra > 0.0 and au > c.steer_overlimit_from:
 		var k := (au - c.steer_overlimit_from) / (1.0 - c.steer_overlimit_from)
 		angle += extra * k * k
@@ -593,6 +636,7 @@ func place(at: Transform3D, speed := 0.0) -> void:
 	steering_wheel_angle = 0.0
 	_steering_wheel_vel = 0.0
 	_steer_limit = PI
+	_brake_load.clear()
 	steer_input = 0.0
 	throttle_input = 0.0
 	brake_input = 0.0

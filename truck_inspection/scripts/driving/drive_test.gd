@@ -952,8 +952,8 @@ func direction_change_run(sel: String, thr: float, max_t: float) -> Dictionary:
 
 func _dc_detail(r: Dictionary) -> String:
 	return ("from %.0f km/h: stop %.1f s, R/D in %.1f s, moving %.1f s, end %.1f km/h %s; decel max %.2f m/s², " +
-		"jerk max %.1f m/s³, brake max %.2f, pitch rate %.1f °/s, yaw rate %.2f °/s, lateral %.2f m/s, heading %.2f°") % [
-		r.v0, r.stop_t, r.engage_t, r.moving_t, r.v_end, r.gear_end, r.max_decel, r.max_jerk, r.max_brake,
+		"jerk max %.1f m/s³ (%s), brake max %.2f, pitch rate %.1f °/s, yaw rate %.2f °/s, lateral %.2f m/s, heading %.2f°") % [
+		r.v0, r.stop_t, r.engage_t, r.moving_t, r.v_end, r.gear_end, r.max_decel, r.max_jerk, r.get("jerk_at", "-"), r.max_brake,
 		r.max_pitch_rate, r.max_yaw_rate, r.max_lat, r.heading_deg]
 
 

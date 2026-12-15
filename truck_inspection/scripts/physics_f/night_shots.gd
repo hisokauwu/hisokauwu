@@ -12,6 +12,7 @@ extends SwissWorldTest
 const DISTS := [10.0, 20.0, 30.0, 50.0, 80.0, 120.0, 160.0]
 var dir := ""
 var legacy := false
+var round1 := false ## --nightround1: the night of the first correction round (before of the second)
 
 
 func run(p: WorldDrive) -> void:
@@ -26,6 +27,7 @@ func run(p: WorldDrive) -> void:
 		if a.begins_with("--nightshots="):
 			dir = a.trim_prefix("--nightshots=")
 	legacy = "--nightlegacy" in OS.get_cmdline_user_args()
+	round1 = "--nightround1" in OS.get_cmdline_user_args()
 	DirAccess.make_dir_recursive_absolute(dir)
 	await _ticks(2)
 	# the straightest 200 m of highway
@@ -53,6 +55,7 @@ func run(p: WorldDrive) -> void:
 	print("NIGHT: road %s at %.0f m, turning %.1f° over the next 200 m%s" % [rd.id, best_s, rad_to_deg(best_turn), " (legacy night)" if legacy else ""])
 	var tod: TimeOfDay = wd.get("tod")
 	TimeOfDay.legacy_night = legacy
+	TimeOfDay.night_round1 = round1
 	tod.speed_index = 2 # paused
 	tod.hour = 23.0
 	tod.apply()
@@ -85,12 +88,14 @@ func run(p: WorldDrive) -> void:
 			for i in 40:
 				await get_tree().process_frame
 			var img := get_viewport().get_texture().get_image()
-			var tag := "%s_%s_%s" % ["before" if legacy else "after", beam, view]
+			var tag := "%s_%s_%s" % ["before" if legacy else ("round1" if round1 else "after"), beam, view]
 			img.save_png(dir.path_join(tag + ".png"))
 			var m := _measure(img, cam, rd, best_s, lat)
 			summary[tag] = m
 			print("NIGHT: %s: frame mean %.3f, burnt-out pixels %.2f %%; lane centre %s; centre line %s" % [
 				tag, m["mean"], m["white"] * 100.0, _fmt(m["lane"]), _fmt(m["line"])])
+			print("NIGHT: %s: surroundings: verge / grass near (8-25 m to the side, 20-60 m ahead) %.3f, land far (40-90 m to the side, 100-300 m ahead) %.3f, upper band (mountains and sky) %.3f, truck body %s" % [
+				tag, m["verge"], m["far"], m["upper"], "-" if m["truck"] < 0.0 else "%.3f" % m["truck"]])
 	print("NIGHT: SUMMARY %s" % JSON.stringify(summary))
 	TimeOfDay.legacy_night = false
 	md.streaming = false
@@ -128,7 +133,50 @@ func _measure(img: Image, cam: Camera3D, rd: RoadPath, s0: float, lat: float) ->
 	for d: float in DISTS:
 		lane.append(_patch(img, cam, rd.frame_at(s0 + d, lat, 1).origin + Vector3.UP * 0.02))
 		line.append(_patch(img, cam, rd.frame_at(s0 + d, 0.0, 1).origin + Vector3.UP * 0.02))
-	return {"mean": total / n, "white": float(white) / n, "lane": lane, "line": line}
+	# the surroundings: ground points beside the road (a ray down onto the terrain / plants)
+	var space := truck.get_world_3d().direct_space_state
+	var verge := []
+	var far := []
+	for side in [-1.0, 1.0]:
+		for d in [20.0, 40.0, 60.0]:
+			for off in [8.0, 15.0, 25.0]:
+				verge.append(_ground_patch(img, cam, space, rd, s0 + d, side * (rd.profile.paved_half_width() + off)))
+		for d in [100.0, 200.0, 300.0]:
+			for off in [40.0, 60.0, 90.0]:
+				far.append(_ground_patch(img, cam, space, rd, s0 + d, side * (rd.profile.paved_half_width() + off)))
+	# upper band: between the HUD's top buttons and the horizon, left of the minimap
+	var up := 0.0
+	var un := 0
+	for y in range(int(h * 0.12), int(h * 0.3), 3):
+		for x in range(int(w * 0.25), int(w * 0.62), 3):
+			var c := img.get_pixel(x, y)
+			up += c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+			un += 1
+	# the truck body (exterior view only): the cab's side/back panel
+	var tp := -1.0
+	if (cam as DrivingCamera).mode == DrivingCamera.Mode.CHASE:
+		tp = _patch(img, cam, truck.global_transform * Vector3(0.0, 2.6, 0.2))
+	return {"mean": total / n, "white": float(white) / n, "lane": lane, "line": line,
+		"verge": _avg(verge), "far": _avg(far), "upper": up / maxf(un, 1), "truck": tp}
+
+
+func _avg(a: Array) -> float:
+	var t := 0.0
+	var n := 0
+	for x: float in a:
+		if x >= 0.0:
+			t += x
+			n += 1
+	return t / n if n > 0 else -1.0
+
+
+func _ground_patch(img: Image, cam: Camera3D, space: PhysicsDirectSpaceState3D, rd: RoadPath, s: float, lat: float) -> float:
+	var p := rd.frame_at(s, lat, 1).origin
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 300.0, p + Vector3.DOWN * 300.0)
+	var hit := space.intersect_ray(q)
+	if hit:
+		p = hit["position"]
+	return _patch(img, cam, p + Vector3.UP * 0.3)
 
 
 func _patch(img: Image, cam: Camera3D, p: Vector3) -> float:

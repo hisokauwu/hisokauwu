@@ -64,6 +64,19 @@ See `docs/DRIVING.md` → Phase F.
 - `xvfb-run ... world_drive.tscn -- --nightshots=<abs dir> [--nightlegacy]`: night pictures, low/high
   beam, chase/cabin, brightness of the road ahead; `--nightlegacy` = the night before the round.
 
+### Second correction round (15 Dec 2026)
+
+- `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --braketest --save-path=<abs>/savegame.cfg`:
+  braking on real map sites (flat, downhill, uphill, a bend, braking into the bend) from 30/50/80/90 km/h,
+  normal / progressive / emergency; 179 checks (lane, lock, body and rear slip, tyre slip above 10 km/h,
+  creep after the stop, UN R13 and 0.5–0.8 g for emergency, 1.5–4 m/s² for normal); `BRAKE: PASS|FAIL`.
+  `--brakemeasure` never fails; `--brakeset=ebs_load_sensing=false,steer_full_while_braking=false,steer_open_rate_braking_deg=0.5`
+  reproduces the brakes and steering before the round; `--brakespeeds=`, `--brakemodes=`.
+- `--physftest` adds "full steering while braking from 90 km/h" (input 0.5 and 1.0 at 70/50/30 km/h vs
+  unbraked); `--physfonly=brakesteer`, `--physfset=<name=value,...>`, `--physftrace` for one case.
+- `--nightshots=<abs dir> --nightround1`: the night of the first correction round; the log adds the
+  brightness of the verge, far land, mountains/sky band and truck body.
+
 See `docs/WORLD.md` → Truck workshop.
 
 - Inspection pit prototype (flat test floor, the real pit and kerbs): `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --pittest`

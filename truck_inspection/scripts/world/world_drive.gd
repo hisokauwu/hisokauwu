@@ -188,6 +188,8 @@ func _ready() -> void:
 			var ns := NightShots.new(); add_child(ns); ns.run.call_deferred(self)
 		if a == "--sizemeasure": # (phase F correction) the truck's size and its share of the screen
 			var sm := TruckSizeMeasure.new(); add_child(sm); sm.run.call_deferred(self)
+		if a == "--braketest" or a == "--brakemeasure": # (phase F correction 2) stops on the map's roads
+			var bm := BrakeMeasure.new(); add_child(bm); bm.run.call_deferred(self)
 		if a == "--curvetest" or a == "--curvemeasure": # (phase F correction) the map's real curves
 			var ct := RoadCurveTest.new()
 			add_child(ct)

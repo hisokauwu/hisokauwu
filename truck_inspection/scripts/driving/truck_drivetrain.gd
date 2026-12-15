@@ -43,6 +43,9 @@ var brake_demand := 0.0
 ## Phase F: set by the vehicle while ABS is releasing a driven wheel: the retarder lets go too
 ## (it brakes the driven wheels and would otherwise keep them slipping).
 var retarder_abs_cut := false
+## Phase F second correction round: the most retarder torque per driven wheel (N·m at the wheel),
+## set by the vehicle from the rear axle's load (VehicleConfig.retarder_grip_share). INF = no limit.
+var retarder_wheel_limit := INF
 ## Direction change in progress: -1 = R selected while rolling forward, +1 = D selected while
 ## rolling backward, 0 = none. Neutral is held and the service brakes are applied
 ## (transition_brake, read by the vehicle) until the truck nearly stops; then the gear engages.
@@ -339,7 +342,7 @@ func _retarder_wheel_torque(dt: float, speed_ms: float) -> float:
 	# (Phase F) a hydrodynamic retarder's torque falls away at low shaft speed: nothing at walking
 	# pace, its full torque from retarder_full_kmh (it cannot lock the wheels as the truck stops)
 	var fade := smoothstep(c.retarder_zero_kmh, c.retarder_full_kmh, absf(speed_ms) * 3.6)
-	return -retarder * fade * c.retarder_torque * c.final_drive * c.driveline_efficiency / _n_driven
+	return -minf(retarder * fade * c.retarder_torque * c.final_drive * c.driveline_efficiency / _n_driven, retarder_wheel_limit)
 
 
 ## After the wheels were solved. Clutch locked: the engine turns with the wheels. Otherwise the

@@ -39,7 +39,7 @@ func run(p: WorldDrive) -> void:
 		if a.begins_with("--curveset="):
 			for kv in a.trim_prefix("--curveset=").split(","):
 				var p2 := kv.split("=")
-				truck.config.set(p2[0], float(p2[1]))
+				truck.config.set(p2[0], (p2[1] == "true") if p2[1] in ["true", "false"] else float(p2[1]))
 				print("CURVE: config %s = %s" % [p2[0], truck.config.get(p2[0])])
 		if a == "--curvetrace":
 			trace = true

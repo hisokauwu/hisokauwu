@@ -1093,19 +1093,20 @@ func _steer_input_for(delta: float) -> float:
 	var c := truck.config
 	var v := absf(truck.linear_velocity.dot(truck.global_transform.basis.z))
 	var max_rad := truck.steer_normal_max(v)
+	var full_rad := max_rad if c.steer_full_while_braking else -1.0
 	# while braking the truck holds the limit (F4: it opens only slowly): steer against the held one,
 	# as a driver turns the wheel further
 	if truck.brake_pressure > 0.1 and max_rad > truck._steer_limit:
 		var open_rate := lerpf(c.steer_rate_deg, c.steer_open_rate_braking_deg, smoothstep(10.0, 30.0, v * 3.6))
 		max_rad = minf(max_rad, truck._steer_limit + deg_to_rad(open_rate) / Engine.physics_ticks_per_second)
 	var want := absf(delta)
-	if want >= absf(truck.steer_target(1.0, v * 3.6, max_rad)):
+	if want >= absf(truck.steer_target(1.0, v * 3.6, max_rad, full_rad)):
 		return signf(delta)
 	var lo := 0.0
 	var hi := 1.0
 	for it in 24:
 		var m := 0.5 * (lo + hi)
-		if absf(truck.steer_target(m, v * 3.6, max_rad)) < want:
+		if absf(truck.steer_target(m, v * 3.6, max_rad, full_rad)) < want:
 			lo = m
 		else:
 			hi = m

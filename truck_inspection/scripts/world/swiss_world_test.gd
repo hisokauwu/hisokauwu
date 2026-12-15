@@ -650,8 +650,8 @@ func test_sunset_and_moon() -> void:
 	info("sunset/moon: noon sun %s, sunset sun %s energy %.2f shadows %s, fog sun haze %.2f, golden %.2f; night moon %s energy %.2f shadows %s, moon visible %.2f (noon %.2f); worst one-minute change: light %.4f, moon %.4f" % [noon, low, low_e, low_sh, scatter, golden, moon_c, moon_e, moon_sh, mvis, noon_moon, worst_c, worst_v])
 	check("sunset: the sun turns golden-orange near the horizon (green/red < 0.7, blue/red < 0.45; white at noon), still casts long shadows, warm haze towards it, the sky's sunset tint on",
 		noon.b > 0.85 and low.g / low.r < 0.7 and low.b / low.r < 0.45 and low.g / low.r > 0.45 and low_e > 0.1 and low_sh and scatter > 0.1 and golden > 0.6 and sd.dot(sun_fwd) > 0.99, "")
-	check("moon: shown in the sky at night (none at noon), its disc where the moonlight comes from; the moonlight is cool blue, dim (0.15-0.35) and casts soft shadows",
-		sky != null and noon_moon < 0.01 and mvis > 0.95 and md.dot(moon_fwd) > 0.999 and moon_c.b > moon_c.r + 0.2 and moon_e > 0.15 and moon_e < 0.35 and moon_sh, "")
+	check("moon: shown in the sky at night (none at noon), its disc where the moonlight comes from; the moonlight is cool blue, dim (0.15-0.7, Phase F 2nd correction round: 0.65) and casts soft shadows",
+		sky != null and noon_moon < 0.01 and mvis > 0.95 and md.dot(moon_fwd) > 0.999 and moon_c.b > moon_c.r + 0.2 and moon_e > 0.15 and moon_e < 0.7 and moon_sh, "moon energy %.2f" % moon_e)
 	# one game minute is one second at the normal speed: under 0.06 a minute is under 0.002 a frame
 	check("sunset, dusk, night and sunrise change gradually (largest change in one game minute, i.e. one second: light %.4f, moon %.4f)" % [worst_c, worst_v],
 		worst_c < 0.06 and worst_v < 0.06, "")
