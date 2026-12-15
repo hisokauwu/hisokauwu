@@ -1086,33 +1086,26 @@ func _track_path() -> float:
 	return (p - a2).dot(side)
 
 
-## Road-wheel angle (rad, + = left) -> steer_input, inverting TruckVehicle._update_steering.
+## Road-wheel angle (rad, + = left) -> steer_input, inverting TruckVehicle._update_steering
+## (Phase F correction: through the truck's own steer_normal_max / steer_target, so the driver
+## model follows any change of the steering curve, the over-limit range included).
 func _steer_input_for(delta: float) -> float:
 	var c := truck.config
 	var v := absf(truck.linear_velocity.dot(truck.global_transform.basis.z))
-	var static_max := deg_to_rad(c.max_steer_deg)
-	var max_rad := static_max
-	if v > 1.0:
-		max_rad = minf(static_max, atan(truck.wheelbase * c.max_lateral_g * 9.8 / (v * v)) + truck._understeer_angle(c.max_lateral_g))
+	var max_rad := truck.steer_normal_max(v)
 	# while braking the truck holds the limit (F4: it opens only slowly): steer against the held one,
-	# as a driver turns the wheel further (with the linear response at speed of the Scania phase the
-	# driver otherwise asked for too little in the braked hairpins of route 6)
+	# as a driver turns the wheel further
 	if truck.brake_pressure > 0.1 and max_rad > truck._steer_limit:
 		var open_rate := lerpf(c.steer_rate_deg, c.steer_open_rate_braking_deg, smoothstep(10.0, 30.0, v * 3.6))
 		max_rad = minf(max_rad, truck._steer_limit + deg_to_rad(open_rate) / Engine.physics_ticks_per_second)
-	var want := absf(delta) / max_rad
-	if want >= 1.0:
+	var want := absf(delta)
+	if want >= absf(truck.steer_target(1.0, v * 3.6, max_rad)):
 		return signf(delta)
-	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
-	# progressive input of the Scania phase (exponential centre, see VehicleConfig.steer_expo_low)
-	var e := lerpf(c.steer_expo_low, c.steer_expo_high, smoothstep(c.steer_rate_low_kmh, c.steer_rate_high_kmh, v * 3.6))
 	var lo := 0.0
 	var hi := 1.0
 	for it in 24:
 		var m := 0.5 * (lo + hi)
-		var sm := (1.0 - e) * m + e * m * m * m
-		var f := lerpf(sm, 1.0 - pow(1.0 - sm, c.high_speed_response), blend)
-		if f < want:
+		if absf(truck.steer_target(m, v * 3.6, max_rad)) < want:
 			lo = m
 		else:
 			hi = m

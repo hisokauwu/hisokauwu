@@ -272,6 +272,7 @@ func test_steering_speeds() -> void:
 			res[key + "_shown_deg"] = snappedf(rad_to_deg(fl.visual_steer), 0.01)
 			res[key + "_g"] = snappedf(lat / g, 0.01)
 			res[key + "_roll"] = snappedf(roll, 0.01)
+			res[key + "_slip"] = snappedf(beta, 0.01)
 	res["steer_sync_worst_deg"] = snappedf(worst_sync, 0.01)
 	check("the 3D front wheels show the physics steering angle at every speed (no display exaggeration)",
 		worst_sync < 0.05, "largest difference %.2f°" % worst_sync)
@@ -281,8 +282,11 @@ func test_steering_speeds() -> void:
 		a30 > res["steer_50_100_deg"] and res["steer_50_100_deg"] > res["steer_70_100_deg"] \
 		and res["steer_70_100_deg"] > res["steer_80_100_deg"] and res["steer_80_100_deg"] > a90 and a90 > 1.0,
 		"%.1f° / %.1f° / %.1f° / %.1f° / %.1f°" % [a30, res["steer_50_100_deg"], res["steer_70_100_deg"], res["steer_80_100_deg"], a90])
-	check("full steering at 90 km/h still turns the truck hard (0.45–0.75 g), no spin (body slip < 3°)",
-		res["steer_90_100_g"] > 0.45 and res["steer_90_100_g"] < 0.75, "%.2f g" % res["steer_90_100_g"])
+	# (correction round: full input reaches the tyres' grip peak, about 0.8 g, instead of stopping at the
+	#  old 0.66 g limit: band 0.45–0.85 g, was 0.45–0.75; the body slip is now checked as well)
+	check("full steering at 90 km/h turns the truck hard, up to the grip peak (0.45–0.85 g), no spin (body slip < 3°)",
+		res["steer_90_100_g"] > 0.45 and res["steer_90_100_g"] < 0.85 and absf(float(res.get("steer_90_100_slip", 0.0))) < 3.0,
+		"%.2f g, body slip %.2f°" % [res["steer_90_100_g"], float(res.get("steer_90_100_slip", 0.0))])
 
 
 ## Step of 30 % input at 80 km/h: time to 90 % of the steady yaw rate, overshoot.

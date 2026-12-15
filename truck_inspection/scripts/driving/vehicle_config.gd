@@ -79,6 +79,15 @@ extends Resource
 ## twitchy centre and a dead end: not progressive). Linear: 68° → 0.18 g, 135° → 0.34 g, 202° →
 ## 0.49 g, full → 0.61 g; a 3.5 m lane change at 90 km/h takes about 100° of touch rotation.
 @export_range(1.0, 4.0) var high_speed_response := 1.0
+## Phase F correction (the player: "at speed I turn the wheel fully and the truck goes straight off
+## the road"): the normal range above ends at the angle for max_lateral_g, which on the map's tight
+## curves was less than the curve's own geometric angle (R 60 m at 80 km/h: 3.44° at full input,
+## the curve needs 3.47° before any tyre slip). The last part of the input (from
+## steer_overlimit_from) now turns the wheels up to this many degrees further (front tyre slip
+## towards its peak, about 9.6° for the lateral curve below), never past max_steer_deg. Below that
+## point of the input nothing changes (lane changes, normal curves).
+@export var steer_overlimit_deg := 8.0
+@export_range(0.3, 0.95) var steer_overlimit_from := 0.7
 ## Progressive input (exponential curve, as on game wheels and RC radios): steering input u gives
 ## (1 - e)·|u| + e·|u|³ of the allowed angle, e from steer_expo_low (up to steer_rate_low_kmh) to
 ## steer_expo_high (from steer_rate_high_kmh). Centre gain 1 - e; full lock is unchanged (parking).

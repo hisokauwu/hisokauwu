@@ -115,6 +115,7 @@ func _ready() -> void:
 	add_child(tod)
 	tod.setup(driving.get_node("Sun"), (driving.get_node("WorldEnvironment") as WorldEnvironment).environment, mregion)
 	tod.set_weather(GraphicsSettings.get_value("weather")) # (13 Dec 2026) the fog and what it hides
+	_headlight_beams(cam)
 	hud = WorldHud.new()
 	hud.name = "WorldHud"
 	add_child(hud)
@@ -183,6 +184,15 @@ func _ready() -> void:
 			add_child(wt)
 			wt.run.call_deferred(self, a.trim_prefix("--workshoptest="))
 	for a in args:
+		if a.begins_with("--nightshots="): # (phase F correction) night pictures and road brightness
+			var ns := NightShots.new(); add_child(ns); ns.run.call_deferred(self)
+		if a == "--sizemeasure": # (phase F correction) the truck's size and its share of the screen
+			var sm := TruckSizeMeasure.new(); add_child(sm); sm.run.call_deferred(self)
+		if a == "--curvetest" or a == "--curvemeasure": # (phase F correction) the map's real curves
+			var ct := RoadCurveTest.new()
+			add_child(ct)
+			ct.run.call_deferred(self)
+	for a in args:
 		if a.begins_with("--savetest="):
 			var st := SaveWorldTest.new()
 			add_child(st)
@@ -237,6 +247,22 @@ func _closer_chase_camera(cam: Camera3D) -> void:
 const HEADLIGHT_RANGE := 95.0
 const HEADLIGHT_ANGLE := 32.0
 const HEADLIGHT_ENERGY := 11.0
+
+
+## Phase F correction round: low / high beams, retroreflective markings and a dim cabin light at
+## night (HeadlightBeams; the headlights button cycles off → low → high → off).
+var beams: HeadlightBeams
+
+
+func _headlight_beams(cam: Camera3D) -> void:
+	var l = driving.get("lights")
+	if l == null:
+		return
+	beams = HeadlightBeams.new()
+	beams.name = "HeadlightBeams"
+	add_child(beams)
+	var eye: Vector3 = cabin_eye_before if cabin_eye_before != Vector3.ZERO else Vector3(0.45, 2.4, 1.6)
+	beams.setup(l, tod, mregion.mats.road_materials, driving.get_node("Truck"), eye + Vector3(-0.45, 0.35, 0.15))
 
 
 func _brighter_headlights() -> void:

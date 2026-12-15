@@ -153,7 +153,18 @@ func do_action(a: String) -> void:
 		"horn_off":
 			horn.emit(false)
 		"lights":
-			lights.set_headlights(not lights.headlights)
+			# (Phase F correction) on the open map the button cycles off → low beam → high beam → off
+			# (HeadlightBeams registers itself on the lights); elsewhere it switches on and off
+			var beams: Object = lights.get_meta("beams") if lights.has_meta("beams") else null
+			if beams != null and lights.headlights and not beams.get("high"):
+				beams.call("set_high", true)
+				message.emit("High beams")
+			else:
+				if beams != null:
+					beams.call("set_high", false)
+				lights.set_headlights(not lights.headlights)
+				if beams != null:
+					message.emit("Low beams" if lights.headlights else "Headlights off")
 		"ind_left":
 			lights.toggle_left()
 		"ind_right":

@@ -33,6 +33,12 @@ uniform float edge_width = 0.2; // outer edge line width (European roads: 0.15-0
 uniform float dash_length = 4.5;
 uniform float dash_period = 12.0;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0; // prepared for rain (0 = dry)
+// Retroreflective markings (Phase F correction, night visibility): road paint has glass beads that
+// send the headlights' light back towards the truck, so at night the lines glow ahead of it, out to
+// about the beam's reach. HeadlightBeams sets retro (0 = by day or with the lights off, 1 = night
+// with the headlights on) and retro_range (low beam about 90 m, high beam about 190 m).
+uniform float retro : hint_range(0.0, 1.0) = 0.0;
+uniform float retro_range = 90.0;
 // Depth priority of this mesh where road pieces overlap at the same height (junctions, where a
 // branch runs onto the main road): road_builder sets it per mesh, higher wins. The vertex is
 // slid along its view ray, so the picture does not move, only the depth test changes; without
@@ -105,4 +111,11 @@ void fragment() {
 	SPECULAR = 0.4;
 	NORMAL_MAP = texture(normal_tex, w * 0.37).rgb;
 	NORMAL_MAP_DEPTH = 0.7 * (1.0 - m * 0.6) * (1.0 - wet * 0.7);
+	if (retro > 0.001) {
+		float d = length(VERTEX);
+		// ahead of the camera (the beams point where the truck goes), fading out at the beam's reach
+		float cone = smoothstep(0.72, 0.95, -VERTEX.z / max(d, 0.001));
+		float reach = 1.0 - smoothstep(retro_range * 0.45, retro_range, d);
+		EMISSION = paint * (m * retro * cone * reach * 0.32);
+	}
 }

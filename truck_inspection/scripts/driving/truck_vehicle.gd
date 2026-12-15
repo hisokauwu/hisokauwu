@@ -302,24 +302,14 @@ func _suspension(w: TruckWheel, space: PhysicsDirectSpaceState3D, xf: Transform3
 func _update_steering(dt: float) -> void:
 	var c := config
 	var v := absf(linear_velocity.dot(global_transform.basis.z))
-	var static_max := deg_to_rad(c.max_steer_deg)
-	var max_rad := static_max
-	if v > 1.0:
-		var a := c.max_lateral_g * _gravity.length()
-		max_rad = minf(static_max, atan(wheelbase * a / (v * v)) + _understeer_angle(c.max_lateral_g))
+	var max_rad := steer_normal_max(v)
 	# while braking the limit opens only slowly as the speed falls (a held wheel keeps its angle)
 	var kmh := v * 3.6
 	if brake_pressure > 0.1 and max_rad > _steer_limit:
 		var open_rate := lerpf(c.steer_rate_deg, c.steer_open_rate_braking_deg, smoothstep(10.0, 30.0, kmh))
 		max_rad = minf(max_rad, _steer_limit + deg_to_rad(open_rate) * dt)
 	_steer_limit = max_rad
-	var u := clampf(steer_input, -1.0, 1.0)
-	var e := lerpf(c.steer_expo_low, c.steer_expo_high, smoothstep(c.steer_rate_low_kmh, c.steer_rate_high_kmh, kmh))
-	u = signf(u) * ((1.0 - e) * absf(u) + e * pow(absf(u), 3.0))
-	# 0 while the speed limit is off (low speed: linear, unchanged), towards 1 on the highway
-	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
-	var curved := signf(u) * (1.0 - pow(1.0 - absf(u), c.high_speed_response))
-	var target := lerpf(u, curved, blend) * max_rad
+	var target := steer_target(steer_input, kmh, max_rad)
 	var rate := lerpf(c.steer_rate_deg, c.steer_rate_high_deg, smoothstep(c.steer_rate_low_kmh, c.steer_rate_high_kmh, kmh))
 	steer_angle = move_toward(steer_angle, target, deg_to_rad(rate) * dt)
 	for w in wheels:
@@ -331,6 +321,42 @@ func _update_steering(dt: float) -> void:
 		var r := wheelbase / tan(steer_angle) # turn radius at the rear axle, + = centre to the left
 		var side := track * 0.5 if w.is_left else -track * 0.5
 		w.steer = atan(wheelbase / (r - side))
+
+
+## End of the normal steering range at speed v (m/s, rad): the geometric angle for max_lateral_g
+## plus the understeer the tyres need for it; the static full lock at low speed.
+func steer_normal_max(v: float) -> float:
+	var c := config
+	var static_max := deg_to_rad(c.max_steer_deg)
+	if v <= 1.0:
+		return static_max
+	var a := c.max_lateral_g * _gravity.length()
+	return minf(static_max, atan(wheelbase * a / (v * v)) + _understeer_angle(c.max_lateral_g))
+
+
+## Road-wheel angle (rad, + = left) for steering input u at kmh, with max_rad the end of the normal
+## range (steer_normal_max, or the value held while braking). Up to steer_overlimit_from of the input
+## the angle is unchanged from before (progressive centre, linear at speed); the last part of the
+## input adds the over-limit range (Phase F correction): the wheels keep turning, up to
+## steer_overlimit_deg of extra front tyre slip past the angle for the grip limit (never past the
+## static full lock). Past the grip the tyres scrub and the truck runs wide (understeer): the
+## steering itself no longer stops short of the curve.
+func steer_target(input: float, kmh: float, max_rad: float) -> float:
+	var c := config
+	var static_max := deg_to_rad(c.max_steer_deg)
+	var u := clampf(input, -1.0, 1.0)
+	var e := lerpf(c.steer_expo_low, c.steer_expo_high, smoothstep(c.steer_rate_low_kmh, c.steer_rate_high_kmh, kmh))
+	var au := absf(u)
+	var shaped := (1.0 - e) * au + e * au * au * au
+	# 0 while the speed limit is off (low speed: linear, unchanged), towards 1 on the highway
+	var blend := clampf(1.0 - max_rad / static_max, 0.0, 1.0)
+	var curved := 1.0 - pow(1.0 - shaped, c.high_speed_response)
+	var angle := lerpf(shaped, curved, blend) * max_rad
+	var extra := minf(deg_to_rad(c.steer_overlimit_deg), static_max - max_rad)
+	if extra > 0.0 and au > c.steer_overlimit_from:
+		var k := (au - c.steer_overlimit_from) / (1.0 - c.steer_overlimit_from)
+		angle += extra * k * k
+	return signf(u) * angle
 
 
 ## Slip angle (rad) a tyre needs to give `ratio` of its grip: inverse of the lateral curve

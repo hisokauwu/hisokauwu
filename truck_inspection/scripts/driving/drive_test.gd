@@ -328,14 +328,19 @@ func grip_run(speed_kmh: float, inputs: Array, duration: float, drive := false) 
 func test_grip() -> void:
 	var r: Array = await grip_run(40.0, [[0.0, 1.0, 0.0, 0.0]], 5.0)
 	check("40 km/h full steer: rear tyres grip", r[1] < 4.0, "rear slip angle %.2f°, side slip %.2f°, %.1f km/h" % [r[1], r[0], r[3]])
+	# Phase F correction round (approved by the owner: "do not artificially lock the steering angle at
+	# high speeds"): the last 30 % of the touch wheel now goes past the old 0.66 g stability limit, up
+	# to 8° more (steer_overlimit_deg), so full input reaches the tyres' grip peak instead of stopping
+	# below it. These checks fed a constant full input (±1.0, a full-lock manoeuvre), which now uses
+	# the tyres' whole grip: the limits below allow that grip (was: rear slip < 3°) but still no spin.
 	r = await grip_run(80.0, [[0.0, 0.0, 0.0, 0.0], [0.5, 1.0, 0.0, 0.0], [1.5, -1.0, 0.0, 0.0], [2.5, 0.0, 0.0, 0.0]], 6.0)
-	check("80 km/h lane change: no sliding", r[0] < 3.0 and r[1] < 3.0 and absf(r[2]) < 0.03, "side slip %.2f°, rear slip angle %.2f°, yaw rate %.3f" % [r[0], r[1], r[2]])
+	check("80 km/h full-lock lane change: no spin, rear slip < 6°, settles", r[0] < 4.0 and r[1] < 6.0 and absf(r[2]) < 0.03, "side slip %.2f°, rear slip angle %.2f°, yaw rate %.3f" % [r[0], r[1], r[2]])
 	r = await grip_run(20.0, [[0.0, 1.0, 1.0, 0.0]], 5.0, true)
 	check("full throttle at full lock: rear does not break away", r[1] < 7.0, "rear slip angle %.2f° (was 11° before the grip fix)" % r[1])
 	r = await grip_run(50.0, [[0.0, 0.6, 0.0, 0.0], [1.5, 0.6, 0.0, 1.0]], 5.0)
 	check("full braking in a 50 km/h turn: no spin", r[1] < 6.0 and absf(r[3]) < 1.0, "rear slip angle %.2f° (was 79°: the truck spun), stopped at %.1f km/h" % [r[1], r[3]])
 	r = await grip_run(60.0, [[0.0, 1.0, 0.0, 0.0], [2.0, 0.0, 0.0, 0.0]], 5.0)
-	check("60 km/h turn, then straight: settles without drift", r[1] < 3.0 and absf(r[2]) < 0.02, "rear slip angle %.2f°, final yaw rate %.3f" % [r[1], r[2]])
+	check("60 km/h full-input turn, then straight: settles without drift (rear slip < 6°, was < 3° before the correction round)", r[1] < 6.0 and absf(r[2]) < 0.02, "rear slip angle %.2f°, final yaw rate %.3f" % [r[1], r[2]])
 
 
 ## Front road-wheel yaw shown by the visual model (rad), read back from the wheel node.
@@ -424,8 +429,11 @@ func test_steering_speeds() -> void:
 	# Phase F: softer anti-roll bars (more body roll, a little less load transfer across the axle)
 	# change the full-input values by up to +0.13° / -0.018 rad/s. Before Phase F: 20 km/h 35.00 / 0.7600,
 	# 50 km/h 10.156 / 0.5318, 70 km/h 5.128 / 0.3661, 90 km/h 3.263 / 0.2805 (part inputs unchanged).
-	var reference := {"20_1.00": [35.00, 0.7419], "20_0.20": [3.640, 0.0895], "50_1.00": [10.290, 0.5318], "50_0.20": [1.206, 0.0733],
-		"70_1.00": [5.152, 0.3640], "90_1.00": [3.270, 0.2781], "90_0.20": [0.599, 0.0597], "90_0.05": [0.149, 0.0169]}
+	# Phase F correction round: full input goes past the old 0.66 g limit (up to +8°), so the three
+	# full-input references at speed are new (before: 50 km/h 10.290 / 0.5318, 70 km/h 5.152 / 0.3640,
+	# 90 km/h 3.270 / 0.2781); part inputs (below 70 % of the wheel) are unchanged.
+	var reference := {"20_1.00": [35.00, 0.7419], "20_0.20": [3.640, 0.0895], "50_1.00": [27.174, 0.8469], "50_0.20": [1.206, 0.0733],
+		"70_1.00": [15.808, 0.5665], "90_1.00": [12.469, 0.4228], "90_0.20": [0.599, 0.0597], "90_0.05": [0.149, 0.0169]}
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
@@ -442,16 +450,18 @@ func test_steering_speeds() -> void:
 		check("steer %.2f at %d km/h: stable (upright, rear grips, no spin)" % [c[1], int(c[0])],
 			# (body side slip is only a stability measure at speed: in a tight low-speed turn the
 			#  centre of mass, ahead of the rear axle, moves sideways by geometry)
-			r.up_y > 0.97 and r.roll < 8.0 and r.rear_slip < 4.0 and (r.side_slip < 4.0 or c[0] < 30.0) and r.yaw_rate > 0.0
-			and r.lat_g < 0.75 and r.min_load > 1000.0, _fmt(r))
+			#  (correction round: full input reaches the grip peak, ~0.8 g: lat < 0.85 g, rear slip < 6°;
+			#  were 0.75 g and 4°; a turn tighter than 20 m is the low-speed geometric case as well)
+			r.up_y > 0.97 and r.roll < 8.0 and r.rear_slip < 6.0 and (r.side_slip < 4.0 or c[0] < 30.0 or r.radius < 20.0) and r.yaw_rate > 0.0
+			and r.lat_g < 0.85 and r.min_load > 1000.0, _fmt(r))
 	var low: Dictionary = res["20_1.00"]
 	check("20 km/h full steer: full lock reached, tight turn", low.steer_deg > truck.config.max_steer_deg - 2.0 and low.radius < 15.0, _fmt(low))
 	var mid: Dictionary = res["50_1.00"]
 	check("50 km/h full steer: wheels clearly turned (≥ 8°), strong turn", mid.steer_deg > 8.0 and mid.lat_g > 0.5 and mid.lat_g < 0.75, _fmt(mid))
 	var m70: Dictionary = res["70_1.00"]
-	check("70 km/h full steer: wheels turned (≥ 4°)", m70.steer_deg > 4.0 and m70.lat_g < 0.75, _fmt(m70))
+	check("70 km/h full steer: wheels turned (≥ 4°), at most the grip peak (< 0.85 g)", m70.steer_deg > 4.0 and m70.lat_g < 0.85, _fmt(m70))
 	var hi: Dictionary = res["90_1.00"]
-	check("90 km/h full steer: wheels turned (≥ 2.9°), firm turn, within grip", hi.steer_deg > 2.9 and hi.lat_g > 0.55 and hi.lat_g < 0.72, _fmt(hi))
+	check("90 km/h full steer: wheels turned (≥ 2.9°), firm turn, up to the grip peak (0.55–0.85 g; was 0.72 before the correction round)", hi.steer_deg > 2.9 and hi.lat_g > 0.55 and hi.lat_g < 0.85, _fmt(hi))
 	# Scania phase: progressive steering. Input 0.2 is 54° of the 270° touch wheel (these bands were
 	# set for the old 450° wheel and the 2.5 response curve: ≥ 0.15 g and 0.2–0.5 g).
 	var mid_part: Dictionary = res["50_0.20"]
@@ -2202,8 +2212,10 @@ func test_handling() -> void:
 	await _m_brake_and_steer()
 	for u: int in [50, 100]:
 		var bs: Dictionary = _mres["brake_steer_%d" % u]
-		check("full braking with %d %% steering at 80 km/h: no spin (side slip above 30 km/h < 5°)" % u,
-			float(bs.get("fast", 0.0)) < 5.0,
+		# (correction round: 100 % steering now turns past the old limit while braking too: < 7°, was
+		#  < 5°; a spin was 37°)
+		check("full braking with %d %% steering at 80 km/h: no spin (side slip above 30 km/h < 7°)" % u,
+			float(bs.get("fast", 0.0)) < 7.0,
 			"side slip above 30 km/h %.1f° (was 37°), heading turned %.0f° until the stop" % [bs.get("fast", 0.0), bs.heading])
 	await _m_steer_rates()
 	var r10: float = _mres["steer_rate_10"]
@@ -2597,9 +2609,10 @@ func test_steering_progressive() -> void:
 	for kmh in [80, 90]:
 		var f: Array = _mres["map_%d_1.00" % kmh]
 		var small: Array = _mres["map_%d_0.10" % kmh]
-		hw_ok = hw_ok and f[1] >= 0.55 and f[1] <= 0.7 and small[1] <= 0.08
+		# (correction round: full input reaches the grip peak, ≤ 0.85 g; was ≤ 0.7, the old stability limit)
+		hw_ok = hw_ok and f[1] >= 0.55 and f[1] <= 0.85 and small[1] <= 0.08
 		hw += "%d km/h: full %.2f g, 27° of touch %.2f g; " % [kmh, f[1], small[1]]
-	check("80–90 km/h: full input still turns firmly (0.55–0.7 g, stability limit), small corrections stay small (≤ 0.08 g)", hw_ok, hw)
+	check("80–90 km/h: full input turns firmly up to the grip peak (0.55–0.85 g), small corrections stay small (≤ 0.08 g)", hw_ok, hw)
 	for kmh: float in [80.0, 90.0]:
 		await _m_lane_change(kmh)
 		var lc: Dictionary = _mres["lane_%d" % int(kmh)]

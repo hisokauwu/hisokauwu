@@ -10,7 +10,16 @@ extends Node
 
 const UPDATE_INTERVAL := 1.0
 const FAST_INTERVAL := 0.25 ## at the fast cycle speed, so dusk still changes in small steps
-const MOON_ENERGY := 0.22 ## full moon light (cool blue); it casts soft shadows (8 Dec 2026)
+const MOON_ENERGY := 0.3 ## full moon light (cool blue); it casts soft shadows (8 Dec 2026; 0.22 before the Phase F correction round)
+## Phase F correction round (the player: "the night is too dark"): the night ambient no longer comes
+## only from the almost black night sky. It mixes towards this moonlit blue-grey (NIGHT_AMBIENT_MIX
+## of it at full night) and its energy falls to NIGHT_AMBIENT_ENERGY instead of 0.35, so trees,
+## signs and the roadside keep a readable shape outside the headlights; the sky itself stays dark.
+const NIGHT_AMBIENT := Color(0.24, 0.28, 0.38)
+const NIGHT_AMBIENT_MIX := 0.6
+const NIGHT_AMBIENT_ENERGY := 0.55
+## test only (the night before/after pictures): the night exactly as before the correction round
+static var legacy_night := false
 const MOON_COLOR := Color(0.62, 0.72, 1.0)
 ## the sun near the horizon: golden, then orange-red in the last degrees (8 Dec 2026)
 const SUN_GOLD := Color(1.0, 0.76, 0.5)
@@ -246,7 +255,7 @@ func _apply(with_sky: bool) -> void:
 		# moon: opposite side, dim and blue, with soft shadows. The sun has faded to 0 at -3
 		# degrees and the moon fades in from 0 there, so the light never jumps when it changes side.
 		sun.rotation_degrees = moon_rot
-		sun.light_energy = MOON_ENERGY * smoothstep(-3.0, -14.0, elev) * float(wp["sun"])
+		sun.light_energy = (0.22 if legacy_night else MOON_ENERGY) * smoothstep(-3.0, -14.0, elev) * float(wp["sun"])
 		sun.light_color = MOON_COLOR
 		sun.shadow_enabled = sun.light_energy > 0.03 and GraphicsSettings.shadows_on()
 		land_strength = smoothstep(-6.0, -14.0, elev) * 0.8
@@ -280,7 +289,9 @@ func _apply(with_sky: bool) -> void:
 		sky.ground_horizon_color = def.ground_horizon * (0.15 + 0.85 * daylight)
 		sky.ground_bottom_color = def.ground_horizon * 0.5 * (0.15 + 0.85 * daylight)
 		sky.sky_energy_multiplier = lerpf(0.25, 1.0, daylight)
-	env.ambient_light_energy = lerpf(0.35, _base_ambient, daylight) * float(wp["ambient"])
+	env.ambient_light_energy = lerpf(0.35 if legacy_night else NIGHT_AMBIENT_ENERGY, _base_ambient, daylight) * float(wp["ambient"])
+	env.ambient_light_color = NIGHT_AMBIENT
+	env.ambient_light_sky_contribution = 1.0 if legacy_night else 1.0 - NIGHT_AMBIENT_MIX * (1.0 - daylight)
 	var fogc: Color = wp["color"]
 	env.fog_light_color = fogc.lerp(night_hor, 1.0 - daylight).lerp(Color(0.95, 0.68, 0.5), golden * 0.5 * (1.0 - float(wp["overcast"])))
 	if pano_sky and with_sky:

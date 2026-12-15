@@ -156,6 +156,39 @@ prints the same numbers and never fails). Before → after:
   cab suspension would need `driving_camera.gd` (protected) and was not done. No trailer or load:
   only the unladen tractor exists.
 
+### Phase F correction round: steering, size, night (15 Dec 2026)
+
+* **Steering cause.** Full input was capped at the angle for 0.66 g plus an understeer term
+  (`steer_normal_max`). On the map's tight bends that cap is below the curve's own geometric angle:
+  a measured R 59 m bend at 80 km/h needs 3.51° (atan(wheelbase / R)) and full input gave 3.38°,
+  held for 5 s, and the truck left the lane by 6.1 m. Not the touch wheel (it reaches 1.0), not the
+  3D wheels (they show the physics angle), not Ackermann.
+* **Fix.** The last 30 % of the touch wheel (`steer_overlimit_from` 0.7) adds up to
+  `steer_overlimit_deg` 8° above that cap (never past 35°), eased in (k²). Below 70 % of the wheel
+  nothing changed. 8° is about the front tyres' peak slip angle (~9.6°), so full input uses all the
+  grip and beyond it the truck understeers (runs wide) instead of stopping turning.
+* **Measured on the map's real bends** (`--curvetest` / `--curvemeasure`, bends found from the road
+  heading every 5 m, clean run-up). Same speeds and driver, before → after: R 59 m at 80 km/h wheels
+  3.38° → 4.79°, full input 5.0 → 0 s, off the lane 6.1 → 1.8 m; R 100 m at 120 km/h wheels 2.07° →
+  3.55°; R 150 m at 120 km/h 1.78° → 4.37°. Full input in the steady test (`--physftest`):
+  50 km/h 7.6° → 15.9°, 70 km/h 4.2° → 12.4°, 90 km/h 2.8° → 10.9°, lateral up to 0.79 g, body slip
+  under 1.5°. Rollover steps and fishhooks 50–90 km/h: roll ≤ 3.2°, lowest wheel load ≥ 5.4 kN.
+* **Map census** (bends of 10 m or longer on open roads of 700 m or more): many bends need more than
+  0.45 g at the speed limit (highway 79 of 366, main 150 of 551, secondary 200 of 3,377, rural 4 of
+  31). Those must be taken slower, as with a real truck.
+* **Truck size** (`--sizemeasure`): the model is already real scale (fitted to the 0.52 m tyre):
+  length 6.18 m, height 4.05 m, body width 2.43–2.50 m (3.12 m with mirrors), wheelbase 3.642 m.
+  Chase view 8 m, FOV 60° (not changed). Enlarging it needs the protected `scenes/driving.tscn`
+  (collision boxes) and breaks the pit above +7 % (guide kerbs 2.60 m apart, front tyres 2.43 m outer).
+  Not changed; see the report.
+* **Night** (`scripts/world/headlight_beams.gd`, `time_of_day.gd`, `road.gdshader`): low beam
+  85 m / 33° / energy 12 aimed down, high beam 190 m / 24° / 26 aimed level (the lights button cycles
+  off → low → high → off); night ambient 0.35 → 0.55 mixed 60 % towards a moonlit blue-grey; moon
+  0.22 → 0.30; road markings glow back in the beam (retroreflection, emission only inside the beam
+  and range, no extra light); a dim cabin light (omni 1.6 m, no shadow). No shadows added, one new
+  small light. The truck body stays dark at night because its default paint is fully metallic
+  (reflects only the dark sky): not changed (proposal in the report).
+
 ## Performance (target: stable 30 FPS on the Infinix GT30 Pro)
 
 * Frame rate capped at 30 FPS by default (the menu switches to 60); physics stays at 60 Hz with

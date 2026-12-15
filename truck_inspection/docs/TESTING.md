@@ -53,6 +53,17 @@ See `docs/DRIVING.md` → Phase F.
   limit, traction control on low grip.
 
 
+### Correction round (15 Dec 2026)
+
+- `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --curvetest --curveradii=60,100,150,250 --save-path=<abs>/savegame.cfg`:
+  real map bends near each radius at 30/50/70/80/90/120 km/h plus braking in from 90; `CURVE: PASS|FAIL`.
+  `--curvemeasure` never fails; `--curveset=steer_overlimit_deg=0` reproduces the steering before the
+  round; `--curvespeeds=`, `--curvetrace` for one case.
+- `... world_drive.tscn -- --sizemeasure [--sizeshot=<abs png>]` (xvfb for the screen share): model and
+  collision dimensions, chase view share of the screen.
+- `xvfb-run ... world_drive.tscn -- --nightshots=<abs dir> [--nightlegacy]`: night pictures, low/high
+  beam, chase/cabin, brightness of the road ahead; `--nightlegacy` = the night before the round.
+
 See `docs/WORLD.md` → Truck workshop.
 
 - Inspection pit prototype (flat test floor, the real pit and kerbs): `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --pittest`
