@@ -40,7 +40,18 @@
 
 Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
 
-## Truck workshop in the world (phase E, 15 Dec 2026)
+## Vehicle dynamics (phase F, 15 Dec 2026)
+
+See `docs/DRIVING.md` → Phase F.
+
+- `godot --headless --path truck_inspection --fixed-fps 60 res://scenes/driving.tscn -- --physftest`:
+  26 checks, `PHYSF: PASS|FAIL` (`--physfmeasure`: the same measurements, never fails the exit code;
+  `PHYSF: SUMMARY {json}` at the end). Steering at 30/50/70/80/90 km/h and the 3D wheel angle, steering
+  response, lane changes at 80/90, steady curve, full braking from 50/80/90 (UN R13 distance limit,
+  dive, locked wheels), brake pedal steps, emergency stop with a swerve, ABS off, engine braking,
+  retarder downhill and with the brake, smooth road, drop test, 6 cm hump at 30/60, squat, grip
+  limit, traction control on low grip.
+
 
 See `docs/WORLD.md` → Truck workshop.
 

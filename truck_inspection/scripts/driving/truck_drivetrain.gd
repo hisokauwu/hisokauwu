@@ -36,6 +36,13 @@ var traction_factor := 1.0 ## ASR (anti-slip regulation): 1 = full torque, set b
 ## brakes. Automatic downhill speed control: with the accelerator released in a forward gear it comes
 ## in from retarder_set_kmh + retarder_start_kmh and is full retarder_band_kmh above that.
 var retarder := 0.0
+## Phase F: the driver's brake pedal (0..1, set by the vehicle each tick). The first part of the
+## pedal also works the retarder (brake blending, c.retarder_brake_blend), as on trucks whose
+## retarder comes in with the brake pedal before the service brakes do most of the work.
+var brake_demand := 0.0
+## Phase F: set by the vehicle while ABS is releasing a driven wheel: the retarder lets go too
+## (it brakes the driven wheels and would otherwise keep them slipping).
+var retarder_abs_cut := false
 ## Direction change in progress: -1 = R selected while rolling forward, +1 = D selected while
 ## rolling backward, 0 = none. Neutral is held and the service brakes are applied
 ## (transition_brake, read by the vehicle) until the truck nearly stops; then the gear engages.
@@ -320,10 +327,19 @@ func _retarder_wheel_torque(dt: float, speed_ms: float) -> float:
 		var set_kmh := c.retarder_set_kmh if c.retarder_set_kmh > 0.0 else c.speed_limit_kmh
 		var over := speed_ms * 3.6 - (set_kmh + c.retarder_start_kmh)
 		want = clampf(over / maxf(c.retarder_band_kmh, 0.1), 0.0, 1.0)
+	# brake blending: the retarder with the first part of the brake pedal (a forward gear, rolling)
+	if c.retarder_torque > 0.0 and c.retarder_brake_blend > 0.0 and gear > 0 and selector == "D" \
+			and speed_ms * 3.6 > c.retarder_blend_min_kmh and brake_demand > 0.02:
+		want = maxf(want, clampf(brake_demand / c.retarder_brake_blend, 0.0, 1.0))
+	if retarder_abs_cut:
+		want = 0.0
 	retarder = move_toward(retarder, want, dt / maxf(c.retarder_response, 0.01))
 	if retarder <= 0.0:
 		return 0.0
-	return -retarder * c.retarder_torque * c.final_drive * c.driveline_efficiency / _n_driven
+	# (Phase F) a hydrodynamic retarder's torque falls away at low shaft speed: nothing at walking
+	# pace, its full torque from retarder_full_kmh (it cannot lock the wheels as the truck stops)
+	var fade := smoothstep(c.retarder_zero_kmh, c.retarder_full_kmh, absf(speed_ms) * 3.6)
+	return -retarder * fade * c.retarder_torque * c.final_drive * c.driveline_efficiency / _n_driven
 
 
 ## After the wheels were solved. Clutch locked: the engine turns with the wheels. Otherwise the

@@ -194,6 +194,18 @@ func _update_drive_and_brakes(dt: float) -> void:
 	var target := clampf(maxf(brake_input, drivetrain.transition_brake), 0.0, 1.0)
 	brake_pressure += (target - brake_pressure) * clampf(dt / c.brake_lag, 0.0, 1.0)
 	drivetrain.throttle = clampf(throttle_input, 0.0, 1.0)
+	drivetrain.brake_demand = clampf(brake_input, 0.0, 1.0)
+	var abs_driven := false
+	var cut_tan := tan(deg_to_rad(config.retarder_cut_slip_deg))
+	for w in wheels:
+		if w.driven and w.abs_factor < 0.9:
+			abs_driven = true
+		# Phase F: like a truck's stability control, the retarder lets go when the driven (rear)
+		# tyres slide sideways: its braking on the rear axle would push the rear out further
+		# (full brake + full steering at 80 km/h: heading turned 64° without this cut, 44° with it)
+		if w.driven and absf(w.long_speed) > 1.0 and absf(w.lat_speed) > cut_tan * absf(w.long_speed):
+			abs_driven = true
+	drivetrain.retarder_abs_cut = abs_driven
 	var out := drivetrain.pre_step(dt, _driven_omega(), speed, brake_pressure > 0.05)
 	var parked := handbrake or drivetrain.selector == "P"
 	for w in wheels:
@@ -217,7 +229,10 @@ func _update_drive_and_brakes(dt: float) -> void:
 			# less the side force it is using in a turn (friction circle, last tick's side force)
 			var f_max := c.grip * (1.0 if w.is_front else c.rear_grip_factor) * w.load_n
 			var side := clampf(absf(w.force_lat) / maxf(f_max, 1.0), 0.0, 1.0)
-			b = minf(b, f_max * sqrt(1.0 - side * side) * w.radius * c.abs_grip_factor)
+			# (Phase F) the retarder already brakes the driven wheels: the service brake adds only
+			# what the tyre can still take
+			var cap := f_max * sqrt(1.0 - side * side) * w.radius * c.abs_grip_factor
+			b = minf(b, maxf(cap - maxf(-w.drive_torque, 0.0), 0.0))
 		if parked and not w.is_front:
 			b += c.parking_brake_torque
 		w.brake_torque = b
@@ -402,6 +417,13 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		w.long_speed = vx
 		w.lat_speed = vy
 		var mu := c.grip * (1.0 if w.is_front else c.rear_grip_factor)
+		# Phase F: past the peak (about 10–15 % slip) a braked tyre that locks loses grip
+		# progressively, down to grip_slide_factor of the peak when it slides (last tick's slip).
+		# Only under braking: a spinning driven wheel is held by the traction control (ASR), and
+		# with the drop there it made the rear step out at full throttle on full lock (3.6° → 6.4°).
+		var braked := w.brake_torque > 1.0 or w.drive_torque < 0.0
+		var slide := smoothstep(c.slide_slip_start, c.slide_slip_full, -w.slip_ratio) if braked and absf(w.long_speed) > 1.0 else 0.0
+		mu *= 1.0 - (1.0 - c.grip_slide_factor) * slide
 		var f_max := mu * w.load_n
 		var alpha := atan2(vy, absf(vx))
 		var curve := sin(c.lateral_c * atan(c.lateral_b * absf(alpha)))

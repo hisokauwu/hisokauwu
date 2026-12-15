@@ -129,6 +129,33 @@ parked on 8 % moves < 2 cm. `-- --drivetest --measure` prints all handling measu
 Rollover: hard steering on the flat stays on its wheels (the steering limit keeps it below the
 tipping point); sliding sideways into a kerb at 50 km/h tips the truck over.
 
+### Phase F: vehicle dynamics (15 Dec 2026)
+
+Measured with `-- --physftest` (own flat floor, a 6 cm hump and a 7 % slope; 26 checks; `--physfmeasure`
+prints the same numbers and never fails). Before → after:
+
+* The 3D front wheels show the physics steering angle (`visual_steer_gain` 2.0 → 1.0; before, above
+  70 km/h they showed twice the real angle, up to 4.3° more). The cabin steering wheel follows the
+  same physics angle × steering ratio.
+* Steering by speed (full input / half input): 30 km/h 19.5° / 6.3°, 50 km/h 7.6° / 3.1°,
+  70 km/h 4.2° / 2.0°, 80 km/h 3.4° / 1.7°, 90 km/h 2.8° / 1.4° (unchanged: already progressive).
+* Anti-roll bars 90,000 / 70,000 → 30,000 / 20,000 N/m: roll 2.7 → 3.9 °/g (about 2.4° at the grip
+  limit), a heavier, more visible lean; steering and stability unchanged in the checks.
+* Brakes: the retarder now comes in with the brake pedal (`retarder_brake_blend` 0.3: full retarder at
+  30 % pedal, from 8 km/h, fading out below 25 → 5 km/h, cut while ABS works on a driven wheel or the
+  rear tyres slide sideways more than 2°, like a stability control; ABS
+  subtracts it from what the brake may add). Full stop 80 → 0: 38.3 → 37.0 m (0.68 → 0.70 g),
+  90 → 0: 47.8 → 46.3 m, no wheel locked, straight. Light pedal (15 %): 1.26 → 1.91 m/s².
+* Tyres: a braked tyre that locks loses grip progressively past 25 % slip, down to 85 % of its peak
+  at 80 % slip (`grip_slide_factor`, `slide_slip_start`, `slide_slip_full`). With ABS on this never
+  happens; with ABS off the wheels lock and the truck slews round (test). Driven wheels keep their
+  grip (traction control holds the spin).
+* Not changed: mass 8,200 kg, centre of mass, 60 % front axle load, springs, dampers (1.6 / 1.5 Hz,
+  damping 0.38), steering limits, brake torques, engines and gearboxes.
+* Cabin movement is the body's own pitch and roll (the cabin camera rides on the body). A separate
+  cab suspension would need `driving_camera.gd` (protected) and was not done. No trailer or load:
+  only the unladen tractor exists.
+
 ## Performance (target: stable 30 FPS on the Infinix GT30 Pro)
 
 * Frame rate capped at 30 FPS by default (the menu switches to 60); physics stays at 60 Hz with

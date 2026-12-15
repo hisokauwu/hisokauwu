@@ -95,6 +95,10 @@ func _ready() -> void:
 		var pt := PitTest.new()
 		add_child(pt)
 		pt.run.call_deferred(self)
+	elif "--physftest" in args or "--physfmeasure" in args: # (phase F) vehicle dynamics
+		var pf := PhysicsFTest.new()
+		add_child(pf)
+		pf.run.call_deferred(self)
 
 
 func _exit_tree() -> void:

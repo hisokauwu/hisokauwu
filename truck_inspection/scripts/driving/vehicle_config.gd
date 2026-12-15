@@ -38,8 +38,12 @@ extends Resource
 @export var front_frequency := 1.6 ## natural frequency, Hz
 @export var rear_frequency := 1.5
 @export var damping_ratio := 0.38
-@export var anti_roll_front := 90000.0 ## N/m of left/right compression difference
-@export var anti_roll_rear := 70000.0
+## Anti-roll bars, N/m of left/right compression difference. Phase F (15 Dec 2026): 90000 / 70000
+## gave 2.7° of body roll per g (1.6° at the 0.62 g limit): the cab, which here moves with the
+## chassis, hardly leaned in a curve. 30000 / 20000: about 3.6 °/g (lean visible from the cab,
+## the truck still flat enough at the grip limit).
+@export var anti_roll_front := 30000.0
+@export var anti_roll_rear := 20000.0
 @export var bump_stop_rate := 900000.0 ## N/m beyond travel_up
 @export var force_height := 0.35 ## tyre forces act this far above the contact (roll-centre approx.)
 
@@ -52,6 +56,12 @@ extends Resource
 ## Share of the grip a tyre keeps for cornering while it drives or brakes hard (combined slip).
 ## 0 = the old behaviour: a tyre at its drive/brake limit had no side grip left and slid away.
 @export_range(0.0, 1.0) var lateral_reserve := 0.6
+## Phase F: grip of a braked tyre that slides (locks), as a share of its peak grip; the drop starts
+## at slide_slip_start of braking slip and is complete at slide_slip_full. ABS keeps the slip below
+## the start in normal braking (only without ABS, or past what ABS can do, does a tyre slide).
+@export_range(0.5, 1.0) var grip_slide_factor := 0.85
+@export var slide_slip_start := 0.25
+@export var slide_slip_full := 0.8
 @export var front_wheel_inertia := 18.0
 @export var rear_wheel_inertia := 32.0 ## dual wheels
 
@@ -104,7 +114,9 @@ extends Resource
 ## Display only (physics, Ackermann and the cabin steering wheel are unchanged): the 3D front wheels
 ## show the physical angle × this factor at speed, so steering is visible on a phone at 70–90 km/h.
 ## Clamped to TruckVehicle.MAX_VISUAL_STEER_GAIN (2.5).
-@export_range(1.0, 2.5) var visual_steer_gain := 2.0
+## Phase F (15 Dec 2026): 1.0, the 3D wheels show the physics angle at every speed (was 2.0: at
+## 90 km/h they showed 5.6° while the tyres steered 2.8°).
+@export_range(1.0, 2.5) var visual_steer_gain := 1.0
 @export var visual_steer_start_kmh := 50.0 ## at or below: the wheels show the true angle
 @export var visual_steer_full_kmh := 70.0 ## full visual_steer_gain from here (smoothstep in between)
 
@@ -182,6 +194,17 @@ extends Resource
 @export var retarder_start_kmh := 0.5
 @export var retarder_band_kmh := 2.5
 @export var retarder_response := 0.6 ## s from off to full
+## Phase F: brake blending. The first part of the brake pedal also works the retarder: full at this
+## share of the pedal (0 = the retarder only works automatically downhill). Not below
+## retarder_blend_min_kmh (it has no effect when slow) and never while ABS releases a driven wheel.
+@export_range(0.0, 1.0) var retarder_brake_blend := 0.3
+@export var retarder_blend_min_kmh := 8.0
+## Phase F: the retarder's torque fades with speed below retarder_full_kmh, to nothing at
+## retarder_zero_kmh (a hydrodynamic retarder works with the oil flow of its rotor).
+@export var retarder_zero_kmh := 5.0
+@export var retarder_full_kmh := 25.0
+## Phase F: the retarder is cut while the driven (rear) tyres slide sideways more than this (stability control)
+@export var retarder_cut_slip_deg := 2.0
 
 @export_group("Limits")
 ## Top-speed ceiling in D (8 Dec 2026, the owner: the truck seemed stuck near 80–90 km/h; the cause

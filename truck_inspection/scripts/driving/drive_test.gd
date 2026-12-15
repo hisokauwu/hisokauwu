@@ -421,8 +421,11 @@ func test_steering_speeds() -> void:
 	# (linear response at speed instead of the 2.5 curve, progressive centre at low speed).
 	# F4 values were: 35.00 / 0.771, 7.00 / 0.174, 10.014 / 0.5345, 3.11 / 0.189, 5.068 / 0.3681,
 	# 3.229 / 0.2823, 1.23 / 0.122, 0.34 / 0.034.
-	var reference := {"20_1.00": [35.00, 0.7600], "20_0.20": [3.640, 0.0895], "50_1.00": [10.156, 0.5318], "50_0.20": [1.206, 0.0733],
-		"70_1.00": [5.128, 0.3661], "90_1.00": [3.263, 0.2805], "90_0.20": [0.599, 0.0597], "90_0.05": [0.149, 0.0169]}
+	# Phase F: softer anti-roll bars (more body roll, a little less load transfer across the axle)
+	# change the full-input values by up to +0.13° / -0.018 rad/s. Before Phase F: 20 km/h 35.00 / 0.7600,
+	# 50 km/h 10.156 / 0.5318, 70 km/h 5.128 / 0.3661, 90 km/h 3.263 / 0.2805 (part inputs unchanged).
+	var reference := {"20_1.00": [35.00, 0.7419], "20_0.20": [3.640, 0.0895], "50_1.00": [10.290, 0.5318], "50_0.20": [1.206, 0.0733],
+		"70_1.00": [5.152, 0.3640], "90_1.00": [3.270, 0.2781], "90_0.20": [0.599, 0.0597], "90_0.05": [0.149, 0.0169]}
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
@@ -504,39 +507,24 @@ func test_steering_input_path() -> void:
 	check("steering input reaches the physics at 10 / 50 / 90 km/h (touch wheel and arrows)", ok, detail)
 
 
-## Display-only steering exaggeration: the 3D front wheels show the physical angle x a gain that is
-## 1 up to 50 km/h, rises smoothly, reaches 2 at 70 km/h and never exceeds 2.5; tyre physics and the
-## cabin steering wheel keep the physical angle.
+## Phase F (15 Dec 2026): the 3D front wheels show the physics angle at every speed (the display
+## exaggeration of the Scania phase, x2 from 70 km/h, is off: visual_steer_gain 1.0). The gain
+## function stays (capped at 2.5) for a model that would set it again; the cabin steering wheel
+## shows the physical angle × steering_ratio.
 func test_visual_steering() -> void:
 	var c := truck.config
-	var ok_low := true
-	var ok_cap := true
-	var mono := true
-	var max_step := 0.0
-	var prev := truck.visual_steer_gain(0.0)
+	var all_one := true
 	var kmh := 0.0
 	while kmh <= 140.0:
-		var g := truck.visual_steer_gain(kmh)
-		if kmh <= 50.0:
-			ok_low = ok_low and g == 1.0
-		ok_cap = ok_cap and g <= TruckVehicle.MAX_VISUAL_STEER_GAIN
-		mono = mono and g >= prev
-		max_step = maxf(max_step, g - prev)
-		prev = g
+		all_one = all_one and truck.visual_steer_gain(kmh) == 1.0
 		kmh += 0.25
-	check("visual gain is exactly 1 up to 50 km/h", ok_low, "gain(50) %.4f, gain(50.25) %.4f" % [truck.visual_steer_gain(50.0), truck.visual_steer_gain(50.25)])
-	check("visual gain rises smoothly with speed (no jumps)", mono and max_step < 0.02,
-		"largest step %.4f per 0.25 km/h; 55/60/65/70/90 km/h: %.2f / %.2f / %.2f / %.2f / %.2f" % [max_step,
-		truck.visual_steer_gain(55.0), truck.visual_steer_gain(60.0), truck.visual_steer_gain(65.0), truck.visual_steer_gain(70.0), truck.visual_steer_gain(90.0)])
-	check("visual gain is 2.0 from 70 km/h, never above 2.5", absf(truck.visual_steer_gain(70.0) - 2.0) < 0.001 and absf(truck.visual_steer_gain(90.0) - 2.0) < 0.001 and ok_cap,
-		"gain(70) %.3f, gain(90) %.3f, max %.3f" % [truck.visual_steer_gain(70.0), truck.visual_steer_gain(90.0), prev])
+	check("visual gain is exactly 1 at every speed (3D wheels = physics angle)", all_one and c.visual_steer_gain == 1.0,
+		"configured %.2f; gain(50) %.3f, gain(70) %.3f, gain(90) %.3f" % [c.visual_steer_gain, truck.visual_steer_gain(50.0), truck.visual_steer_gain(70.0), truck.visual_steer_gain(90.0)])
 	var g0 := c.visual_steer_gain
 	c.visual_steer_gain = 5.0
 	var capped := truck.visual_steer_gain(120.0)
 	c.visual_steer_gain = g0
 	check("visual gain is capped at 2.5 even if configured higher", capped <= TruckVehicle.MAX_VISUAL_STEER_GAIN + 1e-6, "configured 5.0 -> %.3f" % capped)
-	# on the truck: below 50 km/h the wheels show the true angle, above it the exaggerated one;
-	# physics, Ackermann and the cabin steering wheel use the true angle at every speed
 	var detail := ""
 	var all_ok := true
 	for kmh2 in [30.0, 60.0, 85.0]:
@@ -545,23 +533,20 @@ func test_visual_steering() -> void:
 		truck.steer_input = 0.5
 		await _seconds(1.5)
 		var v := absf(truck.speed_kmh())
-		var expect_gain := truck.visual_steer_gain(v)
 		var fl: TruckWheel = truck.wheels[0]
 		var shown := visual_steer(fl)
-		var ratio := shown / fl.steer
 		var sw_angle := 0.0
 		if truck.steering_wheel:
 			var d: Basis = truck._steering_wheel_base.basis.inverse() * truck.steering_wheel.transform.basis
 			sw_angle = rad_to_deg(d.get_euler().z)
 		var sw_expect := wrapf(-rad_to_deg(truck.steer_angle) * c.steering_ratio, -180.0, 180.0)
 		var sw_ok := _no_cab_wheel() or absf(wrapf(sw_angle - sw_expect, -180.0, 180.0)) < 0.5
-		var ok := absf(ratio - expect_gain) < 0.03 and sw_ok \
-			and (v > 50.0 or absf(ratio - 1.0) < 0.001) and (v < 55.0 or ratio > 1.05)
+		var ok := absf(rad_to_deg(shown - fl.steer)) < 0.01 and absf(fl.steer) > 0.001 and sw_ok
 		all_ok = all_ok and ok
-		detail += "%.0f km/h: physics FL %.2f°, shown %.2f° (x%.2f, expected x%.2f), cabin wheel %.1f° (expected %.1f°); " % [
-			v, rad_to_deg(fl.steer), rad_to_deg(shown), ratio, expect_gain, sw_angle, sw_expect]
+		detail += "%.0f km/h: physics FL %.2f°, shown %.2f°, cabin wheel %.1f° (expected %.1f°); " % [
+			v, rad_to_deg(fl.steer), rad_to_deg(shown), sw_angle, sw_expect]
 		truck.steer_input = 0.0
-	check("3D front wheels exaggerated only above 50 km/h; cabin steering wheel shows the physical angle%s" % (" (Scania: no cabin wheel node)" if _no_cab_wheel() else ""), all_ok, detail)
+	check("3D front wheels show the physics angle at 30, 60 and 85 km/h; cabin steering wheel shows the physical angle%s" % (" (Scania: no cabin wheel node)" if _no_cab_wheel() else ""), all_ok, detail)
 
 
 ## The Scania model has no steering-wheel node of its own (see test_steer_standstill).
@@ -2200,8 +2185,10 @@ func test_handling() -> void:
 		"max %.1f km/h (was 121), retarder up to %.0f %%, %.0f m" % [_mres["down_max"], 100.0 * float(_mres["down_retarder"]), _mres["down_dist"]])
 	await _m_brake_straight()
 	var b: Dictionary = _mres["brake"]
-	check("emergency braking 80 → 0 km/h straight: 5.5–6.5 m/s², no locked wheel, straight",
-		b.decel >= 5.5 and b.decel <= 6.5 and b.locked == 0 and b.drift < 0.3 and b.yaw < 1.0,
+	# Phase F: the retarder now comes in with the brake pedal (blending), so full braking from 80 km/h
+	# averages a little more (6.6 m/s² instead of 6.4); still well below the tyre grip (no locking).
+	check("emergency braking 80 → 0 km/h straight: 5.5–7.0 m/s², no locked wheel, straight",
+		b.decel >= 5.5 and b.decel <= 7.0 and b.locked == 0 and b.drift < 0.3 and b.yaw < 1.0,
 		"mean %.2f m/s² (was 6.93), %.1f m, locked wheel-ticks %d, drift %.2f m, yaw %.2f°" % [b.decel, b.dist, b.locked, b.drift, b.yaw])
 	check("air-brake pressure: 90 % in 0.35–0.5 s", b.t90 >= 0.35 and b.t90 <= 0.5, "%.2f s" % b.t90)
 	await _m_brake_in_curve()
