@@ -40,6 +40,20 @@
 
 Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteriser.
 
+## Thermal protection (thermal round, 15 Dec 2026)
+
+* `--mtonly=thermal_check` (world test, headless): the thermal protection (`ThermalGovernor`)
+  with simulated Android readings and simulated time: nothing changes on a computer; SEVERE
+  raises it one step at a time (far simulated shadows → far part of the sun shadow → far
+  pictures → 3D resolution 95/90/85 % → shadow map 1024); the sun shadow moves ≤ 1 m/s and keeps its near split;
+  no tree removed, near trees / density / distance / 60 Hz physics untouched; the FPS limit drops
+  (60 → 45 → 30) only at SEVERE with every step taken; cooling gives everything back after 60 s,
+  one step every 45 s; switched OFF it does nothing; FPS limits are whole screen refreshes.
+* `-- --soak[=minutes] [--benchmark-quit] [--thermalsim=ramp:<s>]`: the thermal test (pause menu
+  → PERFORMANCE TEST… → THERMAL TEST 4×15 MIN): open road, dense forest, mixed (longest road),
+  night (22:00, headlights), one line per minute. On a computer only the logic, CPU and memory
+  can be checked; heat and GPU time only on the phone.
+
 ## Vehicle dynamics (phase F, 15 Dec 2026)
 
 See `docs/DRIVING.md` → Phase F.

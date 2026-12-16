@@ -1,0 +1,74 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+DRIVING: truck LODs on 14 meshes (300233 triangles)
+THERMAL:   0.4 min · nivel 1: sube: estado Android NINGUNO, margen 0.60, batería no disponible
+THERMAL:   0.6 min · nivel 2: sube: estado Android NINGUNO, margen 0.67, batería no disponible
+THERMAL:   0.9 min · nivel 3: sube: estado Android NINGUNO, margen 0.73, batería no disponible
+THERMAL:   1.1 min · nivel 4: sube: estado Android NINGUNO, margen 0.80, batería no disponible
+THERMAL:   1.4 min · nivel 5: sube: estado Android LIGERO, margen 0.87, batería no disponible
+THERMAL:   1.6 min · nivel 6: sube: estado Android LIGERO, margen 0.94, batería no disponible
+THERMAL:   1.9 min · nivel 7: sube: estado Android SEVERO, margen 1.01, batería no disponible
+THERMAL:   2.1 min · nivel 8: sube: estado Android SEVERO, margen 1.05, batería no disponible
+THERMAL:   4.4 min · nivel 7: baja: estado Android NINGUNO, margen 0.68, batería no disponible
+BENCHMARK:
+PRUEBA TÉRMICA 4 × 1 MIN — 2026-12-15 22:22:12
+Teléfono: GenericDevice · Intel(R) Xeon(R) Processor @ 2.10GHz · Android 24.04
+GPU:  () · 
+Pantalla: (0, 0), refresco desconocido Hz · ventana 0 x 0 · 3D 0 x 0 (escala 100 %) · MSAA 4x
+Modos de la pantalla (Android): no disponible
+Límite de FPS: 30 · VSync encendido · ritmo de fotogramas de Android (Swappy): true, modo 2
+Física: 60 Hz · hilos del render: 1
+Ajustes gráficos: { "tree_distance": "long", "aniso": "16x", "textures": "high", "scale": "100", "aa": "msaa4", "fps": "30", "auto_res": "off", "thermal": "on", "weather": "day_fog", "shadows": "low", "tree_density": "medium", "tonemap": "aces", "grading": "natural", "lut": "natural", "bloom": "low", "vignette": "off" }
+Memoria: estática 661 MB · vídeo 0 MB
+Protección térmica: protección encendida · nivel 0/8 · estado Android NINGUNO, margen 0.50, batería no disponible · 3D 100 % · sombra 35.0 m · sombras simuladas hasta 2000 m · FPS 30 (elegido 30)
+Minuto desde que abriste el juego: 0.5
+
+=== Carretera abierta (salida) ===
+carretera M_A1_S38_S29 (A1 A1 / S38  / S29 ), 53.0 km; empieza a 1.9 km de su inicio
+térmico al empezar: térmico: estado Android NINGUNO, margen 0.56, batería no disponible
+min  1 (1.2 desde el inicio de la prueba): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.0 / p99 36.5 / peor 50.1 ms · >20 ms 1799, >33 ms 829 · CPU juego 2.3 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico: estado Android NINGUNO, margen 0.83, batería no disponible · mem 769 MB, vídeo 0 MB · protección ON nivel 4 · 3D 100 % · sombra 23.0 m · FPS límite 30
+RESUMEN Carretera abierta (salida): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.0 / p99 36.5 / peor 50.1 ms · >20 ms 1799, >33 ms 829 · CPU juego 2.3 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · vueltas en los extremos de la carretera 0
+térmico al acabar: térmico: estado Android NINGUNO, margen 0.83, batería no disponible
+
+=== Bosque denso (vista_montes) ===
+carretera M_S11_S12_S43_S45_S14_a (S11  / S12  / S43  / S45  / S14 ), 32.9 km; empieza a 1.4 km de su inicio
+térmico al empezar: térmico: estado Android LIGERO, margen 0.87, batería no disponible
+min  1 (2.4 desde el inicio de la prueba): 30.0 FPS · 1% bajo 25 FPS · fotograma p50 33.3 / p95 35.5 / p99 38.6 / peor 42.9 ms · >20 ms 1800, >33 ms 823 · CPU juego 2.7 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico: estado Android SEVERO, margen 1.05, batería no disponible · mem 830 MB, vídeo 0 MB · protección ON nivel 8 · 3D 80 % · sombra 23.0 m · FPS límite 30
+RESUMEN Bosque denso (vista_montes): 30.0 FPS · 1% bajo 25 FPS · fotograma p50 33.3 / p95 35.5 / p99 38.6 / peor 42.9 ms · >20 ms 1800, >33 ms 823 · CPU juego 2.7 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · vueltas en los extremos de la carretera 0
+térmico al acabar: térmico: estado Android SEVERO, margen 1.05, batería no disponible
+
+=== Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña) ===
+carretera M_S03 (S03 ), 56.5 km; empieza a 0.0 km de su inicio
+térmico al empezar: térmico: estado Android SEVERO, margen 1.05, batería no disponible
+min  1 (3.5 desde el inicio de la prueba): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.9 / p99 37.8 / peor 40.8 ms · >20 ms 1801, >33 ms 827 · CPU juego 2.8 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico: estado Android LIGERO, margen 0.91, batería no disponible · mem 806 MB, vídeo 0 MB · protección ON nivel 8 · 3D 80 % · sombra 23.0 m · FPS límite 30
+RESUMEN Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.9 / p99 37.8 / peor 40.8 ms · >20 ms 1801, >33 ms 827 · CPU juego 2.8 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · vueltas en los extremos de la carretera 0
+térmico al acabar: térmico: estado Android LIGERO, margen 0.91, batería no disponible
+
+=== Conducción nocturna (salida, 22:00, luces encendidas) ===
+carretera M_A1_S38_S29 (A1 A1 / S38  / S29 ), 53.0 km; empieza a 1.9 km de su inicio
+térmico al empezar: térmico: estado Android LIGERO, margen 0.88, batería no disponible
+min  1 (4.6 desde el inicio de la prueba): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.0 / p99 36.7 / peor 41.1 ms · >20 ms 1801, >33 ms 830 · CPU juego 2.4 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico: estado Android NINGUNO, margen 0.61, batería no disponible · mem 787 MB, vídeo 0 MB · protección ON nivel 7 · 3D 85 % · sombra 23.0 m · FPS límite 30
+RESUMEN Conducción nocturna (salida, 22:00, luces encendidas): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.0 / p99 36.7 / peor 41.1 ms · >20 ms 1801, >33 ms 830 · CPU juego 2.4 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · vueltas en los extremos de la carretera 0
+térmico al acabar: térmico: estado Android NINGUNO, margen 0.61, batería no disponible
+
+=== Resumen de las 4 pruebas ===
+Carretera abierta (salida): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.0 / p99 36.5 / peor 50.1 ms · >20 ms 1799, >33 ms 829 · CPU juego 2.3 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico al empezar estado Android NINGUNO, margen 0.56, batería no disponible / al acabar estado Android NINGUNO, margen 0.83, batería no disponible · nivel de protección máximo 4
+Bosque denso (vista_montes): 30.0 FPS · 1% bajo 25 FPS · fotograma p50 33.3 / p95 35.5 / p99 38.6 / peor 42.9 ms · >20 ms 1800, >33 ms 823 · CPU juego 2.7 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico al empezar estado Android LIGERO, margen 0.87, batería no disponible / al acabar estado Android SEVERO, margen 1.05, batería no disponible · nivel de protección máximo 8
+Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.9 / p99 37.8 / peor 40.8 ms · >20 ms 1801, >33 ms 827 · CPU juego 2.8 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico al empezar estado Android SEVERO, margen 1.05, batería no disponible / al acabar estado Android LIGERO, margen 0.91, batería no disponible · nivel de protección máximo 8
+Conducción nocturna (salida, 22:00, luces encendidas): 30.0 FPS · 1% bajo 26 FPS · fotograma p50 33.3 / p95 35.0 / p99 36.7 / peor 41.1 ms · >20 ms 1801, >33 ms 830 · CPU juego 2.4 ms · CPU render 0.0 ms · GPU 0.0 ms (p95 0.0) · draws 0 · triángulos 0.00 M · térmico al empezar estado Android LIGERO, margen 0.88, batería no disponible / al acabar estado Android NINGUNO, margen 0.61, batería no disponible · nivel de protección máximo 7
+
+Tirones (fotogramas de más de 50 ms) en toda la prueba: 11. Los peores:
+   541 ms [Bosque denso (vista_montes): cargando…] · juego 10.8 ms · streaming 10.0 (liberar 2.0×2, trabajos 0.0 [], árboles cercanos 0.3, paisaje lejano 2.2) · CPU render 0.0 · GPU 0.0 · mem 865 MB
+   377 ms [Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña): cargando…] · juego 30.2 ms · streaming 29.2 (liberar 1.4×2, trabajos 6.2 ["terrain collision 3.7", "terrain 0.4", "terrain 0.3", "terrain 0.3", "terrain 0.5", "terrain 0.5"], árboles cercanos 0.7, paisaje lejano 2.9) · CPU render 0.0 · GPU 0.0 · mem 985 MB
+   77 ms [Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña): cargando…] · juego 0.4 ms · streaming 1.7 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 1.4, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 922 MB
+   63 ms [Bosque denso (vista_montes): cargando…] · juego 0.9 ms · streaming 0.7 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 0.5, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 790 MB
+   60 ms [Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña): cargando…] · juego 0.4 ms · streaming 1.7 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 1.4, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 917 MB
+   60 ms [Bosque denso (vista_montes): cargando…] · juego 16.4 ms · streaming 0.7 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 0.5, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 833 MB
+   57 ms [Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña): cargando…] · juego 0.9 ms · streaming 1.7 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 1.4, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 858 MB
+   54 ms [Bosque denso (vista_montes): cargando…] · juego 8.4 ms · streaming 0.7 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 0.5, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 833 MB
+   54 ms [Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña): cargando…] · juego 0.3 ms · streaming 1.7 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 1.4, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 923 MB
+   51 ms [Conducción nocturna (salida, 22:00, luces encendidas): cargando…] · juego 1.1 ms · streaming 2.0 (liberar 0.0×0, trabajos 0.0 [], árboles cercanos 0.8, paisaje lejano 0.8) · CPU render 0.0 · GPU 0.0 · mem 813 MB
+   50 ms [Carretera abierta (salida): minuto 1 de 1…] · juego 14.1 ms · streaming 7.6 (liberar 0.4×0, trabajos 0.0 [], árboles cercanos 5.3, paisaje lejano 0.0) · CPU render 0.0 · GPU 0.0 · mem 798 MB
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

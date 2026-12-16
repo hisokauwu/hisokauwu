@@ -148,6 +148,15 @@ static var sun := [Vector3(0.3, -0.8, 0.3), 1.0]
 static var ahead_materials := []
 static var ahead := PackedVector4Array() ## the points on the road ahead (MasterVegetation)
 static var impostor_quad: ArrayMesh
+## (thermal round, 15 Dec 2026) ThermalGovernor's far-vegetation factors: shader parameters only
+## (no MultiMesh is rebuilt, nothing near the truck changes). thermal_sim_end: where the simulated
+## tree shadows end (m, at most SIM_SHADOW_END); thermal_thin: factor on where the far pictures
+## start to thin out (1 = THIN_FROM); thermal_keep: the share of them kept beyond (THIN_KEEP
+## normally); thermal_merge: factor on where the horizon trees merge into larger pictures.
+static var thermal_sim_end := 2000.0
+static var thermal_thin := 1.0
+static var thermal_keep := 0.75
+static var thermal_merge := 1.0
 static var info := {} ## species.json
 static var impostor_rect := {} ## id -> [Color (atlas u, v, du, dv), width per metre, height per metre]
 
@@ -204,14 +213,12 @@ static func load_all() -> void:
 	impostor_mat.shader = load("res://materials/world/veg_impostor.gdshader")
 	impostor_mat.set_shader_parameter("atlas", load(DIR + "impostors.png"))
 	impostor_mat.set_shader_parameter("band_mul", Vector2(band_mul.y, band_mul.z))
-	impostor_mat.set_shader_parameter("thin_from", THIN_FROM * band_mul.z)
-	impostor_mat.set_shader_parameter("thin_keep", THIN_KEEP)
-	impostor_mat.set_shader_parameter("thin_span", THIN_SPAN * band_mul.z)
+	_thin_params(impostor_mat)
 	materials.append(impostor_mat)
 	ahead_materials.append(impostor_mat)
 	horizon_mat = impostor_mat.duplicate() as ShaderMaterial
 	horizon_mat.set_shader_parameter("thin_keep", 1.0) # their own density (MasterHorizon), no thinning
-	horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * band_mul.z)
+	horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * band_mul.z * thermal_merge)
 	horizon_mat.set_shader_parameter("band_mul", Vector2(band_mul.z, band_mul.z))
 	materials.append(horizon_mat)
 	ahead_materials.append(horizon_mat)
@@ -292,10 +299,8 @@ static func _shadow_params() -> void:
 	# (11 Dec 2026) from where the sun's shadow map starts to fade out (WorldDrive: the last
 	# quarter of its reach), so the two cross over instead of leaving a gap or doubling up
 	var start := maxf((shadow_reach - 10.0) * 0.75, 20.0)
-	shadow_far_mat.set_shader_parameter("band", Vector2(start, SIM_SHADOW_END))
-	shadow_far_mat.set_shader_parameter("thin_from", THIN_FROM * band_mul.z)
-	shadow_far_mat.set_shader_parameter("thin_span", THIN_SPAN * band_mul.z)
-	shadow_far_mat.set_shader_parameter("thin_keep", THIN_KEEP)
+	shadow_far_mat.set_shader_parameter("band", Vector2(start, maxf(minf(SIM_SHADOW_END, thermal_sim_end), SIM_SHADOW_NEAR)))
+	_thin_params(shadow_far_mat)
 	shadow_near_mat.set_shader_parameter("band", Vector2(start, SIM_SHADOW_NEAR))
 	_sun_params()
 
@@ -379,10 +384,9 @@ static func set_tree_quality(near: float, far: float, mul: Vector3) -> void:
 	density_far = far
 	band_mul = mul
 	if impostor_mat:
-		impostor_mat.set_shader_parameter("thin_from", THIN_FROM * mul.z)
-		impostor_mat.set_shader_parameter("thin_span", THIN_SPAN * mul.z)
+		_thin_params(impostor_mat)
 	if horizon_mat:
-		horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * mul.z)
+		horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * mul.z * thermal_merge)
 	_band_params()
 	_shadow_params()
 	for id in level_materials:
@@ -394,6 +398,28 @@ static func set_tree_quality(near: float, far: float, mul: Vector3) -> void:
 			for m in level_materials[id][lod]:
 				(m as ShaderMaterial).set_shader_parameter("band", Vector2(b0, b1))
 				(m as ShaderMaterial).set_shader_parameter("fade", fd)
+
+
+## The far pictures' thinning (and the simulated shadows', which follow the same pictures):
+## the tree distance setting times ThermalGovernor's factor.
+static func _thin_params(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("thin_from", THIN_FROM * band_mul.z * thermal_thin)
+	m.set_shader_parameter("thin_span", THIN_SPAN * band_mul.z * thermal_thin)
+	m.set_shader_parameter("thin_keep", thermal_keep)
+
+
+## (thermal round) ThermalGovernor: the far vegetation's cost, by shader parameters only (the
+## near trees, the MultiMeshes and the bands of the models and lighter copies are not touched).
+static func set_thermal_far(sim_end: float, thin: float, keep: float, merge: float) -> void:
+	thermal_sim_end = sim_end
+	thermal_thin = thin
+	thermal_keep = keep
+	thermal_merge = merge
+	if impostor_mat:
+		_thin_params(impostor_mat)
+	if horizon_mat:
+		horizon_mat.set_shader_parameter("merge_from", HORIZON_MERGE * band_mul.z * thermal_merge)
+	_shadow_params()
 
 
 ## The levels of a species: [band, fade] per level drawn (models, lighter copy, picture).

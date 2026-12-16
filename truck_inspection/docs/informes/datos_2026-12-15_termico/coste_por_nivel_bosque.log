@@ -1,0 +1,16 @@
+WORLDTEST: info static build 15065 ms { "materials/_step_materials": 99.508, "terrain/_step_overview": 647.795, "roads/_step_layout": 3922.009, "roads/_step_profiles": 5487.448, "roads/_step_junctions": 2183.165, "roads/_step_pieces": 732.586, "roads/_step_bridge_water": 166.146, "landmarks/_step_landmarks": 807.767 }, start sectors 9915 ms
+WORLDTEST: info thermal cost level 0: { "cam_objects": 291.0, "cam_triangles": 912086.0, "cam_draws": 291.0, "shadow_objects": 48.0, "shadow_triangles": 153756.0, "shadow_draws": 48.0, "gpu_ms": 2638.4, "scale": 1.0, "shadow_m": 35.0, "shadow_map": 2048, "sim_shadow_end": 2000.0 }
+WORLDTEST: shot termico_nivel0.jpg  draws 600  objects 22643  primitives 1520784
+WORLDTEST: info thermal cost level 2: { "cam_objects": 291.0, "cam_triangles": 912086.0, "cam_draws": 291.0, "shadow_objects": 48.0, "shadow_triangles": 153756.0, "shadow_draws": 48.0, "gpu_ms": 2643.9, "scale": 1.0, "shadow_m": 28.0, "shadow_map": 2048, "sim_shadow_end": 1300.0 }
+WORLDTEST: shot termico_nivel2.jpg  draws 588  objects 22589  primitives 1520466
+WORLDTEST: info thermal cost level 4: { "cam_objects": 291.0, "cam_triangles": 912086.0, "cam_draws": 291.0, "shadow_objects": 46.0, "shadow_triangles": 151180.0, "shadow_draws": 46.0, "gpu_ms": 2630.4, "scale": 1.0, "shadow_m": 23.0, "shadow_map": 2048, "sim_shadow_end": 900.0 }
+WORLDTEST: shot termico_nivel4.jpg  draws 598  objects 22641  primitives 1518208
+WORLDTEST: info thermal cost level 6: { "cam_objects": 291.0, "cam_triangles": 912086.0, "cam_draws": 291.0, "shadow_objects": 46.0, "shadow_triangles": 151180.0, "shadow_draws": 46.0, "gpu_ms": 2233.7, "scale": 0.9, "shadow_m": 23.0, "shadow_map": 2048, "sim_shadow_end": 900.0 }
+WORLDTEST: shot termico_nivel6.jpg  draws 586  objects 22587  primitives 1517890
+WORLDTEST: info thermal cost level 7: { "cam_objects": 291.0, "cam_triangles": 912086.0, "cam_draws": 291.0, "shadow_objects": 46.0, "shadow_triangles": 151180.0, "shadow_draws": 46.0, "gpu_ms": 2062.2, "scale": 0.85, "shadow_m": 23.0, "shadow_map": 2048, "sim_shadow_end": 900.0 }
+WORLDTEST: shot termico_nivel7.jpg  draws 598  objects 22641  primitives 1518208
+WORLDTEST: info thermal cost level 8: { "cam_objects": 291.0, "cam_triangles": 912086.0, "cam_draws": 291.0, "shadow_objects": 46.0, "shadow_triangles": 151180.0, "shadow_draws": 46.0, "gpu_ms": 2022.8, "scale": 0.85, "shadow_m": 23.0, "shadow_map": 1024, "sim_shadow_end": 900.0 }
+WORLDTEST: shot termico_nivel8.jpg  draws 586  objects 22587  primitives 1517890
+WORLDTEST: OK   thermal cost: level 8 draws no more than level 0 (shadow triangles 153756 -> 151180, 3D 1.00 -> 0.85)  []
+WORLDTEST: PASS (1 checks, 0 failed)
+WORLDTEST: info sectors still computing at the end (waited for): 0

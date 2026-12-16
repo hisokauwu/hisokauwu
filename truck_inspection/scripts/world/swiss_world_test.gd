@@ -6196,3 +6196,213 @@ func _ground_report(land: Vector3) -> String:
 	if nd and is_instance_valid(nd):
 		bodies = nd.find_children("*", "StaticBody3D", true, false).size()
 	return "sector %s in tiles %s computed %s ready %s node %s in tree %s visible %s bodies %d; jobs_for %s (%d left), trash %d; ray %s at %s; truck %s paused %s" % [s, not t.is_empty(), t.get("computed"), t.get("ready"), nd != null, nd != null and is_instance_valid(nd) and nd.is_inside_tree(), nd != null and is_instance_valid(nd) and (nd as Node3D).visible, bodies, reg._jobs_for, reg._jobs.size(), reg._trash.size(), hit.get("collider"), hit.get("position"), truck.global_position, get_tree().paused]
+
+
+## (thermal round, 15 Dec 2026) The thermal protection (ThermalGovernor), with simulated Android
+## readings and simulated time (--mtonly=thermal_check; headless). It must: do nothing on a
+## computer (no readings); go up one step at a time, far things first (simulated shadows, then the
+## far part of the sun shadow, then the far pictures, the 3D resolution, the shadow map last); move the shadow
+## a little at a time; never touch the near trees, the tree density or distance, or the physics
+## (60 Hz); lower the FPS limit only at SEVERE with every step taken; give everything back slowly
+## once cool; do nothing when switched off. Also the FPS limits on whole screen refreshes.
+func thermal_check() -> void:
+	var gov := ThermalGovernor.node
+	check("thermal: the protection runs in the world", gov != null)
+	if gov == null:
+		return
+	var keep := GraphicsSettings.values.duplicate()
+	GraphicsSettings.persist = false
+	# FPS limits on whole refreshes (a 90 Hz screen: 60 FPS would alternate 1 and 2 refreshes)
+	var al := [[60, 90.0, 45], [45, 90.0, 45], [30, 90.0, 30], [60, 60.0, 60], [60, 120.0, 60], [45, 120.0, 40], [30, 120.0, 30], [60, 0.0, 60]]
+	var al_bad := []
+	for a in al:
+		if GraphicsSettings.aligned_fps(a[0], a[1]) != a[2]:
+			al_bad.append("%d@%.0f -> %d" % [a[0], a[1], GraphicsSettings.aligned_fps(a[0], a[1])])
+	check("thermal: the FPS limit is a whole number of screen refreshes (90 Hz: 60 -> 45, 45, 30; 60/120 Hz: 60; 120 Hz: 45 -> 40)", al_bad.is_empty(), str(al_bad))
+	var full := float(GraphicsSettings.shadow()[0])
+	check("thermal: on a computer (no Android readings) nothing changes (level 0, shadow %.0f m, simulated shadows 2000 m, 3D scale as chosen)" % full,
+		gov.level == 0 and is_equal_approx(GraphicsSettings.shadow_distance(), full) and is_equal_approx(VegLibrary.thermal_sim_end, 2000.0)
+		and is_equal_approx(GraphicsSettings.effective_scale(), GraphicsSettings.chosen_scale()),
+		"level %d, shadow %.1f, sim %.0f, scale %.2f" % [gov.level, GraphicsSettings.shadow_distance(), VegLibrary.thermal_sim_end, GraphicsSettings.effective_scale()])
+	gov.set_process(false)
+	GraphicsSettings.pause_fps_cap = 0
+	GraphicsSettings.set_value("fps", "60")
+	GraphicsSettings.set_value("thermal", "on")
+	gov.enabled = true
+	# what must never change: the near trees and their counts, the density and distance, the physics
+	var snap := func() -> Array:
+		var n := 0
+		var vis := 0
+		for mmi: MultiMeshInstance3D in reg.find_children("*", "MultiMeshInstance3D", true, false):
+			if mmi.multimesh:
+				n += mmi.multimesh.instance_count
+				vis += mmi.multimesh.visible_instance_count if mmi.multimesh.visible_instance_count >= 0 else mmi.multimesh.instance_count
+		return [n, vis, VegLibrary.band_mul, VegLibrary.density_near, VegLibrary.density_far, VegLibrary.SIM_SHADOW_NEAR, Engine.physics_ticks_per_second]
+	var before: Array = snap.call()
+	var sun := _sun()
+	var split0 := sun.directional_shadow_split_1 * sun.directional_shadow_max_distance if sun else 0.0
+	# heat: Android says SEVERE, headroom 1.0
+	gov.simulate(3, 1.0)
+	gov._read_sensors()
+	var t := 0.0
+	var levels := []
+	var change_t := []
+	var max_sh_step := 0.0
+	var order_bad := []
+	var sh_prev := GraphicsSettings.shadow_distance()
+	var lvl_prev := 0
+	while t < 260.0 and gov.level < ThermalGovernor.MAX_LEVEL:
+		gov._decide(1.0)
+		gov._move(1.0)
+		t += 1.0
+		var sh := GraphicsSettings.shadow_distance()
+		max_sh_step = maxf(max_sh_step, absf(sh - sh_prev))
+		sh_prev = sh
+		if gov.level != lvl_prev:
+			levels.append(gov.level)
+			change_t.append(t)
+			lvl_prev = gov.level
+		# far first: the resolution only from level 5, the shadow only from level 2
+		if gov.level < 5 and not is_equal_approx(GraphicsSettings.effective_scale(), GraphicsSettings.chosen_scale()):
+			order_bad.append("scale at level %d" % gov.level)
+		if gov.level < 2 and sh < full - 0.01:
+			order_bad.append("shadow at level %d" % gov.level)
+		if gov.level < 8 and GraphicsSettings.shadow_map_size() != int(GraphicsSettings.shadow()[2]):
+			order_bad.append("map at level %d" % gov.level)
+	var one_step := levels == [1, 2, 3, 4, 5, 6, 7, 8]
+	var min_gap := INF
+	for i in range(1, change_t.size()):
+		min_gap = minf(min_gap, change_t[i] - change_t[i - 1])
+	check("thermal: SEVERE -> up one step at a time (1 … 8), at least 7.5 s apart", one_step and min_gap >= 7.5, "levels %s at %s s" % [levels, change_t])
+	check("thermal: far things first (the sun shadow from step 2, the 3D resolution from step 5, the shadow map at step 8)", order_bad.is_empty(), str(order_bad.slice(0, 3)))
+	check("thermal: the sun shadow moves at most 1 m per second (no jump)", max_sh_step <= 1.01, "largest step %.2f m" % max_sh_step)
+	var after: Array = snap.call()
+	var split1 := sun.directional_shadow_split_1 * sun.directional_shadow_max_distance if sun else 0.0
+	check("thermal: at the last step: 3D 85 %% of the chosen scale, shadow map 1024, the sun shadow 65 %% (%.0f -> %.1f m), its near split where it was (%.1f m), simulated tree shadows to 900 m" % [full, full * 0.65, split0],
+		is_equal_approx(GraphicsSettings.effective_scale(), snappedf(GraphicsSettings.chosen_scale() * 0.85, 0.01)) and GraphicsSettings.shadow_map_size() == 1024
+		and absf(GraphicsSettings.shadow_distance() - full * 0.65) <= 0.51 and absf(split1 - split0) < 0.05
+		and is_equal_approx(VegLibrary.thermal_sim_end, 900.0),
+		"scale %.2f, map %d, shadow %.1f, split %.2f -> %.2f m, sim %.0f" % [GraphicsSettings.effective_scale(), GraphicsSettings.shadow_map_size(), GraphicsSettings.shadow_distance(), split0, split1, VegLibrary.thermal_sim_end])
+	check("thermal: no tree removed, the near trees, the density and distance and the physics untouched (%d trees, 60 Hz)" % int(before[0]),
+		before == after, "%s -> %s" % [before, after])
+	var reach_ok := is_equal_approx(VegLibrary.shadow_reach, GraphicsSettings.shadow_distance() + 10.0)
+	check("thermal: the plants' shadow reach follows the sun shadow (+10 m)", reach_ok, "%.1f vs %.1f" % [VegLibrary.shadow_reach, GraphicsSettings.shadow_distance()])
+	# the FPS limit, last: 30 s at SEVERE with every step taken -> 45, again -> 30
+	var caps := []
+	for i in 70:
+		gov._decide(1.0)
+		if caps.is_empty() or caps[-1] != GraphicsSettings.target_fps():
+			caps.append(GraphicsSettings.target_fps())
+	check("thermal: chosen 60 FPS, SEVERE with every step taken: the limit goes 60 -> 45 -> 30, 30 s apart", caps == [60, 45, 30], str(caps))
+	# cool: nothing for 60 s, then one step back every 45 s
+	gov.simulate(0, 0.5)
+	gov._read_sensors()
+	var hold_ok := true
+	t = 0.0
+	change_t.clear()
+	lvl_prev = gov.level
+	while t < 600.0 and gov.level > 0:
+		gov._decide(1.0)
+		gov._move(1.0)
+		t += 1.0
+		if t < 59.0 and gov.level != 8:
+			hold_ok = false
+		if gov.level != lvl_prev:
+			change_t.append(t)
+			lvl_prev = gov.level
+	min_gap = INF
+	for i in range(1, change_t.size()):
+		min_gap = minf(min_gap, change_t[i] - change_t[i - 1])
+	for i in 300:
+		gov._decide(1.0)
+		gov._move(1.0)
+	check("thermal: cool again: nothing for 60 s, then one step back every 45 s or more, all given back (shadow %.0f m, simulated shadows 2000 m, scale, FPS 60)" % full,
+		hold_ok and gov.level == 0 and min_gap >= 45.0 and change_t.size() == 8 and is_equal_approx(GraphicsSettings.shadow_distance(), full)
+		and is_equal_approx(VegLibrary.thermal_sim_end, 2000.0) and is_equal_approx(GraphicsSettings.effective_scale(), GraphicsSettings.chosen_scale())
+		and GraphicsSettings.target_fps() == 60 and GraphicsSettings.shadow_map_size() == int(GraphicsSettings.shadow()[2]),
+		"first back at %s s, gaps >= %.0f s, level %d, shadow %.1f, sim %.0f, fps %d" % [change_t.slice(0, 1), min_gap, gov.level, GraphicsSettings.shadow_distance(), VegLibrary.thermal_sim_end, GraphicsSettings.target_fps()])
+	# switched off: SEVERE changes nothing
+	GraphicsSettings.set_value("thermal", "off")
+	gov.enabled = false
+	gov.simulate(3, 1.0)
+	gov._read_sensors()
+	for i in 120:
+		gov._decide(1.0)
+	check("thermal: THERMAL PROTECTION OFF: SEVERE changes nothing", gov.level == 0 and GraphicsSettings.thermal_fps_cap == 0, "level %d" % gov.level)
+	# put back
+	gov.simulated = false
+	gov.status = -1
+	gov.headroom = NAN
+	gov.battery_c = NAN
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
+	gov.enabled = GraphicsSettings.get_value("thermal") == "on"
+	gov.set_process(true)
+	info("thermal: %s" % gov.describe())
+
+
+## (thermal round) What each step of the thermal protection takes off the drawing (--mtonly=
+## thermal_cost, in a window: xvfb-run): the dense-forest road of the phone test, chase camera,
+## 11:00, the protection put at levels 0, 2, 4, 6, 7 and 8 by hand; per pass (camera and sun shadow)
+## objects, triangles and draw calls, the 3D size, and pictures (THERMAL_DIR) to compare the look.
+var thermal_cost_out := {}
+
+
+func thermal_cost() -> void:
+	var dir := OS.get_environment("THERMAL_DIR")
+	var gov := ThermalGovernor.node
+	if gov == null:
+		check("thermal cost: the protection runs", false)
+		return
+	gov.set_process(false)
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var p := PhoneBenchmark.FOREST_POINT
+	var xf := _road_xf_near(Vector2(p.x, p.z))
+	place(xf)
+	reg.stream_now(xf.origin, 2000.0)
+	main.camera.current = true
+	await _seconds(3.0)
+	var vp := get_viewport()
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	for lvl in [0, 2, 4, 6, 7, 8]:
+		gov.level = lvl
+		GraphicsSettings.thermal_res_mul = float(ThermalGovernor.level_values(lvl)["res"])
+		GraphicsSettings.thermal_shadow_map = int(ThermalGovernor.level_values(lvl)["map"])
+		RenderingServer.directional_shadow_atlas_set_size(GraphicsSettings.shadow_map_size(), true)
+		GraphicsSettings.apply_viewport()
+		for i in 5:
+			gov._move(100.0)
+		await _seconds(1.5)
+		var sums := {}
+		var frames := 20
+		for fr in frames:
+			await get_tree().process_frame
+			for t in [["cam", Viewport.RENDER_INFO_TYPE_VISIBLE], ["shadow", Viewport.RENDER_INFO_TYPE_SHADOW]]:
+				for m in [["objects", Viewport.RENDER_INFO_OBJECTS_IN_FRAME], ["triangles", Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME], ["draws", Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME]]:
+					var key: String = t[0] + "_" + m[0]
+					sums[key] = float(sums.get(key, 0.0)) + vp.get_render_info(t[1], m[1])
+			sums["gpu_ms"] = float(sums.get("gpu_ms", 0.0)) + RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+		var res := {}
+		for k in sums:
+			res[k] = snappedf(float(sums[k]) / frames, 0.1)
+		res["scale"] = GraphicsSettings.effective_scale()
+		res["shadow_m"] = GraphicsSettings.shadow_distance()
+		res["shadow_map"] = GraphicsSettings.shadow_map_size()
+		res["sim_shadow_end"] = VegLibrary.thermal_sim_end
+		thermal_cost_out[lvl] = res
+		info("thermal cost level %d: %s" % [lvl, res])
+		if dir != "":
+			await shot(dir, "termico_nivel%d.jpg" % lvl)
+	var a: Dictionary = thermal_cost_out[0]
+	var b: Dictionary = thermal_cost_out[8]
+	check("thermal cost: level 8 draws no more than level 0 (shadow triangles %.0f -> %.0f, 3D %.2f -> %.2f)" % [a["shadow_triangles"], b["shadow_triangles"], a["scale"], b["scale"]],
+		b["shadow_triangles"] <= a["shadow_triangles"] and b["scale"] < a["scale"])
+	gov.level = 0
+	GraphicsSettings.thermal_res_mul = 1.0
+	GraphicsSettings.thermal_shadow_map = 0
+	RenderingServer.directional_shadow_atlas_set_size(GraphicsSettings.shadow_map_size(), true)
+	GraphicsSettings.apply_viewport()
+	for i in 5:
+		gov._move(100.0)
+	gov.set_process(true)

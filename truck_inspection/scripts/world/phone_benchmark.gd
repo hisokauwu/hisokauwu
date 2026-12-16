@@ -42,6 +42,7 @@ const TEXTS := {
 	SHARE: "COMPARTIR INFORME COMPLETO",
 	"BACK": "VOLVER",
 	BODY: "No toques la pantalla. Al final: COPIAR o COMPARTIR.",
+	"THERMAL TEST 4×15 MIN (≈62 MIN)": "PRUEBA TÉRMICA 4×15 MIN (≈62 MIN)",
 }
 
 var wd: Node ## WorldDrive
@@ -119,6 +120,8 @@ func start(n_rounds: int) -> void:
 	running = true
 	cancelled = false
 	rounds = n_rounds
+	if ThermalGovernor.node: # (thermal round) the A/B tests measure one change at a time
+		ThermalGovernor.node.hold = true
 	_spikes.clear()
 	_spike_count = 0
 	_spike_prev = 0
@@ -157,6 +160,8 @@ func start(n_rounds: int) -> void:
 	if _layer:
 		_layer.queue_free()
 		_layer = null
+	if ThermalGovernor.node:
+		ThermalGovernor.node.hold = false
 	running = false
 	finished.emit(text)
 
@@ -438,6 +443,227 @@ func _veg_counts() -> String:
 	return ", ".join(parts)
 
 
+# ------------------------------------------------------------------ thermal test (4 × 15 min)
+
+## (thermal round, 15 Dec 2026; the owner: "run four consecutive 15-minute tests: open road, dense
+## forest, mixed environments, night driving"). The truck is carried along a road at 90 km/h the
+## whole time (no physics change, it turns round at a road's end); the clock stands still (11:00,
+## night 22:00 with the headlights on); the player's graphics settings and THERMAL PROTECTION as
+## they are: run it once with the protection OFF (before) and once ON (after), from a cool phone.
+## Every minute one line: FPS, 1 % low, frame times, game / render CPU, GPU, the thermal readings,
+## memory and what the thermal protection draws; at the end of each round its summary; a picture
+## halfway through each round (next to the TXT, not on a computer without a screen).
+## `-- --soak[=minutes]` runs it from the command line (`--soak=1`: one minute per round).
+const SOAK_MIN := 15.0
+const SOAK_ITEM := "THERMAL TEST 4×15 MIN (≈62 MIN)"
+const SOAK_ROUNDS := [
+	["open", "Carretera abierta (salida)", 11.0],
+	["forest", "Bosque denso (vista_montes)", 11.0],
+	["mixed", "Entornos mixtos (la carretera más larga: pueblos, campo, bosque, montaña)", 11.0],
+	["night", "Conducción nocturna (salida, 22:00, luces encendidas)", 22.0],
+]
+var soak_min := SOAK_MIN
+var soak_rows := [] ## per round: [name, summary Dictionary] (the tests read it)
+var soak_shots := PackedStringArray()
+
+
+func start_soak(minutes := SOAK_MIN) -> void:
+	if running:
+		return
+	running = true
+	cancelled = false
+	soak_min = minutes
+	soak_rows.clear()
+	soak_shots.clear()
+	_spikes.clear()
+	_spike_count = 0
+	_spike_prev = 0
+	var tm0 := time_mul
+	time_mul = 1.0
+	_vp = get_viewport()
+	_rid = _vp.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(_rid, true)
+	_make_overlay()
+	var tod: Node = wd.get("tod")
+	var hour0: float = tod.get("hour")
+	var speed0: int = tod.get("speed_index")
+	tod.set("speed_index", 2) # the clock stands still (TimeOfDay.SPEEDS: paused)
+	var lights: Variant = wd.get("driving").get("lights")
+	var lights0: bool = lights.get("headlights") if lights != null else false
+	var gov := ThermalGovernor.node
+	var out := PackedStringArray()
+	out.append("PRUEBA TÉRMICA 4 × %s MIN — %s" % [_num(soak_min), Time.get_datetime_string_from_system(false, true)])
+	out.append_array(_device_info())
+	out.append("Protección térmica: %s" % (gov.describe() if gov else "no disponible"))
+	out.append("Minuto desde que abriste el juego: %.1f" % (Time.get_ticks_msec() / 60000.0))
+	var first_ms := Time.get_ticks_msec()
+	for r in SOAK_ROUNDS:
+		if cancelled:
+			break
+		out.append_array(await _soak_round(r[0], r[1], r[2], first_ms))
+	out.append("")
+	out.append("=== Resumen de las 4 pruebas ===")
+	for row: Array in soak_rows:
+		var d: Dictionary = row[1]
+		out.append("%s: %s · térmico al empezar %s / al acabar %s · nivel de protección máximo %d" % [row[0], d["line"], d["t0"], d["t1"], int(d["max_level"])])
+	out.append_array(_spike_lines())
+	if cancelled:
+		out.append("")
+		out.append("(prueba cancelada)")
+	tod.set("speed_index", speed0)
+	tod.set("hour", hour0)
+	tod.call("apply")
+	if lights != null:
+		lights.call("set_headlights", lights0)
+	_park()
+	RenderingServer.viewport_set_measure_render_time(_rid, false)
+	time_mul = tm0
+	text = "\n".join(out)
+	last_text = text
+	_save(text)
+	if _layer:
+		_layer.queue_free()
+		_layer = null
+	running = false
+	finished.emit(text)
+
+
+func _num(v: float) -> String:
+	return str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v
+
+
+func _soak_round(kind: String, name_es: String, hour: float, first_ms: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	out.append("")
+	out.append("=== %s ===" % name_es)
+	_status_text("%s: cargando…" % name_es)
+	var tod: Node = wd.get("tod")
+	tod.set("hour", hour)
+	tod.call("apply")
+	var lights: Variant = wd.get("driving").get("lights")
+	if lights != null:
+		lights.call("set_headlights", kind == "night")
+	var ok := false
+	if kind == "mixed":
+		ok = _longest_road()
+	else:
+		var target: Vector3 = FOREST_POINT if kind == "forest" else (wd.get("mregion").get("spawn_xf") as Transform3D).origin
+		ok = _road_at(target)
+	if not ok:
+		out.append("no se encontró la carretera")
+		return out
+	var road: RoadPath = _carry["road"]
+	_carry["bounce"] = true
+	_carry["dir"] = 1 if float(_carry["s"]) < road.length * 0.5 else -1
+	_carry["lane"] = road.profile.drive_lane(int(_carry["dir"]))
+	out.append("carretera %s, %.1f km; empieza a %.1f km de su inicio" % [road.id + (" (%s)" % road.display_name if road.display_name != "" else ""), road.length / 1000.0, float(_carry["s"]) / 1000.0])
+	await wd.call("load_around", _xf().origin, "Loading")
+	_carry["speed"] = 0.0
+	await _wait(2.5)
+	out.append("al empezar — %s" % _soak_temps())
+	var t0 := _soak_temps(true)
+	_carry["speed"] = DRIVE_SPEED
+	var total := soak_min * 60.0
+	var n := maxi(1, ceili(total / 60.0 - 0.001))
+	var every := total / n
+	var all := _new_samples()
+	var max_level := 0
+	var gov := ThermalGovernor.node
+	for m in n:
+		if cancelled:
+			break
+		_status_text("%s: minuto %d de %d…" % [name_es, m + 1, n])
+		_samples = _new_samples()
+		_t_prev = Time.get_ticks_usec()
+		_rec = true
+		await _wait(every * 0.5)
+		if m == n / 2:
+			_soak_shot(kind)
+		await _wait(every * 0.5)
+		_rec = false
+		for k in all:
+			(all[k] as Array).append_array(_samples[k])
+		if gov:
+			max_level = maxi(max_level, gov.level)
+		out.append("min %2d (%.1f desde el inicio de la prueba): %s · %s · mem %.0f MB, vídeo %.0f MB · %s" % [
+			m + 1, (Time.get_ticks_msec() - first_ms) / 60000.0, _summary(_samples), _soak_temps(),
+			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0,
+			_gov_short()])
+	_carry["speed"] = 0.0
+	var line := _summary(all)
+	out.append("RESUMEN %s: %s · vueltas en los extremos de la carretera %d" % [name_es, line, int(_carry.get("turns", 0))])
+	out.append("al acabar — %s" % _soak_temps())
+	soak_rows.append([name_es, {"line": line, "t0": t0, "t1": _soak_temps(true), "max_level": max_level,
+		"frames": (all["frame"] as Array).size(), "gpu": _avg(all["gpu"]), "game": _avg(all["game"]), "rcpu": _avg(all["rcpu"])}])
+	return out
+
+
+## The longest road of the region (it crosses villages, fields, forest and mountains), from its start.
+func _longest_road() -> bool:
+	var best: RoadPath = null
+	for r: RoadPath in wd.get("mregion").get("roads"):
+		if r.rows() >= 2 and (best == null or r.length > best.length):
+			best = r
+	if best == null:
+		return false
+	_carry = {"road": best, "s": 20.0, "dir": 1, "lane": best.profile.drive_lane(1), "speed": 0.0}
+	return true
+
+
+## The thermal readings (Android: status, headroom, battery; the readable zones), short.
+func _soak_temps(short := false) -> String:
+	var gov := ThermalGovernor.node
+	if short:
+		return gov.reading_text() if gov else "no disponible"
+	var bat := ThermalGovernor.read_battery_c() if gov == null else gov.battery_c
+	return "térmico: %s%s" % [gov.reading_text() if gov else "batería %s" % ("%.1f °C" % bat if not is_nan(bat) else "no disponible"), _zones_text()]
+
+
+func _zones_text() -> String:
+	var zones := []
+	for i in 64:
+		var base := "/sys/class/thermal/thermal_zone%d" % i
+		if not FileAccess.file_exists(base + "/temp"):
+			if i > 8:
+				break
+			continue
+		var t := _read_num(base + "/temp")
+		if t <= -1000.0:
+			continue
+		zones.append([t / 1000.0 if t > 1000.0 else t, FileAccess.get_file_as_string(base + "/type").strip_edges()])
+	if zones.is_empty():
+		return ""
+	zones.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var zs := []
+	for z in zones.slice(0, 3):
+		zs.append("%s %.1f °C" % [z[1], z[0]])
+	return ", zonas legibles: " + ", ".join(zs)
+
+
+func _gov_short() -> String:
+	var gov := ThermalGovernor.node
+	if gov == null:
+		return "protección: no disponible"
+	return "protección %s nivel %d · 3D %d %% · sombra %.1f m · FPS límite %d" % ["ON" if gov.enabled else "OFF", gov.level,
+		roundi(GraphicsSettings.effective_scale() * 100.0), GraphicsSettings.shadow_distance(), GraphicsSettings.target_fps()]
+
+
+func _soak_shot(kind: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var img := _vp.get_texture().get_image()
+	if img == null or img.is_empty():
+		return
+	var dir := OS.get_system_dir(OS.SYSTEM_DIR_PICTURES).path_join("TruckDrive")
+	if dir == "TruckDrive" or DirAccess.make_dir_recursive_absolute(dir) != OK:
+		dir = "user://benchmark"
+		DirAccess.make_dir_recursive_absolute(dir)
+	var path := dir.path_join("termico_%s_%s.jpg" % [kind, Time.get_datetime_string_from_system().replace(":", "-")])
+	if img.save_jpg(path, 0.85) == OK:
+		soak_shots.append(ProjectSettings.globalize_path(path))
+
+
 # ------------------------------------------------------------------ per frame
 
 func _frame_end() -> void:
@@ -511,6 +737,11 @@ func _physics_process(delta: float) -> void:
 	var road: RoadPath = _carry["road"]
 	var sp: float = _carry.get("speed", 0.0)
 	_carry["s"] = clampf(float(_carry["s"]) + int(_carry["dir"]) * sp * delta, 15.0, road.length - 15.0)
+	# (thermal test) at the end of the road the truck turns round and drives back
+	if _carry.get("bounce", false) and sp > 0.0 and (float(_carry["s"]) <= 15.0 or float(_carry["s"]) >= road.length - 15.0):
+		_carry["dir"] = -int(_carry["dir"])
+		_carry["lane"] = road.profile.drive_lane(int(_carry["dir"]))
+		_carry["turns"] = int(_carry.get("turns", 0)) + 1
 	var tr := wd.call("truck") as TruckVehicle
 	tr.place(_xf(), sp)
 	tr.handbrake = sp == 0.0

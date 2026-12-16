@@ -17,6 +17,9 @@
 ##   FPS limit                 -> Engine.max_fps
 ##   automatic resolution      -> AutoResolution lowers / restores the 3D scale (never above
 ##                                the chosen 3D render scale; off = the chosen scale exactly)
+##   thermal protection        -> ThermalGovernor (thermal round, 15 Dec 2026): on Android, lowers
+##                                the far shadows, the far trees' detail and the 3D scale step by
+##                                step while the phone heats up, and gives them back slowly
 ##   image (9 Dec 2026)        -> PostProcess through world_hook: tonemapper (AgX / ACES), colour
 ##                                grading, colour LUT, bloom (glow), vignette; three looks
 ##                                (original / realistic / cinematic) set them together
@@ -28,7 +31,7 @@ extends RefCounted
 
 const SECTION := "graphics"
 const KEYS := ["tree_density", "tree_distance", "aniso", "shadows", "textures", "scale", "aa", "fps", "auto_res",
-	"tonemap", "grading", "lut", "bloom", "vignette", "weather"]
+	"tonemap", "grading", "lut", "bloom", "vignette", "weather", "thermal"]
 ## the image filters' own menu (driving_main.open_image_menu)
 const IMAGE_KEYS := ["tonemap", "grading", "lut", "bloom", "vignette"]
 const CHOICES := {
@@ -48,6 +51,8 @@ const CHOICES := {
 	"vignette": ["off", "low", "medium", "high"],
 	# (13 Dec 2026) the weather: the distance fog, the light and the sky (TimeOfDay.WEATHER)
 	"weather": ["day_fog", "clear", "cloudy", "rain", "fog"],
+	# (thermal round, 15 Dec 2026) ThermalGovernor
+	"thermal": ["on", "off"],
 }
 ## (15 Dec 2026) Raised when the default weather changes: a weather saved under an older one is
 ## replaced by the new default once (load_saved).
@@ -58,7 +63,7 @@ const LABELS := {
 	"shadows": "SHADOWS: %s", "textures": "TEXTURES: %s", "scale": "3D RESOLUTION: %s",
 	"aa": "ANTI-ALIASING: %s", "fps": "FPS LIMIT: %s", "auto_res": "AUTO RESOLUTION: %s",
 	"tonemap": "TONEMAPPING: %s", "grading": "COLOR GRADING: %s", "lut": "LUT: %s", "bloom": "BLOOM: %s",
-	"vignette": "VIGNETTE: %s", "weather": "WEATHER: %s",
+	"vignette": "VIGNETTE: %s", "weather": "WEATHER: %s", "thermal": "THERMAL PROTECTION: %s",
 }
 const VALUE_NAMES := {
 	"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "short": "SHORT", "long": "LONG", "off": "OFF", "on": "ON",
@@ -128,12 +133,25 @@ static var world_hook := Callable() ## WorldDrive: tree density / distance, the 
 static var auto_scale := 1.0 ## AutoResolution's current factor (1 = the chosen scale)
 static var changed_keys := [] ## the keys changed by the last set_value / preset (the hooks read it)
 static var fixed_fps := false ## --fixed-fps (the tests): Engine.max_fps is left alone
+## (thermal round, 15 Dec 2026) ThermalGovernor's part: a factor on the chosen 3D scale, a cap on
+## the sun's shadow distance, and frame-rate caps (0 = none): thermal (the phone is hot),
+## sustain (the chosen limit was not reached for a long while), pause (menus: 30 at most).
+## refresh_hz: the screen's refresh rate on Android (0 = unknown / not Android): the cap is then
+## put on a whole number of refreshes (see target_fps).
+static var thermal_res_mul := 1.0
+static var thermal_shadow_dist := INF
+static var thermal_fps_cap := 0
+static var sustain_fps_cap := 0
+static var pause_fps_cap := 0
+static var refresh_hz := 0.0
+const THERMAL_MIN_SCALE := 0.5
 
 
 static func defaults() -> Dictionary:
 	var d := (PRESETS["balanced"] if OS.has_feature("mobile") else PRESETS["quality"]).duplicate()
 	d["fps"] = "30"
 	d["auto_res"] = "off"
+	d["thermal"] = "on" # (thermal round) on by default: it does nothing until the phone heats up
 	d["weather"] = "day_fog" # (15 Dec 2026) the default: DÍA CON NIEBLA
 	d.merge(FIXED, true)
 	d.merge(LOOKS["realistic"])
@@ -284,16 +302,49 @@ static func chosen_scale() -> float:
 	return float(get_value("scale")) / 100.0
 
 
-## The 3D scale drawn now: the chosen one, or lower while the automatic resolution needs it.
+## The 3D scale drawn now: the chosen one, or lower while the automatic resolution needs it, or
+## while the thermal protection lowers it (never below THERMAL_MIN_SCALE for that).
 static func effective_scale() -> float:
 	var s := chosen_scale()
 	if get_value("auto_res") == "on":
 		s = minf(s, auto_scale)
+	if thermal_res_mul < 1.0:
+		s = minf(s, maxf(snappedf(chosen_scale() * thermal_res_mul, 0.01), minf(chosen_scale(), THERMAL_MIN_SCALE)))
 	return s
 
 
-static func target_fps() -> int:
+## The FPS limit the player chose (the menu's value).
+static func chosen_fps() -> int:
 	return int(get_value("fps"))
+
+
+## The FPS limit used now: the chosen one, lowered by the thermal protection, by a limit that was
+## not held, or in a menu; on Android put on a whole number of screen refreshes.
+## (thermal round) Godot 4.5.1 gives Engine.max_fps to two limiters at once: a CPU sleep in the main
+## loop and Swappy's presentation interval, max(refresh period, 1 / limit), shown for a whole
+## number of refreshes. 60 on a 90 Hz screen is 1.5 refreshes: Swappy shows each frame 2
+## refreshes (45 FPS) while the sleep aims at 60; both now aim at the same 45.
+static func target_fps() -> int:
+	var f := chosen_fps()
+	for c in [thermal_fps_cap, sustain_fps_cap, pause_fps_cap]:
+		if c > 0:
+			f = mini(f, c)
+	return aligned_fps(f, refresh_hz)
+
+
+## The highest rate at or below `fps` that is a whole number of refreshes of a `hz` screen
+## (hz <= 0: unknown, `fps` itself). 60 at 90 Hz -> 45, 30 at 90 Hz -> 30, 60 at 120 Hz -> 60.
+static func aligned_fps(fps: int, hz: float) -> int:
+	if hz <= 1.0 or fps <= 0:
+		return fps
+	var n := maxi(1, ceili(hz / float(fps) - 0.02))
+	return maxi(1, roundi(hz / float(n)))
+
+
+## The sun's shadow distance now: the shadow setting's, or less while the thermal protection
+## shortens its far part.
+static func shadow_distance() -> float:
+	return minf(float(shadow()[0]), thermal_shadow_dist)
 
 
 static func density() -> Array:
@@ -313,6 +364,14 @@ static func shadow() -> Array:
 	return SHADOW.get(get_value("shadows"), SHADOW["low"])
 
 
+## (thermal round) The sun's shadow map size: the chosen one, or the thermal protection's smaller
+## one at its last step (ThermalGovernor; 0 = none).
+static var thermal_shadow_map := 0
+static func shadow_map_size() -> int:
+	var m := int(shadow()[2])
+	return mini(m, thermal_shadow_map) if thermal_shadow_map > 0 else m
+
+
 ## (round 22) The phone test's / the shadow audit's A/B of the sun's shadow map; returns how to put
 ## it back. shadow_hard: the hard filter; shadow_4096: the map and split before round 22.
 static func shadow_condition(c: String, sun: DirectionalLight3D) -> Callable:
@@ -326,7 +385,7 @@ static func shadow_condition(c: String, sun: DirectionalLight3D) -> Callable:
 			sun.directional_shadow_split_1 = float(SHADOW_OLD_LOW[1])
 	return func() -> void:
 		RenderingServer.directional_soft_shadow_filter_set_quality(int(sh[3]) as RenderingServer.ShadowQuality)
-		RenderingServer.directional_shadow_atlas_set_size(int(sh[2]), true)
+		RenderingServer.directional_shadow_atlas_set_size(shadow_map_size(), true)
 		if sun and is_instance_valid(sun):
 			sun.directional_shadow_split_1 = split
 
@@ -338,7 +397,7 @@ static func apply() -> void:
 	if not fixed_fps:
 		Engine.max_fps = target_fps()
 	var sh := shadow()
-	RenderingServer.directional_shadow_atlas_set_size(int(sh[2]), true)
+	RenderingServer.directional_shadow_atlas_set_size(shadow_map_size(), true)
 	RenderingServer.directional_soft_shadow_filter_set_quality(int(sh[3]) as RenderingServer.ShadowQuality)
 	if world_hook.is_valid():
 		world_hook.call()

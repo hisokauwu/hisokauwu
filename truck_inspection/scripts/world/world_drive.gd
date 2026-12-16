@@ -26,6 +26,7 @@ var recovery: TruckRecovery
 var minimap: WorldMinimap
 var full_map: WorldFullMap
 var bench: PhoneBenchmark
+var thermal: ThermalGovernor
 var dust: WheelDust
 var build_ms := 0.0
 var playable_ms := 0.0 ## program start -> the loading screen closes (the truck can drive)
@@ -109,6 +110,13 @@ func _ready() -> void:
 	_brighter_headlights()
 	_world_shadows(driving.get_node("Sun") as DirectionalLight3D)
 	_phone_render_scale()
+	# (thermal round) the thermal protection (ThermalGovernor): reads Android's thermal state and
+	# lowers the far work of the GPU step by step while the phone is hot
+	ThermalGovernor.register_texts()
+	thermal = ThermalGovernor.new()
+	thermal.name = "ThermalGovernor"
+	thermal.wd = self
+	add_child(thermal)
 	_realistic_grade(driving.get_node("WorldEnvironment") as WorldEnvironment)
 	tod = TimeOfDay.new()
 	tod.name = "TimeOfDay"
@@ -211,6 +219,12 @@ func _ready() -> void:
 					bench.time_mul = float(b.substr(13))
 			await get_tree().create_timer(1.0).timeout
 			await bench.start(4 if a == "--benchmark=warm" else 1)
+			if "--benchmark-quit" in args:
+				get_tree().quit()
+		elif a.begins_with("--soak"):
+			# -- --soak[=minutes per round] [--benchmark-quit]: the thermal test (4 rounds)
+			await get_tree().create_timer(1.0).timeout
+			await bench.start_soak(float(a.substr(7)) if a.begins_with("--soak=") else PhoneBenchmark.SOAK_MIN)
 			if "--benchmark-quit" in args:
 				get_tree().quit()
 
@@ -348,13 +362,22 @@ var shadow_cull: ShadowViewCull
 ## the truck (VegLibrary.shadow_reach); "off": no sun shadow (TimeOfDay keeps it off).
 func _apply_shadow_distance() -> void:
 	var sh := GraphicsSettings.shadow()
-	_sun.directional_shadow_max_distance = float(sh[0])
-	_sun.directional_shadow_split_1 = float(sh[1])
+	# (thermal round) the thermal protection may shorten the far part of the shadow
+	_sun.directional_shadow_max_distance = GraphicsSettings.shadow_distance()
+	# (the split as a share of the distance: a shorter shadow keeps its near split where it was,
+	# 10.5 m on "low", so only the far part loses reach)
+	_sun.directional_shadow_split_1 = minf(float(sh[1]) * float(sh[0]) / maxf(_sun.directional_shadow_max_distance, 1.0), 0.6)
 	if GraphicsSettings.shadows_on():
 		VegLibrary.set_shadow_reach(_sun.directional_shadow_max_distance + 10.0)
 	else:
 		VegLibrary.set_shadow_reach(0.0)
 		_sun.shadow_enabled = false
+
+
+## (thermal round) ThermalGovernor: its sun shadow distance changed (a little at a time).
+func apply_thermal_shadow() -> void:
+	if _sun and GraphicsSettings.shadows_on():
+		_apply_shadow_distance()
 
 
 ## Graphics settings that belong to the world (GraphicsSettings.world_hook): the shadow, the tree
@@ -416,7 +439,7 @@ func _on_menu(item: String) -> void:
 			(driving.get("menu") as UiMenu).hide() # the map keeps the game paused
 			full_map.open_mode("teleport" if item == "teleport" else "routes")
 		"benchmark":
-			var items := [["bench_quick", "QUICK TEST (≈3 MIN)"], ["bench_warm", "WITH WARM-UP (≈12 MIN)"]]
+			var items := [["bench_quick", "QUICK TEST (≈3 MIN)"], ["bench_warm", "WITH WARM-UP (≈12 MIN)"], ["bench_soak", PhoneBenchmark.SOAK_ITEM]]
 			if bench.last_text != "":
 				items.append(["bench_last", "LAST RESULTS"])
 			if PhoneBenchmark.latest_report() != "":
@@ -426,6 +449,9 @@ func _on_menu(item: String) -> void:
 		"bench_quick", "bench_warm":
 			driving.call("close_menu")
 			bench.start(4 if item == "bench_warm" else 1)
+		"bench_soak": # (thermal round) 4 × 15 min: open road, forest, mixed, night
+			driving.call("close_menu")
+			bench.start_soak()
 		"bench_last":
 			driving.call("close_menu")
 			bench.show_results(self, bench.last_text)
@@ -574,7 +600,8 @@ func _start_game_state(args: PackedStringArray) -> Variant:
 	var testing := false
 	for a in args:
 		if a == "--worldtest" or a.begins_with("--worldshots=") or a.begins_with("--vegshots=") \
-				or a.begins_with("--medianshots=") or a.begins_with("--mtonly=") or a.begins_with("--benchmark"):
+				or a.begins_with("--medianshots=") or a.begins_with("--mtonly=") or a.begins_with("--benchmark") \
+				or a.begins_with("--soak"):
 			testing = true
 	var own_path := false
 	for a in args:
