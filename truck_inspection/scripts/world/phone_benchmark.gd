@@ -505,7 +505,8 @@ func start_soak(minutes := SOAK_MIN) -> void:
 	out.append("=== Resumen de las 4 pruebas ===")
 	for row: Array in soak_rows:
 		var d: Dictionary = row[1]
-		out.append("%s: %s · térmico al empezar %s / al acabar %s · nivel de protección máximo %d" % [row[0], d["line"], d["t0"], d["t1"], int(d["max_level"])])
+		var wt := "%.2f W" % float(d["watts"]) if not is_nan(float(d.get("watts", NAN))) else "no disponible"
+		out.append("%s: %s · consumo medio %s · térmico al empezar %s / al acabar %s · nivel de protección máximo %d" % [row[0], d["line"], wt, d["t0"], d["t1"], int(d["max_level"])])
 	out.append_array(_spike_lines())
 	if cancelled:
 		out.append("")
@@ -569,6 +570,11 @@ func _soak_round(kind: String, name_es: String, hour: float, first_ms: int) -> P
 	var all := _new_samples()
 	var max_level := 0
 	var gov := ThermalGovernor.node
+	# (thermal round 2) the power drawn from the battery, per minute and over the round
+	var w_sum := 0.0
+	var w_n := 0
+	if gov:
+		gov.take_power()
 	for m in n:
 		if cancelled:
 			break
@@ -583,10 +589,15 @@ func _soak_round(kind: String, name_es: String, hour: float, first_ms: int) -> P
 		_rec = false
 		for k in all:
 			(all[k] as Array).append_array(_samples[k])
+		var w := NAN
 		if gov:
 			max_level = maxi(max_level, gov.level)
-		out.append("min %2d (%.1f desde el inicio de la prueba): %s · %s · mem %.0f MB, vídeo %.0f MB · %s" % [
-			m + 1, (Time.get_ticks_msec() - first_ms) / 60000.0, _summary(_samples), _soak_temps(),
+			w = gov.take_power()
+			if not is_nan(w):
+				w_sum += w
+				w_n += 1
+		out.append("min %2d (%.1f desde el inicio de la prueba): %s · %s · %s · mem %.0f MB, vídeo %.0f MB · %s" % [
+			m + 1, (Time.get_ticks_msec() - first_ms) / 60000.0, _summary(_samples), _load_text(_samples, w), _soak_temps(),
 			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576.0,
 			_gov_short()])
@@ -594,7 +605,9 @@ func _soak_round(kind: String, name_es: String, hour: float, first_ms: int) -> P
 	var line := _summary(all)
 	out.append("RESUMEN %s: %s · vueltas en los extremos de la carretera %d" % [name_es, line, int(_carry.get("turns", 0))])
 	out.append("al acabar — %s" % _soak_temps())
-	soak_rows.append([name_es, {"line": line, "t0": t0, "t1": _soak_temps(true), "max_level": max_level,
+	var w_avg := w_sum / w_n if w_n > 0 else NAN
+	out.append("consumo medio de la vuelta: %s" % ("%.2f W" % w_avg if not is_nan(w_avg) else "no disponible (el móvil no lo da, o está cargando)"))
+	soak_rows.append([name_es, {"line": line, "t0": t0, "t1": _soak_temps(true), "max_level": max_level, "watts": w_avg,
 		"frames": (all["frame"] as Array).size(), "gpu": _avg(all["gpu"]), "game": _avg(all["game"]), "rcpu": _avg(all["rcpu"])}])
 	return out
 
@@ -645,8 +658,18 @@ func _gov_short() -> String:
 	var gov := ThermalGovernor.node
 	if gov == null:
 		return "protección: no disponible"
-	return "protección %s nivel %d · 3D %d %% · sombra %.1f m · FPS límite %d" % ["ON" if gov.enabled else "OFF", gov.level,
-		roundi(GraphicsSettings.effective_scale() * 100.0), GraphicsSettings.shadow_distance(), GraphicsSettings.target_fps()]
+	return "protección %s nivel %d · 3D %d %% · sombra %.1f m · FPS límite %d · reintentos de FPS %d" % ["ON" if gov.enabled else "OFF", gov.level,
+		roundi(GraphicsSettings.effective_scale() * 100.0), GraphicsSettings.shadow_distance(), GraphicsSettings.target_fps(), gov.retries]
+
+
+## (thermal round 2) How busy the GPU and the CPU were (their time per frame over the frame's
+## time: 100 % = no rest between frames, the chip never idles), and the power (W) of the minute.
+func _load_text(sm: Dictionary, w: float) -> String:
+	var fr := _avg(sm["frame"])
+	if fr <= 0.0:
+		return "carga: sin datos"
+	return "carga GPU %d %% · CPU (juego + render) %d %% · consumo %s" % [roundi(_avg(sm["gpu"]) / fr * 100.0),
+		roundi((_avg(sm["game"]) + _avg(sm["rcpu"])) / fr * 100.0), "%.2f W" % w if not is_nan(w) else "no disponible"]
 
 
 func _soak_shot(kind: String) -> void:

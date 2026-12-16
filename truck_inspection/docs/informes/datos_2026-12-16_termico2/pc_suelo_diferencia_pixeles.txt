@@ -1,0 +1,11 @@
+A antes vs B antes (ruido):
+open mean 0.046 p99 1 max 173  >8: 0.106%
+forest mean 1.355 p99 22 max 198  >8: 3.884%
+high_ahead mean 0.087 p99 1 max 97  >8: 0.384%
+high_side mean 0.000 p99 0 max 17  >8: 0.000%
+
+A antes vs C despues:
+open mean 0.279 p99 3 max 149  >8: 0.130%
+forest mean 1.533 p99 19 max 198  >8: 4.212%
+high_ahead mean 0.400 p99 3 max 110  >8: 0.388%
+high_side mean 0.462 p99 4 max 18  >8: 0.106%

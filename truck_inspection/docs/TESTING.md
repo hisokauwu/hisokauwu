@@ -54,6 +54,27 @@ Frame rate in the container (5–15 FPS) is **meaningless**: it is a CPU rasteri
   night (22:00, headlights), one line per minute. On a computer only the logic, CPU and memory
   can be checked; heat and GPU time only on the phone.
 
+### Thermal round 2 (16 Dec 2026)
+
+* `thermal_check` now expects the reordered ladder: step 2 the 3D resolution 95 %, step 3 the sun
+  shadow, the shadow map only at step 8; the last step is the same as before.
+* `--mtonly=thermal_trend_check` (headless): the battery trend (least squares, 4 min) asks for
+  steps before Android reports heat (first step before 40 °C at +0.4 °C/min), keeps them while the
+  battery holds warm, gives them back once it cools 0.5 °C; a steady battery asks for nothing;
+  CURRENT_NOW read in µA or mA; the TimeOfDay light set 10 times a second, not every frame.
+* `--mtonly=fps_retry_check` (headless, 4 h simulated): an FPS limit that is not reached is tried
+  again after 5, 10, 20, 30, 30 … min (was every 5 min), a failed try ends within 8 s, no try while
+  the phone is warm, a try that holds 2 min clears the failures, a menu change starts over.
+* `--mtonly=water_cost` (headless): the river patch's mask byte-identical to before; the sectors'
+  water made on the worker thread; main-thread cost per patch printed.
+* `--mtonly=terrain_tier_shots` (xvfb, `TIER_DIR=<dir>`): four fixed views of the ground (road,
+  forest, high ahead, high side) for before/after pixel comparison of the terrain shader.
+* `--mtonly=energy_audit` (xvfb, `ENERGY_FRAMES`): render time with each shader group, the sun
+  shadow and MSAA hidden in turn (PC, llvmpipe: very noisy, a guide only).
+* The thermal test (soak) lines now also show the GPU and CPU load (% of the frame), the power
+  drawn from the battery (W, when the phone gives its current and is not charging), the battery's
+  trend (°C/min) and the number of FPS retries; each round ends with its mean power.
+
 ## Vehicle dynamics (phase F, 15 Dec 2026)
 
 See `docs/DRIVING.md` → Phase F.

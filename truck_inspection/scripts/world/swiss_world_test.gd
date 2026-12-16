@@ -6262,10 +6262,11 @@ func thermal_check() -> void:
 			levels.append(gov.level)
 			change_t.append(t)
 			lvl_prev = gov.level
-		# far first: the resolution only from level 5, the shadow only from level 2
-		if gov.level < 5 and not is_equal_approx(GraphicsSettings.effective_scale(), GraphicsSettings.chosen_scale()):
+		# (thermal round 2) a real saving early: the 3D resolution from level 2, the sun shadow from
+		# level 3, the shadow map only at the last
+		if gov.level < 2 and not is_equal_approx(GraphicsSettings.effective_scale(), GraphicsSettings.chosen_scale()):
 			order_bad.append("scale at level %d" % gov.level)
-		if gov.level < 2 and sh < full - 0.01:
+		if gov.level < 3 and sh < full - 0.01:
 			order_bad.append("shadow at level %d" % gov.level)
 		if gov.level < 8 and GraphicsSettings.shadow_map_size() != int(GraphicsSettings.shadow()[2]):
 			order_bad.append("map at level %d" % gov.level)
@@ -6274,7 +6275,7 @@ func thermal_check() -> void:
 	for i in range(1, change_t.size()):
 		min_gap = minf(min_gap, change_t[i] - change_t[i - 1])
 	check("thermal: SEVERE -> up one step at a time (1 … 8), at least 7.5 s apart", one_step and min_gap >= 7.5, "levels %s at %s s" % [levels, change_t])
-	check("thermal: far things first (the sun shadow from step 2, the 3D resolution from step 5, the shadow map at step 8)", order_bad.is_empty(), str(order_bad.slice(0, 3)))
+	check("thermal: the order (the 3D resolution 5 % at step 2, the sun shadow from step 3, the shadow map only at step 8)", order_bad.is_empty(), str(order_bad.slice(0, 3)))
 	check("thermal: the sun shadow moves at most 1 m per second (no jump)", max_sh_step <= 1.01, "largest step %.2f m" % max_sh_step)
 	var after: Array = snap.call()
 	var split1 := sun.directional_shadow_split_1 * sun.directional_shadow_max_distance if sun else 0.0
@@ -6405,4 +6406,438 @@ func thermal_cost() -> void:
 	GraphicsSettings.apply_viewport()
 	for i in 5:
 		gov._move(100.0)
+	gov.set_process(true)
+
+
+## (thermal round 2) What the water of a sector costs on the main thread, part by part
+## (--mtonly=water_cost): the river patch under each bridge (its mask, the wave model, the
+## material) and the flat water mesh of the sectors with water.
+var water_cost_out := {}
+func water_cost() -> void:
+	var bws: Array = reg.bridge_waters
+	var model := reg.model
+	var scene := load(BridgeWater.WAVE_SCENE) as PackedScene
+	var t_mask := 0.0
+	var t_inst := 0.0
+	var t_patch := 0.0
+	var n := mini(bws.size(), 12)
+	for i in n:
+		var b: Dictionary = bws[i]
+		var t0 := Time.get_ticks_usec()
+		BridgeWater.mask_image(b, model)
+		var t1 := Time.get_ticks_usec()
+		var r: Node3D = scene.instantiate()
+		var t2 := Time.get_ticks_usec()
+		r.free()
+		var mk := BridgeWater.mask_image(b, model)
+		var t25 := Time.get_ticks_usec()
+		var p := BridgeWater.make_patch(b, scene, model, mk)
+		var t3 := Time.get_ticks_usec()
+		p.free()
+		t1 += t25 - t2
+		t2 = t25
+		t_mask += (t1 - t0) / 1000.0
+		t_inst += (t2 - t1) / 1000.0
+		t_patch += (t3 - t2) / 1000.0
+	var t_mesh := 0.0
+	var t_tomesh := 0.0
+	var meshes := 0
+	for s in reg.tiles:
+		var ter: MasterTileTerrain = reg.tiles[s]["terrain"]
+		if ter == null or not reg.tiles[s].get("computed", false):
+			continue
+		var t0 := Time.get_ticks_usec()
+		var wm := ter.water_mesh(bws)
+		var t1 := Time.get_ticks_usec()
+		if not wm.is_empty():
+			wm.to_mesh(reg.mats.water)
+			meshes += 1
+		var t2 := Time.get_ticks_usec()
+		t_mesh += (t1 - t0) / 1000.0
+		t_tomesh += (t2 - t1) / 1000.0
+	# the mask made from bytes (thermal round 2) is the one set_pixel made, byte for byte
+	if n > 0:
+		var b0: Dictionary = bws[0]
+		var old := Image.create(BridgeWater.MASK_PX, BridgeWater.MASK_PX, false, Image.FORMAT_L8)
+		for j in BridgeWater.MASK_PX:
+			for i in BridgeWater.MASK_PX:
+				var q: Vector2 = BridgeWater.patch_point(b0, (i + 0.5) / BridgeWater.MASK_PX, (j + 0.5) / BridgeWater.MASK_PX) + MasterSectorDefinition.ORIGIN
+				old.set_pixel(i, j, Color.from_hsv(0, 0, clampf((model.water_sdf(q.x, q.y) + 16.0) / 32.0, 0.0, 1.0)))
+		var nw := BridgeWater.mask_image(b0, model)
+		var diff := 0
+		var od := old.get_data()
+		var ndt := nw.get_data()
+		for k in od.size():
+			diff = maxi(diff, absi(int(od[k]) - int(ndt[k])))
+		check("water: the river patch's mask is the same as before (largest byte difference %d)" % diff, diff == 0)
+	# every sector built with water has its water data from the worker thread
+	var pre := 0
+	var post := 0
+	for s in reg.tiles:
+		var ter2: MasterTileTerrain = reg.tiles[s]["terrain"]
+		if ter2 != null and reg.tiles[s].get("computed", false):
+			post += 1
+			if ter2.water_md != null:
+				pre += 1
+	check("water: the sectors' water is made on the worker thread (%d of %d)" % [pre, post], post > 0 and pre == post)
+	water_cost_out = {"patches": n, "mask_ms": t_mask / maxi(n, 1), "instantiate_ms": t_inst / maxi(n, 1), "make_patch_with_mask_ms": t_patch / maxi(n, 1),
+		"sectors": reg.tiles.size(), "with_water": meshes, "water_mesh_ms": t_mesh / maxi(reg.tiles.size(), 1), "to_mesh_ms": t_tomesh / maxi(meshes, 1)}
+	info("water cost (main thread, per patch / per sector): %s" % water_cost_out)
+
+
+## (thermal round 2) The FPS limit that is not reached (--mtonly=fps_retry_check, headless): a 90 Hz
+## phone, 60 chosen (45), frames of 33.3 ms (the phone at 30): the limit drops to 30, is tried again
+## after 5, 10, 20, 30, 30 min (not every 5 min), a try ends within a few seconds, there is no try
+## while the phone is warm (MODERADO), a try that holds 2 min ends the waiting, a new choice in the
+## menu starts over.
+func fps_retry_check() -> void:
+	var gov := ThermalGovernor.node
+	if gov == null:
+		check("fps retry: the protection runs", false)
+		return
+	var keep := GraphicsSettings.values.duplicate()
+	GraphicsSettings.persist = false
+	gov.set_process(false)
+	var keep_fixed := GraphicsSettings.fixed_fps
+	var keep_hz := GraphicsSettings.refresh_hz
+	GraphicsSettings.fixed_fps = false
+	GraphicsSettings.refresh_hz = 90.0
+	GraphicsSettings.pause_fps_cap = 0
+	GraphicsSettings.sustain_fps_cap = 0
+	GraphicsSettings.thermal_fps_cap = 0
+	GraphicsSettings.set_value("fps", "60")
+	gov.simulate(0, 0.5)
+	gov._read_sensors()
+	var dt := 1.0 / 30.0
+	var run := func(seconds: float, frame: float, lg: Array, t0: float) -> float:
+		var t := t0
+		var last := GraphicsSettings.target_fps()
+		var n := int(seconds / dt)
+		for i in n:
+			gov._frames(frame)
+			t += dt
+			var cap := GraphicsSettings.target_fps()
+			if cap != last:
+				lg.append([snappedf(t, 1.0), cap])
+				last = cap
+		return t
+	var lg := []
+	var tq := Time.get_ticks_msec()
+	var t: float = run.call(4 * 3600.0, 1.0 / 30.0, lg, 0.0)
+	info("fps retry: 4 h simulated in %d ms" % (Time.get_ticks_msec() - tq))
+	# the tries: the times the limit went back to 45
+	var tries := []
+	for e in lg:
+		if e[1] == 45:
+			tries.append(e[0])
+	var gaps := []
+	var prev := 0.0
+	for e in lg:
+		if e[1] == 30:
+			prev = e[0]
+		elif e[1] == 45 and prev > 0.0:
+			gaps.append(roundi((e[0] - prev) / 60.0))
+	check("fps retry: 60 chosen on 90 Hz (45) not held -> 30, tried again after 5, 10, 20, 30, 30 … min (%s)" % str(gaps.slice(0, 6)),
+		gaps.size() >= 5 and gaps.slice(0, 5) == [5, 10, 20, 30, 30], str(lg.slice(0, 12)))
+	var short := true
+	for i in range(1, lg.size()):
+		if lg[i][1] == 30 and lg[i - 1][1] == 45 and lg[i][0] - lg[i - 1][0] > 8.0:
+			short = false
+	check("fps retry: a try that fails ends within 8 s (%d tries in 4 h, were 47 at one every 5 min)" % tries.size(), short and tries.size() <= 10 and tries.size() >= 5, str(lg.slice(0, 8)))
+	# warm: no try
+	GraphicsSettings.set_value("fps", "45")
+	gov._frames(dt)
+	GraphicsSettings.set_value("fps", "60")
+	gov._frames(dt)
+	lg.clear()
+	t = run.call(30.0, 1.0 / 30.0, lg, 0.0)
+	gov.simulate(2, 0.97)
+	gov._read_sensors()
+	lg.clear()
+	t = run.call(3600.0, 1.0 / 30.0, lg, 0.0)
+	check("fps retry: no try while the phone is warm (MODERADO, headroom 0.97) for an hour", lg.is_empty(), str(lg))
+	# cool again: the try comes, and frames that fit (20 ms) for 2 min: the limit stays, no more waiting
+	gov.simulate(0, 0.5)
+	gov._read_sensors()
+	lg.clear()
+	var fails_before := gov.sustain_fails
+	t = run.call(600.0, 0.020, lg, 0.0)
+	check("fps retry: cool again after the wait -> tried at once; frames that fit keep 45 and clear the failures",
+		lg.size() == 1 and lg[0][1] == 45 and lg[0][0] <= 3.0 and fails_before == 1 and gov.sustain_fails == 0 and GraphicsSettings.target_fps() == 45,
+		"lg %s, fails %d -> %d, fps %d" % [lg, fails_before, gov.sustain_fails, GraphicsSettings.target_fps()])
+	# a new choice starts over
+	GraphicsSettings.sustain_fps_cap = 30
+	gov.sustain_fails = 3
+	GraphicsSettings.set_value("fps", "45")
+	gov._frames(dt)
+	check("fps retry: another limit chosen in the menu starts over (no cap, no failures)", GraphicsSettings.sustain_fps_cap == 0 and gov.sustain_fails == 0)
+	# put back
+	gov.simulated = false
+	gov.status = -1
+	gov.headroom = NAN
+	GraphicsSettings.sustain_fps_cap = 0
+	GraphicsSettings.fixed_fps = keep_fixed
+	GraphicsSettings.refresh_hz = keep_hz
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
+	gov.sustain_fails = 0
+	gov.trial_t = -1.0
+	gov.set_process(true)
+
+
+## (thermal round 2) Where the drawing's work goes (--mtonly=energy_audit, in a window: xvfb-run):
+## the phone's settings (75 %, MSAA 2x, shadow "low", trees long / medium), 11:00, the chase
+## camera on the open road and in the dense forest of the phone test. Every drawn object is put in
+## a group by its shader; each group, the sun shadow and the MSAA are taken away in turn and the
+## render time (software GPU here: only the shares mean something), triangles and draw calls of
+## the camera and shadow passes are measured. ENERGY_FRAMES frames per case (default 6).
+var energy_audit_out := {}
+func energy_audit() -> void:
+	var gov := ThermalGovernor.node
+	if gov:
+		gov.set_process(false)
+	var keep := GraphicsSettings.values.duplicate()
+	GraphicsSettings.persist = false
+	for kv in [["scale", "75"], ["aa", "msaa2"], ["tree_distance", "long"], ["tree_density", "medium"], ["aniso", "4x"], ["textures", "high"], ["thermal", "off"], ["auto_res", "off"]]:
+		GraphicsSettings.set_value(kv[0], kv[1])
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	var frames := int(OS.get_environment("ENERGY_FRAMES")) if OS.get_environment("ENERGY_FRAMES") != "" else 6
+	var vp := get_viewport()
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	var sun := _sun()
+	var measure := func() -> Dictionary:
+		for i in 2:
+			await get_tree().process_frame
+		var sums := {}
+		for fr in frames:
+			await get_tree().process_frame
+			sums["gpu"] = float(sums.get("gpu", 0.0)) + RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+			sums["cpu_render"] = float(sums.get("cpu_render", 0.0)) + RenderingServer.viewport_get_measured_render_time_cpu(vp.get_viewport_rid())
+			sums["tris"] = float(sums.get("tris", 0.0)) + vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			sums["draws"] = float(sums.get("draws", 0.0)) + vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+			sums["sh_tris"] = float(sums.get("sh_tris", 0.0)) + vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME)
+			sums["sh_draws"] = float(sums.get("sh_draws", 0.0)) + vp.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+		var r := {}
+		for k in sums:
+			r[k] = snappedf(float(sums[k]) / frames, 0.1)
+		return r
+	for place_name in ["open", "forest"]:
+		var p: Vector3 = reg.spawn_xf.origin if place_name == "open" else PhoneBenchmark.FOREST_POINT
+		var xf: Transform3D = reg.spawn_xf if place_name == "open" else _road_xf_near(Vector2(p.x, p.z))
+		place(xf)
+		reg.stream_now(xf.origin, 2000.0)
+		main.camera.current = true
+		await _seconds(3.0)
+		# the groups: every visible geometry by its shader (or class when it has none)
+		var groups := {}
+		for gi: GeometryInstance3D in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+			if not gi.is_visible_in_tree():
+				continue
+			var mat: Material = gi.material_override
+			if mat == null and gi is MeshInstance3D and (gi as MeshInstance3D).mesh and (gi as MeshInstance3D).mesh.get_surface_count() > 0:
+				mat = (gi as MeshInstance3D).get_active_material(0)
+			if mat == null and gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh and (gi as MultiMeshInstance3D).multimesh.mesh:
+				var mm := (gi as MultiMeshInstance3D).multimesh.mesh
+				if mm.get_surface_count() > 0:
+					mat = mm.surface_get_material(0)
+			var key := gi.get_class()
+			if mat is ShaderMaterial and (mat as ShaderMaterial).shader:
+				key = (mat as ShaderMaterial).shader.resource_path.get_file()
+			elif mat is StandardMaterial3D or mat is ORMMaterial3D:
+				key = "standard_material"
+			if gi is MultiMeshInstance3D:
+				key += " (multimesh)"
+			if not groups.has(key):
+				groups[key] = []
+			groups[key].append(gi)
+		var base: Dictionary = await measure.call()
+		var out := {"base": base, "groups": {}}
+		for key in groups:
+			for gi in groups[key]:
+				gi.visible = false
+			var r: Dictionary = await measure.call()
+			for gi in groups[key]:
+				gi.visible = true
+			out["groups"][key] = {"n": groups[key].size(), "gpu_saved": snappedf(float(base["gpu"]) - float(r["gpu"]), 0.1), "tris_saved": base["tris"] - r["tris"],
+				"draws_saved": base["draws"] - r["draws"], "sh_tris_saved": base["sh_tris"] - r["sh_tris"], "sh_draws_saved": base["sh_draws"] - r["sh_draws"]}
+		sun.shadow_enabled = false
+		var r2: Dictionary = await measure.call()
+		sun.shadow_enabled = true
+		out["sun_shadow"] = {"gpu_saved": snappedf(float(base["gpu"]) - float(r2["gpu"]), 0.1), "cpu_render_saved": snappedf(float(base["cpu_render"]) - float(r2["cpu_render"]), 0.1)}
+		vp.msaa_3d = Viewport.MSAA_DISABLED
+		var r3: Dictionary = await measure.call()
+		GraphicsSettings.apply_viewport()
+		out["msaa2"] = {"gpu_saved": snappedf(float(base["gpu"]) - float(r3["gpu"]), 0.1)}
+		energy_audit_out[place_name] = out
+		info("energy audit %s base %s" % [place_name, base])
+		var keys: Array = groups.keys()
+		keys.sort_custom(func(a, b) -> bool: return float(out["groups"][a]["gpu_saved"]) > float(out["groups"][b]["gpu_saved"]))
+		for key in keys:
+			info("energy audit %s  %-40s %s" % [place_name, key, out["groups"][key]])
+		info("energy audit %s  sun shadow %s · MSAA 2x %s" % [place_name, out["sun_shadow"], out["msaa2"]])
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
+	if gov:
+		gov.set_process(true)
+
+
+## (thermal round 2) Fixed views for the ground's far texture tier (--mtonly=terrain_tier_shots, in
+## a window: xvfb-run; TIER_DIR for the pictures): the open road, the forest road and two views from
+## 60 m up over the start (ahead and to the side, the far land and mountains), 11:00, the clock
+## stopped; and the render time of the open road (TIER_FRAMES frames, default 12).
+var terrain_tier_out := {}
+func terrain_tier_shots() -> void:
+	var dir := OS.get_environment("TIER_DIR")
+	var gov := ThermalGovernor.node
+	if gov:
+		gov.set_process(false)
+	var keep := GraphicsSettings.values.duplicate()
+	GraphicsSettings.persist = false
+	for kv in [["scale", "75"], ["aa", "msaa2"], ["tree_distance", "long"], ["tree_density", "medium"], ["aniso", "4x"], ["textures", "high"], ["thermal", "off"], ["auto_res", "off"]]:
+		GraphicsSettings.set_value(kv[0], kv[1])
+	wd.tod.hour = 11.0
+	wd.tod.apply()
+	wd.tod.set_process(false)
+	var frames := int(OS.get_environment("TIER_FRAMES")) if OS.get_environment("TIER_FRAMES") != "" else 12
+	var vp := get_viewport()
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	var views := [["open", reg.spawn_xf, null], ["forest", _road_xf_near(Vector2(PhoneBenchmark.FOREST_POINT.x, PhoneBenchmark.FOREST_POINT.z)), null],
+		["high_ahead", reg.spawn_xf, Vector3(0, 60, 0)], ["high_side", reg.spawn_xf, Vector3(0, 60, 1)]]
+	for v in views:
+		var xf: Transform3D = v[1]
+		place(xf)
+		reg.stream_now(xf.origin, 2000.0)
+		var cam: Camera3D = null
+		if v[2] != null:
+			cam = Camera3D.new()
+			cam.far = main.camera.far
+			cam.fov = main.camera.fov
+			get_tree().root.add_child(cam)
+			var up: Vector3 = v[2]
+			var eye := xf.origin + Vector3(0, up.y, 0)
+			var fwd := -xf.basis.z if up.z == 0.0 else xf.basis.x
+			cam.look_at_from_position(eye, eye + fwd * 1000.0 + Vector3(0, -60, 0), Vector3.UP)
+			cam.current = true
+		else:
+			main.camera.current = true
+		await _seconds(3.0)
+		var g := 0.0
+		for i in frames:
+			await get_tree().process_frame
+			g += RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+		terrain_tier_out[v[0]] = snappedf(g / frames, 0.1)
+		info("terrain tier %s: render %.1f ms (%d frames)" % [v[0], g / frames, frames])
+		if dir != "":
+			main.controls.visible = false
+			await RenderingServer.frame_post_draw
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(dir.path_join("tier_%s.png" % v[0]))
+			main.controls.visible = true
+		if cam:
+			cam.queue_free()
+			main.camera.current = true
+	wd.tod.set_process(true)
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
+	if gov:
+		gov.set_process(true)
+
+
+## (thermal round 2) The protection ahead of the heat (--mtonly=thermal_trend_check, headless):
+## the battery's rise (least squares over 4 min) asks for steps before Android reports any heat;
+## a battery that holds warm keeps them (no steps up and down every few minutes), one that cools
+## 0.5 °C gives them back; a battery that does not rise asks for nothing; the phone's current
+## (microamperes or milliamperes) read as milliamperes; the light of the time of day at 10 Hz.
+func thermal_trend_check() -> void:
+	var gov := ThermalGovernor.node
+	if gov == null:
+		check("thermal trend: the protection runs", false)
+		return
+	var keep := GraphicsSettings.values.duplicate()
+	GraphicsSettings.persist = false
+	gov.set_process(false)
+	# the least squares rate: 0.4 °C/min (the phone: 37 -> 43 °C in 15 min); too short: none
+	var h := []
+	for i in 25:
+		h.append([i * 10.0, 37.0 + i * 10.0 / 60.0 * 0.4 + (0.1 if i % 2 == 0 else -0.1)])
+	var r := ThermalGovernor.trend_rate(h)
+	var r_short := ThermalGovernor.trend_rate(h.slice(0, 5))
+	check("thermal trend: the battery's rate by least squares (0.40 °C/min with 0.1 °C of noise), none over less than 90 s",
+		absf(r - 0.4) < 0.03 and is_nan(r_short), "%.3f, short %s" % [r, r_short])
+	# a phone like the user's: chips cool (NONE, headroom 0.5: no step from Android), the battery
+	# rising 0.4 °C/min from 37 °C
+	gov.reset_trend()
+	gov.level = 0
+	gov._t = 0.0
+	gov._battery_t = 100.0
+	var first_c := NAN
+	var lv_at_41 := 0
+	var bat := 37.0
+	for s in 900:
+		bat = 37.0 + s / 60.0 * 0.4
+		gov.simulate(0, 0.5, bat)
+		gov._t = float(s)
+		gov._battery_t += 1.0
+		gov._read_sensors()
+		gov._decide(1.0)
+		if gov.level > 0 and is_nan(first_c):
+			first_c = bat
+		if bat <= 41.0:
+			lv_at_41 = gov.level
+	check("thermal trend: a battery rising 0.4 °C/min with the chips still cool: the first step before 40 °C (Android reports nothing), steps by 41 °C, at most %d from the trend" % ThermalGovernor.TREND_MAX,
+		not is_nan(first_c) and first_c < 40.0 and lv_at_41 >= 2 and gov.wanted_level() <= ThermalGovernor.TREND_MAX,
+		"first step at %.1f °C, level %d at 41 °C, wanted %d at %.1f °C" % [first_c, lv_at_41, gov.wanted_level(), bat])
+	# the battery holds (the steps work): the steps stay
+	var held := gov.wanted_level()
+	var hold_ok := true
+	for s in 600:
+		gov.simulate(0, 0.5, bat + (0.05 if s % 20 < 10 else -0.05))
+		gov._t += 1.0
+		gov._battery_t += 1.0
+		gov._read_sensors()
+		if gov.wanted_level() < held:
+			hold_ok = false
+	check("thermal trend: the battery holding warm for 10 min keeps the steps (level %d; no steps up and down)" % held, hold_ok and held > 0, "wanted %d" % gov.wanted_level())
+	# it cools 0.6 °C: given back
+	for s in 300:
+		gov.simulate(0, 0.5, bat - 0.6 * minf(s / 120.0, 1.0))
+		gov._t += 1.0
+		gov._battery_t += 1.0
+		gov._read_sensors()
+	check("thermal trend: the battery 0.6 °C cooler: the trend's steps given back", gov.trend_level() < held, "%d -> %d" % [held, gov.trend_level()])
+	# a battery steady at 36 °C: nothing
+	gov.reset_trend()
+	for s in 600:
+		gov.simulate(0, 0.5, 36.0)
+		gov._t += 1.0
+		gov._battery_t += 1.0
+		gov._read_sensors()
+	check("thermal trend: a battery that does not rise asks for nothing", gov.trend_level() == 0 and gov.wanted_level() == 0, "trend %d, wanted %d" % [gov.trend_level(), gov.wanted_level()])
+	# the phone's current: microamperes (Android's documentation) or milliamperes (some phones)
+	var cur_ok := is_equal_approx(ThermalGovernor.current_to_ma(-1500000.0), 1500.0) and is_equal_approx(ThermalGovernor.current_to_ma(850.0), 850.0) \
+		and is_equal_approx(ThermalGovernor.current_to_ma(-2300.0), 2300.0)
+	check("thermal trend: the battery current in mA (1 500 000 µA -> 1500 mA; 850 and -2300 mA as they are)", cur_ok)
+	check("thermal trend: on a computer no power reading (no Android)", is_nan(gov.power_w) and is_nan(gov.take_power()))
+	# the light of the time of day: 10 times a second, not every frame
+	var tod: TimeOfDay = wd.tod
+	var n0 := tod.light_updates
+	var was := tod.is_processing()
+	var was_speed := tod.speed_index
+	tod.speed_index = 0
+	tod.set_process(false)
+	for i in 90:
+		tod._process(1.0 / 90.0)
+	var n := tod.light_updates - n0
+	tod.set_process(was)
+	tod.speed_index = was_speed
+	check("thermal trend: the sun's light updated 10 times a second, not every frame (90 frames in 1 s: %d)" % n, n >= 8 and n <= 11, str(n))
+	gov.simulated = false
+	gov.reset_trend()
+	gov.status = -1
+	gov.headroom = NAN
+	gov.battery_c = NAN
+	gov.level = 0
+	GraphicsSettings.values = keep
+	GraphicsSettings.apply()
 	gov.set_process(true)

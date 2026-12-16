@@ -10,6 +10,10 @@ extends Node
 
 const UPDATE_INTERVAL := 1.0
 const FAST_INTERVAL := 0.25 ## at the fast cycle speed, so dusk still changes in small steps
+## (16 Dec 2026, thermal round 2) the sun, ambient and fog 10 times a second, not every frame (it
+## cost 0.5 ms of the main thread a frame on the PC; the sun moves 0.17° a second at the normal
+## speed: 0.02° a step, nothing to see)
+const LIGHT_INTERVAL := 0.1
 const MOON_ENERGY := 0.3 ## full moon light (cool blue); it casts soft shadows (8 Dec 2026; 0.22 before the Phase F correction round)
 ## Phase F correction round (the player: "the night is too dark"): the night ambient no longer comes
 ## only from the almost black night sky. It mixes towards this moonlit blue-grey (NIGHT_AMBIENT_MIX
@@ -58,6 +62,8 @@ var sky: ProceduralSkyMaterial ## only when the panorama could not be loaded
 var pano_sky: ShaderMaterial
 var region: WorldRegion
 var _accum := 0.0
+var _light_accum := 0.0
+var light_updates := 0 ## (tests) how many times the light was set
 static var _cloud_tex: NoiseTexture2D
 var _base_energy := 1.5
 ## (12 Dec 2026) the sun's (or moon's) energy before the shadow at the camera (TerrainLight dims
@@ -228,7 +234,11 @@ func _process(delta: float) -> void:
 		_accum = 0.0
 		apply()
 	elif speed() > 0.0:
-		apply_light() # the sun / moon, ambient and fog every frame: no visible steps at dusk
+		# the sun / moon, ambient and fog in small steps: none visible at dusk
+		_light_accum += delta
+		if _light_accum >= LIGHT_INTERVAL / maxf(speed(), 1.0): # (x20: every frame, as before)
+			_light_accum = 0.0
+			apply_light()
 
 
 ## Sun elevation in degrees for the current hour (sunrise 6:00, sunset 18:00, noon 62°).
@@ -246,6 +256,7 @@ func apply() -> void:
 
 
 func _apply(with_sky: bool) -> void:
+	light_updates += 1
 	var def := region.def
 	var elev := sun_elevation()
 	var phase := (hour - 6.0) / 12.0

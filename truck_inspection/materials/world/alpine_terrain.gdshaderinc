@@ -24,6 +24,13 @@
 // normals fading; beyond, no grass texture at all: the two grasses' mean colours with the noise's
 // light and dark patches (the textures' own far mips would give the same colour), so far meadows
 // stay green and varied for the price of the noise. The horizon land is always far.
+// (16 Dec 2026, thermal round 2) Far tier of the small textures: where one screen pixel covers a
+// whole tile of the dirt texture (or of a fine noise), the GPU already reads that texture's last
+// mip, one texel: the texture's mean. There the shader now uses the mean without reading the
+// texture (each read costs the phone's GPU time and power, near or far); from half a tile per
+// pixel it fades from the read to the mean, so nothing changes on screen. The means are those of
+// the textures' last mips (measured from the imported textures: dirt colour and height,
+// dirt normal, the noise 127/255).
 
 uniform sampler2D color_map : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_enable; // (anisotropic: the graphics setting)
@@ -64,6 +71,21 @@ uniform float rock_hi = 0.80;
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 
 #include "res://materials/world/cloud_shadow.gdshaderinc"
+// the last mips (1x1) of dirt_tex (linear colour, height in alpha), dirt_nrm, and the noise
+const vec4 DIRT_MEAN = vec4(0.1248, 0.0908, 0.0545, 0.4039);
+const vec3 DIRT_NRM_MEAN = vec3(0.4745, 0.4745, 0.0);
+const float NOISE_MEAN = 0.498;
+// tiles per pixel of a texture read with these uv derivatives (anisotropic filtering takes the
+// narrow side, up to 16 times the wide: the mip the GPU reads)
+float tiles_px(vec2 dx, vec2 dy) {
+	float a = length(dx);
+	float b = length(dy);
+	return max(min(a, b), max(a, b) / 16.0);
+}
+// 0 near (read the texture), 1 where the GPU's read is the last mip (the mean)
+float far_k(float tiles) {
+	return smoothstep(0.5, 1.0, tiles);
+}
 varying vec3 wpos;
 varying vec3 wnorm;
 #ifdef HORIZON
@@ -95,7 +117,13 @@ void fragment() {
 	// a blurred sample too: the image is painted, its 32 m pixels would show up close to the camera
 	vec3 ref_soft = textureLod(color_map, muv, 2.0).rgb;
 	ref = mix(ref, ref_soft, 0.3);
-	float d1 = texture(detail_tex, w * 0.13).r;
+	vec2 wdx = dFdx(w), wdy = dFdy(w);
+	float wtp = tiles_px(wdx, wdy); // metres per pixel
+	float d1 = NOISE_MEAN;
+	float d1_k = far_k(wtp * 0.13);
+	if (d1_k < 1.0) {
+		d1 = mix(textureGrad(detail_tex, w * 0.13, wdx * 0.13, wdy * 0.13).r, NOISE_MEAN, d1_k);
+	}
 	float d2 = texture(detail_tex, w * 0.021).r;
 	float mac = texture(macro_tex, w * 0.0017).r;
 	// what the image shows here
@@ -194,8 +222,25 @@ void fragment() {
 	// height (stones and clods high, hollows low; 0.40 on average, spread +-0.09, so widened here).
 	// Far, the mips average it: the relief and the height blend below fade out by themselves
 	vec2 duv = w / dirt_m;
-	vec2 duv2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * w / (dirt_m * 2.7);
-	vec4 dt4 = mix(texture(dirt_tex, duv), texture(dirt_tex, duv2), 0.35);
+	mat2 drot = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) / (dirt_m * 2.7);
+	vec2 duv2 = drot * w;
+	vec2 ddx = wdx / dirt_m, ddy = wdy / dirt_m;
+	vec2 ddx2 = drot * wdx, ddy2 = drot * wdy;
+	float dk1 = far_k(wtp / dirt_m);
+	float dk2 = far_k(wtp / (dirt_m * 2.7));
+	vec4 dta = DIRT_MEAN;
+	vec4 dtb = DIRT_MEAN;
+	vec3 dna = DIRT_NRM_MEAN;
+	vec3 dnb = DIRT_NRM_MEAN;
+	if (dk1 < 1.0) {
+		dta = mix(textureGrad(dirt_tex, duv, ddx, ddy), DIRT_MEAN, dk1);
+		dna = mix(textureGrad(dirt_nrm, duv, ddx, ddy).rgb, DIRT_NRM_MEAN, dk1);
+	}
+	if (dk2 < 1.0) {
+		dtb = mix(textureGrad(dirt_tex, duv2, ddx2, ddy2), DIRT_MEAN, dk2);
+		dnb = mix(textureGrad(dirt_nrm, duv2, ddx2, ddy2).rgb, DIRT_NRM_MEAN, dk2);
+	}
+	vec4 dt4 = mix(dta, dtb, 0.35);
 	float dh = clamp((dt4.a - 0.397) * 2.8 + 0.5, 0.0, 1.0);
 	// the photo is lit flat: its hollows a little darker, so the soil keeps its relief from the cab
 	vec3 dtex = dt4.rgb * dirt_bright * (0.88 + 0.24 * dh);
@@ -204,7 +249,12 @@ void fragment() {
 	float patch = smoothstep(0.64, 0.80, mac + (d2 - 0.5) * 0.35) * is_green * 0.55;
 	// (14 Dec 2026) small bare spots in the meadows (1-5 m: trodden ground, molehills, thin grass),
 	// more in the wild meadow than on the lawn, none on the forest floor (it has its own)
-	float spots = smoothstep(0.76, 0.90, texture(detail_tex, w * 0.083 + vec2(0.27, 0.66)).r * 0.7 + d1 * 0.3);
+	float sp_n = NOISE_MEAN;
+	float sp_k = far_k(wtp * 0.083);
+	if (sp_k < 1.0) {
+		sp_n = mix(textureGrad(detail_tex, w * 0.083 + vec2(0.27, 0.66), wdx * 0.083, wdy * 0.083).r, NOISE_MEAN, sp_k);
+	}
+	float spots = smoothstep(0.76, 0.90, sp_n * 0.7 + d1 * 0.3);
 	spots *= is_green * (0.3 + 0.7 * meadow) * (1.0 - COLOR.g) * 0.8;
 	// steeper grassy banks, before the rock: thinner grass, the soil showing through
 	float bank = (1.0 - smoothstep(0.80, 0.93, wnorm.y + (d1 - 0.5) * 0.08)) * is_green * 0.45;
@@ -232,14 +282,28 @@ void fragment() {
 	vec3 col = mix(base, dirt_col * (0.9 + d1 * 0.2), dirt_f);
 	col = mix(col, col * vec3(0.7, 0.72, 0.7), COLOR.b);
 	// rock: steep ground, and where the image shows grey stone (side projection: no stretching)
-	float r1 = texture(detail_tex, vec2(wpos.x + wpos.z, wpos.y) * 0.09).r;
+	// (the side projection's own footprint: on a cliff it is far smaller than the top view's)
+	vec2 sw = vec2(wpos.x + wpos.z, wpos.y);
+	vec2 sdx = dFdx(sw), sdy = dFdy(sw);
+	float stp = tiles_px(sdx, sdy);
+	float r1 = NOISE_MEAN;
+	float r1_k = far_k(stp * 0.09);
+	if (r1_k < 1.0) {
+		r1 = mix(textureGrad(detail_tex, sw * 0.09, sdx * 0.09, sdy * 0.09).r, NOISE_MEAN, r1_k);
+	}
 	vec3 rock = mix(rock_dark, rock_light, r1 * 0.8 + d2 * 0.3);
 	rock = mix(rock, ref * 1.05, 0.35 * (1.0 - is_green));
 	// mountains: mostly the dirt texture, darker and a little grey; bare grey stone only on cliffs
 	float steep = 1.0 - smoothstep(rock_lo, rock_hi, wnorm.y + (d2 - 0.5) * 0.15);
 	float cliff = 1.0 - smoothstep(0.30, 0.50, wnorm.y);
 	// (the dirt sampled from the side here, so it is not stretched down the slope)
-	vec3 dside = texture(dirt_tex, vec2(wpos.x + wpos.z, wpos.y) / (dirt_m * 1.5)).rgb * dirt_bright;
+	vec3 dside = DIRT_MEAN.rgb;
+	float ds_k = far_k(stp / (dirt_m * 1.5));
+	if (ds_k < 1.0) {
+		float sm = 1.0 / (dirt_m * 1.5);
+		dside = mix(textureGrad(dirt_tex, sw * sm, sdx * sm, sdy * sm).rgb, DIRT_MEAN.rgb, ds_k);
+	}
+	dside *= dirt_bright;
 	dside = mix(dside, dside * ref / max(dot(ref, vec3(0.333)), 0.05), 0.25 * bare);
 	rock = mix(rock, mix(dside * 0.82, rock * dside / max(dot(dside, vec3(0.333)), 0.05), 0.3), 0.75 - cliff * 0.35);
 	float rock_f = steep;
@@ -268,7 +332,6 @@ void fragment() {
 	// the dirt's roughness map near (one sample; far, its mean)
 	float drough = dirt_rough_mean;
 #ifndef HORIZON
-	vec2 ddx = dFdx(duv), ddy = dFdy(duv);
 	if (mid_f > 0.0) {
 		drough = mix(drough, textureGrad(grass_rao, duv, ddx, ddy).a, mid_f);
 	}
@@ -279,7 +342,7 @@ void fragment() {
 	ROUGHNESS = mix(ROUGHNESS, water_roughness(hd), hw);
 #endif
 	SPECULAR = 0.25;
-	vec3 dn = mix(texture(dirt_nrm, duv).rgb, texture(dirt_nrm, duv2).rgb, 0.35);
+	vec3 dn = mix(dna, dnb, 0.35);
 	// grass: its own normals (flat beyond MID_END); snow and the rest: the dirt's, softened
 	vec3 nm = mix(mix(vec3(0.5, 0.5, 1.0), dn, 0.45), gn, is_green);
 	NORMAL_MAP = mix(nm, dn, clamp(max(dirt_f, rock_f * 0.8) * (1.0 - snow_f), 0.0, 1.0));

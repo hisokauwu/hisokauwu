@@ -1,0 +1,32 @@
+WORLDTEST: OK   thermal: the protection runs in the world  []
+WORLDTEST: OK   thermal: the FPS limit is a whole number of screen refreshes (90 Hz: 60 -> 45, 45, 30; 60/120 Hz: 60; 120 Hz: 45 -> 40)  [[]]
+WORLDTEST: OK   thermal: on a computer (no Android readings) nothing changes (level 0, shadow 35 m, simulated shadows 2000 m, 3D scale as chosen)  [level 0, shadow 35.0, sim 2000, scale 1.00]
+WORLDTEST: OK   thermal: SEVERE -> up one step at a time (1 … 8), at least 7.5 s apart  [levels [1, 2, 3, 4, 5, 6, 7, 8] at [1.0, 9.0, 17.0, 25.0, 33.0, 41.0, 56.0, 71.0] s]
+WORLDTEST: OK   thermal: the order (the 3D resolution 5 %% at step 2, the sun shadow from step 3, the shadow map only at step 8)  [[]]
+WORLDTEST: OK   thermal: the sun shadow moves at most 1 m per second (no jump)  [largest step 1.00 m]
+WORLDTEST: OK   thermal: at the last step: 3D 85 % of the chosen scale, shadow map 1024, the sun shadow 65 % (35 -> 22.8 m), its near split where it was (10.5 m), simulated tree shadows to 900 m  [scale 0.85, map 1024, shadow 23.0, split 10.50 -> 10.50 m, sim 900]
+WORLDTEST: OK   thermal: no tree removed, the near trees, the density and distance and the physics untouched (99398 trees, 60 Hz)  [[99398, 99398, (1.0, 1.0, 1.0), 1.0, 0.6, 220.0, 60] -> [99398, 99398, (1.0, 1.0, 1.0), 1.0, 0.6, 220.0, 60]]
+WORLDTEST: OK   thermal: the plants' shadow reach follows the sun shadow (+10 m)  [33.0 vs 23.0]
+WORLDTEST: OK   thermal: chosen 60 FPS, SEVERE with every step taken: the limit goes 60 -> 45 -> 30, 30 s apart  [[60, 45, 30]]
+WORLDTEST: OK   thermal: cool again: nothing for 60 s, then one step back every 45 s or more, all given back (shadow 35 m, simulated shadows 2000 m, scale, FPS 60)  [first back at [60.0] s, gaps >= 60 s, level 0, shadow 35.0, sim 2000, fps 60]
+WORLDTEST: OK   thermal: THERMAL PROTECTION OFF: SEVERE changes nothing  [level 0]
+WORLDTEST: info thermal: protección encendida · nivel 0/8 · estado Android no disponible, margen no disponible, batería no disponible · 3D 100 % · sombra 35.0 m, mapa 2048 · sombras simuladas hasta 2000 m · FPS 30 (elegido 30)
+WORLDTEST: OK   thermal trend: the battery's rate by least squares (0.40 °C/min with 0.1 °C of noise), none over less than 90 s  [0.400, short nan]
+WORLDTEST: OK   thermal trend: a battery rising 0.4 °C/min with the chips still cool: the first step before 40 °C (Android reports nothing), steps by 41 °C, at most 6 from the trend  [first step at 38.3 °C, level 6 at 41 °C, wanted 6 at 43.0 °C]
+WORLDTEST: OK   thermal trend: the battery holding warm for 10 min keeps the steps (level 6; no steps up and down)  [wanted 6]
+WORLDTEST: OK   thermal trend: the battery 0.6 °C cooler: the trend's steps given back  [6 -> 0]
+WORLDTEST: OK   thermal trend: a battery that does not rise asks for nothing  [trend 0, wanted 0]
+WORLDTEST: OK   thermal trend: the battery current in mA (1 500 000 µA -> 1500 mA; 850 and -2300 mA as they are)  []
+WORLDTEST: OK   thermal trend: on a computer no power reading (no Android)  []
+WORLDTEST: OK   thermal trend: the sun's light updated 10 times a second, not every frame (90 frames in 1 s: 10)  [10]
+WORLDTEST: info fps retry: 4 h simulated in 2585 ms
+WORLDTEST: OK   fps retry: 60 chosen on 90 Hz (45) not held -> 30, tried again after 5, 10, 20, 30, 30 … min ([5, 10, 20, 30, 30, 30])  [[[21.0, 30], [321.0, 45], [327.0, 30], [927.0, 45], [932.0, 30], [2132.0, 45], [2138.0, 30], [3938.0, 45], [3943.0, 30], [5743.0, 45], [5748.0, 30], [7548.0, 45]]]
+WORLDTEST: OK   fps retry: a try that fails ends within 8 s (9 tries in 4 h, were 47 at one every 5 min)  [[[21.0, 30], [321.0, 45], [327.0, 30], [927.0, 45], [932.0, 30], [2132.0, 45], [2138.0, 30], [3938.0, 45]]]
+WORLDTEST: OK   fps retry: no try while the phone is warm (MODERADO, headroom 0.97) for an hour  [[]]
+WORLDTEST: OK   fps retry: cool again after the wait -> tried at once; frames that fit keep 45 and clear the failures  [lg [[0.0, 45]], fails 1 -> 0, fps 45]
+WORLDTEST: OK   fps retry: another limit chosen in the menu starts over (no cap, no failures)  []
+WORLDTEST: OK   water: the river patch's mask is the same as before (largest byte difference 0)  []
+WORLDTEST: OK   water: the sectors' water is made on the worker thread (9 of 9)  []
+WORLDTEST: info water cost (main thread, per patch / per sector): { "patches": 10, "mask_ms": 154.1173, "instantiate_ms": 0.1784, "make_patch_with_mask_ms": 1.8582, "sectors": 15, "with_water": 7, "water_mesh_ms": 3.90513333333333, "to_mesh_ms": 0.04528571428571 }
+WORLDTEST: PASS (27 checks, 0 failed)
+WORLDTEST: info sectors still computing at the end (waited for): 6

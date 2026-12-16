@@ -130,7 +130,8 @@ static func _to_bank(model: MasterTerrainModel, m: Vector2, n: Vector2) -> float
 ## scaled to the river (2.05 m model -> 2 half_w across, 2 half_l along), its own wave animation
 ## looping. A mask of the model's water edge (MASK_PX
 ## square over the patch) keeps it to the river's own shape: no water on the banks, none over land.
-static func make_patch(b: Dictionary, wave: PackedScene, model: MasterTerrainModel) -> Node3D:
+## mask: the patch's mask made beforehand (on the sector's worker thread), else made here.
+static func make_patch(b: Dictionary, wave: PackedScene, model: MasterTerrainModel, mask: Image = null) -> Node3D:
 	var root: Node3D = wave.instantiate()
 	root.name = "BridgeWater"
 	var mi: MeshInstance3D = root.get_node("Wave")
@@ -151,7 +152,7 @@ static func make_patch(b: Dictionary, wave: PackedScene, model: MasterTerrainMod
 		Vector3(0, 0.087 * k, 0))
 	var mat := ShaderMaterial.new()
 	mat.shader = load(SHADER)
-	mat.set_shader_parameter("mask", ImageTexture.create_from_image(mask_image(b, model)))
+	mat.set_shader_parameter("mask", ImageTexture.create_from_image(mask if mask != null else mask_image(b, model)))
 	mat.set_shader_parameter("centre", c)
 	mat.set_shader_parameter("axis_n", Vector2(-dir.y, dir.x))
 	mat.set_shader_parameter("axis_d", dir)
@@ -166,17 +167,25 @@ static func make_patch(b: Dictionary, wave: PackedScene, model: MasterTerrainMod
 ## The patch's water edge: pixel (i, j) is the model's water distance at centre + n hw (2u - 1) +
 ## dir hl (2v - 1), u = (i + 0.5) / MASK_PX, stored as (sdf + 16) / 32 (clamped).
 static func mask_image(b: Dictionary, model: MasterTerrainModel) -> Image:
-	var img := Image.create(MASK_PX, MASK_PX, false, Image.FORMAT_L8)
+	# (thermal round 2) the bytes straight into the image (same values as set_pixel with a grey
+	# Color: v * 255 cut to a whole number); made on the sector's worker thread (thread safe: reads only)
 	var c: Vector2 = b["centre"]
 	var dir: Vector2 = b["dir"]
 	var n := Vector2(-dir.y, dir.x)
 	var o := MasterSectorDefinition.ORIGIN
+	var hw: float = b["half_w"]
+	var hl: float = b["half_l"]
+	var data := PackedByteArray()
+	data.resize(MASK_PX * MASK_PX)
+	var k := 0
 	for j in MASK_PX:
+		var along := dir * hl * (2.0 * (j + 0.5) / MASK_PX - 1.0) + c + o
 		for i in MASK_PX:
-			var p: Vector2 = patch_point(b, (i + 0.5) / MASK_PX, (j + 0.5) / MASK_PX) + o
+			var p: Vector2 = along + n * hw * (2.0 * (i + 0.5) / MASK_PX - 1.0)
 			var sd := model.water_sdf(p.x, p.y)
-			img.set_pixel(i, j, Color.from_hsv(0, 0, clampf((sd + 16.0) / 32.0, 0.0, 1.0)))
-	return img
+			data[k] = int(clampf((sd + 16.0) / 32.0, 0.0, 1.0) * 255.0)
+			k += 1
+	return Image.create_from_data(MASK_PX, MASK_PX, false, Image.FORMAT_L8, data)
 
 
 ## The local point at patch coordinates (u across, v along, 0..1).

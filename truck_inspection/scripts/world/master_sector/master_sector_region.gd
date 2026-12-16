@@ -481,6 +481,8 @@ func _start_tile(s: Vector2i) -> void:
 	for j in junctions:
 		var o := (j["main"] as RoadPath).frame_at(j["s"]).origin
 		jpts.append(Vector2(o.x, o.z))
+	var bws: Array = bridge_waters
+	var mdl := model
 	var task := WorkerThreadPool.add_task(func() -> void:
 		t.compute(model, rs, areas)
 		t.collision_h = t.collision_heights()
@@ -490,7 +492,15 @@ func _start_tile(s: Vector2i) -> void:
 		t.town_ms = (Time.get_ticks_usec() - b0) / 1000.0
 		var v0 := Time.get_ticks_usec()
 		t.veg = MasterVegetation.plan(t, paved, jpts, rs, areas)
-		t.veg_ms = (Time.get_ticks_usec() - v0) / 1000.0, urgent, "master sector %s" % s)
+		t.veg_ms = (Time.get_ticks_usec() - v0) / 1000.0
+		# (thermal round 2) the water's data here too (read only: the model, the crossings)
+		var w0 := Time.get_ticks_usec()
+		t.water_md = t.water_mesh(bws)
+		var rect := t.rect()
+		for i in bws.size():
+			if rect.has_point(bws[i]["centre"]):
+				t.water_masks[i] = BridgeWater.mask_image(bws[i], mdl)
+		t.water_ms = (Time.get_ticks_usec() - w0) / 1000.0, urgent, "master sector %s" % s)
 	tiles[s] = {"terrain": t, "node": null, "task": task, "computed": false, "ready": false, "ms": 0.0}
 
 
@@ -549,7 +559,7 @@ func _tile_jobs(s: Vector2i) -> Array:
 	for c0 in range(0, ter.mesh_count(), TERRAIN_CHUNKS_PER_JOB):
 		jobs.append(_timed.bind(s, "terrain", ter.build_meshes.bind(node, mats.terrain, c0, c0 + TERRAIN_CHUNKS_PER_JOB)))
 	jobs.append(_timed.bind(s, "water", func() -> void:
-		var wm := ter.water_mesh(bridge_waters)
+		var wm: MeshData = ter.water_md if ter.water_md != null else ter.water_mesh(bridge_waters)
 		if not wm.is_empty():
 			var wi := MeshInstance3D.new()
 			wi.name = "Water"
@@ -558,10 +568,12 @@ func _tile_jobs(s: Vector2i) -> Array:
 			wi.visibility_range_end = 3800.0
 			node.add_child(wi)))
 	var rect := ter.rect()
-	for b: Dictionary in bridge_waters:
+	for bi in bridge_waters.size():
+		var b: Dictionary = bridge_waters[bi]
 		if rect.has_point(b["centre"]) and _wave_scene:
+			var mask: Image = ter.water_masks.get(bi, null)
 			jobs.append(_timed.bind(s, "water", func() -> void:
-				var patch: Node3D = BridgeWater.make_patch(b, _wave_scene, model)
+				var patch: Node3D = BridgeWater.make_patch(b, _wave_scene, model, mask)
 				node.add_child(patch)
 				BridgeWater.start(patch)))
 	for piece: RoadPiece in pieces.get(s, []):

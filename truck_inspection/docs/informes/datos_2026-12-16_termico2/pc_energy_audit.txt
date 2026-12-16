@@ -1,0 +1,29 @@
+WORLDTEST: info energy audit open base { "gpu": 532.2, "cpu_render": 3.6, "tris": 519626.5, "draws": 277.3, "sh_tris": 110331.0, "sh_draws": 31.0 }
+WORLDTEST: info energy audit open  alpine_terrain.gdshader                  { "n": 650, "gpu_saved": 215.7, "tris_saved": 55962.5, "draws_saved": 82.3, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  horizon_terrain.gdshader                 { "n": 72, "gpu_saved": 56.3, "tris_saved": 30112.5, "draws_saved": 18.3, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  road.gdshader                            { "n": 359, "gpu_saved": 45.7, "tris_saved": 33370.5, "draws_saved": 51.3, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  lot.gdshader                             { "n": 5, "gpu_saved": 40.5, "tris_saved": -7837.5, "draws_saved": -4.69999999999999, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  lamp.gdshader                            { "n": 3, "gpu_saved": 27.4, "tris_saved": -7837.5, "draws_saved": -4.69999999999999, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  veg_impostor.gdshader (multimesh)        { "n": 124, "gpu_saved": 22.2, "tris_saved": 166254.5, "draws_saved": 31.3, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  water.gdshader                           { "n": 8, "gpu_saved": 18.6, "tris_saved": -7353.5, "draws_saved": -0.69999999999999, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  Label3D                                  { "n": 11, "gpu_saved": 15.5, "tris_saved": -7837.5, "draws_saved": -4.69999999999999, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  alpine_building.gdshader                 { "n": 5, "gpu_saved": 11.4, "tris_saved": -7837.5, "draws_saved": -4.69999999999999, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  GPUParticles3D                           { "n": 4, "gpu_saved": 0.5, "tris_saved": -7837.5, "draws_saved": -4.69999999999999, "sh_tris_saved": 13053.0, "sh_draws_saved": 1.0 }
+WORLDTEST: info energy audit open  tree_shadow.gdshader (multimesh)         { "n": 104, "gpu_saved": -30.1, "tris_saved": 20512.5, "draws_saved": 3.30000000000001, "sh_tris_saved": 13053.0, "sh_draws_saved": 1.0 }
+WORLDTEST: info energy audit open  foliage_opaque.gdshader (multimesh)      { "n": 33, "gpu_saved": -33.5, "tris_saved": 20142.5, "draws_saved": 8.30000000000001, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit open  standard_material                        { "n": 173, "gpu_saved": -175.7, "tris_saved": 138337.5, "draws_saved": 45.8, "sh_tris_saved": 110331.0, "sh_draws_saved": 31.0 }
+WORLDTEST: info energy audit open  sun shadow { "gpu_saved": -3.1, "cpu_render_saved": 0.0 } · MSAA 2x { "gpu_saved": -17.3 }
+WORLDTEST: info energy audit forest base { "gpu": 866.1, "cpu_render": 4.0, "tris": 908786.0, "draws": 289.0, "sh_tris": 153756.0, "sh_draws": 48.0 }
+WORLDTEST: info energy audit forest  foliage_opaque.gdshader (multimesh)      { "n": 104, "gpu_saved": 384.5, "tris_saved": 279396.0, "draws_saved": 33.0, "sh_tris_saved": 56718.0, "sh_draws_saved": 19.0 }
+WORLDTEST: info energy audit forest  road.gdshader                            { "n": 323, "gpu_saved": 86.4, "tris_saved": 21972.0, "draws_saved": 58.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  veg_impostor.gdshader (multimesh)        { "n": 116, "gpu_saved": 53.0, "tris_saved": 211284.0, "draws_saved": 32.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  GPUParticles3D                           { "n": 4, "gpu_saved": 51.6, "tris_saved": -3300.0, "draws_saved": -2.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  horizon_terrain.gdshader                 { "n": 91, "gpu_saved": -9.2, "tris_saved": 44550.0, "draws_saved": 27.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  lot.gdshader                             { "n": 3, "gpu_saved": -21.6, "tris_saved": -3300.0, "draws_saved": -2.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  Label3D                                  { "n": 11, "gpu_saved": -35.5, "tris_saved": -3300.0, "draws_saved": -2.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  alpine_building.gdshader                 { "n": 3, "gpu_saved": -36.5, "tris_saved": -3300.0, "draws_saved": -2.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  standard_material                        { "n": 150, "gpu_saved": -36.8, "tris_saved": 173202.0, "draws_saved": 57.0, "sh_tris_saved": 97038.0, "sh_draws_saved": 29.0 }
+WORLDTEST: info energy audit forest  tree_shadow.gdshader (multimesh)         { "n": 72, "gpu_saved": -62.2, "tris_saved": 109142.0, "draws_saved": 10.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  lamp.gdshader                            { "n": 3, "gpu_saved": -97.5, "tris_saved": -3300.0, "draws_saved": -2.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  alpine_terrain.gdshader                  { "n": 450, "gpu_saved": -107.3, "tris_saved": 46140.0, "draws_saved": 58.0, "sh_tris_saved": 0.0, "sh_draws_saved": 0.0 }
+WORLDTEST: info energy audit forest  sun shadow { "gpu_saved": 90.5, "cpu_render_saved": 1.1 } · MSAA 2x { "gpu_saved": 93.4 }

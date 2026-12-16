@@ -25,6 +25,13 @@ var town: TownLayout = null ## town streets and plots, planned on the worker thr
 var veg: VegSector = null ## the vegetation of the sector, planned on the worker thread after the town
 var town_ms := 0.0
 var veg_ms := 0.0
+## (thermal round 2) made on the worker thread after the vegetation, so the sector's main-thread
+## water jobs only hand them to the engine: the flat water (water_mesh) and the mask of each river
+## patch under a bridge in the sector (index in bridge_waters -> Image; BridgeWater.mask_image
+## took ~90 ms per patch on the PC's main thread, 260-600 ms on the phone)
+var water_md: MeshData = null
+var water_masks := {}
+var water_ms := 0.0
 var far_h := PackedFloat32Array() ## heights of the far (40 m) mesh: lowered near the roads (_far_heights)
 var _meshes := [] ## [near MeshData, far MeshData, centre] per chunk, made in compute()
 
