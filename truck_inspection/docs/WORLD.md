@@ -1,7 +1,7 @@
 # World and road system
 
 > **7 Dec 2026:** the regions "Valle Grande" and "Valle Alto" described below were removed; the
-> game world is now the Swiss Alps map (docs/SWISS_MAP.md). The shared systems described here
+> game world is now the Swiss Alpine Map (docs/ALPINE_MAP.md). The shared systems described here
 > (roads, profiles, minimap, full map, dust, recovery) are still used by it.
 
 The game starts in `scenes/world_drive.tscn`. That scene builds a region procedurally at start-up,

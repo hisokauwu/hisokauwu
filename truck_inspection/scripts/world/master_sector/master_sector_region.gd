@@ -181,7 +181,7 @@ func _step_landmarks() -> void:
 	horizon.name = "Horizon"
 	horizon.setup(self)
 	add_child(horizon)
-	town_centres = MasterTownPlanner.centres(sdef.world.places)
+	town_centres = MasterTownPlanner.centres(sdef.world.places, sdef.world.sites)
 	MasterLandmarks.build_static(self)
 	structures.flush()
 	spawn_xf = def.spawn(self)

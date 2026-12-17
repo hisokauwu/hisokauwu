@@ -1,0 +1,109 @@
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+POWERTEST: OK   limiter page: opens with ON lit, its 5 buttons and the limit shown  [Límite: 120 km/h]
+POWERTEST: OK   limiter page: 4 × −5 → 100 km/h in the truck, saved each time  [Límite: 100 km/h, 4 saves]
+POWERTEST: OK   limiter page: OFF → no limit in the truck, OFF lit  [Apagado: sin límite de velocidad (el motor y las marchas deciden la máxima)]
+POWERTEST: OK   limiter page: +5 while off → on at 105  [Límite: 105 km/h]
+POWERTEST: OK   limiter page: never above 180  []
+POWERTEST: OK   engine eng_l6_450: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [450.5 hp at 1550 rpm (catalogue 450), 2200 N·m from 1100 to 1437 rpm, 713 N·m at the 2100 rpm cut-off, engine braking 90.0 + 0.0900/rpm N·m]
+POWERTEST: info engine eng_l6_450 (L6 450): rpm [500.0, 800.0, 1000.0, 1100.0, 1436.59997558594, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2250.0]; N·m [960.0, 1650.0, 2100.0, 2200.0, 2200.0, 2107.0, 1975.40002441406, 1859.19995117188, 1755.90002441406, 1663.5, 0.0]
+POWERTEST: OK   engine eng_l6_420: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [420.5 hp at 1450 rpm (catalogue 420), 2100 N·m from 1100 to 1405 rpm, 665 N·m at the 2100 rpm cut-off, engine braking 87.9 + 0.0879/rpm N·m]
+POWERTEST: info engine eng_l6_420 (L6 420): rpm [500.0, 800.0, 1000.0, 1100.0, 1404.69995117188, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2250.0]; N·m [916.400024414062, 1575.0, 2004.5, 2100.0, 2100.0, 1966.59997558594, 1843.69995117188, 1735.19995117188, 1638.80004882812, 1552.59997558594, 0.0]
+POWERTEST: OK   engine eng_l6_475: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [475.5 hp at 1550 rpm (catalogue 475), 2300 N·m from 1100 to 1450 rpm, 753 N·m at the 2100 rpm cut-off, engine braking 92.0 + 0.0920/rpm N·m]
+POWERTEST: info engine eng_l6_475 (L6 475): rpm [500.0, 800.0, 1000.0, 1100.0, 1450.5, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2250.0]; N·m [1003.59997558594, 1725.0, 2195.5, 2300.0, 2300.0, 2224.10009765625, 2085.10009765625, 1962.40002441406, 1853.40002441406, 1755.90002441406, 0.0]
+POWERTEST: OK   engine eng_l6_510: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [510.5 hp at 1550 rpm (catalogue 510), 2500 N·m from 1100 to 1433 rpm, 808 N·m at the 2100 rpm cut-off, engine braking 95.9 + 0.0959/rpm N·m]
+POWERTEST: info engine eng_l6_510 (L6 510): rpm [500.0, 800.0, 1000.0, 1100.0, 1432.80004882812, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2250.0]; N·m [1090.90002441406, 1875.0, 2386.39990234375, 2500.0, 2500.0, 2388.0, 2238.69995117188, 2107.0, 1990.0, 1885.30004882812, 0.0]
+POWERTEST: OK   engine eng_l6_520: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [520.6 hp at 1450 rpm (catalogue 520), 2600 N·m from 1100 to 1405 rpm, 824 N·m at the 2100 rpm cut-off, engine braking 97.8 + 0.0978/rpm N·m]
+POWERTEST: info engine eng_l6_520 (L6 520): rpm [500.0, 800.0, 1000.0, 1100.0, 1404.69995117188, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2250.0]; N·m [1134.5, 1950.0, 2481.80004882812, 2600.0, 2600.0, 2434.80004882812, 2282.60009765625, 2148.39990234375, 2029.0, 1922.19995117188, 0.0]
+POWERTEST: OK   engine eng_l6_580: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [580.6 hp at 1550 rpm (catalogue 580), 2800 N·m from 1100 to 1455 rpm, 919 N·m at the 2100 rpm cut-off, engine braking 101.5 + 0.1015/rpm N·m]
+POWERTEST: info engine eng_l6_580 (L6 580): rpm [500.0, 800.0, 1000.0, 1100.0, 1454.90002441406, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2250.0]; N·m [1221.80004882812, 2100.0, 2672.69995117188, 2800.0, 2800.0, 2715.80004882812, 2546.0, 2396.30004882812, 2263.10009765625, 2144.0, 0.0]
+POWERTEST: OK   engine eng_v8_625: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [625.7 hp at 1550 rpm (catalogue 625), 3000 N·m from 950 to 1463 rpm, 1155 N·m at the 2050 rpm cut-off, engine braking 105.1 + 0.1051/rpm N·m]
+POWERTEST: info engine eng_v8_625 (V8 625): rpm [500.0, 800.0, 950.0, 1463.19995117188, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2200.0]; N·m [1440.0, 2460.0, 3000.0, 3000.0, 2926.5, 2743.60009765625, 2582.19995117188, 2438.69995117188, 2310.39990234375, 0.0]
+POWERTEST: OK   engine eng_v8_750: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [750.8 hp at 1550 rpm (catalogue 750), 3600 N·m from 950 to 1463 rpm, 1386 N·m at the 2050 rpm cut-off, engine braking 115.1 + 0.1151/rpm N·m]
+POWERTEST: info engine eng_v8_750 (V8 750 Custom): rpm [500.0, 800.0, 950.0, 1463.19995117188, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2200.0]; N·m [1728.0, 2952.0, 3600.0, 3600.0, 3511.69995117188, 3292.30004882812, 3098.60009765625, 2926.5, 2772.39990234375, 0.0]
+POWERTEST: OK   engine eng_v8_750_open: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [750.8 hp at 1550 rpm (catalogue 750), 3550 N·m from 950 to 1484 rpm, 1386 N·m at the 2050 rpm cut-off, engine braking 114.3 + 0.1143/rpm N·m]
+POWERTEST: info engine eng_v8_750_open (V8 750 Open Exhaust): rpm [500.0, 800.0, 950.0, 1483.80004882812, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2200.0]; N·m [1704.0, 2911.0, 3550.0, 3550.0, 3511.69995117188, 3292.30004882812, 3098.60009765625, 2926.5, 2772.39990234375, 0.0]
+POWERTEST: OK   engine eng_v8_770: peak power = catalogue hp (±1 %), peak torque = catalogue N·m, torque 0 past the governor  [770.8 hp at 1550 rpm (catalogue 770), 3700 N·m from 950 to 1462 rpm, 1423 N·m at the 2050 rpm cut-off, engine braking 116.7 + 0.1167/rpm N·m]
+POWERTEST: info engine eng_v8_770 (V8 770 Custom): rpm [500.0, 800.0, 950.0, 1461.59997558594, 1500.0, 1600.0, 1700.0, 1800.0, 1900.0, 2200.0]; N·m [1776.0, 3034.0, 3700.0, 3700.0, 3605.39990234375, 3380.10009765625, 3181.19995117188, 3004.5, 2846.39990234375, 0.0]
+POWERTEST: OK   gearbox gb_12_direct: 12 gears with the catalogue ratios, reverse 13.0, automated  [[14.9300003051758, 11.6400003433228, 9.02000045776367, 7.03999996185303, 5.40000009536743, 4.21000003814697, 3.53999996185303, 2.75999999046326, 2.14000010490417, 1.66999995708466, 1.27999997138977, 1.0]]
+POWERTEST: OK   gearbox gb_12_overdrive: 12 gears with the catalogue ratios, reverse 10.1, automated  [[11.6400003433228, 9.09000015258789, 7.09999990463257, 5.55000019073486, 4.34000015258789, 3.39000010490417, 2.65000009536743, 2.0699999332428, 1.61000001430511, 1.25999999046326, 0.99000000953674, 0.76999998092651] (estimated)]
+POWERTEST: OK   gearbox gb_6_auto: 6 gears with the catalogue ratios, reverse 4.8, automatic  [[4.69999980926514, 2.21000003814697, 1.52999997138977, 1.0, 0.75999999046326, 0.6700000166893] (estimated)]
+POWERTEST: OK   gearbox gb_16_overdrive: 16 gears with the catalogue ratios, reverse 10.2, automated  [[11.7200002670288, 9.69999980926514, 8.02999973297119, 6.65000009536743, 5.51000022888184, 4.55999994277954, 3.76999998092651, 3.13000011444092, 2.58999991416931, 2.14000010490417, 1.76999998092651, 1.47000002861023, 1.22000002861023, 1.00999999046326, 0.8299999833107, 0.68999999761581] (estimated)]
+POWERTEST: OK   an engine stronger than the gearbox allows is refused, the truck keeps its engine  [engine_torque_exceeds_gearbox]
+POWERTEST: OK   an extra retarder on the gearbox with a built-in one is refused  [retarder_already_built_in]
+POWERTEST: OK   VehicleConfig defaults = the stock L6 450 and 12-speed direct (curve, governor, ratios, reverse, retarder)  []
+POWERTEST: info acceleration eng_l6_450 + gb_16_overdrive: 0-30 5.9 s, 0-60 12.8 s, 0-80 17.4 s, 0-100 23.9 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2111 rpm
+POWERTEST: OK   engine eng_l6_450: reaches 100 km/h, stays at or below its governor  [0-100 23.9 s, max 2111 rpm]
+POWERTEST: info acceleration eng_l6_420 + gb_16_overdrive: 0-30 6.5 s, 0-60 13.1 s, 0-80 18.1 s, 0-100 25.1 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2112 rpm
+POWERTEST: OK   engine eng_l6_420: reaches 100 km/h, stays at or below its governor  [0-100 25.1 s, max 2112 rpm]
+POWERTEST: info acceleration eng_l6_475 + gb_16_overdrive: 0-30 5.8 s, 0-60 12.5 s, 0-80 17.0 s, 0-100 23.0 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2112 rpm
+POWERTEST: OK   engine eng_l6_475: reaches 100 km/h, stays at or below its governor  [0-100 23.0 s, max 2112 rpm]
+POWERTEST: info acceleration eng_l6_510 + gb_16_overdrive: 0-30 5.7 s, 0-60 12.2 s, 0-80 16.4 s, 0-100 22.0 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2114 rpm
+POWERTEST: OK   engine eng_l6_510: reaches 100 km/h, stays at or below its governor  [0-100 22.0 s, max 2114 rpm]
+POWERTEST: info acceleration eng_l6_520 + gb_16_overdrive: 0-30 5.7 s, 0-60 12.1 s, 0-80 16.2 s, 0-100 21.7 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2112 rpm
+POWERTEST: OK   engine eng_l6_520: reaches 100 km/h, stays at or below its governor  [0-100 21.7 s, max 2112 rpm]
+POWERTEST: info acceleration eng_l6_580 + gb_16_overdrive: 0-30 5.7 s, 0-60 11.8 s, 0-80 15.4 s, 0-100 20.3 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2116 rpm
+POWERTEST: OK   engine eng_l6_580: reaches 100 km/h, stays at or below its governor  [0-100 20.3 s, max 2116 rpm]
+POWERTEST: info acceleration eng_v8_625 + gb_16_overdrive: 0-30 5.7 s, 0-60 11.6 s, 0-80 15.0 s, 0-100 19.6 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2069 rpm
+POWERTEST: OK   engine eng_v8_625: reaches 100 km/h, stays at or below its governor  [0-100 19.6 s, max 2069 rpm]
+POWERTEST: info acceleration eng_v8_750 + gb_16_overdrive: 0-30 5.6 s, 0-60 11.1 s, 0-80 14.0 s, 0-100 17.8 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2071 rpm
+POWERTEST: OK   engine eng_v8_750: reaches 100 km/h, stays at or below its governor  [0-100 17.8 s, max 2071 rpm]
+POWERTEST: info acceleration eng_v8_750_open + gb_16_overdrive: 0-30 5.6 s, 0-60 11.1 s, 0-80 14.0 s, 0-100 17.8 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2071 rpm
+POWERTEST: OK   engine eng_v8_750_open: reaches 100 km/h, stays at or below its governor  [0-100 17.8 s, max 2071 rpm]
+POWERTEST: info acceleration eng_v8_770 + gb_16_overdrive: 0-30 5.6 s, 0-60 11.0 s, 0-80 13.9 s, 0-100 17.6 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2069 rpm
+POWERTEST: OK   engine eng_v8_770: reaches 100 km/h, stays at or below its governor  [0-100 17.6 s, max 2069 rpm]
+POWERTEST: OK   every stronger engine accelerates quicker (same gearbox); the strongest clearly beats the weakest  [0-100: eng_l6_420 25.1 s … eng_v8_770 17.6 s]
+POWERTEST: info 7 % uphill, 40 s full throttle from 80 km/h, eng_l6_420 + gb_16_overdrive: 103.2 km/h (gear 13, 1830 rpm)
+POWERTEST: info 7 % uphill, 40 s full throttle from 80 km/h, eng_l6_450 + gb_16_overdrive: 106.1 km/h (gear 14, 1558 rpm)
+POWERTEST: info 7 % uphill, 40 s full throttle from 80 km/h, eng_l6_580 + gb_16_overdrive: 123.4 km/h (gear 14, 1812 rpm)
+POWERTEST: info 7 % uphill, 40 s full throttle from 80 km/h, eng_v8_770 + gb_16_overdrive: 143.2 km/h (gear 15, 1728 rpm)
+POWERTEST: OK   uphill 7 %: a stronger engine holds a higher speed  [[["eng_l6_420", 103.163516235352], ["eng_l6_450", 106.093769073486], ["eng_l6_580", 123.369721984863], ["eng_v8_770", 143.186943054199]]]
+POWERTEST: info gearbox gb_12_direct (12 gears) + eng_l6_450: 0-30 5.9 s, 0-60 12.6 s, 0-80 17.4 s, 0-100 24.1 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], max 2108 rpm
+POWERTEST: OK   gearbox gb_12_direct: automatic upshifts in order through its own gears, below the governor, 80 km/h reached  [gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] of 12, 0-80 17.4 s]
+POWERTEST: OK   gearbox gb_12_direct: engine speed = wheel speed × gear × axle ratio (clutch locked)  [gear 12, 1454 rpm, expected 1454]
+POWERTEST: info gearbox gb_12_overdrive (12 gears) + eng_l6_450: 0-30 5.9 s, 0-60 11.1 s, 0-80 16.6 s, 0-100 22.4 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], max 2046 rpm
+POWERTEST: OK   gearbox gb_12_overdrive: automatic upshifts in order through its own gears, below the governor, 80 km/h reached  [gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] of 12, 0-80 16.6 s]
+POWERTEST: OK   gearbox gb_12_overdrive: engine speed = wheel speed × gear × axle ratio (clutch locked)  [gear 10, 1833 rpm, expected 1832]
+POWERTEST: info gearbox gb_6_auto (6 gears) + eng_l6_450: 0-30 2.8 s, 0-60 6.9 s, 0-80 10.9 s, 0-100 17.5 s, gears [1, 2, 3, 4], max 1926 rpm
+POWERTEST: OK   gearbox gb_6_auto: automatic upshifts in order through its own gears, below the governor, 80 km/h reached  [gears [1, 2, 3, 4] of 6, 0-80 10.9 s]
+POWERTEST: OK   gearbox gb_6_auto: engine speed = wheel speed × gear × axle ratio (clutch locked)  [gear 4, 1455 rpm, expected 1454]
+POWERTEST: info gearbox gb_16_overdrive (16 gears) + eng_l6_450: 0-30 5.9 s, 0-60 12.8 s, 0-80 17.4 s, 0-100 23.9 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], max 2113 rpm
+POWERTEST: OK   gearbox gb_16_overdrive: automatic upshifts in order through its own gears, below the governor, 80 km/h reached  [gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] of 16, 0-80 17.4 s]
+POWERTEST: OK   gearbox gb_16_overdrive: engine speed = wheel speed × gear × axle ratio (clutch locked)  [gear 13, 1775 rpm, expected 1774]
+POWERTEST: OK   the gearboxes give different acceleration (0-80 km/h, same engine)  [{ "gb_12_direct": 17.4000000000003, "gb_12_overdrive": 16.6333333333337, "gb_6_auto": 10.9166666666668, "gb_16_overdrive": 17.4333333333336 }]
+POWERTEST: OK   6-speed automatic: torque converter ×1.9 at stall, less as the turbine speeds up, ×1 coupled; none on the other gearboxes  [stall ×1.90, half ×1.37, coupled ×1.00, 12-speed ×1.00]
+POWERTEST: OK   gearbox gb_12_direct, manual: + and − change one gear, no automatic shift while manual, rpm follows  [gear 9 → 10 → 9, 964 → 1424 rpm]
+POWERTEST: OK   gearbox gb_12_direct, manual: no gear above the top one; a downshift that would over-rev is refused  [in gear 11 at 97 km/h]
+POWERTEST: OK   gearbox gb_12_overdrive, manual: + and − change one gear, no automatic shift while manual, rpm follows  [gear 8 → 9 → 8, 926 → 1360 rpm]
+POWERTEST: OK   gearbox gb_12_overdrive, manual: no gear above the top one; a downshift that would over-rev is refused  [in gear 10 at 99 km/h]
+POWERTEST: OK   gearbox gb_6_auto, manual: + and − change one gear, no automatic shift while manual, rpm follows  [gear 3 → 4 → 3, 663 → 914 rpm]
+POWERTEST: OK   gearbox gb_6_auto, manual: no gear above the top one; a downshift that would over-rev is refused  [in gear 4 at 99 km/h]
+POWERTEST: OK   gearbox gb_16_overdrive, manual: + and − change one gear, no automatic shift while manual, rpm follows  [gear 10 → 11 → 10, 1034 → 1457 rpm]
+POWERTEST: OK   gearbox gb_16_overdrive, manual: no gear above the top one; a downshift that would over-rev is refused  [in gear 12 at 99 km/h]
+POWERTEST: OK   gearbox gb_12_direct: N with full throttle stays still (engine revs freely); R drives backwards, held at the reverse limit  [N: 0.0 km/h at 2105 rpm; R: -11.1 km/h (ratio 13.0)]
+POWERTEST: OK   gearbox gb_12_overdrive: N with full throttle stays still (engine revs freely); R drives backwards, held at the reverse limit  [N: 0.0 km/h at 2105 rpm; R: -11.6 km/h (ratio 10.1)]
+POWERTEST: OK   gearbox gb_6_auto: N with full throttle stays still (engine revs freely); R drives backwards, held at the reverse limit  [N: 0.0 km/h at 2105 rpm; R: -11.7 km/h (ratio 4.8)]
+POWERTEST: OK   gearbox gb_16_overdrive: N with full throttle stays still (engine revs freely); R drives backwards, held at the reverse limit  [N: 0.0 km/h at 2105 rpm; R: -11.6 km/h (ratio 10.2)]
+POWERTEST: info limiter (V8 770 + 16-speed, full throttle 25 s): 120 → 119.0 km/h, 80 → 79.5 km/h, off → 168.5 km/h and climbing
+POWERTEST: OK   limiter on at 120 (default): the truck stays at 120  [119.0 km/h]
+POWERTEST: OK   limiter set to 80: the truck stays at 80  [79.5 km/h]
+POWERTEST: OK   limiter off: no 120 km/h cap (the strong engine passes 125 km/h)  [168.5 km/h, limit inf]
+POWERTEST: OK   limiter at 80 also with the manual gearbox (gear held by the driver)  [max 79.5 km/h in gear 14]
+POWERTEST: OK   a new game starts with the limiter on at 120 km/h  []
+POWERTEST: info coasting 10 s from 80 km/h, flat: in gear L6 420 −10.7 km/h, V8 770 −11.1 km/h; in N −7.5 km/h
+POWERTEST: OK   engine braking: in gear the truck slows more than in N, the V8 brakes more than the small L6  [L6 420 −10.7, V8 770 −11.1, N −7.5 km/h]
+POWERTEST: info 7 % downhill 40 s, pedals released, from 85 km/h: { "gb_12_direct": [90.9798706054687, 0.19194549560547, 2500.0], "gb_12_overdrive": [116.192559814453, 0.0, 0.0], "gb_12_overdrive + retarder": [90.9830978393555, 0.19323638916016, 2500.0] }
+POWERTEST: OK   retarder: built into the 12-speed direct and the bought one hold about 90 km/h downhill; without one the truck runs faster  [direct 91.0 km/h, overdrive 116.2 km/h, overdrive + retarder 91.0 km/h]
+POWERTEST: info top speed, limiter off, eng_l6_450 + gb_12_direct: 139.0 km/h measured, 139.0 km/h calculated (gear 12, 2022 rpm)
+POWERTEST: OK   top speed eng_l6_450 + gb_12_direct within 3 % of the calculation (limiter off, no other cap)  [139.0 / 139.0 km/h]
+POWERTEST: OK   stock truck: at most 144 km/h with the limiter off (the governor in 12th)  [139.0 km/h]
+POWERTEST: info top speed, limiter off, eng_l6_420 + gb_6_auto: 154.5 km/h measured, 154.8 km/h calculated (gear 6, 1505 rpm)
+POWERTEST: OK   top speed eng_l6_420 + gb_6_auto within 3 % of the calculation (limiter off, no other cap)  [154.5 / 154.8 km/h]
+POWERTEST: info top speed, limiter off, eng_l6_580 + gb_12_direct: 142.1 km/h measured, 142.0 km/h calculated (gear 12, 2066 rpm)
+POWERTEST: OK   top speed eng_l6_580 + gb_12_direct within 3 % of the calculation (limiter off, no other cap)  [142.1 / 142.0 km/h]
+POWERTEST: info top speed, limiter off, eng_v8_770 + gb_16_overdrive: 190.0 km/h measured, 190.1 km/h calculated (gear 16, 1907 rpm)
+POWERTEST: OK   top speed eng_v8_770 + gb_16_overdrive within 3 % of the calculation (limiter off, no other cap)  [190.0 / 190.1 km/h]
+POWERTEST: info top speed, limiter off, eng_v8_625 + gb_12_overdrive: 172.4 km/h measured, 172.4 km/h calculated (gear 12, 1930 rpm)
+POWERTEST: OK   top speed eng_v8_625 + gb_12_overdrive within 3 % of the calculation (limiter off, no other cap)  [172.4 / 172.4 km/h]
+POWERTEST: PASS (69 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 2 resources still in use at exit (run with --verbose for details).

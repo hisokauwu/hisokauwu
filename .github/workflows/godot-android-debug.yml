@@ -124,7 +124,7 @@ jobs:
             | tee drivetest.log | grep --line-buffered -E "DRIVETEST|SCRIPT ERROR|Parse Error|ERROR"
           grep -q "DRIVETEST: PASS" drivetest.log
 
-      - name: Swiss Alps world tests (map frame, roads of IMAGE 2, junctions, tunnels, bridges, terrain, buildings, vegetation, maps, GPS, camera, drives, streaming; headless)
+      - name: Swiss Alpine Map world tests (map frame, roads of the picture, junctions, tunnels, bridges, terrain, buildings, vegetation, maps, GPS, camera, drives, streaming; headless)
         run: |
           set -o pipefail
           timeout 3000 "$GODOT" --headless --path truck_inspection --fixed-fps 60 res://scenes/world_drive.tscn -- --worldtest 2>&1 \
@@ -156,8 +156,8 @@ jobs:
           if grep -rqa "rutadecarga" apk_x; then echo "old game package found"; exit 1; fi
           for f in scenes/world_drive.tscn scripts/world/world_drive scripts/world/world_region scripts/world/world_minimap \
                    scripts/world/route_planner scripts/world/master_sector/master_sector_region \
-                   scripts/world/master_sector/alpine_buildings data/swiss_map/swiss_map.json data/swiss_map/swiss_terrain.json \
-                   data/swiss_map/map_big data/swiss_map/terrain_color \
+                   scripts/world/master_sector/alpine_buildings data/alpine_map/alpine_map.json data/alpine_map/alpine_terrain.json \
+                   data/alpine_map/map_big data/alpine_map/terrain_color \
                    scenes/driving.tscn scripts/driving/truck_vehicle scripts/driving/truck_wheel \
                    scripts/driving/truck_drivetrain scripts/driving/vehicle_input scripts/driving/ui/driving_controls; do
             if find apk_x/assets -path "*$f*" | grep -q .; then echo "OK   $f"; \

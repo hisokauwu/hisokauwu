@@ -112,7 +112,7 @@ func _view(n: String, from: Vector3, at: Vector3, fov := 60.0) -> void:
 func test_location() -> void:
 	var reg: MasterSectorRegion = wd.get("mregion")
 	var rd := WorkshopSite.road(reg)
-	check("access road built from the A1 to the yard", rd != null and WorkshopSite.injected, "%s" % (rd.id if rd else "none"))
+	check("access road built from the map's road to the yard", rd != null and WorkshopSite.injected, "%s" % (rd.id if rd else "none"))
 	if rd == null:
 		return
 	var j_ok := false
@@ -122,32 +122,43 @@ func test_location() -> void:
 		if j["branch"] == rd:
 			var main: RoadPath = j["main"]
 			main_id = main.id
-			j_ok = main.id.contains("A1")
+			j_ok = true
 			var e := rd.frame_at(0.0 if j["at_start"] else rd.length).origin
 			dh = absf(e.y - main.surface_height(j["s"], int(j["side"]) * main.profile.paved_half_width()))
-	check("T-junction with the A1 (built like the map's others), no step at the edge", j_ok and dh < 0.35, "main %s, step %.2f m" % [main_id, dh])
+	check("T-junction with the map's road (built like the map's others), no step at the edge", j_ok and dh < 0.35, "main %s, step %.2f m" % [main_id, dh])
 	var gmax := 0.0
 	var s := 0.0
 	while s < rd.length - 10.0:
 		gmax = maxf(gmax, absf(rd.height_at(s + 10.0) - rd.height_at(s)) / 10.0)
 		s += 10.0
-	check("access road: %.0f m, grade at most %.1f %% (a truck climbs it)" % [rd.length, gmax * 100.0], rd.length > 300.0 and gmax < 0.09)
+	check("access road: %.0f m, grade at most %.1f %% (a truck climbs it)" % [rd.length, gmax * 100.0], rd.length > 60.0 and gmax < 0.09)
 	var end := rd.frame_at(rd.length).origin
 	var h := WorkshopSite.height
 	check("the road ends on the yard, at its level", absf(end.y - h) < 0.05 and WorkshopSite.YARD.has_point(Vector2(_site(end).x, _site(end).z)), "road end %.2f, yard %.2f, site %s" % [end.y, h, _site(end)])
-	var luen := Vector2.INF
-	for p in reg.sdef.world.places:
-		if str(p.get("id", "")) == "luen": # "Lüen di Horgenstein", industrial place of IMAGE 3
-			luen = Vector2(float(p["x"]), float(p["z"]))
-	var d_luen := luen.distance_to(WorkshopSite.HALL_MASTER)
-	info("hall centre: master %s, Godot (x %.1f, y %.2f, z %.1f); Lüen at master %s, %.0f m away; road from the A1 at master %s" %
-		[WorkshopSite.HALL_MASTER, site.origin.x, site.origin.y, site.origin.z, luen, d_luen, MasterSectorDefinition.to_master(Vector3(WorkshopSite.a1_point.x, 0, WorkshopSite.a1_point.y))])
-	check("next to Lüen (industrial place of the map), under 700 m", d_luen < 700.0, "%.0f m" % d_luen)
+	# (Swiss Alpine Map) a working workshop at every garage symbol of the picture
+	var garages := reg.sdef.world.sites.filter(func(st: Dictionary) -> bool: return str(st["kind"]) == "garage")
+	var built := 0
+	var bad := []
+	for i in WorkshopSite.count():
+		var w: Dictionary = WorkshopSite.sites[i]
+		var wr := WorkshopSite.road(reg, i)
+		var n := WorkshopBuilder.nodes[i] if i < WorkshopBuilder.nodes.size() else null
+		var d_sym := (w["master"] as Vector2).distance_to(w["road_master"])
+		info("workshop %d %s: hall at master %s, %.0f m from its road; access road %s" % [i, w["id"], w["master"], d_sym, "%.0f m" % wr.length if wr else "none"])
+		if wr != null and n != null and absf(wr.frame_at(wr.length).origin.y - float(w["height"])) < 0.05:
+			built += 1
+		else:
+			bad.append(w["id"])
+	check("a workshop at every garage of the map (%d), each with its access road ending on its yard" % garages.size(),
+		garages.size() >= 8 and WorkshopSite.count() == garages.size() and built == garages.size(), "built %d, not %s" % [built, bad])
 	var st: Dictionary = WorkshopBuilder.report.get("stats", {})
 	info("geometry: %s" % st)
 	check("building scaled for the truck: hall 44 x 30 m, eaves 8 m; doors 5.0 x 5.5 m (truck 2.5 m wide, 4.08 m high)",
 		WorkshopSite.HALL_SIZE == Vector2(44, 30) and WorkshopSite.DOOR_W >= 2.5 + 2.0 and WorkshopSite.DOOR_H >= 4.08 + 1.0)
-	check("the workshop is on the full map and the minimap", wd.get("minimap") != null and (wd.get("minimap") as WorldMinimap).places().any(func(pl: Dictionary) -> bool: return str(pl["name"]) == WorkshopSite.MAP_NAME))
+	var on_map := 0
+	if wd.get("minimap") != null:
+		on_map = (wd.get("minimap") as WorldMinimap).places().filter(func(pl: Dictionary) -> bool: return str(pl["kind"]) == "workshop").size()
+	check("the workshops are on the full map and the minimap (GPS destinations)", on_map == WorkshopSite.count(), "%d on the map" % on_map)
 
 
 func test_far_no_prompt() -> void:

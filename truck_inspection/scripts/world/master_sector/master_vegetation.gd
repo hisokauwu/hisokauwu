@@ -795,7 +795,9 @@ static func plan(t: MasterTileTerrain, paved: Array, junction_pts: PackedVector2
 				p_tree *= REMOTE_KEEP
 				p_bush = 0.0
 			if not no_trees and rng.randf() < p_tree:
-				var extra := 1 if region == "pine" and f > 0.4 and rng.randf() < 0.35 else 0
+				# (pines only, 17 Dec 2026: every wood is a pine wood now; without the dense pine woods'
+				# extra draws the tree count stays near the mixed woods' of before)
+				var extra := 1 if region == "pine" and f > 0.4 and rng.randf() < 0.35 and not VegLibrary.PINES_ONLY else 0
 				for _q in 1 + extra:
 					var id := _tree_species(region, rng)
 					if VegLibrary.SPECIES[id]["kind"] == "leafy" and place != "park" and rng.randf() < 0.3:
@@ -965,6 +967,10 @@ static func _regions(v: VegSector) -> void:
 
 
 static func _tree_species(region: String, rng: RandomNumberGenerator) -> String:
+	# (Swiss Alpine Map, 17 Dec 2026, the owner: "solo pon pinos, quítale los árboles") every tree
+	# of the world is a pine: the woods, the rows along the roads, the towns' trees, the far forest
+	if VegLibrary.PINES_ONLY:
+		return VegLibrary.PINES[rng.randi() % VegLibrary.PINES.size()]
 	var pine := rng.randf() < ({"pine": 0.96, "leafy": 0.04, "mixed": 0.5}[region] as float)
 	if pine:
 		return VegLibrary.PINES[rng.randi() % VegLibrary.PINES.size()]

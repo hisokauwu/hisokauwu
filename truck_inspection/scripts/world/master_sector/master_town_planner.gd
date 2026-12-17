@@ -30,8 +30,12 @@ var requests := [] ## access roads to lay: [p, yaw, footprint, width, index in p
 
 
 ## Places that shape the zones: [{"pos": master Vector2, "kind"}].
-static func centres(p_places: Array) -> Array:
+static func centres(p_places: Array, p_sites: Array = []) -> Array:
 	var out := []
+	# the picture's fuel stations (Swiss Alpine Map): one fuel station at each symbol
+	for st in p_sites:
+		if str(st["kind"]) == "fuel":
+			out.append({"pos": Vector2(float(st["x"]), float(st["z"])), "kind": "fuel_site", "name": str(st["id"])})
 	for p in p_places:
 		# the Swiss map's kinds: cities and villages are the urban centres, the industrial estate
 		# makes a logistics zone, the passes and the service area are not towns
@@ -188,17 +192,19 @@ func _site(p: Vector2, zone: String) -> void:
 			_place(p, fp, 5.0, 5.0, kind)
 
 
-## A fuel station at the edge of each city (on its busiest road) and a truck stop at the map's
-## service area: placed first, before the houses take the space.
+## The fuel stations: at each fuel symbol of the map (beside its road), or (maps without symbols)
+## at the edge of each city on its busiest road; a truck stop at a service area: placed first,
+## before the houses take the space.
 func _service_sites() -> void:
+	var symbols := places.any(func(c: Dictionary) -> bool: return str(c["kind"]) == "fuel_site")
 	for c in places:
 		var k := str(c["kind"])
-		if k not in ["city", "service", "logistics"]:
+		if k not in ["city", "service", "logistics", "fuel_site"] or (k == "city" and symbols):
 			continue
 		var m: Vector2 = c["pos"]
 		for attempt in 10:
 			var ang := attempt * 0.63 + float(hash(c["name"]) % 100) * 0.06
-			var reach: float = float({"city": 700.0, "service": 60.0, "logistics": 500.0}[k]) + attempt * 40.0
+			var reach: float = float({"city": 700.0, "service": 60.0, "logistics": 500.0, "fuel_site": 0.0}[k]) + attempt * (12.0 if k == "fuel_site" else 40.0)
 			var q: Vector2 = m + Vector2(cos(ang), sin(ang)) * reach - t.master_origin
 			if not t.rect().grow(-60.0).has_point(q):
 				continue

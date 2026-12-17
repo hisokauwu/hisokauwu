@@ -3,6 +3,20 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-17 b – Swiss Alpine Map replaces the Swiss Alps map
+* New world from the owner's picture "Swiss Alpine Map – Truck Simulator"
+  (`source_originals/alpine_map/`): 70 × 60 km, built by `tools/alpine_map/build_alpine_map.py` into
+  `data/alpine_map/` (roads traced on the picture, 6 towns, 13 fuel stations, 8 garages, 5
+  construction zones, 2 dams, 4 tunnels, 2 lakes and their rivers). See `ALPINE_MAP.md`.
+* Old map removed: `data/swiss_map/`, `tools/swiss_map/`, `docs/swiss_map/` (its reference images
+  stay in `source_originals/swiss_map/`).
+* Pines only (`VegLibrary.PINES_ONLY`), without the dense pine woods' extra draws.
+* A working workshop at every garage (`WorkshopSite` / `WorkshopBuilder` / `WorkshopBay` for many
+  sites); fuel stations at the picture's symbols; construction zones (`ConstructionSites`); two dams.
+* The save keeps the truck's place under "alpine_map" (an old map place is not used).
+* Tests adapted: world test (new map facts, pines only, construction zones, dams), workshop test
+  (every garage). CI: the APK content check names the new data files.
+
 ## 2026-12-17 – Mercedes 6x4 tractor replaces the Scania as the driving truck
 * `assets/models/mercedes_actros/` from the supplied "Mercedes Truck" (3dexport, licence not
   verified, see `CREDITS.md`), original kept in `source_originals/mercedes_truck/`;

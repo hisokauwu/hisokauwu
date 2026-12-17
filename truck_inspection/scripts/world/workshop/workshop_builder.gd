@@ -27,22 +27,55 @@ const C_YARD := Color(0.58, 0.57, 0.54)
 const C_RED := Color(0.75, 0.08, 0.06)
 
 static var report := {} ## facts for the tests and the report
-static var node: Node3D ## the workshop's node (site frame)
+static var node: Node3D ## the workshop being built; after build(), the first workshop's node (site frame)
+static var nodes: Array[Node3D] = [] ## every workshop's node (site frame), index = WorkshopSite index
+static var site_reports: Array = [] ## per workshop: the facts below
 
 
-## Builds the workshop and registers its flat areas. Needs the access road (WorkshopSite.inject).
+## Builds every workshop of WorkshopSite (one per garage of the map) and registers their flat areas.
 static func build(region: MasterSectorRegion) -> void:
-	report.clear()
-	var rd := WorkshopSite.road(region)
+	nodes.clear()
+	site_reports.clear()
+	for i in WorkshopSite.count():
+		report = {}
+		node = null
+		_build_one(region, i)
+		site_reports.append(report)
+		nodes.append(node)
+	report = site_reports[0] if not site_reports.is_empty() else {}
+	node = nodes[0] if not nodes.is_empty() else null
+	if not site_reports.is_empty():
+		report["sites"] = site_reports
+
+
+## The workshop of a world position (the nearest built one), null if none.
+static func node_near(p: Vector3, max_d := 300.0) -> Node3D:
+	var best: Node3D = null
+	var bd := max_d
+	for n in nodes:
+		if n == null:
+			continue
+		var d := Vector2(n.global_position.x - p.x, n.global_position.z - p.z).length()
+		if d < bd:
+			bd = d
+			best = n
+	return best
+
+
+## Builds one workshop. Needs its access road (WorkshopSite.inject).
+static func _build_one(region: MasterSectorRegion, i: int) -> void:
+	var rd := WorkshopSite.road(region, i)
 	if rd == null:
-		push_warning("WorkshopBuilder: no access road: the workshop is not built")
+		push_warning("WorkshopBuilder: no access road: the workshop %d is not built" % i)
 		return
 	var h := rd.height_at(rd.length) - 0.01
-	WorkshopSite.height = h
-	var o2 := WorkshopSite.site_origin_local()
-	var site := Transform3D(Basis(), Vector3(o2.x, h, o2.y))
+	WorkshopSite.sites[i]["height"] = h
+	if i == 0:
+		WorkshopSite.height = h
+	var o2 := WorkshopSite.site_origin_local(i)
+	var site := Transform3D(WorkshopSite.basis(i), Vector3(o2.x, h, o2.y))
 	node = Node3D.new()
-	node.name = "TruckWorkshop"
+	node.name = "TruckWorkshop_%s" % WorkshopSite.sites[i]["town"]
 	node.transform = site
 	region.add_child(node)
 	var wm := WorkshopMaterials.new(region.mats)
@@ -67,13 +100,16 @@ static func build(region: MasterSectorRegion) -> void:
 	# inside the hall), then the yard's (the access road's last metres are on it)
 	var hall_poly := PackedVector2Array()
 	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		hall_poly.append(o2 + c * (hw - Vector2(1.0, 1.0)))
+		hall_poly.append(WorkshopSite.to_local2(c * (hw - Vector2(1.0, 1.0)), i))
 	region.areas.append({"poly": hall_poly, "h": h - WorkshopPit.DEPTH - 0.4, "skirt": 2.0})
 	var y := WorkshopSite.YARD
-	var yard_poly := PackedVector2Array([o2 + y.position, o2 + Vector2(y.end.x, y.position.y), o2 + y.end, o2 + Vector2(y.position.x, y.end.y)])
+	var yard_poly := PackedVector2Array([WorkshopSite.to_local2(y.position, i), WorkshopSite.to_local2(Vector2(y.end.x, y.position.y), i),
+		WorkshopSite.to_local2(y.end, i), WorkshopSite.to_local2(Vector2(y.position.x, y.end.y), i)])
 	region.areas.append({"poly": yard_poly, "h": h, "skirt": 1.0})
+	report["index"] = i
+	report["id"] = WorkshopSite.sites[i]["id"]
 	report["height"] = h
-	report["master_hall"] = WorkshopSite.HALL_MASTER
+	report["master_hall"] = WorkshopSite.sites[i]["master"]
 	report["local_hall"] = Vector3(o2.x, h, o2.y)
 	report["stats"] = kit.stats.duplicate()
 	report["road_length"] = rd.length
@@ -85,8 +121,9 @@ static func pit_frame() -> Transform3D:
 
 
 ## The pit's frame in the world (for the bay detector).
-static func pit_world() -> Transform3D:
-	return node.global_transform * pit_frame() if node else Transform3D()
+static func pit_world(n: Node3D = null) -> Transform3D:
+	var nd := n if n != null else node
+	return nd.global_transform * pit_frame() if nd else Transform3D()
 
 
 # ------------------------------------------------------------------ the hall

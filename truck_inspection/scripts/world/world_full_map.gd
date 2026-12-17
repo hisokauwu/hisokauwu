@@ -32,6 +32,8 @@ const KINDS := {
 	"town": ["Village", Color(0.72, 0.5, 0.28)],
 	"industrial": ["Industrial park", Color(0.45, 0.47, 0.52)],
 	"viewpoint": ["Viewpoint", Color(0.2, 0.62, 0.35)],
+	"workshop": ["Truck workshop", Color(0.12, 0.3, 0.72)],
+	"construction": ["Construction zone", Color(0.95, 0.7, 0.05)],
 }
 
 var minimap: WorldMinimap
@@ -486,9 +488,8 @@ class _Marks extends Control:
 			rows.append(["line", I18n.t("Roads"), WorldMinimap.C_IMG_ROAD["highway"]])
 			rows.append(["line", I18n.t("Main road"), WorldMinimap.C_IMG_ROAD["main"]])
 			rows.append(["line", I18n.t("Secondary road"), WorldMinimap.C_IMG_ROAD["secondary"]])
-			for k: String in ["fuel", "industrial"]:
+			for k: String in ["fuel", "workshop", "construction"]:
 				rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
-			rows.append(["viewpoint", I18n.t("Mountain pass"), KINDS["viewpoint"][1]])
 		else:
 			for k: String in ["fuel", "rest", "town", "industrial", "viewpoint"]:
 				rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
@@ -553,5 +554,11 @@ static func draw_place_icon(ci: CanvasItem, p: Vector2, kind: String, col: Color
 			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-g, g * 0.8), p + Vector2(-g, -g * 0.1), p + Vector2(-g * 0.35, -g * 0.55),
 				p + Vector2(-g * 0.35, -g * 0.1), p + Vector2(g * 0.3, -g * 0.55), p + Vector2(g * 0.3, -g * 0.1), p + Vector2(g, -g * 0.1), p + Vector2(g, g * 0.8)]), w)
 			ci.draw_rect(Rect2(p + Vector2(g * 0.55, -g), Vector2(g * 0.3, g * 0.9)), w)
+		"workshop": # wrench: a handle and an open jaw
+			ci.draw_line(p + Vector2(-g * 0.75, g * 0.75), p + Vector2(g * 0.2, -g * 0.2), w, maxf(1.5, r * 0.22))
+			ci.draw_arc(p + Vector2(g * 0.4, -g * 0.4), g * 0.42, PI * 0.95, PI * 2.55, 10, w, maxf(1.5, r * 0.2))
+		"construction": # warning triangle
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -g * 0.9), p + Vector2(g * 0.9, g * 0.7), p + Vector2(-g * 0.9, g * 0.7)]), Color(0.1, 0.1, 0.1))
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -g * 0.5), p + Vector2(g * 0.55, g * 0.5), p + Vector2(-g * 0.55, g * 0.5)]), col)
 		"viewpoint": # mountain
 			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-g, g * 0.7), p + Vector2(-g * 0.2, -g * 0.7), p + Vector2(g * 0.25, 0), p + Vector2(g * 0.5, -g * 0.35), p + Vector2(g, g * 0.7)]), w)

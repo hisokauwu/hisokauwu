@@ -1,5 +1,6 @@
-## Fixed landmarks of the Swiss Alps world, built once while loading: the Altiga Dam (IMAGE 3)
-## and the barriers where a road of IMAGE 2 runs off the edge of the map.
+## Fixed landmarks of the Swiss Alpine Map, built once while loading: the picture's two dams (the
+## road runs over their crest), the barriers where a road ends at the edge of the map or inside a
+## tunnel, and the truck workshops at the picture's garages.
 class_name MasterLandmarks
 extends RefCounted
 
@@ -13,11 +14,18 @@ static func build_static(region: MasterSectorRegion) -> void:
 	var parent := Node3D.new()
 	parent.name = "Landmarks"
 	region.add_child(parent)
-	_dam(region)
+	var dams: Array = region.model.dams
+	report["dams"] = []
+	for d: Dictionary in dams:
+		report.erase("dam")
+		_dam(region, d)
+		if report.has("dam"):
+			(report["dams"] as Array).append(report["dam"])
 	_road_ends(region)
-	# (phase E) the truck workshop near Lüen, with its yard, at the end of its access road
+	# the truck workshops (one per garage of the map), each with its yard at the end of its access road
 	if WorkshopSite.injected:
 		WorkshopBuilder.build(region)
+	ConstructionSites.build(region)
 
 
 ## A box whose every face has the colour (PropMeshes.box codes its top face for roof shaders).
@@ -46,8 +54,7 @@ static func _pad(region: MasterSectorRegion, parent: Node3D, c: Vector3, dir: Ve
 
 ## Concrete gravity dam across the outlet of the Altiga reservoir (position, crest and foot from the
 ## terrain data): crest at the reservoir level + 6 m, foot at the river level below.
-static func _dam(region: MasterSectorRegion) -> void:
-	var d: Dictionary = region.model.dam
+static func _dam(region: MasterSectorRegion, d: Dictionary) -> void:
 	if d.is_empty():
 		return
 	var dm := Vector2(float(d["x"]), float(d["z"]))
@@ -62,6 +69,7 @@ static func _dam(region: MasterSectorRegion) -> void:
 	var up := Vector3(dir.x, 0, dir.y) # towards the reservoir
 	var basis := Basis(up.cross(Vector3.UP).normalized(), Vector3.UP, -up)
 	var s := region.structures
+	var cl := "dam_" + str(d.get("name", "dam")).to_lower().replace(" ", "_")
 	var base_t := hgt * 0.75 # downstream batter of a gravity dam
 	var layers := 6
 	for k in layers:
@@ -70,13 +78,14 @@ static func _dam(region: MasterSectorRegion) -> void:
 		var y := hgt * t0
 		var lh := hgt / layers
 		# the upstream face is vertical: the block grows downstream
-		s.add_part("dam", region.mats.concrete, _box(Vector3(length, lh + 0.05, thick), Vector3(0, y + lh * 0.5, thick * 0.5 - 4.0)), Transform3D(basis, c))
-		s.add_box_collider("dam", Vector3(length, lh, thick), Transform3D(basis, c + basis * Vector3(0, y + lh * 0.5, thick * 0.5 - 4.0)))
-	# crest parapets
-	for side in [-4.3, 3.6]:
-		s.add_part("dam", region.mats.concrete, _box(Vector3(length, 1.1, 0.4), Vector3(0, hgt + 0.55, side)), Transform3D(basis, c))
-	s.set_range("dam", 6000.0)
-	report["dam"] = {"master": dm, "crest_m": crest, "foot_m": foot, "length_m": length, "height_m": hgt}
+		s.add_part(cl, region.mats.concrete, _box(Vector3(length, lh + 0.05, thick), Vector3(0, y + lh * 0.5, thick * 0.5 - 4.0)), Transform3D(basis, c))
+		s.add_box_collider(cl, Vector3(length, lh, thick), Transform3D(basis, c + basis * Vector3(0, y + lh * 0.5, thick * 0.5 - 4.0)))
+	# crest parapets (not where the map's road runs over the crest: its own guard rails)
+	if bool(d.get("parapets", true)):
+		for side in [-4.3, 3.6]:
+			s.add_part(cl, region.mats.concrete, _box(Vector3(length, 1.1, 0.4), Vector3(0, hgt + 0.55, side)), Transform3D(basis, c))
+	s.set_range(cl, 6000.0)
+	report["dam"] = {"name": str(d.get("name", "")), "master": dm, "crest_m": crest, "foot_m": foot, "length_m": length, "height_m": hgt}
 
 
 ## A barrier across every road end at the edge of the map (and any road end inside a tunnel),

@@ -1,0 +1,145 @@
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+WARNING: All audio drivers failed, falling back to the dummy driver.
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+VIEWTEST: shot m4_chase_driving         draw_calls=113 primitives=239016
+VIEWTEST: OK   chase camera follows behind after a 90° turn  [dot 1.00, distance 9.7 m]
+VIEWTEST: shot m4_chase_after_turn      draw_calls=106 primitives=238250
+VIEWTEST: OK   touch drag looks around (chase)  [look_yaw -1.00 rad]
+VIEWTEST: OK   view eases back after release  [look_yaw -0.006 rad]
+VIEWTEST: OK   cabin camera is inside the cab at the driver's seat  [eye (0.60, 2.67, 1.28)]
+VIEWTEST: OK   cabin camera looks forward and slightly down  [local view dir (0.00, -0.21, 0.98)]
+VIEWTEST: shot m4_cabin                 draw_calls=91 primitives=113308
+VIEWTEST: shot m4_cabin_look_left       draw_calls=64 primitives=105179
+VIEWTEST: shot m4_cabin_steering        draw_calls=79 primitives=112988
+VIEWTEST: shot m4_wheel_steered         draw_calls=108 primitives=259266
+VIEWTEST: OK   drag up looks up (chase, cabin, wheel)  [Chase -0.31 -> 0.03  Cabin -0.21 -> 0.31  Wheel -0.07 -> 0.41  (view direction height)]
+VIEWTEST: OK   camera button cycles Chase -> Cabin -> Wheel -> Chase  [Cabin]
+VIEWTEST: OK   cycle wraps around  [Chase]
+VIEWTEST: shot p2_exterior_front        draw_calls=80 primitives=212838
+VIEWTEST: shot p2_exterior_side         draw_calls=70 primitives=226714
+VIEWTEST: shot p2_exterior_rear         draw_calls=77 primitives=235010
+VIEWTEST: shot p2_dashboard             draw_calls=50 primitives=145710
+VIEWTEST: shot p2_steering_wheel        draw_calls=53 primitives=104760
+VIEWTEST: shot p2_driver_seat           draw_calls=51 primitives=224403
+VIEWTEST: shot p2_interior_materials    draw_calls=60 primitives=142241
+VIEWTEST: shot p2_cockpit               draw_calls=39 primitives=98126
+VIEWTEST: cockpit brightness: dashboard area 0.137, windscreen 0.527
+VIEWTEST: OK   cockpit: the dashboard area is lit (not black) and darker than the view out of the windscreen  [dashboard area 0.137, windscreen 0.527]
+VIEWTEST: OK   cab fill light brightens the interior (without it 0.072)  [with 0.137, without 0.072]
+VIEWTEST: shot p2_mirror_driver         draw_calls=24 primitives=90317
+VIEWTEST: shot p2_mirror_passenger      draw_calls=57 primitives=105716
+VIEWTEST: OK   steering left turns the steering wheel anticlockwise (top of the rim moves to the driver's left, +X)  [road wheels 5.3°, steering wheel 106°; top of rim x 0.60 -> 0.88 m]
+VIEWTEST: shot p2_steering_wheel_left   draw_calls=41 primitives=104440
+VIEWTEST: shot p2_cockpit_ui            draw_calls=79 primitives=112988
+VIEWTEST: shot v2_cockpit_driving       draw_calls=39 primitives=98126
+VIEWTEST: cluster at 44 km/h, gear A2, 2100 rpm
+VIEWTEST: OK   live cluster viewport draws (artwork + both needles) while driving  [(768, 384), 265 orange needle pixels; shows 44 km/h, gear A2, 2100 rpm (truck 44 km/h)]
+VIEWTEST: OK   cabin camera (driver's eye) sees the cluster, the GPS screen and the control panel  [cuadro at (50 %, 63 %); gps at (60 %, 61 %); mandos at (60 %, 67 %); ]
+VIEWTEST: shot v2_cluster               draw_calls=46 primitives=100296
+VIEWTEST: shot v2_gps_screen            draw_calls=31 primitives=91275
+VIEWTEST: shot v2_control_panel         draw_calls=48 primitives=100924
+VIEWTEST: shot v2_dashboard             draw_calls=41 primitives=103644
+VIEWTEST: shot v2_interior_compare_original draw_calls=42 primitives=108735
+VIEWTEST: shot v2_interior_compare_v2   draw_calls=45 primitives=108909
+VIEWTEST: OK   switching cab textures at run time: V2 interior is a little darker than the original (restrained dark tint), panels back  [lower half brightness: original 0.414, V2 0.411]
+VIEWTEST: shot v2_cockpit_steering_left draw_calls=51 primitives=98446
+VIEWTEST: shot v2_cockpit               draw_calls=39 primitives=98126
+VIEWTEST: shot v2_cockpit_ui            draw_calls=79 primitives=112988
+VIEWTEST: shot ui_chase_parked          draw_calls=122 primitives=222498
+VIEWTEST: OK   all 27 controls on screen, no overlaps, centre clear, ≥ 28 px  [1280x720]
+VIEWTEST: OK   CC BY credit visible and not covered  [[P: (360.0, 696.0), S: (636.0, 18.0)]]
+VIEWTEST: model cost (chase view, whole frame incl. shadows): mercedes_actros 227496 triangles / 113 draw calls, tractor unit 150295 / 73
+VIEWTEST: OK   mercedes_actros drawn with mesh LODs: chase-view frame < 1.0 M triangles (S730 file 2.09 M, interior model 0.20 M)  [Scania 227496 triangles / 113 draw calls; tractor unit 150295 / 73]
+VIEWTEST: interface draw calls ≈ 27 (scene 86 without it)
+VIEWTEST: OK   ENGINE START/STOP starts the engine (green LED)  [state 2]
+VIEWTEST: OK   selector D selects drive  [selector D gear 1]
+VIEWTEST: OK   selector N selects neutral  [N]
+VIEWTEST: OK   selector R selects reverse at standstill  [R]
+VIEWTEST: OK   selector P selects park  [P]
+VIEWTEST: OK   selector top cell toggles manual / automatic  [manual true -> false]
+VIEWTEST: OK   + shifts up, − shifts down (manual)  [gear 1 -> 2 -> 1]
+VIEWTEST: OK   parking brake button toggles the parking brake  [true -> false]
+VIEWTEST: OK   headlights: spot lights on, no shadows, button and dashboard lamp lit  [energy 6.0 range 45 m angle 24°]
+VIEWTEST: shot ui_headlights_night_chase draw_calls=133 primitives=240014
+VIEWTEST: shot ui_headlights_night_cabin draw_calls=79 primitives=104912
+VIEWTEST: OK   headlights switch off  []
+VIEWTEST: OK   left turn signal blinks (dashboard + truck), right stays dark  [dash toggles 4, right lit 0, truck lamp toggles 4]
+VIEWTEST: OK   right turn signal cancels the left one and blinks  [toggles 4, left lit 0]
+VIEWTEST: OK   tapping again turns the signal off  []
+VIEWTEST: shot ui_hazard_dashboard      draw_calls=117 primitives=239022
+VIEWTEST: OK   hazard: both dashboard arrows blink together  [both lit 25 frames, mismatched 0]
+VIEWTEST: OK   seatbelt fastens; warning lamp goes out  []
+VIEWTEST: OK   wipers button is marked pending and says so  [Wipers: pending – the model has no separate wiper parts to animate]
+VIEWTEST: OK   horn button sounds the horn while held  [engine_idle(0.0 dB, x1.02), engine_running(-60.0 dB, x0.72), horn(-8.9 dB, x1.00)]
+VIEWTEST: OK   camera button changes the view  [Cabin]
+VIEWTEST: OK   camera changes from the right side only: its button on the right, a drag on the left half leaves the camera, on the right it swings it  [button at x 1081 of 1280; drag left 0.00, right 0.75 rad]
+VIEWTEST: OK   screenshot button saves a PNG (UI hidden in the shot, shown again)  [/tmp/claude-0/s/919408101909/scratchpad/am/suites/viewshots/truck_2026-12-17T20-31-24.png]
+VIEWTEST: OK   steering-mode button hides the wheel; ◀ steers left  [steer 1.00 then 0.00]
+VIEWTEST: OK   wheel back (◀ ▶ hidden in wheel mode); right key steers right and turns the drawn wheel  [steer -0.71, wheel 192°]
+VIEWTEST: OK   side tab hides and shows the left panel  []
+VIEWTEST: shot ui_dashboard_page_info   draw_calls=114 primitives=238534
+VIEWTEST: OK   dashboard ◀ ▶ change the info page  [0 -> 1 -> 0]
+VIEWTEST: OK   hill-hold button toggles hill-hold  [true -> false]
+VIEWTEST: OK   menu button opens the menu (paused); frame cap 30 -> 45 -> 60 -> 30; resume  [caps [45, 60, 30] (expected [45, 60, 30]), setting 30]
+VIEWTEST: shot ui_reset_confirm         draw_calls=122 primitives=228746
+VIEWTEST: OK   reset asks for confirmation; Cancel keeps the truck; Reset puts it back at the start  [at (-0.0, 0.0, 0.0)]
+VIEWTEST: shot ui_graphics_menu         draw_calls=145 primitives=242860
+VIEWTEST: OK   menu GRAPHICS…: no SHADOWS and no TREE DENSITY selector (fixed LOW / MEDIUM); TREE DISTANCE and presets still there  [shadows low density medium]
+VIEWTEST: shot ui_image_filters         draw_calls=137 primitives=241836
+VIEWTEST: OK   menu GRAPHICS… -> IMAGE FILTERS…: looks ORIGINAL / REALISTIC / CINEMATIC and bloom, vignette, LUT, anisotropic; CINEMATIC applies at once  [items true, look after CINEMATIC ok true, back to realistic]
+VIEWTEST: OK   menu CONTROLS…: steering mode A / B buttons and a sensitivity slider  []
+VIEWTEST: shot ui_controls_menu         draw_calls=63 primitives=17696
+VIEWTEST: OK   sensitivity slider: 50–150 %, snaps to 5 %, saved  [1.00 -> 1.50 -> 0.50 -> 1.25, saved 1.25, caption 'STEERING SENSITIVITY: 150 %']
+VIEWTEST: shot ui_controls_menu_slider  draw_calls=63 primitives=17696
+VIEWTEST: shot ui_mode_b_arrows         draw_calls=116 primitives=237050
+VIEWTEST: OK   mode B (menu): only ◀ ▶ shown, lit in the menu; controls clear of each other  []
+VIEWTEST: OK   ◀ ▶ progressive (short press small, long press full right, back to centre); held with both pedals  [0.15 s -0.17, 1.15 s -1.00, released 0.000, three fingers true]
+VIEWTEST: shot ui_mode_a_wheel          draw_calls=115 primitives=239140
+VIEWTEST: OK   mode A (menu): only the wheel shown; controls clear of each other  []
+VIEWTEST: shot ui_pedal_pressed         draw_calls=127 primitives=239566
+VIEWTEST: OK   accelerator slides: bottom low, rises with the finger, top full, sliding down eases off, release 0  [bottom 0.05, top 1.00, middle 0.55, released 0.00]
+VIEWTEST: OK   pressed pedal is partly transparent with a fill that follows the value  [alpha 0.62 held / 1.00 released, fill 0.55]
+VIEWTEST: OK   wheel turned clockwise steers right  [steer -0.33]
+VIEWTEST: OK   second finger on the accelerator: full throttle, parking brake released  [throttle 1.00]
+VIEWTEST: OK   third finger on + shifts up while steering and accelerating  [gear 4 -> 5, steer -0.33, throttle 1.00]
+VIEWTEST: shot ui_multitouch_driving    draw_calls=125 primitives=239446
+VIEWTEST: OK   truck moves and turns right  [15.9 km/h]
+VIEWTEST: OK   five fingers: wheel, accelerator, brake and camera drag all active  [brake 0.55 throttle 1.00 steer -0.33 look -0.75]
+VIEWTEST: OK   wheel returns to centre after release  [steer -0.000]
+VIEWTEST: OK   left signal cancels itself after turning left and back  []
+VIEWTEST: OK   cruise control holds the set speed without the accelerator (±2 km/h after 3 s)  [set 38, held 38.0..38.0 km/h; at (-2.0, 0.000044, 59.12545), gear 9, 1183 rpm, throttle 0.12, brake 0.00, retarder 0.00]
+VIEWTEST: shot ui_cruise_dashboard      draw_calls=124 primitives=239326
+VIEWTEST: shot ui_pause_menu            draw_calls=130 primitives=241276
+VIEWTEST: OK   pause freezes the truck; resume continues at speed  [moved 0.0000 m in 30 paused frames; 38.0 -> 38.0 km/h; after resume: brake pressure ≤ 0.00 (pedal 0.00), throttle ≥ 0.12, retarder ≤ 0.00, shifting false, gears [9], cruise true]
+VIEWTEST: OK   brake pedal switches cruise control off  []
+VIEWTEST: OK   hill-hold keeps the truck still after the brake is released (8 %)  [moved -0.003 m, active true]
+VIEWTEST: OK   accelerator releases hill-hold; climbs without rolling back  [climbed 3.7 m, roll-back 0.00 m; gear 2→3, 1148 rpm, 8.8 km/h]
+VIEWTEST: OK   menu opens the layout editor (game stays paused)  []
+VIEWTEST: OK   drag moves a control  [(46.0, 139.0) -> (166.0, 199.0)]
+VIEWTEST: OK   corner handle resizes a control  [(56.0, 44.0) -> (86.0, 64.0)]
+VIEWTEST: OK   pinch resizes a control (two fingers)  [height 154 -> 230]
+VIEWTEST: shot ui_layout_editor         draw_calls=131 primitives=245898
+VIEWTEST: OK   every one of the 27 controls can be moved and resized  []
+VIEWTEST: OK   Save closes the editor, resumes the game and writes the layout file  [/root/.local/share/godot/app_userdata/Truck Inspection - Generic Tractor Unit/viewtest_controls_layout.cfg]
+VIEWTEST: OK   saved layout loads back (moved horn, pinched accelerator)  [[P: (166.0, 199.0), S: (86.0, 64.0)] / [P: (1116.0, 370.8), S: (153.0, 230.4001)]]
+VIEWTEST: OK   after the edits every control is still fully on screen  []
+VIEWTEST: OK   Cancel discards changes  []
+VIEWTEST: OK   Reset all + Save restores the default layout  [["_default"]]
+VIEWTEST: OK   layout 16:9 1280x720: on screen, no overlaps, centre clear  []
+VIEWTEST: OK   layout 16:10: on screen, no overlaps, centre clear  []
+VIEWTEST: OK   layout 4:3: on screen, no overlaps, centre clear  []
+VIEWTEST: OK   layout 19.5:9: on screen, no overlaps, centre clear  []
+VIEWTEST: OK   layout GT30 Pro 2436x1080: on screen, no overlaps, centre clear  []
+VIEWTEST: OK   layout 21:9: on screen, no overlaps, centre clear  []
+VIEWTEST: OK   safe area (camera cut-out) keeps every control clear of the screen edges  []
+VIEWTEST: OK   window phone_20x9 (1624x720 units): controls on screen, no overlaps, centre clear  []
+VIEWTEST: shot ui_screen_phone_20x9     draw_calls=127 primitives=221262
+VIEWTEST: OK   window tablet_4x3 (1280x960 units): controls on screen, no overlaps, centre clear  []
+VIEWTEST: shot ui_screen_tablet_4x3     draw_calls=115 primitives=239084
+VIEWTEST: OK   reverse beeper repeats while in R (real time)  [playing true, position 1.95 s]
+VIEWTEST: OK   engine sound plays in the scene  [engine_idle(0.0 dB, x1.04), engine_running(-60.0 dB, x1.06)]
+VIEWTEST: OK   menu BACK TO INSPECTION returns to the inspection scene (unpaused)  [res://scenes/inspection.tscn]
+VIEWTEST: OK   physics interpolation is off again in the inspection scene  [false]
+VIEWTEST: OK   inspection scene gets back its frame-rate and back-button settings  [quit_on_go_back true, max_fps 0 (was 0 before driving)]
+VIEWTEST: renderer=mobile adapter=llvmpipe (LLVM 20.1.2, 256 bits)
+VIEWTEST: PASS (89 checks, 0 failed)

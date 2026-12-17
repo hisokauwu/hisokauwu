@@ -1,7 +1,7 @@
 ## Natural landscape of the Swiss Alps world: height, water, forest, meadows and land cover at any
 ## world position (x east, z south, metres), from the 32 m grids that
-## tools/swiss_map/build_swiss_map.py makes from the three reference images
-## (data/swiss_map/swiss_terrain.json) and the land cover of MasterWorld, refined with noise to 8 m
+## tools/alpine_map/build_alpine_map.py makes from the owner's picture
+## (data/alpine_map/alpine_terrain.json) and the land cover of MasterWorld, refined with noise to 8 m
 ## detail (ridges on the rock and snow, gentle relief on the meadows, calm next to the roads).
 ## Read-only after load: safe to call from worker threads.
 ##
@@ -11,7 +11,7 @@
 class_name MasterTerrainModel
 extends RefCounted
 
-const DATA_PATH := "res://data/swiss_map/swiss_terrain.json"
+const DATA_PATH := "res://data/alpine_map/alpine_terrain.json"
 const LC_SEA := 0
 const LC_WATER := 1
 const LC_SNOW := 2
@@ -28,7 +28,8 @@ const TREELINE := 1950.0 ## trees thin out above this height (m)
 var world: MasterWorld
 var data: Dictionary
 var reservoir: Dictionary
-var dam: Dictionary
+var dam: Dictionary ## the first of dams (kept for older callers)
+var dams: Array = [] ## the picture's dams: {name, x, z, dir, length_m, crest_m, foot_m, road_segment, parapets}
 var tunnel_ridges: Array = []
 ## Levelled ground of the places (towns, the port, the airport): Array of {"a", "b" (Vector2, a
 ## capsule from a to b), "r" (radius), "h" (target height), "k" (0..1 how much), "no_pit" (bool)}.
@@ -68,6 +69,7 @@ static func load_default(p_world: MasterWorld = null) -> MasterTerrainModel:
 	m._decode_fast()
 	m.reservoir = m.data["reservoir"]
 	m.dam = m.data["dam"]
+	m.dams = m.data.get("dams", [m.dam] if not m.dam.is_empty() else [])
 	m.tunnel_ridges = m.data["tunnel_ridges"]
 	m._setup_noise()
 	m._setup_flats()
@@ -142,6 +144,17 @@ func _setup_flats() -> void:
 				flats.append({"a": c, "b": c, "r": 700.0, "h": h0, "k": 0.85, "no_pit": true})
 			"village", "service":
 				flats.append({"a": c, "b": c, "r": 380.0, "h": h0, "k": 0.6, "no_pit": true})
+			"construction": # the earth-transport pit: one level floor at its gate road's height
+				flats.append({"a": c, "b": c, "r": float(p.get("radius_m", 600.0)) * 1.25, "h": h0, "k": 0.97, "no_pit": true})
+	# the picture's fuel stations and garages: level ground at the height of the road beside them
+	for st in world.sites:
+		var k := str(st["kind"])
+		if k not in ["fuel", "garage"]:
+			continue
+		var c := Vector2(float(st["x"]), float(st["z"]))
+		var rp: Array = st["road_point"]
+		var h0 := grid("land_h", float(rp[0]), float(rp[1]))
+		flats.append({"a": Vector2(float(rp[0]), float(rp[1])), "b": c, "r": 120.0 if k == "garage" else 75.0, "h": h0, "k": 0.97, "no_pit": true})
 	for fi in flats.size():
 		var f: Dictionary = flats[fi]
 		var lo: Vector2 = (f["a"] as Vector2).min(f["b"]) - Vector2.ONE * float(f["r"])
@@ -272,7 +285,7 @@ func sample(x: float, z: float) -> Dictionary:
 	# forests where IMAGE 1 has them, thinning towards the tree line; scattered trees on the meadows
 	var forest := clampf(w[LC_FOREST] * (0.85 + 0.4 * patch) + w[LC_MOUNTAIN] * 0.3 + w[LC_GRASS] * 0.10 * (patch + 0.3), 0.0, 1.0)
 	forest *= 1.0 - smoothstep(TREELINE - 150.0, TREELINE + 250.0, h)
-	forest *= smoothstep(15.0, 60.0, sd) * (1.0 - w[LC_URBAN]) * (1.0 - stone * 0.9)
+	forest *= smoothstep(15.0, 60.0, sd) * (1.0 - w[LC_URBAN]) * (1.0 - w[LC_BEACH]) * (1.0 - stone * 0.9)
 	# alpine pasture: the open meadows below the tree line (farmyards and hay barns go there)
 	var field := clampf(w[LC_GRASS] * 0.75, 0.0, 1.0) * smoothstep(10.0, 40.0, sd) * (1.0 - smoothstep(1500.0, 1800.0, h))
 	var wet := 1.0 - smoothstep(0.0, 35.0, sd)

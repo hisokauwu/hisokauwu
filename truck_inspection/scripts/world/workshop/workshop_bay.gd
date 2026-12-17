@@ -44,6 +44,7 @@ var state := "far" ## far | yard | hall | lane | ready
 var lane := "" ## pit | bay
 var detail := {} ## the last evaluation (for the tests)
 var _still := 0.0
+var site_node: Node3D ## the workshop the truck is at (the nearest one; null far from all)
 var enabled := true ## false while the workshop screen is open
 
 
@@ -127,7 +128,7 @@ func _show(text: String, ready: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if truck == null or WorkshopBuilder.node == null:
+	if truck == null or WorkshopBuilder.nodes.is_empty():
 		return
 	var e := evaluate()
 	detail = e
@@ -161,7 +162,11 @@ func _physics_process(delta: float) -> void:
 ## "offset", "yaw", "front", "rear", "kmh", "contacts"} (positions along the lane, site x).
 func evaluate() -> Dictionary:
 	var out := {"state": "far", "ok_pose": false, "hint": ""}
-	var site := WorkshopBuilder.node.global_transform
+	site_node = WorkshopBuilder.node_near(truck.global_position, NEAR + 20.0)
+	if site_node == null:
+		return out
+	out["site"] = site_node.name
+	var site := site_node.global_transform
 	var p := site.affine_inverse() * truck.global_position
 	if Vector2(p.x, p.z).length() > NEAR:
 		return out

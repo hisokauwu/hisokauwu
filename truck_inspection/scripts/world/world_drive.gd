@@ -1,4 +1,4 @@
-## Entry scene of the game world: the Swiss Alps map (three reference images, data/swiss_map),
+## Entry scene of the game world: the Swiss Alpine Map (the owner's picture, data/alpine_map),
 ## streamed in 2 × 2 km sectors around the truck (MasterSectorRegion), driven with the existing
 ## driving scene, unchanged: the driving scene is instanced, its test track is removed before it
 ## enters the tree and the region takes its place. Truck, physics, cameras, controls, menu and
@@ -153,7 +153,7 @@ func _ready() -> void:
 		LimiterMenu.register_texts()
 		extra.insert(0, [LimiterMenu.ITEM, "SPEED LIMITER…"])
 		# (phase D) the money on screen; (phase E) the workshop screen opens only in the workshop's
-		# hall near Lüen, with the truck parked over the pit or in the service bay (WorkshopBay):
+		# halls (one at every garage of the map), with the truck parked over the pit or in the service bay (WorkshopBay):
 		# it is no longer in the pause menu
 		GarageUi.register_texts()
 		money_hud = MoneyHud.new()
@@ -589,7 +589,8 @@ func open_garage() -> void:
 
 
 var game_state: GameState ## the saved game (null in the automated tests, which never touch it)
-const SAVE_SCENE_ID := "world_drive"
+## (17 Dec 2026) the Swiss Alpine Map: a place saved on the old map ("world_drive") is not used
+const SAVE_SCENE_ID := "alpine_map"
 
 
 ## Loads (or creates) the saved game. The automated tests run without it unless they name their

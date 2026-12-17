@@ -1,0 +1,21 @@
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+PITTEST: prototype built: { "boxes": 128, "shapes": 14, "triangles": 1774 }
+PITTEST: tyre WHEEL_LF: across 0.895 .. 1.229 m, along 0.43 .. 1.47 m
+PITTEST: tyre WHEEL_RF: across -0.895 .. -1.229 m, along 0.43 .. 1.47 m
+PITTEST: tyre WHEEL_LR: across 0.578 .. 1.217 m, along -2.90 .. -1.86 m
+PITTEST: tyre WHEEL_RR: across -0.578 .. -1.217 m, along -2.90 .. -1.86 m
+PITTEST: tyre WHEEL_LR2: across 0.578 .. 1.217 m, along -4.19 .. -3.15 m
+PITTEST: tyre WHEEL_RR2: across -0.578 .. -1.217 m, along -4.19 .. -3.15 m
+PITTEST: OK   prototype dimensions: pit 0.70 m, kerbs ±1.30 m; tyres inner faces 0.58 m (rear) / 0.90 m (front), outer 1.23 m: 0.23 m to spare over the pit, 0.07 m to the kerbs  []
+PITTEST: OK   perfect alignment: through the pit at up to 5.2 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.23 m from the pit's edge; up to 0.00 m off the line between the kerbs; body tilt up to 0.64°; vertical speed up to 0.01 m/s; bump stop 0; through in 42.6 s]
+PITTEST: OK   0.30 m off the line, steering straight: through the pit at up to 5.2 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.16 m from the pit's edge; up to 0.06 m off the line between the kerbs; body tilt up to 0.93°; vertical speed up to 0.01 m/s; bump stop 0; through in 42.8 s]
+PITTEST: OK   0.60 m off the line, steering straight: through the pit at up to 5.2 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.13 m from the pit's edge; up to 0.06 m off the line between the kerbs; body tilt up to 0.93°; vertical speed up to 0.01 m/s; bump stop 0; through in 42.8 s]
+PITTEST: OK   0.60 m off the line, driver steers back: through the pit at up to 5.2 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.19 m from the pit's edge; up to 0.03 m off the line between the kerbs; body tilt up to 0.66°; vertical speed up to 0.01 m/s; bump stop 0; through in 42.6 s]
+PITTEST: OK   -0.60 m (other side), steering straight: through the pit at up to 5.2 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.13 m from the pit's edge; up to 0.06 m off the line between the kerbs; body tilt up to 0.93°; vertical speed up to 0.01 m/s; bump stop 0; through in 42.8 s]
+PITTEST: OK   reverse entry, 0.30 m off: through the pit at up to 3.4 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.12 m from the pit's edge; up to 0.10 m off the line between the kerbs; body tilt up to 0.48°; vertical speed up to 0.01 m/s; bump stop 0; through in 66.2 s]
+PITTEST: OK   through at 10 km/h: through the pit at up to 9.1 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.23 m from the pit's edge; up to 0.00 m off the line between the kerbs; body tilt up to 0.69°; vertical speed up to 0.01 m/s; bump stop 0; through in 24.9 s]
+PITTEST: OK   through at 10 km/h, 0.30 m off: through the pit at up to 9.1 km/h  [wheel ray off the ground 0 ticks ; tyre over the pit 0 ticks ; nearest tyre 0.16 m from the pit's edge; up to 0.06 m off the line between the kerbs; body tilt up to 0.69°; vertical speed up to 0.01 m/s; bump stop 0; through in 25.0 s]
+PITTEST: OK   stopped over the pit: both axles over its open part, all four wheels on the floor, level, at rest  [front axle z -0.21, rear axle z -4.19; tilt 0.00°; -0.00 km/h; compression WHEEL_LF 0.000, WHEEL_RF 0.000, WHEEL_LR 0.000, WHEEL_RR 0.000, WHEEL_LR2 0.000, WHEEL_RR2 0.000]
+PITTEST: PASS (10 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).

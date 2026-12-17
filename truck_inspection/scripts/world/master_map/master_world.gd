@@ -1,32 +1,37 @@
-## The world of Truck Drive: the Swiss Alps map (one world; the earlier test maps were removed).
+## The world of Truck Drive: the Swiss Alpine Map (one world, since 17 Dec 2026; the earlier
+## Swiss Alps map of three reference images and the test maps before it were removed).
 ##
-## Built from three reference images by tools/swiss_map/build_swiss_map.py into
-## data/swiss_map/swiss_map.json: the places and labels (IMAGE 3), the road graph (IMAGE 2) and the
-## land cover (IMAGE 1). The 3D world, the big map and the minimap all use this one frame, so a
-## place, a road or the truck is at the same spot on all of them.
+## Built from the owner's picture "Swiss Alpine Map - Truck Simulator"
+## (source_originals/alpine_map/mapa_alpino_suizo.png) by tools/alpine_map/build_alpine_map.py into
+## data/alpine_map/alpine_map.json: the towns, the picture's symbols (fuel stations, garages,
+## construction zones), the road graph, the dams and the land cover. The 3D world, the big map and
+## the minimap all use this one frame, so a place, a road or the truck is at the same spot on all.
 ##
-## Frame: X east (0 = west edge … 42 368 m), Z south (0 = north edge … 38 016 m), Y up. 1 unit =
-## 1 m. The three images are 1324 × 1188 px, 32 m per pixel, with no offset: pixel (px, py) is at
-## (32·px, 32·py). (The scale bar of IMAGE 3 would give 79 m/px; see docs/SWISS_MAP.md.)
+## Frame: X east (0 = west edge … 70 000 m), Z south (0 = north edge … 60 000 m), Y up. 1 unit =
+## 1 m: the picture's own size (70 km x 60 km). The picture is a slanted bird's-eye painting of
+## 1672 x 941 px; the builder stretches it to a top view of 1750 x 1500 px, 40 m per pixel, with no
+## offset: top-view pixel (px, py) is at (40·px, 40·py).
 class_name MasterWorld
 extends RefCounted
 
-const DATA_PATH := "res://data/swiss_map/swiss_map.json"
-const WIDTH_M := 42368.0 ## X
-const LENGTH_M := 38016.0 ## Z
-const AREA_KM2 := 1610.6
+const DATA_PATH := "res://data/alpine_map/alpine_map.json"
+const WIDTH_M := 70000.0 ## X
+const LENGTH_M := 60000.0 ## Z
+const AREA_KM2 := 4200.0
 const SECTOR_M := 2000.0 ## streaming sector size
-const SECTORS_X := 22
-const SECTORS_Z := 20
-const IMAGE_PX := Vector2(1324.0, 1188.0) ## the reference images
-const IMAGE_M_PER_PX := 32.0
+const SECTORS_X := 35
+const SECTORS_Z := 30
+const IMAGE_PX := Vector2(1750.0, 1500.0) ## the picture as a top view
+const IMAGE_M_PER_PX := 40.0
 const IMAGE_OFFSET := Vector2(0.0, 0.0)
-const BIG_MAP := "res://data/swiss_map/map_big.png" ## IMAGE 3 (names, legend): the big map
-const TERRAIN_COLOR := "res://data/swiss_map/terrain_color.png" ## IMAGE 1 without drawn roads and symbols
+const BIG_MAP := "res://data/alpine_map/map_big.png" ## the picture (names, symbols, legend): the big map
+const TERRAIN_COLOR := "res://data/alpine_map/terrain_color.png" ## the land's colour, roads and symbols painted out
 
 var data: Dictionary
 var places: Array = [] ## Dictionaries: id, name, region, kind, cargo, x, z, node, …
-var labels: Array = [] ## map-only names: lakes, the dam, tunnels, rivers, road numbers {name, kind, x, z}
+var labels: Array = [] ## map-only names: lakes, the dams, road numbers {name, kind, x, z}
+var sites: Array = [] ## the picture's symbols: fuel stations, garages, construction zones {id, kind, x, z, road_point, road_dir, …}
+var dams: Array = [] ## the dams (the road runs over their crest)
 var graph: MasterRoadGraph
 var land_cover_size := Vector2i.ZERO
 var land_cover_cell := 500.0
@@ -52,6 +57,8 @@ static func load_from(path: String) -> MasterWorld:
 	w.data = parsed
 	w.places = parsed.get("places", [])
 	w.labels = parsed.get("labels", [])
+	w.sites = parsed.get("sites", [])
+	w.dams = parsed.get("dams", [])
 	w.graph = MasterRoadGraph.from_data(parsed)
 	w._read_land_cover(parsed.get("land_cover", {}))
 	return w

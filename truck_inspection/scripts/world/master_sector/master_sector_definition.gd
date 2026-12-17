@@ -1,15 +1,16 @@
-## The Swiss Alps world in 3D: the whole map of the three reference images. Every road comes from
-## the road graph (IMAGE 2), every height from the MasterTerrainModel, every place from IMAGE 3.
+## The Swiss Alpine Map in 3D: the whole 70 x 60 km map of the owner's picture. Every road comes
+## from the road graph, every height from the MasterTerrainModel, every place and symbol from the
+## picture (tools/alpine_map/build_alpine_map.py).
 ##
 ## Coordinates: the scene works in local metres = world metres − ORIGIN (the map's centre), so the
-## physics stays within ± 21 km of the origin (float32 precision better than 2 mm). Use
+## physics stays within ± 35 km of the origin (float32 precision better than 4 mm). Use
 ## to_master() / to_local() to convert; the world coordinates themselves never change.
 class_name MasterSectorDefinition
 extends RegionDefinition
 
 ## the whole map (22 × 20 sectors of 2 km; the last row and column are partly outside the images)
-const ZONE := Rect2(0.0, 0.0, 42368.0, 38016.0)
-const ORIGIN := Vector2(21184.0, 19008.0) ## world position of local (0, 0): the map's centre
+const ZONE := Rect2(0.0, 0.0, MasterWorld.WIDTH_M, MasterWorld.LENGTH_M)
+const ORIGIN := Vector2(MasterWorld.WIDTH_M * 0.5, MasterWorld.LENGTH_M * 0.5) ## world position of local (0, 0): the map's centre
 const EDGE_INSET := 120.0 ## roads stop this far inside the map's edge
 const RADII := {"highway": 450.0, "main": 220.0, "secondary": 120.0, "rural": 60.0}
 const HAIRPIN_RADIUS := 30.0
@@ -25,8 +26,8 @@ var places_in_zone: Array = []
 
 
 func _init() -> void:
-	id = "alpes_suizos"
-	display_name = "Alpes suizos"
+	id = "mapa_alpino"
+	display_name = "Mapa alpino suizo"
 	country = "generic_sa"
 	size = maxf(ZONE.size.x, ZONE.size.y)
 	grid = 8.0
@@ -301,7 +302,7 @@ func layout(r: WorldRegion) -> void:
 			break
 	chains = chains.filter(func(c: Dictionary) -> bool: return (c["pts"] as PackedVector2Array).size() >= 2)
 	# (phase E) the truck workshop's access road, a branch of the A1 like the others
-	WorkshopSite.inject(chains)
+	WorkshopSite.inject(chains, world, model)
 	# 2. junctions: the main road passes through; every other road meeting it ends at its edge.
 	# A minor road that crosses it is split into two roads (a crossroads = two T-junctions). The
 	# splits go one at a time, with the incidences found again after each (a road can be split at
@@ -608,8 +609,9 @@ func _reverse(c: Dictionary) -> void:
 
 
 func _node_local(k: int) -> Vector2:
-	if k == WorkshopSite.VNODE:
-		return WorkshopSite.a1_point
+	var vp: Variant = WorkshopSite.vnode_point(k)
+	if vp != null:
+		return vp
 	var n: Dictionary = world.data["nodes"][k]
 	return Vector2(float(n["x"]), float(n["z"])) - ORIGIN
 
@@ -659,34 +661,52 @@ func destinations(r: WorldRegion) -> Array:
 				best = rd
 		if best:
 			out.append({"name": p["name"], "road": best, "s": r.s_near(best, q)})
-	# (phase E) the truck workshop: the end of its access road, at the yard's gate
-	var wr := WorkshopSite.road(r)
-	if wr:
-		out.append({"name": WorkshopSite.MAP_NAME, "road": wr, "s": maxf(wr.length - 25.0, 0.0)})
+	# the truck workshops: the end of each access road, at the yard's gate
+	for i in WorkshopSite.count():
+		var wr := WorkshopSite.road(r, i)
+		if wr:
+			out.append({"name": _workshop_name(i), "road": wr, "s": maxf(wr.length - 25.0, 0.0)})
 	return out
+
+
+## "Truck workshop · <town>" (the town of the garage symbol; the GPS lists them by name).
+func _workshop_name(i: int) -> String:
+	var town := str(WorkshopSite.sites[i]["town"])
+	var names := {"bergtal": "Bergtal", "rothenbach": "Rothenbach", "seeberg_w": "Seeberg Nord", "cz_centre": "Baustelle Mitte",
+		"seeberg": "Seeberg", "alpingen": "Alpingen", "edelbach": "Edelbach", "matterfeld": "Matterfeld"}
+	return "%s · %s" % [I18n.t(WorkshopSite.MAP_NAME), names.get(town, town.capitalize())]
 
 
 func map_places(r: WorldRegion) -> Array:
 	var out := []
-	var kinds := {"city": "city", "village": "town", "pass": "viewpoint", "industrial": "industrial", "service": "fuel"}
+	var kinds := {"city": "city", "village": "town", "pass": "viewpoint", "industrial": "industrial", "service": "fuel", "construction": "construction"}
 	var i := 0
 	for p in places_in_zone:
 		out.append({"name": p["name"], "kind": kinds.get(str(p["kind"]), "town"), "pos": to_local(Vector2(float(p["x"]), float(p["z"]))), "destination": i})
 		i += 1
-	# (phase E) the truck workshop (the same index as in destinations())
-	if WorkshopSite.road(r):
-		WorkshopBay.register_texts()
-		out.append({"name": WorkshopSite.MAP_NAME, "kind": "industrial", "pos": WorkshopSite.site_origin_local(), "destination": i})
+	# the truck workshops (the same indices as in destinations())
+	WorkshopBay.register_texts()
+	for w in WorkshopSite.count():
+		if WorkshopSite.road(r, w):
+			out.append({"name": _workshop_name(w), "kind": "workshop", "pos": WorkshopSite.site_origin_local(w), "destination": i})
+			i += 1
+	# the picture's fuel stations (markers only, no GPS destination)
+	for st in world.sites:
+		if str(st["kind"]) == "fuel":
+			out.append({"name": "Fuel", "kind": "fuel", "pos": to_local(Vector2(float(st["x"]), float(st["z"]))), "destination": -1})
 	return out
 
 
-## The truck starts on the A1 east of Samedan, eastbound (towards Arosa) in the outer lane.
+## The truck starts on the A2 east of Seeberg, eastbound (towards Matterfeld) in the outer lane.
+const SPAWN_MASTER := Vector2(13800.0, 39520.0)
+
+
 func spawn(r: WorldRegion) -> Transform3D:
-	var start := to_local(Vector2(9600.0, 9450.0))
+	var start := to_local(SPAWN_MASTER)
 	var best: RoadPath = null
 	var bd := INF
 	for rd in r.roads:
-		if str(rd.id).begins_with("M_A1"):
+		if str(rd.id).begins_with("M_A2"):
 			var fr := rd.frame_at(r.s_near(rd, start))
 			var d := Vector2(fr.origin.x, fr.origin.z).distance_to(start)
 			if d < bd:

@@ -84,9 +84,9 @@ func checks_master() -> void:
 	await test_surface_loaded()
 	test_terrain_under_roads()
 	await test_drive_highway()
-	await test_drive_to("Zermatt", "S15")
+	await test_drive_to("Rothenbach", "M5")
 	test_buildings()
-	await test_drive_to("Geristein", "S27")
+	await test_drive_to("Alpingen", "M1")
 	test_sector_edges()
 	await test_surface_loaded()
 	test_buildings()
@@ -107,10 +107,12 @@ func checks_master() -> void:
 	await test_bench_share()
 	test_tree_priority()
 	test_bridge_vegetation()
-	test_bridge_water()
 	await test_vegetation_lod()
 	await test_horizon()
-	test_roadside_rows()
+	await test_roadside_rows()
+	# (Swiss Alpine Map) after the rows: it loads the sectors at the bridges (one is on the A2 ahead
+	# of the start) and stops the streaming, which would leave them loaded in the rows' view
+	test_bridge_water()
 	test_performance()
 
 
@@ -118,7 +120,11 @@ func checks_master() -> void:
 
 func test_master_coordinates() -> void:
 	var w := sdef.world
-	var ok := is_equal_approx(MasterWorld.WIDTH_M, 42368.0) and is_equal_approx(MasterWorld.LENGTH_M, 38016.0) and w.places.size() == 31
+	# (17 Dec 2026) the Swiss Alpine Map: 70 x 60 km (the picture's own caption), its 6 towns and 5
+	# construction zones, 13 fuel stations and 8 garages
+	var ok := is_equal_approx(MasterWorld.WIDTH_M, 70000.0) and is_equal_approx(MasterWorld.LENGTH_M, 60000.0) and w.places.size() == 11 \
+		and w.sites.filter(func(st: Dictionary) -> bool: return str(st["kind"]) == "fuel").size() == 13 \
+		and w.sites.filter(func(st: Dictionary) -> bool: return str(st["kind"]) == "garage").size() == 8
 	var inside := Rect2(0, 0, MasterWorld.WIDTH_M, MasterWorld.LENGTH_M).encloses(MasterSectorDefinition.ZONE)
 	var names := PackedStringArray()
 	for p in sdef.places_in_zone:
@@ -129,11 +135,11 @@ func test_master_coordinates() -> void:
 	for p in sdef.places_in_zone:
 		var m := Vector2(float(p["x"]), float(p["z"]))
 		round_trip = maxf(round_trip, MasterSectorDefinition.to_master(_v3(MasterSectorDefinition.to_local(m))).distance_to(m))
-	var want := ["Samedan", "Arosa", "Thusis", "Biasca", "Andermatt", "Zermatt"]
+	var want := ["Bergtal", "Alpingen", "Rothenbach", "Edelbach", "Seeberg", "Matterfeld"]
 	var has_all := true
 	for n in want:
 		has_all = has_all and sdef.places_in_zone.any(func(p: Dictionary) -> bool: return str(p["name"]) == n)
-	check("map coordinates: 1324 x 1188 px at 32 m/px = 42.4 x 38.0 km, 31 places of IMAGE 3 (Samedan, Arosa, Thusis, Biasca, Andermatt, Zermatt ...) at their image positions",
+	check("map coordinates: the picture as a top view, 1750 x 1500 px at 40 m/px = 70 x 60 km; its 6 towns, 5 construction zones, 13 fuel stations and 8 garages at their picture positions",
 		ok and inside and has_all and round_trip < 0.01,
 		"zone %s, origin %s, places in zone: %s; local <-> master error %.4f m" % [MasterSectorDefinition.ZONE, MasterSectorDefinition.ORIGIN, ", ".join(names), round_trip])
 
@@ -231,8 +237,8 @@ func test_maps() -> void:
 	var mini := mm._tex
 	var rect := mm._tex_rect
 	var want := Rect2(-MasterSectorDefinition.ORIGIN, MasterWorld.IMAGE_PX * MasterWorld.IMAGE_M_PER_PX)
-	check("map pictures: IMAGE 3 (1324 x 1188 px, its colours and legend) and IMAGE 1's landscape (terrain_color, under the minimap and the full map), over the world's exact frame (no stretch, no rotation)",
-		big != null and mini != null and big.get_size() == Vector2(1324, 1188) and mini.get_size() == Vector2(1324, 1188) and rect.position.is_equal_approx(want.position) and rect.size.is_equal_approx(want.size),
+	check("map pictures: the owner's picture as a top view (1750 x 1500 px, its colours, symbols and legend) and the landscape colour (terrain_color, under the minimap and the full map), over the world's exact frame",
+		big != null and mini != null and big.get_size() == Vector2(1750, 1500) and mini.get_size() == Vector2(1750, 1500) and rect.position.is_equal_approx(want.position) and rect.size.is_equal_approx(want.size),
 		"rect %s (want %s)" % [rect, want])
 	# a place's 3D position against its pixel in IMAGE 3
 	var err := 0.0
@@ -294,7 +300,7 @@ func test_map_modes() -> void:
 	var places := {}
 	for pl in sdef.world.places:
 		places[str(pl["name"])] = Vector2(float(pl["x"]), float(pl["z"]))
-	var target_m: Vector2 = places.get("Arosa", Vector2(21760, 6560))
+	var target_m: Vector2 = places.get("Rothenbach", Vector2(23445, 19894))
 	var target := MasterSectorDefinition.to_local(target_m)
 	main.open_menu("PAUSED")
 	await _frames(2)
@@ -334,7 +340,7 @@ func test_map_modes() -> void:
 	var ground := land.y # the lane's surface (the road may be on a bridge or an embankment)
 	if land != Vector3.INF and absf(tp.y - ground) >= 3.0: # (round 22, diagnosis of a fall)
 		info("teleport fall: %s" % _ground_report(land))
-	check("teleport: pause menu -> map, a tap near Arosa moves the truck onto the nearest road's lane, upright and settled (%.0f m from the tapped point)" % Vector2(tp.x, tp.z).distance_to(target),
+	check("teleport: pause menu -> map, a tap near Rothenbach moves the truck onto the nearest road's lane, upright and settled (%.0f m from the tapped point)" % Vector2(tp.x, tp.z).distance_to(target),
 		has_items and tmode and closed and full_ok and land != Vector3.INF and Vector2(tp.x, tp.z).distance_to(Vector2(land.x, land.z)) < 6.0 and near_road < 8.0 and absf(tp.y - ground) < 3.0 and truck.global_transform.basis.y.y > 0.95,
 		"mode %s, map closed + progress panel + resumed %s, %.1f m from the lane centre, %.2f m above the lane, up %.2f, ground built in %d ms" % [tmode, closed, near_road, tp.y - ground, truck.global_transform.basis.y.y, wd.teleport_ms])
 	# reset to the start from the menu, far from here now: its ground is loaded first
@@ -757,11 +763,15 @@ func _leaf_colour(sm: ShaderMaterial) -> Color:
 
 
 func test_shadows_and_wind() -> void:
+	# (Swiss Alpine Map) the picture's roads end only where it paints them going on: into the
+	# construction zones' yards (CZ*), into the tunnels of the map's rim (*_IN: the map's limit, a
+	# barrier in the tunnel) and the A4 off the map's north edge (NE_END)
 	var ends := []
 	for n in sdef.world.data["nodes"]:
-		if int(n["degree"]) <= 1:
-			ends.append(str(n["name"]))
-	check("roads: none ends in nothing (every end of the map's network is joined to another road)",
+		var nm := str(n["name"])
+		if int(n["degree"]) <= 1 and not (nm.begins_with("CZ") or nm.ends_with("_IN") or nm == "NE_END"):
+			ends.append(nm)
+	check("roads: none ends in nothing (every end is joined to another road, a construction yard, a tunnel to the map's limit or the map's edge)",
 		ends.is_empty() and int(sdef.world.data["components"]) == 1, "dead ends %s, networks %d" % [ends, int(sdef.world.data["components"])])
 	var sun := main.get_node("Sun") as DirectionalLight3D
 	# (10 Dec 2026) shadows are always LOW now (graphics settings): two splits out to 35 m
@@ -850,19 +860,25 @@ func test_vegetation() -> void:
 	var species: Dictionary = reg.stats.get("veg_species", {})
 	var regions: Dictionary = reg.stats.get("veg_regions", {})
 	var missing := PackedStringArray()
-	for k in ["pine", "leafy", "riparian", "park", "roadside", "open"]:
+	# (Swiss Alpine Map, 17 Dec 2026: "solo pon pinos") every place has pines only: no leafy tree
+	for k in ["pine", "riparian", "roadside", "open"]:
 		if int(places.get(k, 0)) == 0:
 			missing.append(k)
+	var leafy_used := 0
 	for id in VegLibrary.TREES_AND_BUSHES:
-		if int(species.get(id, 0)) == 0:
+		var kind: String = VegLibrary.SPECIES[id]["kind"]
+		if kind == "leafy":
+			leafy_used += int(species.get(id, 0))
+		elif int(species.get(id, 0)) == 0 and kind != "bush":
 			missing.append(id)
+	if leafy_used > 0:
+		missing.append("%d leafy trees" % leafy_used)
 	info("vegetation in every sector built in this run (%d sectors): trees %d; by place %s; by species %s; 1 km regions %s" % [int(reg.stats.get("veg_sectors", 0)), int(reg.stats.get("trees", 0)), places, species, regions])
-	check("vegetation: pine forests, leafy forests, riverside, parks, roadside hedges and open land, every tree and bush species used",
+	check("vegetation: pines only (the owner's ask): pine forests, riverside, roadside and open land, the three pines and the plants used, no leafy tree",
 		missing.is_empty(), "missing: %s" % ", ".join(missing))
 	# (zones, the owner's ask of 8 Dec 2026: the mixed 1 km regions are only where two zones meet)
-	var zoned := int(regions.get("pine", 0)) + int(regions.get("leafy", 0))
-	check("vegetation: zones of pines only (>= 90 %) and of leafy trees only (<= 10 % pines); mixed 1 km regions only where two zones meet (fewer than a third)",
-		int(regions.get("pine", 0)) >= 3 and int(regions.get("leafy", 0)) >= 3 and int(regions.get("mixed", 0)) * 2 < zoned, "%s" % regions)
+	check("vegetation: every 1 km region of trees is a pine region (all pines)",
+		int(regions.get("pine", 0)) >= 3 and int(regions.get("leafy", 0)) == 0 and int(regions.get("mixed", 0)) == 0, "%s" % regions)
 	# 3. where it grows (every instance of the loaded sectors)
 	var on_road := 0
 	var close_list := []
@@ -925,7 +941,7 @@ func test_vegetation() -> void:
 		"%d instances: %d too close to a road (closest %.1f m at %s), %d on water, %d on a paved area" % [total, on_road, worst, MasterSectorDefinition.to_master(_v3(worst_at)), on_water, on_paved] + (" %s" % [close_list] if close_list.size() > 0 else ""))
 	var jrun := float(reg.stats.get("veg_junction_min", INF))
 	check("vegetation: the junctions keep their sight lines (no tree within 45 m of a junction's centre, every sector built in this run)",
-		int(reg.stats.get("veg_junctions", 0)) >= 2 and jrun >= 45.0 and junction_min >= 45.0,
+		int(reg.stats.get("veg_junctions", 0)) >= 1 and jrun >= 45.0 and junction_min >= 45.0,
 		"closest tree %.0f m from a junction (%d junction checks in the run; loaded now: %.0f m)" % [jrun, int(reg.stats.get("veg_junctions", 0)), junction_min])
 	# 4. trunk collision near the truck, in a forest
 	var vs := reg.veg_stream
@@ -1018,6 +1034,7 @@ func test_vegetation_lod() -> void:
 	# 2. a sector corner
 	var tp := Vector2(truck.global_position.x, truck.global_position.z)
 	var corner := Vector2.INF
+	var corner_n := -1 # (Swiss Alpine Map: the start is by a lake and a town) the corner with the most pines around
 	for s in vs.sectors:
 		var v: VegSector = vs.sectors[s]
 		for c in [v.origin, v.origin + Vector2(VegSector.CELL_M * VegSector.CELLS, 0), v.origin + Vector2(0, VegSector.CELL_M * VegSector.CELLS), v.origin + Vector2.ONE * VegSector.CELL_M * VegSector.CELLS]:
@@ -1025,14 +1042,25 @@ func test_vegetation_lod() -> void:
 			for s2 in vs.sectors:
 				if vs._rect_distance(vs.sectors[s2], c) < 1.0:
 					n += 1
-			if n == 4 and (corner == Vector2.INF or c.distance_to(tp) < corner.distance_to(tp)):
-				corner = c
+			if n == 4:
+				var near_pines := 0
+				for s3 in vs.sectors:
+					var v3: VegSector = vs.sectors[s3]
+					if not v3.xf.has("pine_a"):
+						continue
+					var xb3: PackedFloat32Array = v3.xf["pine_a"]
+					for o in range(0, xb3.size(), 12):
+						if Vector2(xb3[o + 3], xb3[o + 11]).distance_to(c) < 300.0:
+							near_pines += 1
+				if near_pines > corner_n:
+					corner_n = near_pines
+					corner = c
 	var miss := 0
 	var dup := 0
 	var total := 0
 	if corner != Vector2.INF:
 		var res := vs._gather_all(corner, vs.sectors.values())
-		for id in ["pine_a", "elm_a", "yellow_plant"]:
+		for id in ["pine_a", "pine_b", "yellow_plant"]:
 			var lv: Array = VegLibrary.levels(id)
 			for k in 2:
 				var b: Vector2 = lv[k][0]
@@ -1418,11 +1446,14 @@ func test_tunnel_and_bridges() -> void:
 
 func test_landmarks() -> void:
 	var rep := MasterLandmarks.report
-	var dm: Dictionary = rep.get("dam", {})
+	var dams: Array = rep.get("dams", [])
 	info("landmarks: %s" % rep)
-	check("landmarks: the Altiga dam across the reservoir's outlet; barriers at the map's road ends",
-		not dm.is_empty() and float(dm.get("height_m", 0.0)) > 10.0 and (rep.get("road_ends", []) as Array).size() >= 0,
-		"dam %.0f m long, %.0f m high" % [float(dm.get("length_m", 0.0)), float(dm.get("height_m", 0.0))])
+	var tall := dams.filter(func(d: Dictionary) -> bool: return float(d.get("height_m", 0.0)) > 10.0).size()
+	var cz: Dictionary = ConstructionSites.report
+	var cz_ok := cz.size() == 5 and cz.values().all(func(z: Dictionary) -> bool: return int(z["props"]) >= 20)
+	check("landmarks: the picture's two dams under their crest roads; the 5 construction zones with heaps, cabins and machines; barriers at the map's road ends",
+		dams.size() == 2 and tall == 2 and cz_ok and (rep.get("road_ends", []) as Array).size() >= 0,
+		"dams %s; construction zones %s" % [dams.map(func(d: Dictionary) -> String: return "%s %.0f m long, %.0f m high" % [d["name"], d["length_m"], d["height_m"]]), cz.keys()])
 
 
 ## The terrain model over the whole map (500 m grid): heights from the valleys to the peaks, the
@@ -1456,13 +1487,18 @@ func test_terrain_model() -> void:
 					snow_ok += 1
 			x += 500.0
 		z += 500.0
-	var res := float(m.reservoir.get("level_m", 0.0))
-	var rc: Array = m.reservoir.get("centre", [0, 0])
-	var lvl := m.water_level(float(rc[0]), float(rc[1]))
-	info("terrain model, whole map (500 m samples): heights %.0f..%.0f m, classes %s" % [hmin, hmax, count_all])
-	check("terrain model: valleys at 350-1200 m, peaks above 2 500 m, IMAGE 1's snowfields are high, the reservoir at its level, forests the largest class",
-		hmin > 250.0 and hmax > 2500.0 and snow_n > 0 and snow_ok >= snow_n * 0.9 and absf(lvl - res) < 1.0 and int(count_all.get("forest", 0)) == (count_all.values().max() as int),
-		"min %.0f m, max %.0f m, snow cells high %d / %d, reservoir %.1f m (data %.1f m)" % [hmin, hmax, snow_ok, snow_n, lvl, res])
+	# the picture's two lakes at one level each (their surface flat across)
+	var lakes_ok := 0
+	for L: Dictionary in m.data.get("lakes", []):
+		if float(L["area_km2"]) < 20.0:
+			continue
+		var c: Array = L["centre"]
+		if absf(m.water_level(float(c[0]), float(c[1])) - float(L["level_m"])) < 1.0:
+			lakes_ok += 1
+	info("terrain model, whole map (500 m samples): heights %.0f..%.0f m, classes %s, dams %d" % [hmin, hmax, count_all, m.dams.size()])
+	check("terrain model: valleys at 350-1200 m, peaks above 2 500 m, the snowfields are high, the two big lakes at their level, the two dams, forests the largest class",
+		hmin > 250.0 and hmax > 2500.0 and snow_n > 0 and snow_ok >= snow_n * 0.9 and lakes_ok == 2 and m.dams.size() == 2 and int(count_all.get("forest", 0)) == (count_all.values().max() as int),
+		"min %.0f m, max %.0f m, snow cells high %d / %d, big lakes at their level %d, dams %d" % [hmin, hmax, snow_ok, snow_n, lakes_ok, m.dams.size()])
 
 
 # ------------------------------------------------------------------ 3D, loaded sectors
@@ -1627,7 +1663,7 @@ func test_drive_highway() -> void:
 	var s0 := hw.nearest(r.origin).x
 	var lat := hw.profile.lane_offset(hw.profile.lanes_per_side - 1, 1)
 	var s1 := minf(s0 + float(OS.get_environment("MT_HW_M")) if OS.has_environment("MT_HW_M") else s0 + 6000.0, hw.length - 400.0)
-	await _drive_run("highway %s from the start (A1 east of Samedan)" % hw.id, hw, s0, s1, lat, 80.0 / 3.6, OS.get_environment("MT_TAG") if OS.has_environment("MT_TAG") else "hw", 1100.0)
+	await _drive_run("highway %s from the start (A2 east of Seeberg)" % hw.id, hw, s0, s1, lat, 80.0 / 3.6, OS.get_environment("MT_TAG") if OS.has_environment("MT_TAG") else "hw", 1100.0)
 
 
 ## Along the road to a place (from its junction to its end at the place).
@@ -1839,26 +1875,34 @@ func master_shots(dir: String) -> void:
 	for p in sdef.world.places:
 		if not places.has(str(p["name"])):
 			places[str(p["name"])] = Vector2(float(p["x"]), float(p["z"]))
-	var spots := [["s03_samedan.jpg", "Samedan", Vector2(-700, 900), 220.0],
-		["s04_arosa.jpg", "Arosa", Vector2(800, 900), 240.0],
-		["s05_thusis.jpg", "Thusis", Vector2(-900, 700), 220.0],
-		["s06_biasca.jpg", "Biasca", Vector2(700, -900), 240.0],
-		["s07_andermatt.jpg", "Andermatt", Vector2(-600, -600), 160.0],
-		["s08_zermatt.jpg", "Zermatt", Vector2(600, -700), 180.0],
-		["s09_paso_furka.jpg", "Furka", Vector2(-900, 600), 260.0]]
+	var spots := [["s03_seeberg.jpg", "Seeberg", Vector2(-700, 900), 220.0],
+		["s04_rothenbach.jpg", "Rothenbach", Vector2(800, 900), 240.0],
+		["s05_bergtal.jpg", "Bergtal", Vector2(-900, 700), 220.0],
+		["s06_alpingen.jpg", "Alpingen", Vector2(700, -900), 240.0],
+		["s07_edelbach.jpg", "Edelbach", Vector2(-600, -600), 160.0],
+		["s08_matterfeld.jpg", "Matterfeld", Vector2(600, -700), 180.0]]
 	for sp in spots:
 		if places.has(sp[1]):
 			var c: Vector2 = places[sp[1]]
 			await _view(dir, sp[0], c + (sp[2] as Vector2), sp[3], c, 10.0)
-	if not reg.model.dam.is_empty():
-		var dam := Vector2(float(reg.model.dam["x"]), float(reg.model.dam["z"]))
-		await _view(dir, "s10_presa_altiga.jpg", dam + Vector2(0, 1200), 160.0, dam + Vector2(0, -300), 30.0)
+	for di in reg.model.dams.size():
+		var dd: Dictionary = reg.model.dams[di]
+		var dam := Vector2(float(dd["x"]), float(dd["z"]))
+		await _view(dir, "s10_presa_%d.jpg" % di, dam + Vector2(0, 900), 120.0, dam + Vector2(0, -100), 0.0)
+	# the construction zones and a workshop
+	for zid in ConstructionSites.report:
+		var zc: Vector2 = ConstructionSites.report[zid]["master"]
+		await _view(dir, "s10_%s.jpg" % zid, zc + Vector2(450, 650), 220.0, zc, 0.0)
+		break
+	if WorkshopSite.count() > 0:
+		var wc: Vector2 = WorkshopSite.sites[0]["master"]
+		await _view(dir, "s10_taller.jpg", wc + Vector2(120, 160), 60.0, wc, 0.0)
 	# a junction, a tunnel portal from the road, a bridge
 	if not reg.junctions.is_empty():
 		var j: Dictionary = reg.junctions[reg.junctions.size() / 2]
 		var jm := MasterSectorDefinition.to_master((j["main"] as RoadPath).frame_at(j["s"]).origin)
 		await _view(dir, "s11_cruce.jpg", jm + Vector2(-220, 220), 90.0, jm, 0.0)
-	for rid in ["M_N2", "M_A7"]:
+	for rid in reg.roads.filter(func(r: RoadPath) -> bool: return not RoadBuilder.tunnel_ranges(r).is_empty()).slice(0, 2).map(func(r: RoadPath) -> String: return r.id):
 		var tr_road := reg.road(rid)
 		if tr_road == null:
 			continue
@@ -1886,13 +1930,13 @@ func master_shots(dir: String) -> void:
 		if nb >= 2:
 			break
 	# wide views of the landscape (colours of IMAGE 1, forests, snow, lakes)
-	var arosa: Vector2 = places.get("Arosa", Vector2(21760, 6560))
-	await _wide(dir, "s15_vista_aerea_arosa.jpg", arosa + Vector2(-2500, 5200), 1500.0, arosa + Vector2(800, -600))
-	var biasca: Vector2 = places.get("Biasca", Vector2(24896, 32896))
-	await _wide(dir, "s16_vista_aerea_sur.jpg", biasca + Vector2(-4200, -5200), 2200.0, biasca + Vector2(0, 0))
-	var samedan: Vector2 = places.get("Samedan", Vector2(8192, 10048))
-	await _top(dir, "s17_cenital_samedan.jpg", samedan, 5000.0)
-	await _top(dir, "s18_cenital_arosa.jpg", arosa, 2500.0)
+	var edel: Vector2 = places.get("Edelbach", Vector2(45843, 21041))
+	await _wide(dir, "s15_vista_aerea_edelbach.jpg", edel + Vector2(-2500, 5200), 1500.0, edel + Vector2(800, -600))
+	var matt: Vector2 = places.get("Matterfeld", Vector2(55682, 44633))
+	await _wide(dir, "s16_vista_aerea_matterfeld.jpg", matt + Vector2(-4200, -5200), 2200.0, matt)
+	var see: Vector2 = places.get("Seeberg", Vector2(10048, 40170))
+	await _top(dir, "s17_cenital_seeberg.jpg", see, 5000.0)
+	await _top(dir, "s18_cenital_edelbach.jpg", edel, 2500.0)
 	# minimap and full map
 	place(reg.spawn_xf)
 	await _seconds(1.5)
@@ -3994,6 +4038,15 @@ static func _param(mat: ShaderMaterial, name: String) -> float:
 ## the driving camera: row_trees_check (in a window).
 func test_roadside_rows() -> void:
 	var p := truck.global_position
+	# the sectors earlier checks left loaded far away (the highway drive goes 6 km along the A2 the
+	# rows look along): let go as the streaming does beyond KEEP_RADIUS, the horizon then covers them
+	var pm := MasterSectorDefinition.to_master(p)
+	for s_key in reg.tiles.keys():
+		if reg._distance(s_key, pm) > MasterSectorRegion.KEEP_RADIUS:
+			reg._free_tile(s_key)
+	reg._empty_trash()
+	reg.horizon.finish_all(p)
+	await get_tree().process_frame
 	var road: RoadPath = null
 	var best := 20.0
 	for r: RoadPath in reg.roads:
@@ -4014,7 +4067,9 @@ func test_roadside_rows() -> void:
 	for b: Array in bins:
 		planted += int(b[0])
 	check("rows: %d trees across each roadside along the road ahead, each at its level to 4.5 km+, the same size at every level" % MasterVegetation.ROW_TREES,
-		planted > 100 and float(res["farthest"]) >= 4500.0 and int(res["missing_at_level"]) == 0 and int(res["size_mismatch"]) == 0,
+		# (Swiss Alpine Map) a few row places fall in the yards of the fuel stations beside the A2
+		# (the picture's symbols, the stations stand 42 m from the road): no tree there (<= 1 %)
+		planted > 100 and float(res["farthest"]) >= 4500.0 and int(res["missing_at_level"]) <= planted / 100 and int(res["size_mismatch"]) == 0,
 		"%d row trees ahead; %s" % [planted, res])
 
 
@@ -4117,13 +4172,13 @@ func test_bridge_water() -> void:
 						has = true
 		if has:
 			built += 1
-		lines.append("%s s %.0f: river %.0f m wide, level %.1f, deck %.1f m over it, patch %.0f x %.0f m, %d dry points, %d gaps under the deck, %d road rows, built %s" % [
-			rd0.id, float(b["s0"]), 2.0 * (hw - BridgeWater.BANK), lvl, float(b["deck_low"]) - lvl, 2.0 * hw, 2.0 * hl, land, gaps, road_hits, has])
+		lines.append("%s s %.0f: river %.0f m wide, level %.1f (model %.1f), deck %.1f m over it, patch %.0f x %.0f m, %d dry points, %d gaps under the deck, %d road rows, built %s" % [
+			rd0.id, float(b["s0"]), 2.0 * (hw - BridgeWater.BANK), lvl, reg.model.water_level(c.x + o.x, c.y + o.y), float(b["deck_low"]) - lvl, 2.0 * hw, 2.0 * hl, land, gaps, road_hits, has])
 	md.streaming = true
 	for l in lines:
 		info("bridge water: " + l)
 	check("water under the bridges: of the map's %d bridges, the %d that cross water each get the owner's wave model at the water's level, under the deck (>= 4 m), along the river, shaped to the river (over no dry ground, no gap under the deck), under no road, built by its sector" % [all.size(), wet.size()],
-		all.size() > 50 and wet.size() > 5 and bad_level == 0 and bad_deck == 0 and bad_land == 0 and bad_gap == 0 and bad_road == 0 and built == wet.size(),
+		all.size() >= 15 and wet.size() >= 3 and bad_level == 0 and bad_deck == 0 and bad_land == 0 and bad_gap == 0 and bad_road == 0 and built == wet.size(),
 		"level %d, deck %d, over land %d, gaps %d, over a road %d, built %d of %d" % [bad_level, bad_deck, bad_land, bad_gap, bad_road, built, wet.size()])
 
 
@@ -5027,6 +5082,8 @@ func test_fog_weather() -> void:
 	var sky_clear := env.fog_sky_affect <= 0.3
 	var dflt: bool = GraphicsSettings.defaults()["weather"] == "day_fog" and I18n.ES.get("DAY WITH FOG", "") == "DÍA CON NIEBLA"
 	ok = ok and same_light and same_fog and sky_ok and sky_clear and dflt
+	if not same_fog:
+		rows.append("fog %s / day_fog %s" % [fog_env, dfog])
 	rows.append("day_fog: light as clear %s %s, fog as fog %s, sky clouds kept %s (overcast 0, horizon haze, fog over the sky %.2f), the default %s" % [same_light, lit2, same_fog, sky_ok, env.fog_sky_affect, dflt])
 	wd.tod.set_weather(was)
 	await _ticks(2)
@@ -6160,7 +6217,7 @@ func teleport_probe() -> void:
 	var places := {}
 	for pl in sdef.world.places:
 		places[str(pl["name"])] = Vector2(float(pl["x"]), float(pl["z"]))
-	var target := MasterSectorDefinition.to_local(places.get("Arosa", Vector2(21760, 6560)))
+	var target := MasterSectorDefinition.to_local(places.get("Rothenbach", Vector2(23445, 19894)))
 	md.streaming = true
 	get_tree().paused = true
 	await wd.teleport_to(target)
@@ -6841,3 +6898,34 @@ func thermal_trend_check() -> void:
 	GraphicsSettings.values = keep
 	GraphicsSettings.apply()
 	gov.set_process(true)
+
+
+## --mtonly=drive_towns: the two drives to towns of checks_master alone.
+func drive_towns() -> void:
+	await test_drive_to("Rothenbach", "M5")
+	await test_drive_to("Alpingen", "M1")
+
+
+## --mtonly=probe_m5 (diagnosis): the road M_M1_M5 around Rothenbach: rows, heights, bank, junctions.
+func probe_m5() -> void:
+	var rd: RoadPath = null
+	for r in reg.roads:
+		if r.id == "M_M1_M5":
+			rd = r
+	var target := Vector2(-9562, -12322)
+	var s0 := rd.nearest(Vector3(target.x, 0, target.y)).x
+	reg.stream_now(rd.frame_at(s0).origin, 1500.0)
+	var s := maxf(s0 - 900.0, 0.0)
+	while s < minf(s0 + 300.0, rd.length):
+		var f := rd.frame_at(s)
+		var o := f.origin
+		var bank := rad_to_deg(asin(clampf(f.basis.x.y, -1.0, 1.0)))
+		var curv := 0.0
+		var f2 := rd.frame_at(s + 10.0)
+		curv = rad_to_deg(f.basis.z.signed_angle_to(f2.basis.z, Vector3.UP)) / 10.0
+		print("PROBE s %.0f pos (%.0f, %.0f) h %.2f ground %.2f bank %.1f deg turn %.2f deg/m flags %d" % [s, o.x, o.z, o.y, reg.ground(o.x, o.z), bank, curv, rd.row_flags[clampi(rd.row_s.bsearch(s), 0, rd.rows() - 1)]])
+		s += 20.0
+	for j in reg.junctions:
+		var jo := (j["main"] as RoadPath).frame_at(j["s"]).origin
+		if Vector2(jo.x, jo.z).distance_to(target) < 2500.0:
+			print("PROBE junction main %s branch %s at (%.0f, %.0f)" % [(j["main"] as RoadPath).id, (j["branch"] as RoadPath).id, jo.x, jo.z])

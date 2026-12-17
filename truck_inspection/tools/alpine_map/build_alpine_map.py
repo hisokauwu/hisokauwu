@@ -1,29 +1,36 @@
 #!/usr/bin/env python3
-"""Swiss Alps world: builds the game data from the three reference images.
+"""Swiss Alpine map (17 Dec 2026): builds the game world's data from the owner's single picture
+"Swiss Alpine Map - Truck Simulator" (source_originals/alpine_map/mapa_alpino_suizo.png).
 
-  imagen1_relieve_color.png    IMAGE 1: landscape (snow, rock, forest, meadows, water, towns): land
-                               cover, lakes, rivers, the terrain's colour map, the minimap picture
-  imagen2_carreteras.png       IMAGE 2: road network: every road is traced on its white lines; its
-                               grey areas are the valley floors (used for the heights)
-  imagen3_nombres_leyenda.png  IMAGE 3: names: places, passes, tunnels, lakes, dam, rivers, road
-                               numbers; the big in-game map picture
+The picture is a bird's-eye painting of a 70 km x 60 km map (its own caption), 1672 x 941 px: so
+one picture pixel is 41.9 m east-west and 63.8 m north-south (the painting is seen at a slant and
+squeezed north-south). The builder first stretches it to a top view of 1750 x 1500 px at 40 m per
+pixel (RECT_W x RECT_H, M_PER_PX), so the world, the big map and the minimap share one frame:
+X east, Z south, origin at the picture's top-left corner. All the hand-placed points below are in
+the ORIGINAL picture's pixels and are converted on load (rp()).
 
-The three images are 1324 x 1188 px and aligned pixel for pixel. One world frame for everything:
-X east, Z south, origin at the images' top-left corner, M_PER_PX metres per pixel. The 3D world,
-the big map and the minimap all read these files, so they cannot disagree.
+From the picture:
+  roads       every road is traced along the painted road (path search over a road mask, between
+              hand-placed junctions and via points): highways (wide grey, "Autopista"), main and
+              secondary roads, the tunnels (5 portals) and the two dams
+  towns       Bergtal, Alpingen, Rothenbach, Edelbach, Seeberg, Matterfeld (their name labels)
+  sites       the picture's symbols: 13 fuel stations, 9 garages (two side by side at Seeberg make
+              one), 5 construction zones (earth transport)
+  land        lakes and rivers (blue), snow and rock (the peaks), forest, meadows, fields; the
+              title, legend, scale bar, north arrow, labels and symbols are painted out
+  heights     valley floors from the road grades; the peaks rise where the picture paints rock and
+              snow; the forested rim of the map is hill country
 
-Writes (into the data folder given, normally data/swiss_map):
-  swiss_map.json       places, labels, nodes, roads, segments (polylines in metres), tunnels,
-                       land cover (RLE)  — same schema as the old master map (MasterWorld)
-  swiss_terrain.json   height grids (land_h, water_level, water_sdf, sea_sdf, road_dist, cliff),
-                       the dam and the tunnel ridges  — read by MasterTerrainModel
-  terrain_color.png    IMAGE 1 with the drawn roads, labels and town symbols painted out
-                       (the terrain's large-scale colour)
-  map_big.png          IMAGE 3 (the full map); the minimap draws terrain_color.png
+Writes (into the data folder given, normally data/alpine_map):
+  alpine_map.json      places, sites, labels, nodes, roads, segments (polylines in metres),
+                       tunnels, dams, land cover (RLE)  — read by MasterWorld
+  alpine_terrain.json  height grids, the dams, the tunnel ridges  — read by MasterTerrainModel
+  terrain_color.png    the land's colour without the painted roads, labels and symbols
+  map_big.png          the picture as a top view (the in-game full map)
 and docs pictures (trace overlay, height map) into the docs folder given.
 
-python3 tools/swiss_map/build_swiss_map.py source_originals/swiss_map data/swiss_map docs/swiss_map
-Needs numpy, scipy, Pillow, scikit-image.
+python3 tools/alpine_map/build_alpine_map.py source_originals/alpine_map data/alpine_map docs/alpine_map
+Needs numpy, scipy, Pillow.
 """
 import base64
 import gzip
@@ -37,159 +44,156 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
 
-M_PER_PX = 32.0  # see docs/SWISS_MAP.md: the scale bar (79 m/px) would make a 105 km map
-W_PX, H_PX = 1324, 1188
+SRC_NAME = "mapa_alpino_suizo.png"
+SRC_W, SRC_H = 1672, 941
+MAP_W_M, MAP_H_M = 70000.0, 60000.0
+M_PER_PX = 40.0
+W_PX, H_PX = int(MAP_W_M / M_PER_PX), int(MAP_H_M / M_PER_PX)  # 1750 x 1500
 
-# ------------------------------------------------------------------ the road network (image px)
-# Junctions, ends and places on the roads. Each road lists its nodes in order, with via points
-# (x, y) that keep the path search on the right line of IMAGE 2 where two lines run close.
+
+def rp(p):
+    """Original picture px -> top-view px."""
+    return (p[0] * W_PX / SRC_W, p[1] * H_PX / SRC_H)
+
+
+# ------------------------------------------------------------------ painted overlays (original px)
+# the title, legend, scale bar and north arrow (boxes), the town name labels
+OVERLAYS = [(8, 8, 318, 76), (12, 78, 230, 132), (1443, 12, 1662, 265), (15, 862, 395, 922), (22, 795, 72, 872)]
+# painted clouds over the map's rim (taken as the forest around them)
+CLOUDS = [(0, 165, 75, 245), (1598, 845, 1672, 941), (0, 0, 1672, 22)]
+# where the picture paints water (lakes and rivers); blue elsewhere is haze, sky or shade
+WATER_ZONES = [(835, 140, 1305, 280), (105, 625, 505, 745), (1262, 240, 1372, 440), (1395, 470, 1645, 645),
+               (895, 488, 1425, 915), (1085, 335, 1245, 470), (800, 555, 860, 600)]
+# the peaks of the picture (original px: centre, radius along x, share of rock and snow 0..1)
+PEAKS = [(452, 45, 70, 1.0), (700, 35, 80, 1.0), (835, 60, 65, 0.9), (1060, 35, 55, 0.8), (1245, 60, 65, 0.9),
+         (1380, 95, 40, 0.6), (860, 375, 115, 1.0), (1095, 480, 85, 0.9), (965, 625, 95, 0.9), (530, 800, 95, 0.8),
+         (660, 830, 80, 0.7), (790, 830, 60, 0.6), (95, 300, 95, 0.8), (1615, 490, 70, 0.7), (1560, 850, 60, 0.5),
+         (1215, 790, 50, 0.4), (300, 120, 50, 0.4)]
+LABEL_BOXES = [(718, 125, 802, 155), (1212, 152, 1308, 184), (492, 267, 612, 298), (1055, 302, 1158, 334),
+               (182, 586, 276, 618), (1275, 657, 1386, 690)]
+
+# ------------------------------------------------------------------ towns (original px)
+TOWNS = [
+    ("bergtal", "Bergtal", (760, 178)), ("alpingen", "Alpingen", (1250, 200)),
+    ("rothenbach", "Rothenbach", (560, 312)), ("edelbach", "Edelbach", (1095, 330)),
+    ("seeberg", "Seeberg", (240, 630)), ("matterfeld", "Matterfeld", (1330, 700)),
+]
+# the picture's symbols (original px, the symbol's centre)
+FUEL = [(458, 130), (427, 242), (356, 400), (392, 606), (666, 716), (912, 128), (952, 285),
+        (1131, 354), (1352, 210), (1241, 507), (1078, 728), (1383, 648), (1528, 690)]
+GARAGES = [("bergtal", (749, 218)), ("rothenbach", (655, 308)), ("seeberg_w", (95, 515)),
+           ("cz_centre", (590, 507)), ("seeberg", (170, 658)), ("alpingen", (1190, 255)),
+           ("edelbach", (1169, 354)), ("matterfeld", (1415, 690))]
+CONSTRUCTION = [("cz_nw", (322, 200), 70), ("cz_centre", (520, 452), 75), ("cz_ne", (1530, 322), 80),
+                ("cz_south", (935, 770), 85), ("cz_se", (1490, 785), 75)]  # centre, radius (orig px along x)
+# the two dams of the picture: centre (original px), direction across the valley (x, z) in the top view
+DAMS = [("Staumauer Mitte", (950, 492), 130), ("Staumauer Ost", (1478, 463), 170)]
+
+# ------------------------------------------------------------------ road network (original px)
 NODES = {
-    "W_EDGE": (0, 338), "J_SAM_W": (92, 297), "LAKE_S": (68, 190), "W_EDGE2": (0, 164),
-    "SAMEDAN": (240, 322), "J_SAM_S": (248, 338), "LEIDICO": (250, 355), "J_LEI": (302, 345),
-    "J_VALS_N": (405, 302), "VALS": (461, 356), "J_C1": (562, 478), "J_C2": (452, 558), "J_C3": (650, 515),
-    "J_LEI_S": (322, 563), "APPERMATT": (350, 566),
-    "J_N4": (372, 262), "N_END4": (330, 162), "J_N2": (462, 222), "N_EDGE2": (347, 42), "J_AROSA_N": (648, 140),
-    "N_EDGE3": (777, 2), "AROSA_C": (688, 203), "J_AROSA_W": (672, 226),
-    "J_AROSA": (700, 228), "GERISTEIN": (862, 220), "J_TH_N": (1122, 272), "J_HW5": (900, 238),
-    "J_N5": (962, 145), "N_EDGE5": (985, 2),
-    "THUSIS": (1139, 278), "J_H9": (1247, 150), "N_EDGE7": (1185, 2), "NE_EDGE": (1323, 82),
-    "J_TE": (1168, 415), "E_EDGE3": (1323, 405), "DAVOS_S": (1190, 712),
-    "J_ANDERMATT": (806, 438), "ZEMEZ": (1023, 383),
-    "SB_N": (893, 583), "J_OBERALP_E": (970, 737), "PLUETA": (1157, 772), "J_DV": (1238, 652),
-    "E_EDGE2": (1323, 634), "N_END_DV": (1268, 542),
-    "FURKA": (812, 812), "OBERALP_W": (668, 688), "FURKE": (577, 745), "J_SAL": (543, 637),
-    "BIASCS": (509, 958), "J_BIASCA_N": (745, 950), "BIASCA": (779, 1026),
-    "J_ZAMB": (962, 1003), "J_S1": (1015, 1004), "J_EAST": (1187, 1004), "E_EDGE": (1323, 988),
-    "S_EDGE2": (1033, 1187), "S_EDGE3": (1232, 1187), "S_END1": (925, 1110), "J_S0": (905, 1006),
-    "SW_EDGE": (662, 1160), "W_END_S": (498, 1095), "J_SW": (372, 988), "J_ZM": (372, 1112),
-    "ZERMATT": (345, 1128), "S_EDGE1": (378, 1187),
-    "GSTAAD_S": (277, 910), "GSTAAD_N": (215, 832), "VALE": (124, 702), "CUEZ": (222, 681), "W_EDGE3": (0, 1020),
-    "GRIMSEL": (429, 823), "J_GR1": (368, 712), "LIS": (100, 535), "J_SBF": (514, 890),
-    "ALTIGA_S": (662, 592), "J_ALT_E": (785, 627), "LAKO": (1030, 548),
+    # west: Seeberg and the western highway
+    "SEE_S": (112, 736), "SEE_W": (116, 626), "SEEBERG": (240, 622), "IC": (690, 616),
+    "SEE_N": (262, 560), "LAKE_SE": (520, 760),
+    # Rothenbach and the north-west
+    "ROT_S": (452, 368), "ROT_E": (561, 351), "ROTH": (565, 300), "ROT_W": (550, 258), "ROT_N": (552, 218), "N_GAS": (462, 142),
+    "TN1": (208, 156), "TN2": (220, 326), "W_LOOP": (150, 243), "W_J": (300, 272),
+    "CZ1_J": (412, 250), "TN2_J": (300, 405),
+    # centre north: Bergtal, the lake, Edelbach
+    "BERGTAL": (745, 188), "BERG_E": (828, 166), "BERG_N": (700, 118), "GAS_C": (952, 296),
+    "LAKE_N": (1000, 132), "N_TUN_S": (980, 98), "N_TUN_N": (958, 64), "LS_W": (860, 212),
+    "EDEL": (1094, 351), "EDEL_E": (1172, 393), "ALPINGEN": (1250, 192), "ALP_W": (1150, 182),
+    "ALP_S": (1398, 288), "ALP_NE": (1392, 136), "NE_END": (1452, 40), "ALP_GAR": (1190, 262),
+    # east and south-east
+    "DAM_J": (1245, 463), "DAM_E": (1590, 458), "TN5": (1643, 618), "MATT": (1330, 662),
+    "MATT_N": (1318, 606), "MATT_W": (1262, 690), "MATT_SE": (1405, 705), "MATT_S": (1345, 760),
+    "CZ3_J": (1450, 320), "CZ_C_J": (640, 560), "CZ4_J": (932, 768), "CANYON": (1410, 880),
+    "CDAM_W": (860, 488), "CDAM_E": (1045, 490), "A3_CZ4": (880, 710), "A2_CD": (780, 586),
+    # the construction zones' gates and the tunnels' far ends (inside the mountain, off the map)
+    "CZ1": (335, 207), "CZ2": (530, 458), "CZ3": (1522, 324), "CZ5_J": (1440, 762), "CZ5": (1486, 782),
+    "TN1_IN": (172, 132), "TN2_IN": (186, 312),
 }
-# (id, name, category, nodes and via points). Highways and main roads: the orange / yellow roads of
-# IMAGE 1 and the wide roads of IMAGE 2; the rest are the white roads of IMAGE 2.
+# (id, name, category, nodes and via points (original px))
 ROADS = [
-    ("A1", "A1", "highway", ["SAMEDAN", "J_N4", (400, 262), "J_N2", (560, 232), "J_AROSA_W", "J_AROSA", (800, 232),
-                             "J_HW5", (1000, 268), "J_TH_N", "THUSIS", (1200, 200), "J_H9", "NE_EDGE"]),
-    ("A7", "A7 / A2", "highway", ["J_AROSA", "J_ANDERMATT", (860, 490), "SB_N"]),
-    ("N2", "San Bernardino", "main", ["SB_N", (942, 624), (962, 700), "J_OBERALP_E", (987, 884), (962, 940), "J_ZAMB"]),
-    ("N1", "", "main", ["W_EDGE", "J_SAM_W", (170, 318), "SAMEDAN"]),
-    ("N3", "", "main", ["BIASCA", (850, 1005), "J_S0", "J_ZAMB", "J_S1", (1080, 1000), "J_EAST", "E_EDGE"]),
-    ("N4", "", "main", ["J_BIASCA_N", "BIASCA", (767, 1074), (752, 1114), "SW_EDGE", (600, 1125), "W_END_S"]),
-    # S01 once began at N_EDGE1 (the map's north edge) and ran down the lake's east shore; that stub went
-    # nowhere and its link would cross S02 three times by the lake, so S01 starts at the lake now
-    ("S01", "", "secondary", ["LAKE_S", "J_SAM_W"]),
-    ("S02", "", "secondary", ["W_EDGE2", (35, 178), "LAKE_S"]),
-    ("S03", "", "secondary", ["SAMEDAN", "J_SAM_S", "LEIDICO", (225, 400), (130, 445), (75, 500), "LIS", (50, 600),
-                              (90, 690), "VALE", (175, 690), "CUEZ", (300, 692), "J_GR1", (380, 760), "GRIMSEL",
-                              (470, 815), (515, 790), "FURKE", (598, 739), (640, 700), "OBERALP_W", (760, 730),
-                              (790, 780), "FURKA", (900, 770), "J_OBERALP_E"]),
-    ("S04", "", "secondary", ["J_SAM_S", "J_LEI", (350, 330), "J_VALS_N", "VALS", (500, 385), (540, 430), "J_C1"]),
-    ("S05", "", "secondary", ["LIS", (150, 550), (250, 560), "J_LEI_S", "APPERMATT", (420, 560), "J_C2", (455, 500),
-                              "J_C1", (620, 488), "J_C3", (712, 470), (762, 445), "J_ANDERMATT"]),
-    ("S06", "", "secondary", ["J_LEI_S", (325, 500), (320, 400), "J_LEI"]),
-    ("S07", "", "secondary", ["APPERMATT", (362, 620), "J_GR1"]),
-    ("S08", "", "secondary", ["GRIMSEL", (480, 740), "J_SAL", (610, 605), "ALTIGA_S", (720, 610), "J_ALT_E"]),
-    ("S09", "", "secondary", ["J_SAL", (556, 590), "J_C1"]),
-    ("S10", "", "secondary", ["FURKE", (588, 756), (560, 765), (549, 772), (560, 779), (586, 783), (568, 797), (512, 850), "J_SBF", "BIASCS"]),
-    ("S11", "", "secondary", ["J_SBF", (565, 886), (635, 888), (570, 897), (635, 905), (570, 915), (640, 921),
-                              (700, 935), "J_BIASCA_N"]),
-    ("S12", "", "secondary", ["S_EDGE1", "J_ZM", (375, 1050), "J_SW", (440, 975), "BIASCS", (620, 950), "J_BIASCA_N"]),
-    ("S13", "", "secondary", ["J_SW", (330, 925), "GSTAAD_S", (250, 870), "GSTAAD_N", (145, 820), (120, 770), "VALE"]),
-    ("S14", "", "secondary", ["W_EDGE3", (75, 975), (150, 945), (230, 912), "GSTAAD_S"]),
-    ("S15", "", "rural", ["J_ZM", "ZERMATT", (295, 1138)]),
-    ("S16", "", "secondary", ["J_OBERALP_E", (1060, 760), (1110, 775), "PLUETA", (1185, 860), (1217, 959), "J_EAST"]),
-    ("S17", "", "secondary", ["PLUETA", (1192, 722), "J_DV", "E_EDGE2"]),
-    ("S18", "", "rural", ["J_DV", (1262, 600), "N_END_DV"]),
-    ("S19", "", "secondary", ["J_ANDERMATT", (900, 425), (980, 410), "ZEMEZ", (1090, 340), "J_TH_N"]),
-    ("S20", "", "secondary", ["SB_N", (990, 575), "LAKO", (1090, 470), "J_TE", (1165, 350), "THUSIS"]),
-    ("S21", "", "secondary", ["J_TE", (1175, 500), (1180, 600), "DAVOS_S"]),
-    ("S22", "", "secondary", ["J_TE", (1240, 412), "E_EDGE3"]),
-    ("S23", "", "secondary", ["N_EDGE2", (400, 95), (430, 150), "J_N2"]),
-    ("S24", "", "rural", ["N_END4", (350, 250), "J_N4"]),
-    ("S25", "", "secondary", ["J_N2", (520, 165), (600, 152), "J_AROSA_N", (700, 90), "N_EDGE3"]),
-    ("S26", "", "secondary", ["J_AROSA_N", (675, 180), "AROSA_C", "J_AROSA_W"]),
-    ("S27", "", "secondary", ["AROSA_C", (760, 205), "GERISTEIN", (960, 235), (1060, 252), "J_TH_N"]),
-    ("S28", "", "secondary", ["N_EDGE5", (975, 100), "J_N5", (915, 195), "J_HW5"]),
-    ("S29", "", "secondary", ["N_EDGE7", (1200, 60), (1225, 120), "J_H9"]),
-    ("S30", "", "secondary", ["J_S1", (1025, 1100), "S_EDGE2"]),
-    ("S31", "", "secondary", ["J_EAST", (1215, 1100), "S_EDGE3"]),
-    ("S32", "", "rural", ["J_S0", (915, 1060), "S_END1"]),
-    ("S33", "", "rural", ["J_C3", (645, 560), "ALTIGA_S"]),
+    # highways ("Autopista")
+    ("A1", "A1", "highway", ["SEE_S", (90, 690), "SEE_W", (94, 575), (104, 525), (150, 478), (230, 440), (300, 405),
+                             "TN2_J", (370, 390), "ROT_S", (500, 362), "ROT_E", (650, 337), (730, 323), (800, 313), (880, 298),
+                             "GAS_C", (1020, 322), "EDEL", (1151, 376), "EDEL_E", (1205, 422), "DAM_J", (1270, 500),
+                             (1295, 550), "MATT_N", "MATT"]),
+    ("A2", "A2", "highway", ["SEE_W", (150, 622), "SEEBERG", (330, 620), (450, 620), (580, 619), "IC", (745, 600), "A2_CD",
+                             (870, 574), (960, 576), (1050, 592), (1130, 605), (1230, 607), "MATT_N"]),
+    ("A3", "A3", "highway", ["IC", (720, 660), (790, 683), "A3_CZ4", (950, 712), (1050, 716), (1150, 705), (1210, 696), "MATT_W", "MATT"]),
+    ("A4", "A4", "highway", ["EDEL_E", (1230, 358), (1300, 322), (1360, 300), "ALP_S", (1412, 250), (1400, 205), (1378, 170), "ALP_NE", (1430, 110), "NE_END"]),
+    ("A5", "A5", "highway", ["MATT", (1438, 687), (1505, 677), (1600, 652), "TN5"]),
+    # main roads
+    ("M1", "", "main", ["BERG_E", (870, 145), (930, 136), "LAKE_N", (1070, 150), "ALP_W", "ALPINGEN", (1300, 168), (1350, 140), "ALP_NE"]),
+    ("M2", "", "main", ["BERG_E", "LS_W", (950, 240), (1050, 255), "ALP_GAR", (1270, 272), (1340, 290), "ALP_S"]),
+    ("M3", "", "highway", ["DAM_J", (1320, 458), (1400, 466), (1480, 463), (1560, 460), "DAM_E"]),
+    ("M4", "", "highway", ["SEE_S", (200, 752), (300, 768), (400, 778), "LAKE_SE", (600, 735), (650, 700), "IC"]),
+    ("M5", "", "main", ["ROT_E", "ROTH", (588, 286), (612, 274), (640, 268), (680, 262), (720, 240), "BERGTAL", "BERG_E"]),
+    ("M6", "", "main", ["BERGTAL", (790, 205), (830, 222), (850, 250), (900, 272), "GAS_C"]),
+    # secondary roads
+    ("S01", "", "secondary", ["ROT_W", "ROT_N", (515, 175), "N_GAS", (400, 135), (330, 150), (260, 148), "TN1"]),
+    ("S02", "", "secondary", ["TN1", (212, 195), (235, 235), "W_J", (380, 276), (440, 288), "ROT_S"]),
+    ("S03", "", "secondary", ["TN2", (200, 290), "W_LOOP", (190, 250), "W_J"]),
+    ("S04", "", "secondary", ["TN2", (250, 360), "TN2_J"]),
+    ("S05", "", "secondary", ["W_J", (330, 248), "CZ1_J", (440, 262), (500, 262), "ROT_W"]),
+    ("S06", "", "secondary", ["ROT_N", (600, 160), "BERG_N", (760, 130), "BERG_E"]),
+    ("S07", "", "secondary", ["N_GAS", (530, 105), (560, 70), (620, 95), "BERG_N"]),
+    ("S08", "", "secondary", ["LAKE_N", "N_TUN_S", "N_TUN_N", (900, 50), (800, 75), "BERG_N"]),
+    ("S09", "", "secondary", ["SEE_N", (330, 540), (420, 520), (470, 495), (560, 505), "CZ_C_J", (660, 590), "IC"]),
+    ("S10", "", "secondary", ["SEEBERG", "SEE_N", (230, 520), (250, 470), "TN2_J"]),
+    ("S11", "", "secondary", ["CZ4_J", "A3_CZ4"]),
+    ("S12", "", "secondary", ["MATT", "MATT_SE", "CZ3_J"]),
+    ("S13", "", "secondary", ["MATT_W", (1300, 720), "MATT_S", (1350, 810), (1330, 860), "CANYON", (1450, 820), "CZ5_J", "MATT_SE"]),
+    ("S14", "", "secondary", ["ALP_S", (1430, 300), "CZ3_J"]),
+    ("S15", "", "highway", ["DAM_E", (1620, 520), "TN5"]),
+    ("S16", "", "secondary", ["CDAM_W", (900, 490), (950, 490), (1000, 490), "CDAM_E", (1150, 460), "DAM_J"]),
+    ("S17", "", "secondary", ["CDAM_W", (800, 540), "A2_CD"]),
+    ("S18", "", "secondary", ["EDEL", (1120, 300), "ALP_GAR"]),
+    # into the tunnels at the map's rim (the road ends inside, at the map's limit)
+    ("S19", "", "secondary", ["TN1", "TN1_IN"]),
+    ("S20", "", "secondary", ["TN2", "TN2_IN"]),
+    # into the construction zones (earth transport)
+    ("S21", "", "secondary", ["CZ1_J", (390, 232), "CZ1"]),
+    ("S22", "", "secondary", ["CZ_C_J", (600, 515), "CZ2"]),
+    ("S23", "", "secondary", ["CZ3_J", "CZ3"]),
+    ("S24", "", "secondary", ["CZ5_J", "CZ5"]),
 ]
-# Links (8 Dec 2026, the player's ask: "connect the roads that go nowhere"): every road that ended at
-# the edge of the map or in a dead end is joined to another end or a road near it. Their path is
-# searched freely (no via points): along IMAGE 2's white lines and valley floors where it can,
-# kept off the roads already traced (no road on top of another), away from the map's border and
-# out of the lakes. (id, from node, to node, category)
-LINKS = [  # each link takes the category of the road it continues at its end that was a dead end
-    # (Godot joins two road ends at a node only when they are of the same kind; otherwise the two
-    # ends stopped short of each other, a gap of earth in the road: the player's picture at N_END4)
-    ("S35", "W_EDGE2", "W_EDGE", "main"),
-    ("S36", "N_EDGE2", "N_END4", "rural"), ("S37", "N_EDGE3", "N_EDGE5", "secondary"),
-    ("S38", "N_EDGE7", "NE_EDGE", "highway"), ("S39", "E_EDGE3", "N_END_DV", "rural"),
-    ("S40", "E_EDGE2", "DAVOS_S", "secondary"), ("S41", "E_EDGE", "S_EDGE3", "main"),
-    ("S42", "S_EDGE2", "S_END1", "rural"), ("S43", "ZERMATT", "S_EDGE1", "secondary"),
-    ("S44", "W_END_S", "J_ZM", "main"), ("S45", "W_EDGE3", "ZERMATT", "secondary"),
-    ("S46", "J_ALT_E", "FURKA", "secondary"),
-]
-# Tunnels drawn on IMAGE 1 / named on IMAGE 3: road, portal points (image px)
+# tunnels: road, the two portals (original px); a portal at the end of a road is the road's end
 TUNNELS = [
-    ("N2", "San Bernardino Tunnel", (903, 598), (944, 630)),
-    ("N2", "", (967, 744), (980, 778)),  # the unnamed black tunnel at Oberalp (IMAGE 1)
-    ("N2", "San Zambruno Tess Tunne", (949, 942), (960, 992)),
-    ("A7", "Gor Sotafiehe Tunnel", (701, 241), (711, 269)),
+    ("S19", "Westtunnel", (208, 156), (172, 132)),
+    ("S20", "Felsentunnel", (220, 326), (186, 312)),
+    ("S08", "Nordtunnel", (980, 98), (958, 64)),
+    ("S15", "Osttunnel", (1643, 618), (1633, 582)),
 ]
-# Heights wanted at the nodes (m); the builder lowers / raises them until every road between two
-# nodes is drivable for a loaded truck (GRADE). Valleys low in the north and the south, passes high.
+# wanted heights at the nodes (m); relaxed until every road is within its grade
 NODE_H = {
-    "W_EDGE": 640, "J_SAM_W": 620, "LAKE_S": 640, "W_EDGE2": 760, "SAMEDAN": 600, "J_SAM_S": 605,
-    "LEIDICO": 620, "J_LEI": 640, "J_VALS_N": 700, "VALS": 820, "J_C1": 1180, "J_C2": 1150, "J_C3": 1260,
-    "J_LEI_S": 1000, "APPERMATT": 1060, "J_N4": 590, "N_END4": 900, "J_N2": 580, "N_EDGE2": 1050,
-    "J_AROSA_N": 700, "N_EDGE3": 950, "AROSA_C": 580, "J_AROSA_W": 570, "J_AROSA": 570, "GERISTEIN": 560,
-    "J_TH_N": 520, "J_HW5": 550, "J_N5": 760, "N_EDGE5": 1000, "THUSIS": 510, "J_H9": 480, "N_EDGE7": 800,
-    "NE_EDGE": 450, "J_TE": 700, "E_EDGE3": 900, "DAVOS_S": 1150, "J_ANDERMATT": 820, "ZEMEZ": 1150,
-    "SB_N": 1120, "J_OBERALP_E": 1150, "PLUETA": 1300, "J_DV": 1250, "E_EDGE2": 1300, "N_END_DV": 1400,
-    "FURKA": 1700, "OBERALP_W": 1950, "FURKE": 1600, "J_SAL": 1350, "BIASCS": 700, "J_BIASCA_N": 420,
-    "BIASCA": 380, "J_ZAMB": 420, "J_S1": 410, "J_EAST": 400, "E_EDGE": 380, "S_EDGE2": 600, "S_EDGE3": 500,
-    "S_END1": 650, "J_S0": 410, "SW_EDGE": 350, "W_END_S": 450, "J_SW": 620, "J_ZM": 900, "ZERMATT": 1000,
-    "S_EDGE1": 1000, "GSTAAD_S": 800, "GSTAAD_N": 950, "VALE": 950, "CUEZ": 1050, "W_EDGE3": 900,
-    "GRIMSEL": 1350, "J_GR1": 1200, "LIS": 900, "J_SBF": 1000, "ALTIGA_S": 1200, "J_ALT_E": 1240, "LAKO": 1000,
+    "SEE_S": 560, "SEE_W": 570, "SEEBERG": 560, "IC": 600, "SEE_N": 620, "LAKE_SE": 590,
+    "ROT_S": 700, "ROT_E": 705, "ROTH": 720, "ROT_W": 760, "ROT_N": 820, "N_GAS": 900, "TN1": 1000, "TN2": 900, "W_LOOP": 950,
+    "W_J": 850, "CZ1_J": 820, "TN2_J": 760, "BERGTAL": 780, "BERG_E": 760, "BERG_N": 900, "GAS_C": 760,
+    "LAKE_N": 770, "N_TUN_S": 850, "N_TUN_N": 950, "LS_W": 760, "EDEL": 720, "EDEL_E": 690,
+    "ALPINGEN": 790, "ALP_W": 770, "ALP_S": 720, "ALP_NE": 850, "NE_END": 1000, "ALP_GAR": 765, "DAM_J": 640,
+    "DAM_E": 700, "TN5": 560, "MATT": 520, "MATT_N": 540, "MATT_W": 525, "MATT_SE": 540, "MATT_S": 500,
+    "CZ3_J": 720, "CZ_C_J": 640, "CZ4_J": 600, "CANYON": 480, "CDAM_W": 700, "CDAM_E": 700, "A3_CZ4": 600, "A2_CD": 620,
+    "CZ1": 830, "CZ2": 650, "CZ3": 730, "CZ5_J": 520, "CZ5": 530, "TN1_IN": 1000, "TN2_IN": 900,
 }
 GRADE = {"highway": 0.045, "main": 0.06, "secondary": 0.07, "rural": 0.08}
+LINKS = []
+LABELS = [("Bergsee", "lake", (1050, 205)), ("Seeberger See", "lake", (330, 690)),
+          ("Staumauer Mitte", "dam", (950, 492)), ("Staumauer Ost", "dam", (1478, 463)),
+          ("A1", "road", (300, 405)), ("A2", "road", (500, 616)), ("A3", "road", (900, 708)),
+          ("A4", "road", (1405, 230)), ("A5", "road", (1520, 655))]
 
-# ------------------------------------------------------------------ places (IMAGE 3, image px)
-# kind: city (red dot), village (black dot), industrial (the grey industrial area), service (the
-# unnamed red square of the map, at the junction east of the Tess tunnel)
-PLACES = [
-    ("arosa", "Arosa", "city", (680, 205)), ("samedan", "Samedan", "city", (256, 314)),
-    ("thusis", "Thusis", "city", (1139, 276)), ("biasca", "Biasca", "city", (778, 1028)),
-    ("luen", "Lüen di Horgenstein", "industrial", (600, 198)),
-    ("lugenker", "Lugenker se Rut-e-vuda", "village", (615, 250)),
-    ("cuntsers", "Cuntsers Corteso", "village", (699, 274)), ("geristein", "Geristein", "village", (862, 220)),
-    ("leidico", "Leidico Tobon", "village", (254, 353)), ("vals", "Vals", "village", (461, 356)),
-    ("andermatt", "Andermatt", "village", (815, 420)), ("tectica", "Tectica Toas", "village", (772, 425)),
-    ("zemez", "Zemez", "village", (1023, 382)), ("lis", "Lis de Jeus", "village", (105, 532)),
-    ("appermatt", "Appermatt", "village", (340, 566)), ("rastihou", "Rastihou", "village", (350, 580)),
-    ("zernez", "Zernez", "village", (360, 556)), ("vale", "Vale", "village", (129, 700)),
-    ("cuez", "Cuez", "village", (222, 681)), ("gstaad_n", "Gstaad", "village", (215, 832)),
-    ("gstaad_s", "Gstaad", "village", (277, 910)), ("grimsel", "Grimsel", "village", (429, 823)),
-    ("furke", "Furke", "pass", (525, 745)), ("oberalp_w", "Oberalp", "pass", (722, 706)),
-    ("furka", "Furka", "pass", (864, 786)), ("oberalp_e", "Oberalp", "pass", (985, 770)),
-    ("plueta", "Plueta", "village", (1152, 765)), ("biascs", "Biascs", "village", (509, 958)),
-    ("zermatt", "Zermatt", "village", (355, 1125)), ("biontis", "Biontis", "village", (730, 1112)),
-    ("servicio_este", "", "service", (1179, 1003)),
-]
-# map-only labels (IMAGE 3): lakes, the dam, tunnels, rivers, road numbers
-LABELS = [
-    ("Lako Söe", "lake", (1044, 525)), ("Davos See", "lake", (1212, 659)), ("Altiga Dam", "dam", (662, 592)),
-    ("San Bernardino Tunnel", "tunnel", (922, 609)), ("San Zambruno Tess Tunne", "tunnel", (954, 968)),
-    ("Gor Sotafiehe Tunnel", "tunnel", (720, 256)), ("Rhein", "river", (1004, 289)),
-    ("Bündner Fluss", "river", (185, 380)), ("Tioine", "river", (1217, 1146)), ("Khine", "river", (105, 9)),
-    ("41", "road", (505, 216)), ("87", "road", (571, 216)), ("A1", "road", (860, 235)), ("A1", "road", (922, 256)),
-    ("A7", "road", (775, 344)), ("A2", "road", (840, 476)), ("9", "road", (1242, 150)),
-]
+
+def _conv():
+    """Every hand-placed point to top-view px (in place)."""
+    global NODES, ROADS, TUNNELS
+    NODES = {k: rp(v) for k, v in NODES.items()}
+    ROADS = [(a, b, c, [s if isinstance(s, str) else rp(s) for s in seq]) for a, b, c, seq in ROADS]
+    TUNNELS = [(r, n, rp(a), rp(b)) for r, n, a, b in TUNNELS]
+
+
+_conv()
 
 
 def px_to_m(p):
@@ -197,18 +201,6 @@ def px_to_m(p):
 
 
 # ------------------------------------------------------------------ masks
-def load_masks(src):
-    im1 = np.asarray(Image.open(os.path.join(src, "imagen1_relieve_color.png")).convert("RGB")).astype(np.float32)
-    r2 = np.asarray(Image.open(os.path.join(src, "imagen2_carreteras.png")).convert("L")).astype(np.float32)
-    th = r2 - ndi.grey_opening(r2, size=(5, 5))
-    band = ndi.binary_closing((r2 > 235) & (th > 25), iterations=2)
-    valley = r2 > 120
-    R, G, B = im1[..., 0], im1[..., 1], im1[..., 2]
-    hw = (R > 190) & (G > 40) & (G < 175) & (B < 90) & (R - G > 50)
-    yl = (R > 190) & (G > 170) & (B < 110) & (R - B > 110)
-    return im1, r2, band, valley, hw, yl
-
-
 # ------------------------------------------------------------------ path search
 def astar(cost, a, b, corr):
     H, W = cost.shape
@@ -649,7 +641,7 @@ def trace_roads(cost, band):
             im = Image.new("L", (W, H), 0)
             ImageDraw.Draw(im).line([a, b], fill=255, width=1)
             dist = ndi.distance_transform_edt(np.asarray(im) == 0)
-            corr = dist < max(30.0, 0.35 * math.hypot(a[0] - b[0], a[1] - b[1]))
+            corr = dist < (14.0 if cat == "highway" else max(30.0, 0.35 * math.hypot(a[0] - b[0], a[1] - b[1])))
             seg = astar(cost, a, b, corr)
             if isinstance(seq[i], str) and seq[i] not in idx:
                 idx[seq[i]] = len(pts) if not pts else len(pts) - 1
@@ -694,7 +686,6 @@ def trace_links(cost, roads, lakes):
         px = remove_loops(astar(c, a, b, np.ones((H, W), bool)))
         out[rid] = {"name": "", "category": cat, "px": px, "node_at": {na: 0, nb: len(px) - 1}}
     return out
-
 
 # ------------------------------------------------------------------ heights
 def node_heights(roads):
@@ -750,8 +741,11 @@ def build_heights(im1, valley, roads, lakes, rivers):
     # far from the roads: a weighted mean of the road heights around (normalised convolution: no
     # Voronoi edges between roads of different heights)
     hv = np.where(has, rh, 0.0)
-    floor_s = ndi.gaussian_filter(hv, 35.0) / np.maximum(ndi.gaussian_filter(has.astype(float), 35.0), 1e-9)
-    near_w = ndi.gaussian_filter(hv, 8.0) / np.maximum(ndi.gaussian_filter(has.astype(float), 8.0), 1e-9)
+    # far from every road (the map's rim) the floor tends to the mean road height
+    mean_h = float(rh[has].mean())
+    eps = 2e-4
+    floor_s = (ndi.gaussian_filter(hv, 35.0) + eps * mean_h) / (ndi.gaussian_filter(has.astype(float), 35.0) + eps)
+    near_w = (ndi.gaussian_filter(hv, 8.0) + eps * floor_s) / (ndi.gaussian_filter(has.astype(float), 8.0) + eps)
     t = np.clip(dist_road / 25.0, 0.0, 1.0)
     floor_s = near_w * (1 - t) + floor_s * t
     floor_l = ndi.gaussian_filter(near_h, 2.0)
@@ -778,8 +772,10 @@ def build_heights(im1, valley, roads, lakes, rivers):
     snow = ((lum > 185) & (sat < 0.2)).astype(np.float32)
     rock = ((lum > 70) & (lum <= 185) & (sat < 0.32) & ~(G > R + 12)).astype(np.float32)
     high = np.clip(ndi.gaussian_filter(snow * 1.0 + rock * 0.55, 14.0) * 1.6, 0.0, 1.0)
+    if PEAK_HIGH is not None:  # the picture's peaks (hand-placed): their rock and snow share
+        high = np.maximum(high, PEAK_HIGH)
     d_val = ndi.distance_transform_edt(~vmask) * cell  # m from the valley floor
-    amp = 700.0 + 1500.0 * high  # relief above the floor (m)
+    amp = 320.0 + 1900.0 * high  # relief above the floor (m): forested hills, high peaks
     relief = amp * (1.0 - np.exp(-d_val / 1100.0)) + 0.06 * d_val * np.exp(-d_val / 2500.0) * 0.0
     # gentle valley sides: a valley floor rises a little to its edge
     rise = np.where(vmask, np.minimum(ndi.distance_transform_edt(vmask), 30.0), 0.0)
@@ -803,8 +799,6 @@ def build_heights(im1, valley, roads, lakes, rivers):
             on[rid] = n
     print("road pixels with ground > 20 m above the road on the road itself:", on)
     return land, high, snow, rock, dist_road * cell, floor
-
-
 # ------------------------------------------------------------------ water
 def water_masks(im1, valley):
     R, G, B = im1[..., 0], im1[..., 1], im1[..., 2]
@@ -865,38 +859,6 @@ def lake_list(lakes, floor):
         out.append({"id": k, "level_m": lvl, "area_km2": comp.sum() * M_PER_PX ** 2 / 1e6,
                     "centre_px": [float(xs.mean()), float(ys.mean())], "mask": comp})
     return out
-
-
-# ------------------------------------------------------------------ land cover
-CLASSES = ["sea", "lake_river", "snow", "urban", "rock", "beach", "mountain", "forest", "grassland", "fields", "no_data"]
-
-
-def land_cover(im1, lakes, rivers, roads_mask, urban):
-    R, G, B = im1[..., 0], im1[..., 1], im1[..., 2]
-    lum = (R + G + B) / 3
-    mx = im1.max(-1)
-    sat = (mx - im1.min(-1)) / (mx + 1)
-    lc = np.full(lum.shape, CLASSES.index("grassland"), np.uint8)
-    green = (G > R + 8) & (G > B)
-    lc[green & (lum < 95)] = CLASSES.index("forest")
-    lc[green & (lum >= 95)] = CLASSES.index("grassland")
-    lc[~green & (sat < 0.32) & (lum > 60) & (lum <= 185)] = CLASSES.index("rock")
-    lc[~green & (lum <= 60)] = CLASSES.index("mountain")  # dark shaded slopes: alpine scrub
-    lc[(lum > 185) & (sat < 0.2)] = CLASSES.index("snow")
-    # under the roads and the drawn symbols: the class around them
-    hide = roads_mask | (ndi.binary_dilation(urban, iterations=1))
-    if hide.any():
-        _, (iy, ix) = ndi.distance_transform_edt(hide, return_indices=True)
-        lc = lc[iy, ix]
-    # majority filter: remove salt and pepper of the painted texture
-    out = lc.copy()
-    votes = np.stack([ndi.uniform_filter((lc == c).astype(np.float32), 3) for c in range(len(CLASSES))])
-    out = votes.argmax(0).astype(np.uint8)
-    out[urban] = CLASSES.index("urban")
-    out[lakes | rivers] = CLASSES.index("lake_river")
-    return out
-
-
 def rle_rows(lc):
     rows = []
     for row in lc:
@@ -929,88 +891,216 @@ def grid(arr, typ, scale, about):
             "bytes": len(raw), "about": about, "gzip_b64": base64.b64encode(gzip.compress(raw, 9)).decode()}
 
 
-LINK_END_INSET = 10  # px (320 m)
+# ------------------------------------------------------------------ the picture
+def load_picture(src):
+    """The picture as a top view (RECT px), the mask of everything painted over the land (title,
+    legend, scale, north arrow, labels, symbols) and the road masks."""
+    orig = Image.open(os.path.join(src, SRC_NAME)).convert("RGB")
+    assert orig.size == (SRC_W, SRC_H), orig.size
+    top = orig.resize((W_PX, H_PX), Image.BICUBIC)
+    im = np.asarray(top).astype(np.float32)
+    H, W = H_PX, W_PX
+    over = np.zeros((H, W), bool)
+
+    def box(x0, y0, x1, y1, pad=0):
+        a = rp((x0 - pad, y0 - pad))
+        b = rp((x1 + pad, y1 + pad))
+        over[max(int(a[1]), 0):min(int(b[1]) + 1, H), max(int(a[0]), 0):min(int(b[0]) + 1, W)] = True
+
+    for b in OVERLAYS + LABEL_BOXES + CLOUDS:
+        box(*b, pad=3)
+    for p in FUEL + [g[1] for g in GARAGES]:
+        box(p[0] - 15, p[1] - 15, p[0] + 15, p[1] + 15)
+    for _n, p, _r in CONSTRUCTION:
+        box(p[0] - 24, p[1] - 22, p[0] + 24, p[1] + 20)
+    R, G, B = im[..., 0], im[..., 1], im[..., 2]
+    lum = (R + G + B) / 3
+    mx = im.max(-1)
+    sat = (mx - im.min(-1)) / (mx + 1)
+    # roads: the highways' dark grey bands and the lighter road lines (brighter than the land
+    # around them, unsaturated), not in the textured rock of the peaks
+    th = lum - ndi.grey_opening(lum, size=(9, 9))
+    lines = (sat < 0.28) & (lum > 85) & (th > 12)
+    m = ndi.uniform_filter(lum, 3)
+    var = ndi.uniform_filter(lum * lum, 3) - m * m
+    hw = (sat < 0.16) & (lum > 70) & (lum < 200) & (var < 250)
+    lowsat = ndi.uniform_filter(((sat < 0.25) & (lum > 60)).astype(np.float32), 25)
+    lines &= lowsat < 0.55
+    hw &= lowsat < 0.6
+    # the highways' wide grey bands, found on the original picture (they are 5-9 px wide there)
+    o = np.asarray(orig).astype(np.float32)
+    olum = o.mean(-1)
+    omx = o.max(-1)
+    osat = (omx - o.min(-1)) / (omx + 1)
+    grey = ndi.binary_closing((osat < 0.16) & (olum > 80) & (olum < 235), structure=np.ones((3, 3)))
+    wide = ndi.binary_opening(grey, structure=np.ones((5, 5)))
+    wide &= ndi.uniform_filter(((osat < 0.25) & (olum > 60)).astype(np.float32), 31) < 0.5
+    wide = np.asarray(Image.fromarray((wide * 255).astype(np.uint8)).resize((W_PX, H_PX), Image.NEAREST)) > 0
+    hw |= wide
+    return orig, top, im, over, lines, hw
 
 
-def pull_link_ends_inside():
-    """A link that starts at a node on the map's border (a road that ran off the map, continued
-    by a link back into it): the game stops every road 120 m inside the border, so both roads
-    stopped short of their shared node and never met (a gap of grass between them, e.g. A1 and
-    S38 at NE_EDGE). Such nodes move LINK_END_INSET inside the border."""
-    for _rid, na, nb, _cat in LINKS:
-        for n in (na, nb):
-            x, y = NODES[n]
-            NODES[n] = (min(max(x, LINK_END_INSET), W_PX - 1 - LINK_END_INSET),
-                        min(max(y, LINK_END_INSET), H_PX - 1 - LINK_END_INSET))
+def classify(im, over, roads_paint):
+    """Land classes of the picture, with everything painted over the land (and the roads) taken
+    from the land around it."""
+    hide = over | roads_paint
+    _, (iy, ix) = ndi.distance_transform_edt(hide, return_indices=True)
+    clean = im[iy, ix]
+    clean = ndi.median_filter(clean, size=(3, 3, 1))
+    R, G, B = clean[..., 0], clean[..., 1], clean[..., 2]
+    lum = (R + G + B) / 3
+    mx = clean.max(-1)
+    sat = (mx - clean.min(-1)) / (mx + 1)
+    water = (B > G - 5) & (B > R + 30) & (G > R + 10) & (lum > 35)
+    zone = np.zeros(water.shape, bool)
+    for x0, y0, x1, y1 in WATER_ZONES:
+        a, b = rp((x0, y0)), rp((x1, y1))
+        zone[int(a[1]):int(b[1]) + 1, int(a[0]):int(b[0]) + 1] = True
+    water &= zone
+    lab, n = ndi.label(water)
+    if n:
+        sizes = ndi.sum(water, lab, range(1, n + 1))
+        water = np.isin(lab, 1 + np.nonzero(sizes >= 25)[0])
+    white_water = (lum > 150) & (sat < 0.2) & ndi.binary_dilation(water, iterations=3) & zone
+    water = ndi.binary_closing(water | white_water, iterations=2) & zone
+    green = (G > R + 6) & (G > B + 4)
+    snow = (lum > 185) & (sat < 0.18) & ~water
+    rock = (~green) & (sat < 0.3) & (lum > 60) & (lum <= 185) & ~water
+    dark = (lum < 60) & ~water
+    forest = green & (lum < 92) | (dark & (G >= R))
+    meadow = green & (lum >= 92)
+    fields = (R > 150) & (G > 130) & (B < 110) & (R - B > 60) & (np.abs(R - G) < 45) & ~green
+    sand = (R > 120) & (G > 95) & (B > 60) & (R - B > 25) & (R - B < 75) & (sat < 0.38) & (sat > 0.12) & ~green & ~fields
+    return clean, {"water": water, "snow": snow, "rock": rock, "forest": forest, "meadow": meadow, "fields": fields, "sand": sand}
+
+
+CLASSES = ["sea", "lake_river", "snow", "urban", "rock", "beach", "mountain", "forest", "grassland", "fields", "no_data"]
+PEAK_HIGH = None
+
+
+def peak_high():
+    """The share of rock and snow around the picture's peaks: 1 at the summit, fading out."""
+    yy, xx = np.ogrid[:H_PX, :W_PX]
+    out = np.zeros((H_PX, W_PX), np.float32)
+    for x, y, r, k in PEAKS:
+        c = rp((x, y))
+        rx = r * W_PX / SRC_W
+        d2 = ((xx - c[0]) / rx) ** 2 + ((yy - c[1]) / (rx * 0.9)) ** 2
+        out = np.maximum(out, (k * np.exp(-1.6 * d2)).astype(np.float32))
+    return out
+
+
+def straighten_tunnels(roads):
+    """Inside a tunnel the road runs straight from portal to portal (the path search would follow
+    the picture's surface)."""
+    for road, _name, a, b in TUNNELS:
+        r = roads[road]
+        px = r["px"]
+        ia = int(np.argmin([math.hypot(p[0] - a[0], p[1] - a[1]) for p in px]))
+        ib = int(np.argmin([math.hypot(p[0] - b[0], p[1] - b[1]) for p in px]))
+        lo, hi = min(ia, ib), max(ia, ib)
+        n = hi - lo
+        if n < 2:
+            continue
+        p0, p1 = np.array(px[lo], float), np.array(px[hi], float)
+        steps = max(int(np.hypot(*(p1 - p0))), 2)
+        line = [tuple(p0 + (p1 - p0) * t) for t in np.linspace(0.0, 1.0, steps + 1)]
+        r["px"] = px[:lo] + line + px[hi + 1:]
+        shift = len(line) - (n + 1)
+        r["node_at"] = {k: (v if v <= lo else v + shift) for k, v in r["node_at"].items()}
 
 
 def main():
+    global PEAK_HIGH
     src, out_dir, docs = sys.argv[1], sys.argv[2], sys.argv[3]
-    pull_link_ends_inside()
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(docs, exist_ok=True)
-    im1, r2, band, valley, hw, yl = load_masks(src)
-    H, W = band.shape
-    assert (W, H) == (W_PX, H_PX)
-    near = ndi.binary_dilation(band, iterations=1)
-    cost = np.full((H, W), 40.0, np.float32)
-    cost[valley] = 10.0
+    orig, top, im, over, lines, hw = load_picture(src)
+    H, W = H_PX, W_PX
+    yy, xx = np.ogrid[:H, :W]
+    # construction zones (their flat earth) and towns, as masks
+    cz = np.zeros((H, W), bool)
+    for _n, p, r in CONSTRUCTION:
+        c = rp(p)
+        rx, rz = 0.4 * r * W / SRC_W, 0.4 * r * 0.62 * H / SRC_H
+        cz |= ((xx - c[0]) / rx) ** 2 + ((yy - c[1]) / rz) ** 2 < 1.0
+    town = np.zeros((H, W), bool)
+    for _id, _name, p in TOWNS:
+        c = rp(p)
+        town |= ((xx - c[0]) / 42.0) ** 2 + ((yy - c[1]) / 34.0) ** 2 < 1.0
+    roads_paint = ndi.binary_dilation(lines | hw, iterations=1)
+    clean, cls = classify(im, over, roads_paint)
+    # the path search's cost: the painted roads cheap, meadows and fields fair, forest dearer,
+    # rock and snow dear, water very dear
+    cost = np.full((H, W), 16.0, np.float32)
+    cost[cls["forest"]] = 24.0
+    cost[cls["rock"] | cls["snow"]] = 48.0
+    cost[cls["water"]] = 400.0
+    near = ndi.binary_dilation(lines | hw, iterations=1)
     cost[near] = 4.0
-    cost[band] = 1.0
-    cost[hw | yl] = 1.0
-    roads = trace_roads(cost, band)
-    roads.update(trace_links(cost, roads, water_masks(im1, valley)[0]))
-    for rid, na, nb, cat in LINKS:
-        ROADS.append((rid, "", cat, [na, nb]))
+    cost[lines] = 1.5
+    cost[hw] = 1.0
+    cost[over] = np.minimum(cost[over], 10.0)
+    roads = trace_roads(cost, lines | hw)
+    straighten_tunnels(roads)
+    # the land classes again, with the traced roads painted out (their grey is not rock)
+    traced = np.zeros((H, W), bool)
+    traced_hw = np.zeros((H, W), bool)
+    for rid, r in roads.items():
+        cat = next(c for i, _n, c, _s in ROADS if i == rid)
+        for x, y in r["px"]:
+            (traced_hw if cat == "highway" else traced)[int(y), int(x)] = True
+    clean, cls = classify(im, over, roads_paint | ndi.binary_dilation(hw, iterations=2) | ndi.binary_dilation(traced, iterations=4)
+                          | ndi.binary_dilation(traced_hw, iterations=8))
+    big_over = np.zeros((H, W), bool)  # the title, legend, scale bar, north arrow and clouds
+    for x0, y0, x1, y1 in OVERLAYS + CLOUDS:
+        a, b = rp((x0 - 3, y0 - 3)), rp((x1 + 3, y1 + 3))
+        big_over[max(int(a[1]), 0):int(b[1]) + 1, max(int(a[0]), 0):int(b[0]) + 1] = True
+    PEAK_HIGH = peak_high()
     nh, edges = node_heights(roads)
     road_profiles(roads, nh)
-    # roads mask (what is painted on the images): roads, towns
-    roads_mask = ndi.binary_dilation(band | hw | yl, iterations=1)
-    R, G, B = im1[..., 0], im1[..., 1], im1[..., 2]
-    red = (R > 170) & (G < 90) & (B < 90)
-    grey_build = (np.abs(R - G) < 14) & (np.abs(G - B) < 14) & (R > 90) & (R < 200)
-    urban = np.zeros((H, W), bool)
-    for pid, name, kind, p in PLACES:
-        rad = {"city": 26, "industrial": 22, "village": 8, "pass": 0, "service": 6}[kind]
-        if rad:
-            yy, xx = np.ogrid[:H, :W]
-            urban |= ((xx - p[0]) ** 2 + (yy - p[1]) ** 2) < rad ** 2
-    urban &= ndi.binary_dilation(red | grey_build, iterations=3) & valley
-    lakes, rivers = water_masks(im1, valley)
+    # water: the lakes (large blobs) and the rivers (lines)
+    wat = cls["water"]
+    lab, n = ndi.label(wat)
+    sizes = ndi.sum(wat, lab, range(1, n + 1)) if n else []
+    lakes = np.zeros((H, W), bool)
+    rivers = np.zeros((H, W), bool)
+    for k, s in enumerate(sizes, 1):
+        comp = lab == k
+        if s > 600 and ndi.binary_opening(comp, iterations=4).sum() > 0.4 * s:
+            lakes |= ndi.binary_opening(comp, iterations=2)
+            rivers |= comp & ~ndi.binary_dilation(ndi.binary_opening(comp, iterations=4), iterations=3)
+        else:
+            rivers |= comp
+    rivers = ndi.binary_opening(rivers | ndi.binary_closing(rivers, iterations=2), iterations=0) if False else rivers
     lakes, rivers = shore_roads(lakes, rivers, roads)
-    land, high, snow, rock, road_dist, floor = build_heights(im1, valley, roads, lakes, rivers)
+    # the valley floors: meadows, fields, towns, construction zones, water and the woods near them;
+    # the large forests of the map's rim and the peaks rise from them
+    low = cls["meadow"] | cls["fields"] | town | cz | lakes | rivers
+    low = ndi.binary_opening(low, iterations=1)
+    valley = ndi.binary_dilation(low, iterations=10) & ~ndi.binary_erosion(cls["rock"] | cls["snow"], iterations=2)
+    hi_img = np.zeros_like(clean)
+    hi_img[...] = clean
+    land, high, snow, rock, road_dist, floor = build_heights(hi_img, valley, roads, lakes, rivers)
     lks = lake_list(lakes, floor)
-    # water surfaces: lakes at their level; rivers a little below their valley floor
     water_level = floor - 2.0
-    lake_lab = np.zeros((H, W), np.int32)
     for L in lks:
         water_level[L["mask"]] = L["level_m"]
-        lake_lab[L["mask"]] = L["id"]
-    # each place far from a lake takes the level of the nearest lake / river cell
+    # the rivers near a lake (its inflow and outflow, its painted fringes): at the lake's level, one
+    # flat water surface where they meet (no step in the water under a bridge)
+    for L in lks:
+        near_l = (ndi.distance_transform_edt(~L["mask"]) < 18) & rivers & ~lakes
+        water_level[near_l] = L["level_m"]
     wmask = lakes | rivers
-    dw, (iy, ix) = ndi.distance_transform_edt(~wmask, return_indices=True)
+    _dw, (iy, ix) = ndi.distance_transform_edt(~wmask, return_indices=True)
     water_level = water_level[iy, ix]
-    # signed distance to the water edge: rivers are ~24 m wide (the drawn line is 2-4 px)
     river_c = rivers & ~lakes
     d_lake = ndi.distance_transform_edt(~lakes) * M_PER_PX - ndi.distance_transform_edt(lakes) * M_PER_PX
-    d_riv = ndi.distance_transform_edt(~river_c) * M_PER_PX - 12.0
+    d_riv = ndi.distance_transform_edt(~river_c) * M_PER_PX - 14.0
     sdf = np.minimum(d_lake, d_riv)
-    # land under the water and along it
     bank = np.maximum(land, water_level + 0.5 + 0.02 * np.maximum(sdf, 0))
     tb = np.clip((sdf - 120.0) / 260.0, 0.0, 1.0)
     land = np.where(sdf < 0, water_level - 3.0, bank * (1 - tb) + land * tb)
-    # the dam of Altiga: across the lake's south outlet
-    alt = min(lks, key=lambda L: (L["centre_px"][0] - 676) ** 2 + (L["centre_px"][1] - 548) ** 2)
-    ys, xs = np.nonzero(alt["mask"])
-    k = int(np.argmax(ys))
-    dam_px = (float(xs[k]), float(ys[k]) + 1.5)
-    dam = {"name": "Altiga Dam", "x": dam_px[0] * M_PER_PX, "z": dam_px[1] * M_PER_PX, "dir": [0.0, -1.0],
-           "length_m": 300.0, "crest_m": alt["level_m"] + 6.0, "foot_m": alt["level_m"] - 40.0,
-           "about": "gravity dam across Altiga's south outlet (IMAGE 3: Altiga Dam); dir points into the reservoir"}
-    # the valley below the dam is lower than the reservoir
-    yy, xx = np.ogrid[:H, :W]
-    below = ((xx - dam_px[0]) ** 2 + (yy - dam_px[1] - 8) ** 2) < 9 ** 2
-    land = np.where(below & ~alt["mask"], np.minimum(land, alt["level_m"] - 35.0), land)
     # tunnel ridges: rock cover over the tunnels
     ridges = []
     for road, name, a, b in TUNNELS:
@@ -1018,16 +1108,16 @@ def main():
         r = roads[road]
         ia = int(np.argmin([math.hypot(p[0] - a[0], p[1] - a[1]) for p in r["px"]]))
         ib = int(np.argmin([math.hypot(p[0] - b[0], p[1] - b[1]) for p in r["px"]]))
-        top = float(max(r["h"][ia], r["h"][ib]) + 120.0)
-        ridges.append({"road": road, "name": name, "top_m": top, "portals": [list(ma), list(mb)]})
-        # raise the ground over the tunnel (a ridge across the road), the portals stay at road height
+        top_h = float(max(r["h"][ia], r["h"][ib]) + 110.0)
+        ridges.append({"road": road, "name": name, "top_m": top_h, "portals": [list(ma), list(mb)]})
         seg = np.array(r["px"][min(ia, ib):max(ia, ib) + 1], np.float64)
         msk = np.zeros((H, W), bool)
-        for x, y in seg[2:-2]:
+        inner = seg[2:-2] if len(seg) > 5 else seg[len(seg) // 2:len(seg) // 2 + 1]
+        for x, y in inner:
             msk[int(y), int(x)] = True
         dd = ndi.distance_transform_edt(~msk) * M_PER_PX
-        bump = top * np.exp(-(dd / 260.0) ** 2)
-        land = np.maximum(land, np.where(dd < 900, bump + 0.0, -1e9))
+        bump = top_h * np.exp(-(dd / 260.0) ** 2)
+        land = np.maximum(land, np.where(dd < 900, bump, -1e9))
     # ---------------------------------------------------------------- segments in metres
     node_ids = {}
     nodes_out = []
@@ -1039,9 +1129,8 @@ def main():
     roads_out = []
     km = {"highway": 0.0, "main": 0.0, "secondary": 0.0, "rural": 0.0}
     tunnels_out = []
-    # the traced lines in metres, then the joins at the nodes made smooth (fair_nodes)
-    lines = {}
-    order = {}  # road -> its lines in order
+    lines_m = {}
+    order = {}
     for rid, name, cat, seq in ROADS:
         r = roads[rid]
         px = r["px"]
@@ -1053,13 +1142,13 @@ def main():
             m = part * M_PER_PX
             m, _ = resample(m, 8.0)
             m = unzig(m)
-            lines["%s-%d" % (rid, q + 1)] = {"road": rid, "cat": cat, "a": na, "b": nb, "m": m}
+            lines_m["%s-%d" % (rid, q + 1)] = {"road": rid, "cat": cat, "a": na, "b": nb, "m": m}
             order.setdefault(rid, []).append("%s-%d" % (rid, q + 1))
-    node_xy = fair_nodes(lines)
-    separate_roads(lines, node_xy)
-    for ln in lines.values():
+    node_xy = fair_nodes(lines_m)
+    separate_roads(lines_m, node_xy)
+    for ln in lines_m.values():
         ln["m"] = unzig(ln["m"])
-    for name, (xy, h) in split_crossings(order, lines, node_xy, roads).items():
+    for name, (xy, h) in split_crossings(order, lines_m, node_xy, roads).items():
         node_ids[name] = len(nodes_out)
         nodes_out.append({"id": len(nodes_out), "name": name, "x": round(float(xy[0]), 1), "z": round(float(xy[1]), 1), "h": round(h, 1), "degree": 0})
     for name in NODES:
@@ -1067,11 +1156,10 @@ def main():
             nodes_out[node_ids[name]]["x"] = round(float(node_xy[name][0]), 1)
             nodes_out[node_ids[name]]["z"] = round(float(node_xy[name][1]), 1)
     for rid, name, cat, seq in ROADS:
-        r = roads[rid]
         total = 0.0
         for q, key in enumerate(order[rid]):
-            na, nb = lines[key]["a"], lines[key]["b"]
-            m = rdp(lines[key]["m"], 0.6)
+            na, nb = lines_m[key]["a"], lines_m[key]["b"]
+            m = rdp(lines_m[key]["m"], 0.6)
             L = float(np.sum(np.hypot(*np.diff(m, axis=0).T)))
             total += L
             sid = "%s-%d" % (rid, q + 1)
@@ -1096,61 +1184,131 @@ def main():
         km[cat] += total / 1000.0
         roads_out.append({"id": rid, "name": name, "category": cat, "length_m": round(total, 1)})
     used = {n for s in segments for n in (s["a"], s["b"])}
-    # ---------------------------------------------------------------- places
-    places_out = []
-    for pid, name, kind, p in PLACES:
-        x, z = px_to_m(p)
-        best = min(used, key=lambda i: (nodes_out[i]["x"] - x) ** 2 + (nodes_out[i]["z"] - z) ** 2)
-        # the nearest point of any road (for the GPS: the route ends where the road passes the place)
-        bd = 1e18
-        bp = None
+
+    def nearest_road(x, z, cats=None):
+        bd, bp = 1e18, None
         for s in segments:
+            if cats and s["category"] not in cats:
+                continue
             pts = np.array(s["points"])
             d = np.hypot(pts[:, 0] - x, pts[:, 1] - z)
             k = int(np.argmin(d))
             if d[k] < bd:
                 bd = float(d[k])
-                bp = (s["id"], [float(pts[k][0]), float(pts[k][1])])
-        places_out.append({"id": pid, "name": name, "region": "alpes", "kind": kind, "cargo": [], "image_px": list(p),
+                kk = min(max(k, 1), len(pts) - 1)
+                bp = (s["id"], [float(pts[k][0]), float(pts[k][1])], [float(pts[kk][0] - pts[kk - 1][0]), float(pts[kk][1] - pts[kk - 1][1])])
+        return bd, bp
+
+    # ---------------------------------------------------------------- places and sites
+    places_out = []
+    for pid, name, p in TOWNS:
+        x, z = px_to_m(rp(p))
+        best = min(used, key=lambda i: (nodes_out[i]["x"] - x) ** 2 + (nodes_out[i]["z"] - z) ** 2)
+        bd, bp = nearest_road(x, z)
+        places_out.append({"id": pid, "name": name, "region": "alpes", "kind": "city", "cargo": [], "image_px": list(p),
                            "x": round(x, 1), "z": round(z, 1), "node": best,
                            "node_distance_m": round(math.hypot(nodes_out[best]["x"] - x, nodes_out[best]["z"] - z), 1),
-                           "road_segment": bp[0], "road_point": [round(bp[1][0], 1), round(bp[1][1], 1)],
-                           "road_distance_m": round(bd, 1)})
-    labels_out = [{"name": n, "kind": k, "x": round(px_to_m(p)[0], 1), "z": round(px_to_m(p)[1], 1), "image_px": list(p)} for n, k, p in LABELS]
-    lc = land_cover(im1, lakes, rivers, roads_mask, urban)
-    # IMAGE 1's white is snow only up high: its bright highlights low down (sunlit rock in the painted
-    # relief) are rock, as in the 3D colour map
-    low_snow = (lc == CLASSES.index("snow")) & (land < 1500.0)
-    print("bright patches below 1500 m: %d px of %d snow px made rock" % (low_snow.sum(), (lc == CLASSES.index("snow")).sum()))
-    lc[low_snow] = CLASSES.index("rock")
+                           "road_segment": bp[0], "road_point": [round(bp[1][0], 1), round(bp[1][1], 1)], "road_distance_m": round(bd, 1)})
+    sites = []
+
+    def site(sid, kind, name, p, radius=0.0):
+        """A symbol of the picture: fuel stations and garages stand beside the nearest road (on the
+        symbol's side), the construction zones where the picture paints them."""
+        x, z = px_to_m(rp(p))
+        bd, bp = nearest_road(x, z, ["highway", "main", "secondary"] if kind != "construction" else None)
+        d = np.array(bp[2])
+        d /= max(np.hypot(*d), 1e-9)
+        if kind != "construction":
+            q = np.array(bp[1])
+            nrm = np.array([-d[1], d[0]])
+            side = 1.0 if float(np.dot(np.array([x, z]) - q, nrm)) >= 0.0 else -1.0
+            off = {"fuel": 42.0, "garage": 95.0}[kind]
+            x, z = (q + nrm * side * off).tolist()
+        sites.append({"id": sid, "kind": kind, "name": name, "image_px": list(p), "x": round(x, 1), "z": round(z, 1),
+                      "road_segment": bp[0], "road_point": [round(bp[1][0], 1), round(bp[1][1], 1)],
+                      "road_dir": [round(float(d[0]), 4), round(float(d[1]), 4)], "road_distance_m": round(bd, 1),
+                      "radius_m": round(radius, 1)})
+
+    for k, p in enumerate(FUEL):
+        site("fuel_%02d" % (k + 1), "fuel", "Gasolinera", p)
+    for gid, p in GARAGES:
+        site("garage_" + gid, "garage", "Taller", p)
+    for cid, p, r in CONSTRUCTION:
+        site(cid, "construction", "Zona de construcción", p, r * MAP_W_M / SRC_W * 0.4)
+        x, z = px_to_m(rp(p))
+        places_out.append({"id": cid, "name": "Zona de construcción", "region": "alpes", "kind": "construction", "cargo": [],
+                           "image_px": list(p), "x": round(x, 1), "z": round(z, 1), "radius_m": round(r * MAP_W_M / SRC_W * 0.4, 1),
+                           "node": -1, "node_distance_m": 0.0, "road_segment": sites[-1]["road_segment"],
+                           "road_point": sites[-1]["road_point"], "road_distance_m": sites[-1]["road_distance_m"]})
+    labels_out = [{"name": n, "kind": k, "x": round(px_to_m(rp(p))[0], 1), "z": round(px_to_m(rp(p))[1], 1), "image_px": list(p)} for n, k, p in LABELS]
+    # ---------------------------------------------------------------- dams (the road runs on the crest)
+    dams = []
+    for dname, p, length_px in DAMS:
+        c = np.array(px_to_m(rp(p)))
+        bd, bp = nearest_road(c[0], c[1])
+        rpnt = np.array(bp[1])
+        rd = np.array(bp[2])
+        rd /= max(np.hypot(*rd), 1e-9)
+        # the road's height there (the traced profile of its road)
+        seg = next(s for s in segments if s["id"] == bp[0])
+        rroad = roads[seg["road"]]
+        rpx = np.array(rroad["px"], np.float64) * M_PER_PX
+        hroad = float(rroad["h"][int(np.argmin(np.hypot(*(rpx - rpnt).T)))])
+        # the valley below (downstream, south): the river's floor
+        gx, gz = int(rpnt[0] / M_PER_PX), int(rpnt[1] / M_PER_PX)
+        foot = float(np.min(land[gz + 2:gz + 10, gx - 3:gx + 4]))
+        up = np.array([rd[1], -rd[0]])
+        if up[1] > 0:
+            up = -up  # into the "reservoir" side: north
+        dams.append({"name": dname, "x": round(float(rpnt[0]), 1), "z": round(float(rpnt[1]), 1), "dir": [round(float(up[0]), 4), round(float(up[1]), 4)],
+                     "length_m": round(length_px * MAP_W_M / SRC_W, 1), "crest_m": round(hroad - 1.3, 1), "foot_m": round(min(foot, hroad - 25.0), 1),
+                     "road_segment": bp[0], "parapets": False, "about": "the picture's dam: the road runs over its crest (a bridge on the wall)"})
+        # the valley under the crest road: deep enough for the wall (the bridge spans it)
+        yy2, xx2 = np.ogrid[:H, :W]
+        L2 = length_px * W / SRC_W * 0.5
+        dd = np.abs((xx2 - gx) * rd[0] + (yy2 - gz) * rd[1])
+        across = np.abs((xx2 - gx) * up[0] + (yy2 - gz) * up[1])
+        notch = (dd < L2 * 0.8) & (across < 3)
+        land = np.where(notch, np.minimum(land, dams[-1]["foot_m"]), land)
+    # ---------------------------------------------------------------- land cover
+    lc = np.full((H, W), CLASSES.index("grassland"), np.uint8)
+    lc[cls["forest"]] = CLASSES.index("forest")
+    lc[cls["fields"]] = CLASSES.index("fields")
+    lc[cls["rock"]] = CLASSES.index("rock")
+    lc[cls["snow"]] = CLASSES.index("snow")
+    votes = np.stack([ndi.uniform_filter((lc == c).astype(np.float32), 3) for c in range(len(CLASSES))])
+    lc = votes.argmax(0).astype(np.uint8)
+    lc[(lc == CLASSES.index("snow")) & (land < 1500.0)] = CLASSES.index("rock")
+    # the valley floors are meadows: grey there is painted gravel, yards and towns, not rock
+    lc[(lc == CLASSES.index("rock")) & valley & (land < 1300.0)] = CLASSES.index("grassland")
+    lc[big_over] = CLASSES.index("forest")  # under the title, legend, scale: the forest of the rim
+    lc[town] = CLASSES.index("urban")
+    lc[cz] = CLASSES.index("beach")
+    lc[lakes | rivers] = CLASSES.index("lake_river")
     counts = {c: int((lc == i).sum()) for i, c in enumerate(CLASSES)}
-    width_m, length_m = W * M_PER_PX, H * M_PER_PX
-    world = {"width_m": width_m, "length_m": length_m, "area_km2": round(width_m * length_m / 1e6, 1),
+    world = {"width_m": MAP_W_M, "length_m": MAP_H_M, "area_km2": round(MAP_W_M * MAP_H_M / 1e6, 1),
              "axes": "X east (0 = west edge), Z south (0 = north edge), Y up; 1 unit = 1 m",
-             "image_px": [W, H], "m_per_px": [M_PER_PX, M_PER_PX],
-             "image_fit": {"mode": "isotropic", "m_per_px": M_PER_PX, "offset_m": [0.0, 0.0], "image_rect_m": [0.0, 0.0, width_m, length_m]},
-             "sector_m": 2000.0, "sectors": [int(math.ceil(width_m / 2000.0)), int(math.ceil(length_m / 2000.0))]}
+             "image_px": [W, H], "m_per_px": [M_PER_PX, M_PER_PX], "source_px": [SRC_W, SRC_H],
+             "image_fit": {"mode": "top view of the slanted picture", "m_per_px": M_PER_PX, "offset_m": [0.0, 0.0], "image_rect_m": [0.0, 0.0, MAP_W_M, MAP_H_M]},
+             "sector_m": 2000.0, "sectors": [int(math.ceil(MAP_W_M / 2000.0)), int(math.ceil(MAP_H_M / 2000.0))]}
     mapdata = {
-        "version": 1, "name": "Alpes suizos",
-        "source_images": {"landscape": "source_originals/swiss_map/imagen1_relieve_color.png",
-                          "roads": "source_originals/swiss_map/imagen2_carreteras.png",
-                          "names": "source_originals/swiss_map/imagen3_nombres_leyenda.png"},
+        "version": 2, "name": "Swiss Alpine Map",
+        "source_images": {"picture": "source_originals/alpine_map/" + SRC_NAME},
         "world": world,
         "categories": {"highway": {"speed": 100, "truck_speed": 80, "lanes": 2, "lane_w": 3.75, "surface": "asphalt", "divided": True},
                        "main": {"speed": 80, "truck_speed": 70, "lanes": 1, "lane_w": 3.5, "surface": "asphalt", "divided": False},
                        "secondary": {"speed": 60, "truck_speed": 50, "lanes": 1, "lane_w": 3.25, "surface": "asphalt", "divided": False},
                        "rural": {"speed": 40, "truck_speed": 40, "lanes": 1, "lane_w": 3.0, "surface": "asphalt", "divided": False}},
         "traced_km": {k: round(v, 2) for k, v in km.items()}, "traced_km_total": round(sum(km.values()), 2),
-        "places": places_out, "labels": labels_out, "nodes": nodes_out, "roads": roads_out, "segments": segments,
-        "tunnels": tunnels_out, "crossings": [], "components": 1,
+        "places": places_out, "sites": sites, "labels": labels_out, "nodes": nodes_out, "roads": roads_out, "segments": segments,
+        "tunnels": tunnels_out, "dams": dams, "crossings": [], "components": 1,
         "lakes": [{k: v for k, v in L.items() if k != "mask"} | {"centre": [L["centre_px"][0] * M_PER_PX, L["centre_px"][1] * M_PER_PX]} for L in lks],
         "land_cover": {"cell_m": M_PER_PX, "size": [W, H], "classes": CLASSES, "cells_per_class": counts, "rows_rle": rle_rows(lc)},
     }
-    with open(os.path.join(out_dir, "swiss_map.json"), "w") as f:
+    with open(os.path.join(out_dir, "alpine_map.json"), "w") as f:
         json.dump(mapdata, f, ensure_ascii=False, separators=(",", ":"))
-    res = max(lks, key=lambda L: -((L["centre_px"][0] - 676) ** 2 + (L["centre_px"][1] - 548) ** 2))
     terr = {
-        "version": 1, "about": "Swiss Alps heights, modelled from IMAGE 1 (snow/rock), IMAGE 2 (valley floors, roads) and the road grades",
+        "version": 2, "about": "Swiss Alpine Map heights, modelled from the picture (valleys, rock, snow, water) and the road grades",
         "world": world,
         "params": {"grade": GRADE, "m_per_px": M_PER_PX},
         "grids": {
@@ -1162,75 +1320,62 @@ def main():
             "cliff": grid(np.zeros((H, W)), "uint8", 1.0 / 255.0, "unused"),
             "high": grid(high, "uint8", 1.0 / 255.0, "snow / rock share around (0..1): height of the peaks"),
         },
-        "reservoir": {"name": "Altiga", "level_m": res["level_m"], "area_km2": res["area_km2"],
-                      "centre": [res["centre_px"][0] * M_PER_PX, res["centre_px"][1] * M_PER_PX]},
-        "dam": dam,
+        "reservoir": {},
+        "dam": dams[0] if dams else {},
+        "dams": dams,
         "tunnel_ridges": ridges,
         "lakes": [{"level_m": L["level_m"], "centre": [L["centre_px"][0] * M_PER_PX, L["centre_px"][1] * M_PER_PX], "area_km2": L["area_km2"]} for L in lks],
     }
-    with open(os.path.join(out_dir, "swiss_terrain.json"), "w") as f:
+    with open(os.path.join(out_dir, "alpine_terrain.json"), "w") as f:
         json.dump(terr, f, separators=(",", ":"))
     # ---------------------------------------------------------------- pictures
-    img1 = Image.open(os.path.join(src, "imagen1_relieve_color.png")).convert("RGB")
-    # terrain colour: IMAGE 1's land cover, without its painted relief shading. IMAGE 1 is a bird's-eye
-    # painting with the light and shadows of the relief drawn in; used as albedo, those shadows would
-    # be lit again in 3D (dark blotches, washed-out slopes). So every pixel takes the colour of its
-    # class (meadow, forest, alpine scrub, rock, snow), keeping IMAGE 1's own hue: the image colour
-    # is scaled to the class's brightness and mixed with the class colour. The drawn roads, town
-    # symbols and rivers are painted out with the class around them (the towns become meadow).
-    bluish = (B > R + 40) & (B >= G - 10) & ~lakes  # the drawn rivers and streams (the 3D water is its own mesh)
-    paint = ndi.binary_dilation(roads_mask | red | bluish | ndi.binary_dilation(urban, iterations=1), iterations=1)
-    arr = np.asarray(img1).astype(np.float32)
-    _, (iy, ix) = ndi.distance_transform_edt(paint, return_indices=True)
-    cls_fill = lc[iy, ix]
-    arr2 = np.where(paint[..., None], ndi.uniform_filter(arr[iy, ix], size=(5, 5, 1)), arr)
-    pal = {"grassland": (104, 152, 44), "fields": (128, 160, 56), "forest": (40, 76, 30), "mountain": (84, 98, 52),
-           "rock": (134, 128, 116), "snow": (236, 239, 244), "urban": (104, 152, 44), "lake_river": (74, 84, 62)}
-    keep = {"grassland": 0.55, "fields": 0.55, "forest": 0.5, "mountain": 0.45, "rock": 0.35, "snow": 0.1, "urban": 0.55, "lake_river": 0.0}
-    cls = np.where(paint & (lc != CLASSES.index("lake_river")), cls_fill, lc)
-    cls[cls == CLASSES.index("urban")] = CLASSES.index("grassland")
-    # the valley floors are meadows: grey there is the painted towns, yards and gravel, not rock
-    cls[(cls == CLASSES.index("rock")) & ndi.binary_dilation(valley, iterations=2) & (land < 1400.0)] = CLASSES.index("grassland")
-    # snow only where it is high enough (bright painted patches low down are rock or meadow)
-    cls[(cls == CLASSES.index("snow")) & (land < 1500.0)] = CLASSES.index("rock")
-    lum_img = ndi.uniform_filter(arr2.mean(-1), 3) + 1.0
-    col = np.zeros_like(arr2)
+    # the terrain's colour: each class in its own colour, keeping some of the picture's hue (its
+    # painted light and shade would be lit again in 3D)
+    pal = {"grassland": (104, 152, 44), "fields": (150, 160, 70), "forest": (36, 70, 32), "mountain": (84, 98, 52),
+           "rock": (128, 122, 112), "snow": (236, 239, 244), "urban": (104, 152, 44), "lake_river": (74, 84, 62), "beach": (150, 128, 96)}
+    keep = {"grassland": 0.55, "fields": 0.55, "forest": 0.45, "mountain": 0.45, "rock": 0.35, "snow": 0.1, "urban": 0.15, "lake_river": 0.0, "beach": 0.35}
+    lum_img = ndi.uniform_filter(clean.mean(-1), 3) + 1.0
+    col = np.zeros_like(clean)
     for name, c in pal.items():
-        m = cls == CLASSES.index(name)
-        if not m.any():
+        mm = lc == CLASSES.index(name)
+        if not mm.any():
             continue
         c = np.array(c, np.float32)
-        scaled = arr2[m] * (c.mean() / lum_img[m])[:, None]
-        col[m] = c * (1 - keep[name]) + np.clip(scaled, 0, 255) * keep[name]
-    # leftover red / orange town symbols: the meadow colour
-    redish = (col[..., 0] > col[..., 1] + 10) & (cls != CLASSES.index("rock"))
-    col[redish] = np.array(pal["grassland"], np.float32)
+        scaled = clean[mm] * (c.mean() / lum_img[mm])[:, None]
+        col[mm] = c * (1 - keep[name]) + np.clip(scaled, 0, 255) * keep[name]
+    # where the title, legend and labels were: the class colour with a forest's mottle
+    mot = ndi.gaussian_filter(np.random.default_rng(5).normal(0.0, 1.0, (H, W)), 1.5)[..., None] * 18.0
+    col = np.where(ndi.binary_dilation(big_over, iterations=2)[..., None], np.array(pal["forest"], np.float32) + mot, col)
     col = ndi.uniform_filter(col, size=(3, 3, 1))
     Image.fromarray(col.clip(0, 255).astype(np.uint8)).save(os.path.join(out_dir, "terrain_color.png"))
-    Image.open(os.path.join(src, "imagen3_nombres_leyenda.png")).convert("RGB").save(os.path.join(out_dir, "map_big.png"))
-    ov = Image.open(os.path.join(src, "imagen2_carreteras.png")).convert("RGB")
-    ov = Image.blend(ov, img1, 0.35)
+    top.save(os.path.join(out_dir, "map_big.png"))
+    ov = top.copy()
     d = ImageDraw.Draw(ov)
-    col = {"highway": (255, 40, 40), "main": (255, 220, 0), "secondary": (0, 230, 255), "rural": (255, 0, 255)}
+    ccol = {"highway": (255, 40, 40), "main": (255, 220, 0), "secondary": (0, 230, 255), "rural": (255, 0, 255)}
     for s in segments:
-        d.line([(x / M_PER_PX, z / M_PER_PX) for x, z in s["points"]], fill=col[s["category"]], width=2)
-    for n in nodes_out:
-        if n["id"] in used:
-            d.ellipse([n["x"] / M_PER_PX - 2, n["z"] / M_PER_PX - 2, n["x"] / M_PER_PX + 2, n["z"] / M_PER_PX + 2], outline=(255, 255, 255))
-    for p in places_out:
-        d.text((p["x"] / M_PER_PX + 4, p["z"] / M_PER_PX - 6), p["name"], fill=(255, 255, 255))
+        d.line([(x / M_PER_PX, z / M_PER_PX) for x, z in s["points"]], fill=ccol[s["category"]], width=3)
+    for nd in nodes_out:
+        if nd["id"] in used:
+            d.ellipse([nd["x"] / M_PER_PX - 3, nd["z"] / M_PER_PX - 3, nd["x"] / M_PER_PX + 3, nd["z"] / M_PER_PX + 3], outline=(255, 255, 255))
+            d.text((nd["x"] / M_PER_PX + 4, nd["z"] / M_PER_PX + 2), nd["name"], fill=(255, 255, 255))
+    for s in sites:
+        c = {"fuel": (0, 120, 255), "garage": (255, 255, 255), "construction": (255, 200, 0)}[s["kind"]]
+        d.rectangle([s["x"] / M_PER_PX - 5, s["z"] / M_PER_PX - 5, s["x"] / M_PER_PX + 5, s["z"] / M_PER_PX + 5], outline=c, width=2)
     ov.save(os.path.join(docs, "trazado_carreteras.jpg"), quality=88)
-    hm = (np.clip(land / 3400.0, 0, 1) * 255).astype(np.uint8)
+    hm = (np.clip(land / 3200.0, 0, 1) * 255).astype(np.uint8)
     shade = np.clip(128 + 0.12 * (np.gradient(land, axis=1) - np.gradient(land, axis=0)), 0, 255)
     rgb = np.stack([hm * 0.7 + shade * 0.3] * 3, -1)
     rgb[sdf < 0] = [40, 90, 200]
     Image.fromarray(rgb.astype(np.uint8)).save(os.path.join(docs, "alturas.jpg"), quality=88)
-    over = [(e[0], e[1]) for e in edges]
+    lcol = np.array([(0, 0, 0), (40, 90, 200), (250, 250, 250), (200, 60, 60), (130, 120, 110), (200, 170, 110), (80, 90, 50), (30, 70, 30), (110, 160, 50), (200, 190, 80), (0, 0, 0)], np.uint8)
+    Image.fromarray(lcol[lc]).save(os.path.join(docs, "cobertura.png"))
     print("roads %d, segments %d, nodes %d (used %d), km %s total %.1f" % (len(roads_out), len(segments), len(nodes_out), len(used), {k: round(v, 1) for k, v in km.items()}, sum(km.values())))
-    print("heights: land %.0f..%.0f m, lakes %d %s" % (land.min(), land.max(), len(lks), [(round(L["centre_px"][0]), round(L["centre_px"][1]), round(L["level_m"])) for L in lks]))
+    print("heights: land %.0f..%.0f m, lakes %d %s" % (land.min(), land.max(), len(lks), [(round(L["centre_px"][0]), round(L["centre_px"][1]), round(L["level_m"]), round(L["area_km2"], 1)) for L in lks]))
     print("node heights changed:", {k: round(nh[k]) for k in NODE_H if abs(nh[k] - NODE_H[k]) > 20})
     print("tunnels", tunnels_out)
+    print("dams", [(dm["name"], dm["crest_m"], dm["foot_m"], dm["road_segment"]) for dm in dams])
     print("land cover", counts)
+    print("sites far from a road:", [(s["id"], s["road_distance_m"]) for s in sites if s["road_distance_m"] > 300])
     print("places far from a road:", [(p["name"], p["road_distance_m"]) for p in places_out if p["road_distance_m"] > 400])
 
 

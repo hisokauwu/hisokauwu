@@ -127,6 +127,15 @@ buildings on 2026-12-06.
 Foliage001 (ambientCG, also supplied on 2026-12-10: loose grass blades with an opacity map, for
 3D grass cards) is not used: the owner asked for no 3D grass across the land.
 
+## Map picture of the world (2026-12-17) – licence NOT verified
+
+* "Swiss Alpine Map – Truck Simulator", supplied by the project owner in the chat on 2026-12-17
+  (1672 × 941 px PNG; SHA-256 `2fd31bf1…be24387b`), kept unchanged in
+  `source_originals/alpine_map/mapa_alpino_suizo.png` (not exported). No author, source or licence
+  came with it. The game ships a stretched copy (`data/alpine_map/map_big.png`, the full map) and
+  data derived from it (`data/alpine_map/`). Check its origin and licence before publishing.
+* The town names, the symbols and the legend are the picture's.
+
 ## Textures – licence NOT supplied
 
 | Set | Likely origin | Status |

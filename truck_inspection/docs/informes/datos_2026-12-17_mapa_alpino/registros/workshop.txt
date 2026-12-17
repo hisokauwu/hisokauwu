@@ -1,0 +1,63 @@
+WORLD: tunnel on M_S04_S20 s 6996-8650 (1653 m)
+WORLD: tunnel on M_S08 s 2799-5154 (2355 m)
+WORLD: tunnel on M_A1_M4_A5_S15_M3_b_b_a s 37384-39698 (2314 m)
+WORLD: tunnel on M_S02_S19_b s 24588-26716 (2128 m)
+SAVE: new game, balance 50000, map start
+WORLD: built mapa_alpino in 25293 ms (static), start sectors 5550 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 34.1 s after the start of the program
+WORKSHOPTEST: OK   access road built from the map's road to the yard  [M_TALLER_0]
+WORKSHOPTEST: OK   T-junction with the map's road (built like the map's others), no step at the edge  [main M_M1_M5, step 0.00 m]
+WORKSHOPTEST: OK   access road: 113 m, grade at most 4.1 % (a truck climbs it)  []
+WORKSHOPTEST: OK   the road ends on the yard, at its level  [road end 770.98, yard 770.97, site (0.000977, 0.01001, 55.0)]
+WORKSHOPTEST: info workshop 0 garage_bergtal: hall at master (31266.98, 13835.09), 175 m from its road; access road 113 m
+WORKSHOPTEST: info workshop 1 garage_rothenbach: hall at master (27859.73, 21201.54), 175 m from its road; access road 109 m
+WORKSHOPTEST: info workshop 2 garage_seeberg_w: hall at master (4303.85, 33345.04), 175 m from its road; access road 110 m
+WORKSHOPTEST: info workshop 3 garage_cz_centre: hall at master (24174.91, 32696.88), 175 m from its road; access road 116 m
+WORKSHOPTEST: info workshop 4 garage_seeberg: hall at master (4875.274, 41363.21), 175 m from its road; access road 110 m
+WORKSHOPTEST: info workshop 5 garage_alpingen: hall at master (49731.93, 16896.58), 175 m from its road; access road 116 m
+WORKSHOPTEST: info workshop 6 garage_edelbach: hall at master (49677.18, 23479.98), 175 m from its road; access road 109 m
+WORKSHOPTEST: info workshop 7 garage_matterfeld: hall at master (58995.54, 44267.14), 175 m from its road; access road 115 m
+WORKSHOPTEST: OK   a workshop at every garage of the map (8), each with its access road ending on its yard  [built 8, not []]
+WORKSHOPTEST: info geometry: { "boxes": 2307, "shapes": 87, "triangles": 26026 }
+WORKSHOPTEST: OK   building scaled for the truck: hall 44 x 30 m, eaves 8 m; doors 5.0 x 5.5 m (truck 2.5 m wide, 4.08 m high)  []
+WORKSHOPTEST: OK   the workshops are on the full map and the minimap (GPS destinations)  [8 on the map]
+WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...
+WORKSHOPTEST: OK   far from the workshop (map start): no workshop button, no hint  [far]
+WORKSHOPTEST: OK   the button's action does nothing there (no workshop screen)  []
+WORKSHOPTEST: OK   driven in physically: A1 → access road → gate → yard → east door → pit lane (no teleport, no automatic movement)  [site (-0.711914, -0.00415, 7.039062)]
+WORKSHOPTEST: OK   through the door in line (lane centre ±1.0 m at the door)  [0.09 m]
+WORKSHOPTEST: OK   in the hall: wheels on the ground all the way, body level  [lost 0 wheel-ticks, tilt 0.0°]
+WORKSHOPTEST: info stopped: { "state": "lane", "ok_pose": true, "hint": "Stop the truck", "site": &"TruckWorkshop_bergtal", "lane": "pit", "offset": 0.0391845703125, "yaw": 0.01983872553486, "front": -1.66650390625, "rear": 2.310791015625, "kmh": 0.04793626517057, "contacts": 6 }
+WORKSHOPTEST: OK   just stopped over the pit: hint shown, no button yet (it needs 1.0 s standing still)  [lane: Detén el camión]
+WORKSHOP: truck in position (pit), offset 0.04 m, yaw 0.0°
+WORKSHOPTEST: OK   both axles over the open pit, square, centred between the kerbs  [offset 0.043 m, yaw 0.00°, front axle x -1.67, rear 2.31]
+WORKSHOPTEST: OK   parked: the OPEN WORKSHOP button is on screen  [ready / ABRIR TALLER]
+WORKSHOPTEST: OK   the button never showed while the truck moved  [0 ticks]
+WORKSHOPTEST: OK   OPEN WORKSHOP opens the Phase D workshop screen (game paused)  []
+WORKSHOPTEST: OK   the prompt is hidden under the workshop screen  []
+WORKSHOPTEST: OK   a purchase in the workshop: charged exactly once (400)  [50000 → 49600]
+WORKSHOPTEST: OK   saved: the balance and the part in the save file  []
+WORKSHOPTEST: OK   EXIT: back to the truck in the hall, driving (not paused, no pause menu)  []
+WORKSHOPTEST: OK   the truck stayed where it was parked  [0.00 m]
+WORKSHOPTEST: OK   money after closing = balance (HUD and save)  []
+WORKSHOPTEST: OK   the button is back (still parked)  []
+WORKSHOPTEST: OK   driven out through the west door and round the hall into the yard  [site (-35.5498, -0.006897, 36.58789)]
+WORKSHOPTEST: OK   outside the hall: no button (the yard hint instead)  [yard]
+WORKSHOP: truck in position (bay), offset 0.00 m, yaw 0.0°
+WORKSHOPTEST: OK   flat bay, centred and square: button  [{ "state": "lane", "ok_pose": true, "hint": "Stop the truck", "site": &"TruckWorkshop_bergtal", "lane": "bay", "offset": 0.000732421875, "yaw": 0.0, "front": -1.8203125, "rear": 2.15673828125, "kmh": 0.00009211602883, "contacts": 6, "state_now": "ready", "button": true, "hint_text": "Camión en posición" }]
+WORKSHOP: truck in position (bay), offset 0.30 m, yaw 0.0°
+WORKSHOPTEST: OK   flat bay, 0.30 m off the lane: still in position (bay tolerance 0.5 m)  [offset 0.30]
+WORKSHOPTEST: OK   flat bay, 0.80 m off: no button, hint to line up  [Alinea el camión en la bahía]
+WORKSHOPTEST: OK   flat bay, 6° askew: no button, hint to straighten  [yaw 6.0°: Endereza el camión]
+WORKSHOPTEST: OK   flat bay, past the lifts: no button, hint to back up  [Retrocede hasta la zona marcada]
+WORKSHOPTEST: OK   flat bay, short of the lifts: no button, hint to drive forward  [Avanza hasta la zona marcada]
+WORKSHOPTEST: OK   pit lane, short of the pit's marks: no button, hint to drive forward  [Avanza hasta la zona marcada]
+WORKSHOP: truck in position (pit), offset 0.00 m, yaw 0.0°
+WORKSHOPTEST: OK   pit lane, the other way round (reversed in): button  [Camión en posición]
+WORKSHOPTEST: OK   in the hall between the lanes: no button  [Alinea el camión con el foso]
+WORKSHOPTEST: OK   rolling over the pit (about 2 km/h): no button  []
+WORKSHOPTEST: PASS (36 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

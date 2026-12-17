@@ -208,7 +208,7 @@ func update(local: Vector3) -> void:
 
 ## Blocks until every wanted sector's terrain and trees are made (the tests).
 func finish_all(local: Vector3) -> void:
-	for i in 400:
+	for i in 4000: # (70 x 60 km map: up to ~150 sectors within 10 km, each a terrain and a tree task)
 		update(local)
 		var busy := false
 		for s in chunks:
@@ -413,7 +413,7 @@ func _compute_trees(s: Vector2i, g: Dictionary, c: Dictionary, roads: Array = []
 			if remote:
 				p_tree *= MasterVegetation.REMOTE_KEEP
 			# extra pines in dense pine woods (35 % of the draws in the sectors); leafy crowns sparser
-			var mean := p_tree * per_cell * (1.0 + (0.35 if reg == "pine" and f > 0.4 else 0.0))
+			var mean := p_tree * per_cell * (1.0 + (0.35 if reg == "pine" and f > 0.4 and not VegLibrary.PINES_ONLY else 0.0))
 			var n := int(mean) + (1 if r_draw < mean - floorf(mean) else 0)
 			for q in n:
 				var id := MasterVegetation._tree_species(reg, rng)

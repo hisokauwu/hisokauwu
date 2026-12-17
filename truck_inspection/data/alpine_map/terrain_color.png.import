@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cdw4a6chgh76v"
-path.s3tc="res://.godot/imported/terrain_color.png-b8014889792c14b4eefeccb68b2bae47.s3tc.ctex"
-path.etc2="res://.godot/imported/terrain_color.png-b8014889792c14b4eefeccb68b2bae47.etc2.ctex"
+uid="uid://chsa5i3mn4yng"
+path.s3tc="res://.godot/imported/terrain_color.png-92e5b75f72fea057c881ae167dd285da.s3tc.ctex"
+path.etc2="res://.godot/imported/terrain_color.png-92e5b75f72fea057c881ae167dd285da.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://data/swiss_map/terrain_color.png"
-dest_files=["res://.godot/imported/terrain_color.png-b8014889792c14b4eefeccb68b2bae47.s3tc.ctex", "res://.godot/imported/terrain_color.png-b8014889792c14b4eefeccb68b2bae47.etc2.ctex"]
+source_file="res://data/alpine_map/terrain_color.png"
+dest_files=["res://.godot/imported/terrain_color.png-92e5b75f72fea057c881ae167dd285da.s3tc.ctex", "res://.godot/imported/terrain_color.png-92e5b75f72fea057c881ae167dd285da.etc2.ctex"]
 
 [params]
 

@@ -93,6 +93,9 @@ const LEAF_TINT := {"pine": Color(0.58, 0.74, 0.85), "leafy": Color(0.85, 1.07, 
 ## 1 000-5 800) where a picture (two triangles) looks the same from the road.
 const FOREST_OF := {"pine_a": "pine_a_f", "pine_b": "pine_b_f", "pine_c": "pine_c_f", "elm_a": "elm_a_f", "elm_b": "elm_b_f", "elm_c": "elm_c_f"}
 const PINES := ["pine_a", "pine_b", "pine_c"]
+## (17 Dec 2026) Only pines on the Swiss Alpine Map: the broadleaf trees (the elm) stay in the
+## library but no tree of the world is one.
+const PINES_ONLY := true
 const LEAFY := ["elm_a", "elm_b", "elm_c"]
 const BUSHES := ["yellow_plant", "small_plant"] ## (the bush of the old pack is gone: hedges and undergrowth of the plants pack)
 const TREES_AND_BUSHES := ["pine_a", "pine_b", "pine_c", "elm_a", "elm_b", "elm_c", "yellow_plant", "small_plant"]

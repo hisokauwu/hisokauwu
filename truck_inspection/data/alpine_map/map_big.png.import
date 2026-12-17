@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dvm8wcvou3jf8"
-path="res://.godot/imported/map_big.png-cbe8fec661cc410501bbc40521072c6f.ctex"
+uid="uid://c176mafnwh2ui"
+path="res://.godot/imported/map_big.png-bdc3ac6258a9cfed859b2b855bc86cbd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://data/swiss_map/map_big.png"
-dest_files=["res://.godot/imported/map_big.png-cbe8fec661cc410501bbc40521072c6f.ctex"]
+source_file="res://data/alpine_map/map_big.png"
+dest_files=["res://.godot/imported/map_big.png-bdc3ac6258a9cfed859b2b855bc86cbd.ctex"]
 
 [params]
 
