@@ -3,6 +3,20 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-17 – Mercedes 6x4 tractor replaces the Scania as the driving truck
+* `assets/models/mercedes_actros/` from the supplied "Mercedes Truck" (3dexport, licence not
+  verified, see `CREDITS.md`), original kept in `source_originals/mercedes_truck/`;
+  `tools/mercedes/build_mercedes.py` (6 wheel nodes, cab inside split, transparent glass, metallic chrome).
+* `MercedesModel` (extends TruckModel, the protected `truck_model.gd` unchanged): fit, Scania cab
+  interior inside, lamps. Three-axle physics in `truck_vehicle.gd` / `vehicle_config.gd` (tandem
+  compliance and load sharing); the Scania models keep the exact old 4x2 geometry.
+* Drawing cost: mesh simplified to 2 mm (360 246 of 534 644 triangles), parts behind the cab not
+  drawn in the cab camera, shadow from coarse shadow-only copies.
+* Workshop looks for the Mercedes (`truck_looks.gd`), empty categories hidden (`garage_ui.gd`).
+* Tests updated: drive test (6x4 references, tandem-middle rear slip, Mercedes model checks, ASR
+  flat-ground filter), physics F (rear slip at the tandem middle, 90 km/h upper bound = tyre grip),
+  garage test and save test (Mercedes looks), view test (cab views also for the Mercedes).
+
 ## 2026-12-06 b – Vegetation flicker, distances, streaming; median barrier openings
 * Vegetation: dithered cross-fade between levels (`veg_dither.gdshaderinc`), longer bands (pines
   90 / 260 m, leafy 22 / 90 m, pictures to 2.4 km dissolving out before the sector loading edge),

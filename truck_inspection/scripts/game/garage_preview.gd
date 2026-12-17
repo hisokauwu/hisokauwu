@@ -85,7 +85,7 @@ func setup(cfg: VehicleConfig) -> void:
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	truck_root.add_child(visual)
-	model = TruckModel.new()
+	model = MercedesModel.new() # builds every model (the Scania ones through TruckModel)
 	if not model.build(visual, cfg, cfg.visual_model):
 		push_warning("GaragePreview: the truck model could not be built")
 	camera = Camera3D.new()

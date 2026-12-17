@@ -300,8 +300,10 @@ func test_steering_speeds() -> void:
 		"%.1f° / %.1f° / %.1f° / %.1f° / %.1f°" % [a30, res["steer_50_100_deg"], res["steer_70_100_deg"], res["steer_80_100_deg"], a90])
 	# (correction round: full input reaches the tyres' grip peak, about 0.8 g, instead of stopping at the
 	#  old 0.66 g limit: band 0.45–0.85 g, was 0.45–0.75; the body slip is now checked as well)
-	check("full steering at 90 km/h turns the truck hard, up to the grip peak (0.45–0.85 g), no spin (body slip < 3°)",
-		res["steer_90_100_g"] > 0.45 and res["steer_90_100_g"] < 0.85 and absf(float(res.get("steer_90_100_slip", 0.0))) < 3.0,
+	#  Mercedes 6x4: 0.85 g (two driven rear axles share the rear load); the upper end is now the
+	#  tyres' friction coefficient (config.grip, 0.9), as in the drive test since the 3rd round)
+	check("full steering at 90 km/h turns the truck hard, up to the grip peak (0.45 g – grip %.2f), no spin (body slip < 3°)" % truck.config.grip,
+		res["steer_90_100_g"] > 0.45 and res["steer_90_100_g"] < truck.config.grip and absf(float(res.get("steer_90_100_slip", 0.0))) < 3.0,
 		"%.2f g, body slip %.2f°" % [res["steer_90_100_g"], float(res.get("steer_90_100_slip", 0.0))])
 
 
@@ -543,9 +545,7 @@ func test_brake_and_full_steer() -> void:
 			var sm := _sample(dt)
 			if sm["kmh"] > 15.0:
 				beta = maxf(beta, absf(sm["beta"]))
-				for w in truck.wheels:
-					if not w.is_front and w.contact and absf(w.long_speed) > 2.0:
-						rear = maxf(rear, rad_to_deg(atan2(absf(w.lat_speed), absf(w.long_speed))))
+				rear = maxf(rear, truck.rear_slip_deg()) # 6x4: at the middle of the tandem
 			if "--physftrace" in OS.get_cmdline_user_args() and int(t * 60.0) % 6 == 0:
 				var wl := []
 				for w in truck.wheels:
@@ -815,9 +815,7 @@ func test_grip_limits() -> void:
 		_hold(40.0)
 		await _ticks(1)
 		var s := _sample(dt)
-		for w in truck.wheels:
-			if not w.is_front and w.contact and absf(w.long_speed) > 1.0:
-				max_beta = maxf(max_beta, rad_to_deg(atan2(absf(w.lat_speed), absf(w.long_speed))))
+		max_beta = maxf(max_beta, truck.rear_slip_deg(1.0)) # 6x4: at the middle of the tandem
 		if i >= 300:
 			lat += s["lat"]
 			n += 1

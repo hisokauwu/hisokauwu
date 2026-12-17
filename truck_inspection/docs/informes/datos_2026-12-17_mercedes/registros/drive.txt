@@ -1,0 +1,254 @@
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+DRIVETEST: OK   Mercedes 6x4 model in use (3 axles, 6 wheel nodes), original tractor unit kept (hidden) as backup  [model mercedes_actros, 6 wheel nodes, 6 physical wheels]
+DRIVETEST: OK   Mercedes files in place: scene.gltf, scene.bin, the 7 textures of the original  [missing []]
+DRIVETEST: OK   Mercedes game copy: 360 246 drawn triangles (original 534 644 simplified to 2 mm), every surface has its material (22)  [360246 triangles, 22 materials, 0 surfaces without material]
+DRIVETEST: OK   Mercedes shadow: 8 shadow-only proxies (body, body behind the cab, 6 wheels; under 20 000 triangles), the detailed meshes cast none  [8 proxies, 14744 triangles, wrong shadow mode on []]
+DRIVETEST: OK   cab camera hides the parts behind the cab (16 nodes: body *_rear and the 4 rear wheels), other views show them  [12 _rear nodes, 16 hidden in cab view, hidden true, front shown true, back shown true]
+DRIVETEST: OK   windscreen and windows are transparent glass (opaque black in the original file)  [alpha 0.22]
+DRIVETEST: OK   Mercedes cab: its own dashboard, steering wheel and seats hidden (kept in the scene), its cab shell shown  [shell MB_cabina:<MeshInstance3D#112625452991>]
+DRIVETEST: OK   Scania cab parts in the Mercedes: dashboard, instrument binnacle, console, both seats (V2 interior atlas); no Scania exterior, wheels, doors or roof  [extra []]
+DRIVETEST: OK   the Scania cab parts fit inside the Mercedes cab (sides, roof, rear wall, windscreen; ±3 cm)  [cab x -1.15…1.15 y 1.48…3.27 z 0.33…2.29; salpicadero x -1.09…1.09 y …2.32 z 1.03…2.26; cuadro_instrumentos x -0.00…1.08 y …3.25 z 1.68…2.26; consola_central x -0.41…0.42 y …1.79 z 0.74…1.97; asiento_conductor x 0.36…0.90 y …2.78 z 0.98…1.64; asiento_acompanante x -0.90…-0.36 y …2.78 z 0.82…1.47; ]
+DRIVETEST: OK   model size at the fitted scale (0.9625): length 6.85 m, height 3.75 m, front 1.375 m ahead of the front axle  [length 6.851, height 3.750, width 2.890 m (mirrors), front at z 2.325, rear at z -4.527]
+DRIVETEST: OK   tail lamps and indicators on the Mercedes' own rear lamps (behind the second rear axle)  [tail lamps at z -4.550, model rear -4.527]
+DRIVETEST: OK   steering wheel node in front of the driver's seat, behind the dashboard, on the driver's side  [wheel (0.60, 2.23, 1.61); seat x 0.36…0.90 z …1.64; dashboard z …2.26]
+DRIVETEST: OK   driver's eye over the driver's seat, on the steering column, under the Mercedes roof  [eye (0.60, 2.67, 1.28); cab roof y 3.27]
+DRIVETEST: OK   cabin camera uses the model's driver's eye  [camera eye (0.595294, 2.667341, 1.283756) pitch -0.21]
+DRIVETEST: OK   cab fill light inside the cab, lighting only the cab layer (Mercedes shell included), following the sun  [energy 0.82]
+DRIVETEST: OK   cabin steering wheel pivot on the rim centre, rotation axis = column (rim is a circle about the pivot, in the plane normal to the axis)  [rim centre off the pivot by 0.3 mm, rim radius 0.220…0.220 m, rim plane tilted 0.05° to the axis, rim depth -0…0 mm]
+DRIVETEST: OK   from the driver's eye the instrument cluster (both dials and the centre display: 13 %–100 % of its height) is seen through the top opening of the steering wheel  [sight lines (bottom edge / 13 % / middle / top of the cluster) cross the wheel at 0.101 / 0.111 / 0.140 / 0.181 m from its centre; opening between hub and rim 0.090…0.190 m (below 13 %: the label line of the artwork, may be behind the hub)]
+DRIVETEST: OK   V2 dashboard panels (cluster, GPS screen, control panel): visible, own 0..1 UVs, on the dashboard, facing the driver, not overlapping  [cuadro 27x15 cm at (0.60, 2.15, 1.92), faces driver 0.92, tex (live viewport); gps 19x13 cm at (0.26, 2.23, 1.85), faces driver 0.93, tex scania_gps_screen_shell_1024x600.png; mandos 18x11 cm at (0.26, 2.11, 1.82), faces driver 0.87, tex scania_dashboard_controls_decal_2048x1024.png; gaps (> 0.5 cm) cluster-gps 10.3, cluster-controls 10.7, gps-controls 1.0 cm]
+DRIVETEST: OK   instrument cluster panel shows the live cluster viewport (artwork + needles, speed, gear)  [cluster CabInstrumentCluster:<SubViewport#117373405279>]
+DRIVETEST: OK   backup model scania_interior still loads and fits its 4 wheels  [model scania_interior, 4 wheels]
+DRIVETEST: OK   backup model scania_s730 still loads and fits its 4 wheels  [model scania_s730, 4 wheels]
+DRIVETEST: OK   each 3D wheel sits on its physical wheel (sideways < 1 cm, radius < 1 cm, correction < 3 cm)  [WHEEL_LF: tyre centre x 1.062 (physics 1.054), radius 0.520 (physics 0.52), moved 7.8 mm; WHEEL_RF: tyre centre x -1.062 (physics -1.054), radius 0.520 (physics 0.52), moved 7.8 mm; WHEEL_LR: tyre centre x 0.897 (physics 0.897), radius 0.520 (physics 0.52), moved 1.8 mm; WHEEL_RR: tyre centre x -0.897 (physics -0.897), radius 0.520 (physics 0.52), moved 1.8 mm; WHEEL_LR2: tyre centre x 0.897 (physics 0.897), radius 0.520 (physics 0.52), moved 2.1 mm; WHEEL_RR2: tyre centre x -0.897 (physics -0.897), radius 0.520 (physics 0.52), moved 2.1 mm; ]
+DRIVETEST: OK   at rest: every tyre touches the ground (bottom within ±2 cm: no floating, no clipping)  [tyre bottoms 0.0 … 0.0 mm]
+DRIVETEST: OK   hard braking from 60 km/h: tyres stay on the ground (±3 cm) while the suspension works  [tyre bottoms -1.3 … 2.8 mm]
+DRIVETEST: OK   3D wheels roll with the road: rotation = distance / radius (±2 %)  [15.61 rad for 8.11 m (expected 15.60 rad)]
+DRIVETEST: OK   front 3D wheels steer about their own centre (left 40.7°, right 30.6°), rear wheels do not  [shown FL 40.69° FR 30.56° RL -0.00° RR -0.00°]
+DRIVETEST: OK   truck materials: glossy cab paint, chrome metallic, clear glass and windows (runtime values only); lamps HDR-bright for the bloom  [[roughness, metallic] { "Carpaint_Simple_Wine_Red #0.001": [0.3, 0.0], "Chrome_Fingerprints_15cm #0.006": [0.22, 1.0], "Glass_Thin_Clear_001 #0.004": [0.05, 0.0], "14-glass_black": [0.1, 0.0] }; HDR lamps 10]
+DRIVETEST: info wheel loads: WHEEL_LF 26691 N (c 0.000), WHEEL_RF 26691 N (c 0.000), WHEEL_LR 8705 N (c 0.000), WHEEL_RR 8705 N (c 0.000), WHEEL_LR2 8705 N (c 0.000), WHEEL_RR2 8705 N (c 0.000)
+DRIVETEST: OK   rests on flat ground  [v 0.0000 m/s, w 0.0000 rad/s]
+DRIVETEST: OK   ride height = model height  [y 0.0000 m]
+DRIVETEST: OK   level at rest  [pitch 0.00°, roll 0.00°]
+DRIVETEST: OK   no drift at rest  [xz 0.0000 m]
+DRIVETEST: OK   drop from 0.5 m settles  [lowest y -0.112, |y| after 1.5 s <= 0.001, v 0.0000]
+DRIVETEST: OK   drop does not bottom the chassis  [lowest y -0.112]
+DRIVETEST: OK   coasts straight  [yaw -0.000°, x 0.000 m after 73.3 m]
+DRIVETEST: OK   coast-down from rolling resistance + drag is plausible  [0.137 m/s² (15 -> 14.32 m/s)]
+DRIVETEST: OK   wheels roll with the ground  [wheel 14.32 m/s vs truck 14.32 m/s]
+DRIVETEST: OK   wheels visibly turn  [spin -1.42 rad]
+DRIVETEST: OK   full lock reaches max angle  [centre 35.0°]
+DRIVETEST: OK   Ackermann: inner (left) wheel turns more  [left 40.7°, right 30.6°]
+DRIVETEST: OK   steering wheel turns with the road wheels (20:1)  [steering wheel 20° (mod 360), expected 20° = -35° x 20]
+DRIVETEST: OK   steering at standstill does not move the truck  [moved 0.000 m]
+DRIVETEST: OK   steering returns to centre  [0.000°]
+DRIVETEST: OK   cabin steering ratio is a heavy-truck one (17-24:1, 3.5-5 turns lock to lock)  [20:1, 3.9 turns lock to lock (max road-wheel angle 35°)]
+DRIVETEST: OK   cabin steering wheel follows the road wheels smoothly: trails by at most rate x smoothing time, exact when held, never jumps  [max lag 24.9° of wheel (600°/s x 0.05 s = 30°), held error 0.00°, largest step per tick 10.0° (road-wheel angle x ratio: 10.0°)]
+DRIVETEST: OK   released, the cabin steering wheel returns to the centre with the road wheels and settles (no swing past the centre)  [road wheels centred after 1.15 s; steering wheel then 0.00° off centre; swing past centre 0.00°]
+DRIVETEST: OK   cluster needles: 0 at the lower left tick (225°), full scale at the lower right (-45°), half scale straight up  [screen angles (y down) 135.0° / -90.0° / 45.0°]
+DRIVETEST: OK   instrument cluster shows the truck's speed, gear and rpm (updated 20 times a second), engine running, in D  [0 km/h: shows 0 km/h (truck 0), gear N (N), 624 rpm (624); 47 km/h: shows 47 km/h (truck 47), gear A10 (A10), 1144 rpm (1145); 82 km/h: shows 82 km/h (truck 82), gear A12 (A12), 1188 rpm (1188); ]
+DRIVETEST: OK   positive steer turns left  [yaw rate 0.179 rad/s, x 4.23 m]
+DRIVETEST: OK   low-speed turn radius matches steering geometry  [measured 20.9 m, geometry 20.6 m (rear axle), 13.5 km/h]
+DRIVETEST: OK   80 km/h lane change stays upright  [max roll 3.42°, final up.y 1.000]
+DRIVETEST: OK   settles after the lane change  [yaw rate -0.000 rad/s, speed 35.6 km/h]
+DRIVETEST: OK   40 km/h full steer: rear tyres grip  [rear slip angle 3.89° (each rear axle up to 6.02° with the tandem's scrub), side slip 18.65°, 22.5 km/h]
+DRIVETEST: OK   80 km/h full-lock lane change: no spin, rear slip < 6°, settles  [side slip 1.51°, rear slip angle 4.24°, yaw rate -0.000]
+DRIVETEST: OK   full throttle at full lock: rear does not break away  [rear slip angle 3.89° (was 11° before the grip fix)]
+DRIVETEST: OK   full braking in a 50 km/h turn: no spin  [rear slip angle 1.48° (was 79°: the truck spun), stopped at 0.0 km/h]
+DRIVETEST: OK   60 km/h full-input turn, then straight: settles without drift (rear slip < 6°, was < 3° before the correction round)  [rear slip angle 3.94°, final yaw rate -0.000]
+DRIVETEST: OK   steer 1.00 at 20 km/h: physical angle and yaw identical to before (20_1.00)  [steer 35.000° (was 35.00°), yaw 0.6991 rad/s (was 0.699)]
+DRIVETEST: info steer 1.00 -> 16 km/h: steer 35.00° (FL 40.69° FR 30.56°), yaw 0.699 rad/s, lat 0.31 g, R 6 m, roll 2.0°, rear slip 2.26°, side slip 21.54°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 4432 N
+DRIVETEST: OK   steer 1.00 at 20 km/h: visual front wheels = physics steer angle  [16 km/h: steer 35.00° (FL 40.69° FR 30.56°), yaw 0.699 rad/s, lat 0.31 g, R 6 m, roll 2.0°, rear slip 2.26°, side slip 21.54°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 4432 N]
+DRIVETEST: OK   steer 1.00 at 20 km/h: stable (upright, rear grips, no spin)  [16 km/h: steer 35.00° (FL 40.69° FR 30.56°), yaw 0.699 rad/s, lat 0.31 g, R 6 m, roll 2.0°, rear slip 2.26°, side slip 21.54°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 4432 N]
+DRIVETEST: OK   steer 0.20 at 20 km/h: physical angle and yaw identical to before (20_0.20)  [steer 3.640° (was 3.64°), yaw 0.0837 rad/s (was 0.084)]
+DRIVETEST: info steer 0.20 -> 19 km/h: steer 3.64° (FL 3.70° FR 3.58°), yaw 0.084 rad/s, lat 0.04 g, R 62 m, roll 0.5°, rear slip 0.40°, side slip 2.19°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8313 N
+DRIVETEST: OK   steer 0.20 at 20 km/h: visual front wheels = physics steer angle  [19 km/h: steer 3.64° (FL 3.70° FR 3.58°), yaw 0.084 rad/s, lat 0.04 g, R 62 m, roll 0.5°, rear slip 0.40°, side slip 2.19°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8313 N]
+DRIVETEST: OK   steer 0.20 at 20 km/h: stable (upright, rear grips, no spin)  [19 km/h: steer 3.64° (FL 3.70° FR 3.58°), yaw 0.084 rad/s, lat 0.04 g, R 62 m, roll 0.5°, rear slip 0.40°, side slip 2.19°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8313 N]
+DRIVETEST: OK   steer 1.00 at 50 km/h: physical angle and yaw identical to before (50_1.00)  [steer 25.084° (was 25.08°), yaw 0.8245 rad/s (was 0.825)]
+DRIVETEST: info steer 1.00 -> 34 km/h: steer 25.08° (FL 28.12° FR 22.61°), yaw 0.824 rad/s, lat 0.79 g, R 11 m, roll 3.3°, rear slip 3.75°, side slip 8.93°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2856 N
+DRIVETEST: OK   steer 1.00 at 50 km/h: visual front wheels = physics steer angle  [34 km/h: steer 25.08° (FL 28.12° FR 22.61°), yaw 0.824 rad/s, lat 0.79 g, R 11 m, roll 3.3°, rear slip 3.75°, side slip 8.93°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2856 N]
+DRIVETEST: OK   steer 1.00 at 50 km/h: stable (upright, rear grips, no spin)  [34 km/h: steer 25.08° (FL 28.12° FR 22.61°), yaw 0.824 rad/s, lat 0.79 g, R 11 m, roll 3.3°, rear slip 3.75°, side slip 8.93°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2856 N]
+DRIVETEST: OK   steer 0.20 at 50 km/h: physical angle and yaw identical to before (50_0.20)  [steer 1.651° (was 1.65°), yaw 0.0921 rad/s (was 0.092)]
+DRIVETEST: info steer 0.20 -> 48 km/h: steer 1.65° (FL 1.66° FR 1.64°), yaw 0.092 rad/s, lat 0.12 g, R 144 m, roll 0.7°, rear slip 0.42°, side slip 0.60°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7869 N
+DRIVETEST: OK   steer 0.20 at 50 km/h: visual front wheels = physics steer angle  [48 km/h: steer 1.65° (FL 1.66° FR 1.64°), yaw 0.092 rad/s, lat 0.12 g, R 144 m, roll 0.7°, rear slip 0.42°, side slip 0.60°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7869 N]
+DRIVETEST: OK   steer 0.20 at 50 km/h: stable (upright, rear grips, no spin)  [48 km/h: steer 1.65° (FL 1.66° FR 1.64°), yaw 0.092 rad/s, lat 0.12 g, R 144 m, roll 0.7°, rear slip 0.42°, side slip 0.60°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7869 N]
+DRIVETEST: OK   steer 1.00 at 70 km/h: physical angle and yaw identical to before (70_1.00)  [steer 13.408° (was 13.41°), yaw 0.5641 rad/s (was 0.564)]
+DRIVETEST: info steer 1.00 -> 53 km/h: steer 13.41° (FL 14.28° FR 12.64°), yaw 0.564 rad/s, lat 0.84 g, R 26 m, roll 3.5°, rear slip 4.11°, side slip 1.75°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2929 N
+DRIVETEST: OK   steer 1.00 at 70 km/h: visual front wheels = physics steer angle  [53 km/h: steer 13.41° (FL 14.28° FR 12.64°), yaw 0.564 rad/s, lat 0.84 g, R 26 m, roll 3.5°, rear slip 4.11°, side slip 1.75°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2929 N]
+DRIVETEST: OK   steer 1.00 at 70 km/h: stable (upright, rear grips, no spin)  [53 km/h: steer 13.41° (FL 14.28° FR 12.64°), yaw 0.564 rad/s, lat 0.84 g, R 26 m, roll 3.5°, rear slip 4.11°, side slip 1.75°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2929 N]
+DRIVETEST: OK   steer 1.00 at 90 km/h: physical angle and yaw identical to before (90_1.00)  [steer 9.771° (was 9.77°), yaw 0.4297 rad/s (was 0.430)]
+DRIVETEST: info steer 1.00 -> 71 km/h: steer 9.77° (FL 10.23° FR 9.35°), yaw 0.430 rad/s, lat 0.86 g, R 46 m, roll 3.5°, rear slip 4.52°, side slip 2.28°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2907 N
+DRIVETEST: OK   steer 1.00 at 90 km/h: visual front wheels = physics steer angle  [71 km/h: steer 9.77° (FL 10.23° FR 9.35°), yaw 0.430 rad/s, lat 0.86 g, R 46 m, roll 3.5°, rear slip 4.52°, side slip 2.28°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2907 N]
+DRIVETEST: OK   steer 1.00 at 90 km/h: stable (upright, rear grips, no spin)  [71 km/h: steer 9.77° (FL 10.23° FR 9.35°), yaw 0.430 rad/s, lat 0.86 g, R 46 m, roll 3.5°, rear slip 4.52°, side slip 2.28°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2907 N]
+DRIVETEST: OK   steer 0.20 at 90 km/h: physical angle and yaw identical to before (90_0.20)  [steer 0.875° (was 0.88°), yaw 0.0807 rad/s (was 0.081)]
+DRIVETEST: info steer 0.20 -> 85 km/h: steer 0.87° (FL 0.88° FR 0.87°), yaw 0.081 rad/s, lat 0.19 g, R 292 m, roll 0.8°, rear slip 0.59°, side slip 0.15°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7418 N
+DRIVETEST: OK   steer 0.20 at 90 km/h: visual front wheels = physics steer angle  [85 km/h: steer 0.87° (FL 0.88° FR 0.87°), yaw 0.081 rad/s, lat 0.19 g, R 292 m, roll 0.8°, rear slip 0.59°, side slip 0.15°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7418 N]
+DRIVETEST: OK   steer 0.20 at 90 km/h: stable (upright, rear grips, no spin)  [85 km/h: steer 0.87° (FL 0.88° FR 0.87°), yaw 0.081 rad/s, lat 0.19 g, R 292 m, roll 0.8°, rear slip 0.59°, side slip 0.15°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7418 N]
+DRIVETEST: OK   steer 0.05 at 90 km/h: physical angle and yaw identical to before (90_0.05)  [steer 0.218° (was 0.22°), yaw 0.0185 rad/s (was 0.018)]
+DRIVETEST: info steer 0.05 -> 85 km/h: steer 0.22° (FL 0.22° FR 0.22°), yaw 0.018 rad/s, lat 0.04 g, R 1282 m, roll 0.2°, rear slip 0.06°, side slip 0.07°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8381 N
+DRIVETEST: OK   steer 0.05 at 90 km/h: visual front wheels = physics steer angle  [85 km/h: steer 0.22° (FL 0.22° FR 0.22°), yaw 0.018 rad/s, lat 0.04 g, R 1282 m, roll 0.2°, rear slip 0.06°, side slip 0.07°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8381 N]
+DRIVETEST: OK   steer 0.05 at 90 km/h: stable (upright, rear grips, no spin)  [85 km/h: steer 0.22° (FL 0.22° FR 0.22°), yaw 0.018 rad/s, lat 0.04 g, R 1282 m, roll 0.2°, rear slip 0.06°, side slip 0.07°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8381 N]
+DRIVETEST: info steer 0.33 -> 84 km/h: steer 1.47° (FL 1.48° FR 1.46°), yaw 0.134 rad/s, lat 0.32 g, R 175 m, roll 1.3°, rear slip 0.99°, side slip 0.27°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 6681 N
+DRIVETEST: OK   steer 0.33 at 90 km/h: visual front wheels = physics steer angle  [84 km/h: steer 1.47° (FL 1.48° FR 1.46°), yaw 0.134 rad/s, lat 0.32 g, R 175 m, roll 1.3°, rear slip 0.99°, side slip 0.27°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 6681 N]
+DRIVETEST: OK   steer 0.33 at 90 km/h: stable (upright, rear grips, no spin)  [84 km/h: steer 1.47° (FL 1.48° FR 1.46°), yaw 0.134 rad/s, lat 0.32 g, R 175 m, roll 1.3°, rear slip 0.99°, side slip 0.27°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 6681 N]
+DRIVETEST: OK   20 km/h full steer: full lock reached, tight turn  [16 km/h: steer 35.00° (FL 40.69° FR 30.56°), yaw 0.699 rad/s, lat 0.31 g, R 6 m, roll 2.0°, rear slip 2.26°, side slip 21.54°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 4432 N]
+DRIVETEST: OK   50 km/h full steer: wheels clearly turned (≥ 8°), strong turn  [34 km/h: steer 25.08° (FL 28.12° FR 22.61°), yaw 0.824 rad/s, lat 0.79 g, R 11 m, roll 3.3°, rear slip 3.75°, side slip 8.93°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2856 N]
+DRIVETEST: OK   70 km/h full steer: wheels turned (≥ 4°), at most the grip peak (< 0.9 g; was < 0.85)  [53 km/h: steer 13.41° (FL 14.28° FR 12.64°), yaw 0.564 rad/s, lat 0.84 g, R 26 m, roll 3.5°, rear slip 4.11°, side slip 1.75°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2929 N]
+DRIVETEST: OK   90 km/h full steer: wheels turned (≥ 2.9°), firm turn, up to the grip peak (0.55–0.9 g; was 0.72, then 0.85)  [71 km/h: steer 9.77° (FL 10.23° FR 9.35°), yaw 0.430 rad/s, lat 0.86 g, R 46 m, roll 3.5°, rear slip 4.52°, side slip 2.28°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 2907 N]
+DRIVETEST: OK   50 km/h, 54° of touch wheel (input 0.2): gentle but clear turn (0.06–0.15 g)  [48 km/h: steer 1.65° (FL 1.66° FR 1.64°), yaw 0.092 rad/s, lat 0.12 g, R 144 m, roll 0.7°, rear slip 0.42°, side slip 0.60°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7869 N]
+DRIVETEST: OK   90 km/h, 54° of touch wheel (input 0.2): follows a highway curve, not twitchy (0.08–0.25 g, R < 700 m)  [85 km/h: steer 0.87° (FL 0.88° FR 0.87°), yaw 0.081 rad/s, lat 0.19 g, R 292 m, roll 0.8°, rear slip 0.59°, side slip 0.15°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 7418 N]
+DRIVETEST: OK   90 km/h small correction (~22° of touch wheel): gentle (< 0.12 g)  [85 km/h: steer 0.22° (FL 0.22° FR 0.22°), yaw 0.018 rad/s, lat 0.04 g, R 1282 m, roll 0.2°, rear slip 0.06°, side slip 0.07°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8381 N]
+DRIVETEST: OK   90 km/h quarter turn of the 270° touch wheel (input 1/3): firm but not twitchy (< 0.5 g), stable  [84 km/h: steer 1.47° (FL 1.48° FR 1.46°), yaw 0.134 rad/s, lat 0.32 g, R 175 m, roll 1.3°, rear slip 0.99°, side slip 0.27°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 6681 N]
+DRIVETEST: OK   low speed: progressive centre, input 0.2 gives 3.64° (linear would be 7.0°)  [19 km/h: steer 3.64° (FL 3.70° FR 3.58°), yaw 0.084 rad/s, lat 0.04 g, R 62 m, roll 0.5°, rear slip 0.40°, side slip 2.19°, visual err 0.000°, visual gain ≤ 1.00 (err 0.000), min wheel load 8313 N]
+DRIVETEST: OK   steering still reduces with speed (stability)  [full-lock angle 20/50/90 km/h: 35.0° / 25.1° / 9.8°]
+DRIVETEST: OK   steering input reaches the physics at 10 / 50 / 90 km/h (touch wheel and arrows)  [10 km/h touch: input 0.333 (exp 0.333) angle 6.48°; arrows: input -1.00 angle -23.52°; 50 km/h touch: input 0.333 (exp 0.333) angle 2.72°; arrows: input -1.00 angle -15.24°; 90 km/h touch: input 0.333 (exp 0.333) angle 1.37°; arrows: input -1.00 angle -7.86°; ]
+DRIVETEST: OK   visual gain is exactly 1 at every speed (3D wheels = physics angle)  [configured 1.00; gain(50) 1.000, gain(70) 1.000, gain(90) 1.000]
+DRIVETEST: OK   visual gain is capped at 2.5 even if configured higher  [configured 5.0 -> 2.500]
+DRIVETEST: OK   3D front wheels show the physics angle at 30, 60 and 85 km/h; cabin steering wheel shows the physical angle  [29 km/h: physics FL 9.00°, shown 9.00°, cabin wheel -172.6° (expected -172.8°); 59 km/h: physics FL 3.56°, shown 3.56°, cabin wheel -70.0° (expected -70.0°); 83 km/h: physics FL 2.28°, shown 2.28°, cabin wheel -45.1° (expected -45.1°); ]
+DRIVETEST: OK   touch wheel: full lock at 270° (90° = 1/3, 270° = full, beyond stays full)  [90° -> -0.333, 270° -> -1.000, 330° -> -1.000 (clockwise = right = negative)]
+DRIVETEST: OK   touch wheel springs back to centre smoothly after release  [value -0.0000 after 1 s, largest step 0.027 per frame]
+DRIVETEST: OK   all four wheels roll with the road  [WHEEL_LF 3.03/2.97 m/s  WHEEL_RF 3.25/3.19 m/s  WHEEL_LR 3.01/2.96 m/s  WHEEL_RR 3.21/3.15 m/s  WHEEL_LR2 3.01/2.96 m/s  WHEEL_RR2 3.21/3.15 m/s  ]
+DRIVETEST: OK   rear-wheel drive: only the rear axle gets engine torque  [front 0 N·m, rear 47970 N·m]
+DRIVETEST: OK   front wheels steer (model turns too), rear wheels stay straight  [FL 8.4°, FR 7.8°, rear 0°]
+DRIVETEST: OK   drives over the speed bumps  [z 185.4 m, 25.4 km/h]
+DRIVETEST: OK   suspension works on the bumps  [max compression 0.079 m, wheel-ticks off the ground 0]
+DRIVETEST: OK   parking brake holds on the 8 % hill (engine off)  [moved 0.010 m]
+DRIVETEST: OK   service brake holds on the 8 % hill  [moved 0.007 m]
+DRIVETEST: OK   rolls back without brakes (neutral)  [-6.0 km/h]
+DRIVETEST: OK   creeps in D without throttle  [2.9 km/h, gear 1, rpm 623]
+DRIVETEST: OK   stops with the brake, engine keeps idling  [0.00 km/h, rpm 624, running true]
+DRIVETEST: info gear sequence [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], final rpm 1723, distance 1210 m
+DRIVETEST: OK   0-50 km/h time is plausible for an unladen tractor  [10.3 s]
+DRIVETEST: OK   automatic upshifts in order, no hunting  [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]
+DRIVETEST: OK   engine stays below the governor  [max 2108 rpm]
+DRIVETEST: OK   ASR keeps wheelspin short  [max wheel slip 1.27 m/s, 0.13 s above 1 m/s in 50 s at full throttle]
+DRIVETEST: OK   full throttle keeps gaining speed past 90 km/h (no stop at 80–90), never above the speed ceiling  [max 118.9 km/h after 35 s (ceiling 120)]
+DRIVETEST: info throttle levels: 25 %: 20 km/h at 10 s, 35 at 20 s, 40 at 25 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9]; 50 %: 34 km/h at 10 s, 60 at 20 s, 68 at 25 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; 100 %: 48 km/h at 10 s, 90 at 20 s, 103 at 25 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+DRIVETEST: OK   more throttle, more speed: 25 % < 50 % < 100 % after 25 s, each upshifting in order, under the governor  [25 %: 20 km/h at 10 s, 35 at 20 s, 40 at 25 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9]; 50 %: 34 km/h at 10 s, 60 at 20 s, 68 at 25 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; 100 %: 48 km/h at 10 s, 90 at 20 s, 103 at 25 s, gears [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]
+DRIVETEST: OK   full braking from 50 km/h: plausible distance  [16.9 m]
+DRIVETEST: OK   brakes straight  [yaw -0.00°, x -0.00 m]
+DRIVETEST: OK   braking dives the cab a little, no bottoming  [max pitch 0.87°, front load 32727 N per wheel at the end]
+DRIVETEST: OK   ABS prevents locked wheels  [locked wheel-ticks above 10 km/h: 0, min ABS factor 0.73]
+DRIVETEST: OK   P is refused while rolling forward  [selector D at 13.1 km/h]
+DRIVETEST: OK   R is accepted at standstill (engages at once, no transition)  [selector R]
+DRIVETEST: OK   reverse: rear axle pulls backwards, front axle free (pulling away)  [rear -23472 N·m, front 0 N·m]
+DRIVETEST: OK   reverses, limited to 12 km/h  [-11.1 km/h, gear R]
+DRIVETEST: OK   reverse: all four wheels turn backwards with the road  [WHEEL_LF -3.08/-3.08 m/s spin -0.99  WHEEL_RF -3.08/-3.08 m/s spin -0.99  WHEEL_LR -3.08/-3.08 m/s spin -0.99  WHEEL_RR -3.08/-3.08 m/s spin -0.99  WHEEL_LR2 -3.08/-3.08 m/s spin -0.99  WHEEL_RR2 -3.08/-3.08 m/s spin -0.99  ]
+DRIVETEST: R at 30 km/h  from 32 km/h: stop 4.1 s, R/D in 4.8 s, moving 5.1 s, end -9.2 km/h R; decel max 2.63 m/s², jerk max 21.2 m/s³ (t 5.35 s, -3.9 km/h, gear -1, clutch true 1.00, shifting false, brake 0.01, throttle 0.50, rpm 724), brake max 0.37, pitch rate 2.0 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.35°
+DRIVETEST: OK   R is accepted while rolling forward (30 km/h)  [selector R]
+DRIVETEST: OK   R at 30 km/h: decelerates, stops and drives backwards without the driver stopping first  [from 32 km/h: stop 4.1 s, R/D in 4.8 s, moving 5.1 s, end -9.2 km/h R; decel max 2.63 m/s², jerk max 21.2 m/s³ (t 5.35 s, -3.9 km/h, gear -1, clutch true 1.00, shifting false, brake 0.01, throttle 0.50, rpm 724), brake max 0.37, pitch rate 2.0 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.35°]
+DRIVETEST: OK   R at 30 km/h: reverse never engaged and no drive torque against the wheels while rolling forward  [from 32 km/h: stop 4.1 s, R/D in 4.8 s, moving 5.1 s, end -9.2 km/h R; decel max 2.63 m/s², jerk max 21.2 m/s³ (t 5.35 s, -3.9 km/h, gear -1, clutch true 1.00, shifting false, brake 0.01, throttle 0.50, rpm 724), brake max 0.37, pitch rate 2.0 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.35°]
+DRIVETEST: OK   R at 30 km/h: smooth – deceleration ≤ 5 m/s², jerk ≤ 25 m/s³, gentle launch backwards  [launch 3.21 m/s², from 32 km/h: stop 4.1 s, R/D in 4.8 s, moving 5.1 s, end -9.2 km/h R; decel max 2.63 m/s², jerk max 21.2 m/s³ (t 5.35 s, -3.9 km/h, gear -1, clutch true 1.00, shifting false, brake 0.01, throttle 0.50, rpm 724), brake max 0.37, pitch rate 2.0 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.35°]
+DRIVETEST: OK   R at 30 km/h: wheels keep rolling (no lock, no wheel spinning backwards while rolling forward), engine runs  [from 32 km/h: stop 4.1 s, R/D in 4.8 s, moving 5.1 s, end -9.2 km/h R; decel max 2.63 m/s², jerk max 21.2 m/s³ (t 5.35 s, -3.9 km/h, gear -1, clutch true 1.00, shifting false, brake 0.01, throttle 0.50, rpm 724), brake max 0.37, pitch rate 2.0 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.35°]
+DRIVETEST: OK   R at 30 km/h: stays straight and stable  [from 32 km/h: stop 4.1 s, R/D in 4.8 s, moving 5.1 s, end -9.2 km/h R; decel max 2.63 m/s², jerk max 21.2 m/s³ (t 5.35 s, -3.9 km/h, gear -1, clutch true 1.00, shifting false, brake 0.01, throttle 0.50, rpm 724), brake max 0.37, pitch rate 2.0 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.35°]
+DRIVETEST: OK   R at 30 km/h: transition brake released once reverse is in  [demand 0.000, pressure 0.000]
+DRIVETEST: R at 80 km/h  from 80 km/h: stop 11.0 s, R/D in 11.8 s, moving 12.2 s, end -3.3 km/h R; decel max 2.26 m/s², jerk max 12.7 m/s³ (t 12.03 s, -0.4 km/h, gear -1, clutch false 0.12, shifting false, brake 0.03, throttle 0.00, rpm 609), brake max 0.30, pitch rate 1.4 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.04°
+DRIVETEST: OK   R at 80 km/h: neutral and gradual braking (ABS, no lock), stops and creeps backwards  [from 80 km/h: stop 11.0 s, R/D in 11.8 s, moving 12.2 s, end -3.3 km/h R; decel max 2.26 m/s², jerk max 12.7 m/s³ (t 12.03 s, -0.4 km/h, gear -1, clutch false 0.12, shifting false, brake 0.03, throttle 0.00, rpm 609), brake max 0.30, pitch rate 1.4 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.04°]
+DRIVETEST: OK   R at 80 km/h: smooth and stable (decel ≤ 5 m/s², jerk ≤ 25 m/s³, heading < 1.5°)  [from 80 km/h: stop 11.0 s, R/D in 11.8 s, moving 12.2 s, end -3.3 km/h R; decel max 2.26 m/s², jerk max 12.7 m/s³ (t 12.03 s, -0.4 km/h, gear -1, clutch false 0.12, shifting false, brake 0.03, throttle 0.00, rpm 609), brake max 0.30, pitch rate 1.4 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.04°]
+DRIVETEST: D at -11 km/h  from -11 km/h: stop 2.0 s, R/D in 2.7 s, moving 2.9 s, end 8.4 km/h 1; decel max 1.66 m/s², jerk max 17.7 m/s³ (t 3.12 s, 3.5 km/h, gear 1, clutch false 0.42, shifting false, brake 0.01, throttle 0.40, rpm 832), brake max 0.23, pitch rate 1.7 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.18°; largest jerk at t 3.12 s, 3.5 km/h, gear 1, clutch false 0.42, shifting false, brake 0.01, throttle 0.40, rpm 832
+DRIVETEST: OK   D while rolling backwards: brakes, stops and drives forward in the start gear  [from -11 km/h: stop 2.0 s, R/D in 2.7 s, moving 2.9 s, end 8.4 km/h 1; decel max 1.66 m/s², jerk max 17.7 m/s³ (t 3.12 s, 3.5 km/h, gear 1, clutch false 0.42, shifting false, brake 0.01, throttle 0.40, rpm 832), brake max 0.23, pitch rate 1.7 °/s, yaw rate 0.00 °/s, lateral 0.00 m/s, heading 0.18°]
+DRIVETEST: OK   N during the transition cancels it: brake demand fades out, gearbox in neutral, still rolling  [demand 0.30 -> 0.00, gear N, 33.0 km/h]
+DRIVETEST: OK   D during the transition (still rolling forward) cancels it and drives on  [gear 8, 30.4 km/h]
+DRIVETEST: OK   hill start on 8 %: no roll-back, climbs  [roll-back 0.00 m, climbed 18.8 m, 20.6 km/h]
+DRIVETEST: OK   + shifts up and switches to manual  [gear 3 -> 4]
+DRIVETEST: OK   manual mode holds the gear  [gear 4, rpm 2098]
+DRIVETEST: OK   - shifts down  [gear 4, rpm 995]
+DRIVETEST: OK   downshift that would over-rev is refused  [9.7 km/h: stops at gear 1 (2111 rpm), gear 0 would be 0 rpm]
+DRIVETEST: OK   no drive with the engine off  [-0.00 km/h]
+DRIVETEST: OK   engine start: cranking, then idle  [rpm 623, state 2]
+DRIVETEST: OK   silent with the engine off  [engine_stop(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00)]
+DRIVETEST: OK   START plays the start recording  [engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00)]
+DRIVETEST: OK   then the idle loop, pitched by rpm  [engine_idle(0.0 dB, x1.04), engine_running(-60.0 dB, x0.90), engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00), rpm 624]
+DRIVETEST: OK   releasing the parking brake plays the air brake  [engine_idle(0.0 dB, x1.00), engine_running(-60.0 dB, x0.90), engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00)]
+DRIVETEST: OK   under load the running loop takes over and rises in pitch  [max pitch x1.92, max 4.0 dB, now engine_idle(-60.0 dB, x1.86), engine_running(4.0 dB, x1.57), engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00), rpm 1722]
+DRIVETEST: OK   launch from standstill at full throttle stays below the governor (ASR)  [max 2108 rpm]
+DRIVETEST: OK   lifting off after high load plays the turbo blow-off  [engine_idle(-60.0 dB, x1.86), engine_running(-4.0 dB, x1.26), engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00) (full throttle held 3.1 s longer for the cooldown)]
+DRIVETEST: OK   HORN plays the horn  [engine_idle(-60.0 dB, x1.86), engine_running(-4.0 dB, x1.26), engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00), horn(0.0 dB, x1.00)]
+DRIVETEST: OK   reverse beeper sounds in R  [selector R, engine_idle(0.0 dB, x1.00), engine_running(-60.0 dB, x0.69), engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00), reverse_alarm(4.0 dB, x1.00)]
+DRIVETEST: OK   beeper stops when leaving R  [engine_idle(0.0 dB, x1.04), engine_running(-60.0 dB, x0.69), engine_start(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00)]
+DRIVETEST: OK   STOP plays the shutdown recording  [engine_idle(-6.0 dB, x0.91), engine_running(-60.0 dB, x0.69), engine_stop(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00)]
+DRIVETEST: OK   engine loops are silent after shutdown  [engine_stop(0.0 dB, x1.00), turbo_blowoff(3.0 dB, x1.00), air_brake(6.0 dB, x1.00)]
+DRIVETEST: OK   control layout on 7 screen shapes: on screen, no overlaps, centre clear  []
+DRIVETEST: OK   control layout with a 60-unit camera cut-out each side (GT30 Pro shape)  []
+DRIVETEST: OK   accelerator in the upper position: above the brake, right edge, below the engine button  [gas [P: (1141.5, 409.2), S: (102.0, 153.6)], brake [P: (1030.7, 543.7), S: (99.60001, 99.60001)]]
+DRIVETEST: OK   gear selector just above the brake, + / − beside it, all in the lower right  [selector [P: (1040.0, 335.0), S: (68.0, 194.0)], + [P: (978.0, 360.0), S: (50.0, 46.0)], − [P: (978.0, 418.0), S: (50.0, 46.0)]]
+DRIVETEST: OK   steering wheel, ◀ ▶, brake and accelerator 20 % larger, wheel and pedals around the same centres  [wheel (206.4, 206.4); brake (99.60001, 99.60001); gas (102.0, 153.6); steer_left (36.0, 52.8); steer_right (36.0, 52.8); ]
+DRIVETEST: OK   moved controls stay editable in the layout editor (in the layout, movable and resizable)  []
+DRIVETEST: OK   multitouch: accelerator, brake, gear selector and wheel held at once, each released by its own finger  [held [true, true, true, true], accelerator kept true]
+DRIVETEST: OK   sensitivity: input per wheel turn × 0.5 / 1 / 1.5, full lock at 540° / 270° / 180°, drawn wheel in step  [50 %: 90° -> -0.167, lock at 540°; 100 %: 90° -> -0.333, lock at 270°; 150 %: 90° -> -0.500, lock at 180°; ]
+DRIVETEST: OK   sensitivity never changes the maximum road-wheel angle (full lock at 50 / 100 / 150 %)  [35.00° / 35.00° / 35.00° (max 35.0°)]
+DRIVETEST: OK   150 %: same turn steers 1.5× at 20 and 60 km/h; at highway speed the extra is held back (≤ 1.25×), truck calm  [input ratio 20 km/h 1.50, 60 km/h 1.50, 100 km/h 1.17; at 100 km/h roll 1.0°, yaw rate 0.095 vs 0.082 rad/s at 100 %]
+DRIVETEST: OK   new sensitivity is eased in while driving (no jump in the steering input)  [largest step per tick 0.0037, sensitivity after 0.1 s 1.10, after 1 s 1.50, input 0.333]
+DRIVETEST: OK   arrows / keys progressive: small after a tap, full after 1 s, faster at 150 %, back to centre  [100 %: 0.15 / 0.71 / 1.00 -> -0.00; 150 %: 0.23 / 1.00 / 1.00 -> -0.00]
+DRIVETEST: OK   sensitivity saved and loaded back (5 % steps)  [{ "steer_mode": "wheel", "left_panel_open": true, "steer_sensitivity": 1.35 }]
+DRIVETEST: OK   steering mode A shows only the wheel, B only ◀ ▶ (arrows steer only in B, let go when hidden), saved  [B visible true steer 1.0; released true; A visible true steer 0.0; saved buttons / wheel]
+DRIVETEST: OK   accelerator progressive: 0 at the bottom, rises with the finger, full at the top, slide down eases off, release 0  [heights 2..98 %: [0.0, 0.04999997516474, 0.2375, 0.55, 0.8625, 1.0, 1.0]; touch low 0.05, top 1.00, down 0.43]
+DRIVETEST: OK   brake progressive the same way (bottom 0, middle about half, top full)  [[0.0, 0.55, 1.0]]
+DRIVETEST: OK   app sent to the background releases held pedals (no stuck throttle or brake)  []
+DRIVETEST: OK   default language is Latin American Spanish  [current es_419, saved file true]
+DRIVETEST: OK   Spanish: all control names, menus, HUD labels and messages translated  []
+DRIVETEST: OK   Spanish: formatted texts keep their placeholders  []
+DRIVETEST: OK   pause menu has a language item, showing the current language  [IDIOMA: ESPAÑOL]
+DRIVETEST: OK   language menu lists Spanish (current, lit) and English  []
+DRIVETEST: OK   choosing English applies it everywhere and saves the preference  [locale en, stored en, message 'Language: English']
+DRIVETEST: OK   saved preference is read back  [en]
+DRIVETEST: OK   back to Spanish: saved, menu and messages in Spanish  [Idioma: Español (Latinoamérica)]
+DRIVETEST: OK   driving messages appear in the selected language  [Cinturón abrochado]
+MEASURE: acceleration, flat, full throttle: 0–30 5.9 s, 0–50 10.3 s, 0–60 12.6 s, 0–80 17.4 s, 0–88 19.4 s, 0–100 24.1 s, 205 m to 80 km/h
+DRIVETEST: OK   0–80 km/h, tractor alone: 13–20 s (stronger engine, 8 Dec 2026)  [17.4 s (was 20.4 s)]
+MEASURE: top speed, flat, limiter 120 km/h: 118.5 km/h (after 200 s, 6.5 km)
+DRIVETEST: OK   top speed on the flat: well above the old 90 km/h, at most the configurable ceiling + 1 km/h  [118.5 km/h (ceiling 120)]
+MEASURE: downhill 7 %, coast: km/h at 500 m 88, 1000 m 91, 1500 m 91, 2000 m 91, 2500 m 91, 3000 m 91, 3500 m 91; max 91.0 km/h; gear 12, 1323 rpm; retarder up to 19 %
+MEASURE: downhill 7 %, hold 80 with the brake: km/h at 500 m 80, 1000 m 80, 1500 m 80, 2000 m 80, 2500 m 80, 3000 m 80, 3500 m 80; max 80.3 km/h; gear 12, 1167 rpm, mean brake 3 %; retarder up to 16 %
+DRIVETEST: OK   long 7 % downhill (3.5 km) without the pedals: the retarder holds ≤ 92 km/h  [max 91.0 km/h (was 121), retarder up to 19 %, 3500 m]
+MEASURE: brake pressure 0 → 90 %: 0.40 s (brake_lag 0.18 s)
+MEASURE: full braking 80 → 0 km/h, straight: 41.0 m, 3.6 s, mean 5.95 m/s² (0.61 g), peak 7.13 m/s², ABS active 0.0 s, locked wheel-ticks 0, drift 0.00 m, yaw -0.00°
+DRIVETEST: OK   emergency braking 80 → 0 km/h straight: 5.5–7.0 m/s², no locked wheel, straight  [mean 5.95 m/s² (was 6.93), 41.0 m, locked wheel-ticks 0, drift 0.00 m, yaw 0.00°]
+DRIVETEST: OK   air-brake pressure: 90 % in 0.35–0.5 s  [0.40 s]
+MEASURE: steady R 250 m at 79 km/h: steering input 0.19, road wheels 0.9°, yaw rate 4.43 °/s, lateral 0.17 g, off the circle -0.83 m, body slip -0.0°, yaw rate over the last 10 s 4.35…5.65 °/s (steady: v/R = 5.02 °/s)
+MEASURE: full braking in the R 250 m curve from 80 km/h, wheel held: stopped in 3.5 s, heading turned 12°, body slip up to 2.2°, yaw rate up to 1.77 × v/R, left the circle -0.64 m wide / 1.20 m inside; slip peak at 4 km/h, above 30 km/h up to 0.6°; road wheels 0.9° → up to 3.3° as the speed fell
+DRIVETEST: OK   hard braking in a R 250 m curve from 80 km/h, wheel held: side slip < 3°, no spin  [side slip up to 2.2° (was 52°), yaw rate up to 1.8 × v/R, heading turned 12° (was 68°)]
+DRIVETEST: OK   braking in the curve: the road-wheel angle does not open while the truck is still fast  [0.9° at the start, up to 1.2° above 30 km/h; 1.2 m inside / -0.6 m wide of the curve]
+MEASURE: full brake + steering 50 % at 80 km/h: stopped in 3.5 s, heading turned 33°, yaw rate peak 13.9 °/s, body slip up to 7.2°, lateral up to 0.47 g, ABS 0.0 s; slip peak at 4 km/h, above 30 km/h up to 1.9°; road wheels 0.2° → up to 10.9° as the speed fell
+MEASURE: full brake + steering 100 % at 80 km/h: stopped in 3.3 s, heading turned 65°, yaw rate peak 24.2 °/s, body slip up to 28.0° (SPIN), lateral up to 0.66 g, ABS 0.0 s; slip peak at 3 km/h, above 30 km/h up to 5.8°; road wheels 0.2° → up to 35.0° as the speed fell
+DRIVETEST: OK   full braking with 50 % steering at 80 km/h: no spin (side slip above 30 km/h < 7°)  [side slip above 30 km/h 1.9° (was 37°), heading turned 33° until the stop]
+DRIVETEST: OK   full braking with 100 % steering at 80 km/h: no spin (side slip above 30 km/h < 7°)  [side slip above 30 km/h 5.8° (was 37°), heading turned 65° until the stop]
+MEASURE: road-wheel steering rate: 10 km/h 30.0 °/s, 50 km/h 20.4 °/s, 80 km/h 10.0 °/s
+DRIVETEST: OK   steering gets slower with speed: 10 km/h 25–31 °/s, 80 km/h ≤ 10.5 °/s, in order  [10 km/h 30.0, 50 km/h 20.4, 80 km/h 10.0 °/s (F2: 40 at every speed; F4: 40 / – / 10)]
+MEASURE: rollover, step at 50 km/h: max roll 3.3°, lowest wheel load 3470 N
+MEASURE: rollover, step at 70 km/h: max roll 3.5°, lowest wheel load 2956 N
+MEASURE: rollover, step at 90 km/h: max roll 3.4°, lowest wheel load 3348 N
+MEASURE: rollover, fishhook at 60 km/h: max roll 3.4°, lowest wheel load 2885 N
+MEASURE: rollover, fishhook at 80 km/h: max roll 3.4°, lowest wheel load 2965 N
+MEASURE: rollover, fishhook at 90 km/h: max roll 3.4°, lowest wheel load 3349 N
+DRIVETEST: OK   hard steering on the flat (steps and fishhooks 50–90 km/h): stays on its wheels  [[[50.0, "step", 3.25618120803471, false], [70.0, "step", 3.45892881602192, false], [90.0, "step", 3.4361557114265, false], [60.0, "fishhook", 3.40852400886812, false], [80.0, "fishhook", 3.42845496176116, false], [90.0, "fishhook", 3.44503294278606, false]]]
+MEASURE: sliding sideways into a 0.25 m kerb at 20 km/h: max roll 4°, stays on its wheels
+MEASURE: sliding sideways into a 0.25 m kerb at 35 km/h: max roll 98° — TIPPED OVER
+MEASURE: sliding sideways into a 0.25 m kerb at 50 km/h: max roll 119° — TIPPED OVER
+MEASURE: sliding sideways into a 0.50 m kerb at 20 km/h: max roll 4°, stays on its wheels
+MEASURE: sliding sideways into a 0.50 m kerb at 35 km/h: max roll 33°, stays on its wheels
+MEASURE: sliding sideways into a 0.50 m kerb at 50 km/h: max roll 116° — TIPPED OVER
+DRIVETEST: OK   rollover still possible: sliding sideways into a kerb at 50 km/h tips the truck over, not at 20 km/h  [[[0.25, 20.0, 4.30484249263855, false], [0.25, 35.0, 97.8915983197224, true], [0.25, 50.0, 119.32522620986, true], [0.5, 20.0, 4.31706370227411, false], [0.5, 35.0, 33.137639221022, false], [0.5, 50.0, 116.421610811411, true]]]
+MEASURE: steering map 10 km/h: 27°touch→1.77° 0.01g R125 | 68°touch→4.65° 0.01g R49 | 135°touch→10.94° 0.04g R21 | 202°touch→20.51° 0.07g R11 | 270°touch→35.00° 0.14g R6
+MEASURE: steering map 30 km/h: 27°touch→1.40° 0.04g R158 | 68°touch→3.66° 0.11g R63 | 135°touch→8.46° 0.25g R27 | 202°touch→15.63° 0.47g R15 | 270°touch→31.66° 0.77g R9
+MEASURE: steering map 50 km/h: 27°touch→0.79° 0.06g R305 | 68°touch→2.00° 0.16g R119 | 135°touch→4.27° 0.34g R56 | 202°touch→7.10° 0.55g R35 | 270°touch→15.14° 0.83g R22
+MEASURE: steering map 80 km/h: 27°touch→0.49° 0.09g R521 | 68°touch→1.22° 0.23g R210 | 135°touch→2.45° 0.45g R108 | 202°touch→3.71° 0.63g R76 | 270°touch→9.10° 0.85g R55
+MEASURE: steering map 90 km/h: 27°touch→0.41° 0.10g R638 | 68°touch→1.03° 0.24g R257 | 135°touch→2.06° 0.46g R133 | 202°touch→3.11° 0.64g R96 | 270°touch→8.27° 0.85g R69
+DRIVETEST: OK   steering angle grows with the input at every speed  [10 km/h: ¼ input 13 %, ½ input 31 % of full (35.00°); 30 km/h: ¼ input 12 %, ½ input 27 % of full (31.66°); 50 km/h: ¼ input 13 %, ½ input 28 % of full (15.14°); 80 km/h: ¼ input 13 %, ½ input 27 % of full (9.10°); 90 km/h: ¼ input 12 %, ½ input 25 % of full (8.27°); ]
+DRIVETEST: OK   progressive at every speed: ¼ of the touch wheel ≤ 27 %, ½ ≤ 52 % of the full angle (before: up to 49 % / 80 % at 90 km/h)  [10 km/h: ¼ input 13 %, ½ input 31 % of full (35.00°); 30 km/h: ¼ input 12 %, ½ input 27 % of full (31.66°); 50 km/h: ¼ input 13 %, ½ input 28 % of full (15.14°); 80 km/h: ¼ input 13 %, ½ input 27 % of full (9.10°); 90 km/h: ¼ input 12 %, ½ input 25 % of full (8.27°); ]
+DRIVETEST: OK   parking (10 km/h): full lock 35°, turn radius ≤ 6.5 m; a quarter turn of the touch wheel stays gentle (≤ 5°)  [full 35.0° R 6.2 m; quarter 4.6° R 49 m]
+DRIVETEST: OK   80–90 km/h: full input turns firmly up to the grip peak (0.55–0.9 g), small corrections stay small (≤ 0.12 g)  [80 km/h: full 0.85 g, 27° of touch 0.09 g; 90 km/h: full 0.85 g, 27° of touch 0.10 g; ]
+MEASURE: lane change 3.5 m at 80 km/h in 3.0 s: input 0.27 (touch 73°), road wheels ≤ 1.31°, offset 3.48 m, lateral ≤ 0.25 g, body slip ≤ 0.11°, heading error at the end -0.1°
+DRIVETEST: OK   lane change 3.5 m in 3 s at 80 km/h: needs 0.25–0.5 of input (70–135° of touch), stable  [input 0.27 (73°), road wheels ≤ 1.31°, lateral ≤ 0.25 g, body slip ≤ 0.11°, heading -0.1° (before: 0.17 / 45°)]
+MEASURE: lane change 3.5 m at 90 km/h in 3.0 s: input 0.26 (touch 71°), road wheels ≤ 1.07°, offset 3.48 m, lateral ≤ 0.25 g, body slip ≤ 0.21°, heading error at the end -0.1°
+DRIVETEST: OK   lane change 3.5 m in 3 s at 90 km/h: needs 0.25–0.5 of input (70–135° of touch), stable  [input 0.26 (71°), road wheels ≤ 1.07°, lateral ≤ 0.25 g, body slip ≤ 0.21°, heading -0.1° (before: 0.17 / 45°)]
+MEASURE: steering step 0.30 (touch 81°) at 10 km/h: yaw rate 3.8 °/s (lat 0.02 g), 90 % after 0.18 s; reversed: yaw rate changes sign after 0.20 s
+MEASURE: steering step 0.30 (touch 81°) at 30 km/h: yaw rate 9.2 °/s (lat 0.14 g), 90 % after 0.20 s; reversed: yaw rate changes sign after 0.20 s
+MEASURE: steering step 0.30 (touch 81°) at 50 km/h: yaw rate 8.0 °/s (lat 0.20 g), 90 % after 0.23 s; reversed: yaw rate changes sign after 0.18 s
+MEASURE: steering step 0.30 (touch 81°) at 90 km/h: yaw rate 6.6 °/s (lat 0.29 g), 90 % after 0.33 s; reversed: yaw rate changes sign after 0.23 s
+DRIVETEST: OK   steering answers without lag at every speed (90 % of the yaw rate ≤ 0.45 s, reversal ≤ 0.35 s)  [10 km/h: 90 % yaw after 0.18 s, reversal 0.20 s; 30 km/h: 90 % yaw after 0.20 s, reversal 0.20 s; 50 km/h: 90 % yaw after 0.23 s, reversal 0.18 s; 90 km/h: 90 % yaw after 0.33 s, reversal 0.23 s; ]
+DRIVETEST: info vehicle script cost on this CPU: avg 218 µs, worst 1508 µs per physics tick (60 Hz -> 13.08 ms per second of driving)
+DRIVETEST: OK   vehicle simulation is cheap (< 1 ms per tick here)  [avg 218 µs]
+DRIVETEST: PASS (200 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 1 resources still in use at exit (run with --verbose for details).

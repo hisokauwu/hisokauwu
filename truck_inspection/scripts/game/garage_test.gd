@@ -12,6 +12,10 @@ var truck: TruckVehicle
 var shots := ""
 var fails := 0
 var checks := 0
+## The Mercedes (default truck) offers fewer looks than the Scania (TruckLooks.visual_slots): no
+## livery, accessories, chassis paint, grille or visor. Its test uses looks it has instead (trim
+## colour for the livery, window tint for the bull bar), so the money checks stay the same shape.
+var mb := false
 
 
 func check(label: String, ok: bool, detail := "") -> void:
@@ -34,6 +38,8 @@ func run(p_wd: Node, p_shots: String) -> void:
 		return
 	driving = wd.get("driving")
 	truck = wd.call("truck") as TruckVehicle
+	mb = TruckLooks._is_mercedes(truck.model)
+	print("GARAGETEST: model %s" % truck.model.model)
 	I18n.set_language("es_419", false)
 	for i in 90:
 		await get_tree().physics_frame
@@ -81,6 +87,31 @@ func _paint_param(mi: MeshInstance3D) -> Variant:
 
 func _driving_mesh(n: String) -> MeshInstance3D:
 	return truck.model.root.find_child(n, true, false) as MeshInstance3D
+
+
+func _cab_mesh() -> String:
+	return TruckLooks.MB_PAINT if mb else "Exterior_28"
+
+
+## The second look of the test: the stripes livery (Scania) / the trim colour (Mercedes)
+func _pick_second(g: GarageUi) -> String:
+	return g.pick("int_trim", "int_trim", "#3b3e43") if mb else g.pick("skin", "skin_stripes", "white")
+
+
+## The third: the bull bar (Scania) / dark windows (Mercedes); "" takes it off
+func _pick_third(g: GarageUi, on := true) -> String:
+	if mb:
+		return g.pick("window_tint", "window_tint", "dark" if on else "original")
+	return g.pick("bull_bar", "acc_bull_bar" if on else "")
+
+
+## Whether the driving truck shows the third look
+func _third_on_truck() -> bool:
+	if not mb:
+		return TruckAccessories.fitted(truck.model.root) == ["acc_bull_bar"]
+	var w := _driving_mesh(TruckLooks.MB_WINDOWS[0])
+	var m := w.get_surface_override_material(0) if w else null
+	return m is BaseMaterial3D and m.has_meta(TruckLooks.META_GARAGE) and is_equal_approx((m as BaseMaterial3D).albedo_color.a, 0.86)
 
 
 # 1-3: money on screen = the saved balance; a new game has exactly 50 000
@@ -217,14 +248,22 @@ func test_preview_and_cancel() -> void:
 	var g := _garage()
 	var bal := gs.economy.balance
 	var setup_before := gs.setup.copy()
-	var cab_before := _driving_mesh("Exterior_28").get_surface_override_material(0)
+	var cab_before := _driving_mesh(_cab_mesh()).get_surface_override_material(0)
 	g.select_category("cab_paint")
 	await _frames(2)
 	var img0 := g.preview.snapshot()
 	check("cab paint red in the preview", g.pick("paint_cab", "paint_cab", "#b3121a") == "")
-	check("stripes livery in the preview", g.pick("skin", "skin_stripes", "white") == "")
-	g.select_category("accessories")
-	check("bull bar and light bar in the preview", g.pick("bull_bar", "acc_bull_bar") == "" and g.pick("roof_front", "acc_light_bar") == "")
+	check("trim colour in the preview" if mb else "stripes livery in the preview", _pick_second(g) == "")
+	if mb:
+		check("Mercedes: no livery, accessory, chassis paint, grille or visor offered (it cannot show them)",
+			"accessories" not in g.category_ids() and "chassis_paint" not in g.category_ids()
+			and not g.items_of("cab_paint").any(func(it: CatalogItem) -> bool: return it.slot == "skin")
+			and not g.items_of("more").any(func(it: CatalogItem) -> bool: return it.slot in ["grille_finish", "lower_grille", "visor"]),
+			str(g.category_ids()))
+		check("dark windows in the preview", _pick_third(g) == "")
+	else:
+		g.select_category("accessories")
+		check("bull bar and light bar in the preview", g.pick("bull_bar", "acc_bull_bar") == "" and g.pick("roof_front", "acc_light_bar") == "")
 	g.select_category("wheels")
 	check("rim colour in the preview", g.pick("paint_rims", "paint_rims", "#e8bf1e") == "")
 	g.select_category("interior")
@@ -232,10 +271,19 @@ func test_preview_and_cancel() -> void:
 	g.preview.set_view("three_quarter")
 	await _frames(6)
 	var img1 := g.preview.snapshot()
-	var pm := g.preview.model.root.find_child("Exterior_28", true, false) as MeshInstance3D
+	var pm := g.preview.model.root.find_child(_cab_mesh(), true, false) as MeshInstance3D
 	var pc: Variant = _paint_param(pm)
 	check("preview cab material is the paint (red)", pc is Color and (pc as Color).is_equal_approx(Color("#b3121a")), str(pc))
-	check("preview has the two accessories, once each", TruckAccessories.fitted(g.preview.model.root).size() == 2, str(TruckAccessories.fitted(g.preview.model.root)))
+	if mb:
+		var rimmi := g.preview.model.wheel_nodes.values()[0] as MeshInstance3D
+		var rk: int = TruckLooks._metal_surfaces(rimmi)[0]
+		var rm := rimmi.get_surface_override_material(rk)
+		check("preview rims yellow, tyre untouched", rm is ShaderMaterial and Color((rm as ShaderMaterial).get_shader_parameter("paint_color")).is_equal_approx(Color("#e8bf1e"))
+			and not (rimmi.get_surface_override_material(0) is ShaderMaterial), str(TruckLooks._metal_surfaces(rimmi)))
+		var trim := g.preview.model.root.find_child(TruckLooks.MB_TRIM, true, false) as MeshInstance3D
+		check("preview cab trim (Mercedes inner shell) changed", trim != null and trim.get_surface_override_material(0) is ShaderMaterial)
+	else:
+		check("preview has the two accessories, once each", TruckAccessories.fitted(g.preview.model.root).size() == 2, str(TruckAccessories.fitted(g.preview.model.root)))
 	var seat := g.preview.model.interior_part("asiento_conductor")
 	check("preview seats changed", seat.get_surface_override_material(0) is ShaderMaterial)
 	check("preview image changed (%.1f %% of pixels)" % (_diff(img0, img1) * 100.0), _diff(img0, img1) > 0.02)
@@ -255,13 +303,13 @@ func test_preview_and_cancel() -> void:
 	g.preview.orbit(300.0, -20.0)
 	await _shot("17_vista_girada")
 	check("the driving truck did not change while trying (paint, accessories)",
-		_driving_mesh("Exterior_28").get_surface_override_material(0) == cab_before and TruckAccessories.fitted(truck.model.root).is_empty())
+		_driving_mesh(_cab_mesh()).get_surface_override_material(0) == cab_before and TruckAccessories.fitted(truck.model.root).is_empty() and not _third_on_truck())
 	g.exit()
 	await _frames(4)
 	check("EXIT: workshop closed, back to the truck (not paused, no pause menu)", not g.visible and not (driving.get("menu") as UiMenu).visible and not get_tree().paused)
 	check("EXIT: nothing charged", gs.economy.balance == bal and gs.economy.ledger.size() == 0, "%d" % gs.economy.balance)
 	check("EXIT: the truck's setup as before", gs.setup.same_as(setup_before))
-	check("EXIT: the driving truck looks as before", _driving_mesh("Exterior_28").get_surface_override_material(0) == cab_before and TruckAccessories.fitted(truck.model.root).is_empty())
+	check("EXIT: the driving truck looks as before", _driving_mesh(_cab_mesh()).get_surface_override_material(0) == cab_before and TruckAccessories.fitted(truck.model.root).is_empty() and not _third_on_truck())
 	check("EXIT: the preview truck is freed and the world drawn again", g.preview == null and not get_viewport().disable_3d)
 
 
@@ -287,11 +335,17 @@ func test_insufficient_funds() -> void:
 	var setup_before := gs.setup.copy()
 	g.pick("gearbox", "gb_16_overdrive")
 	g.pick("engine", "eng_v8_770")
-	g.pick("bull_bar", "acc_bull_bar")
-	g.pick("exhaust_stacks", "acc_exhaust_stacks")
-	g.pick("roof_front", "acc_light_bar")
+	if mb: # retarder 3 500, red cab 1 200, brown seats 900
+		g.pick("retarder", "retarder")
+		g.pick("paint_cab", "paint_cab", "#b3121a")
+		g.pick("int_seats", "int_seats", "brown_leather")
+	else:
+		g.pick("bull_bar", "acc_bull_bar")
+		g.pick("exhaust_stacks", "acc_exhaust_stacks")
+		g.pick("roof_front", "acc_light_bar")
+	var want := 50600 if mb else 51500
 	var tot := g.order.total()
-	check("changes cost more than the balance (51 500 > 50 000)", tot == 51500 and tot > bal, str(tot))
+	check("changes cost more than the balance (%d > 50 000)" % want, tot == want and tot > bal, str(tot))
 	g.open_confirm()
 	await _frames(2)
 	check("confirmation shows the shortfall, CONFIRM disabled", g.dialog_open() and g._dialog_confirm.disabled and g._dialog_info.text.contains(MoneyHud.money(tot - bal)), g._dialog_info.text)
@@ -310,14 +364,15 @@ func test_purchase_once() -> void:
 	var g := _garage()
 	var bal := gs.economy.balance
 	g.pick("paint_cab", "paint_cab", "#b3121a") # 1 200
-	g.pick("skin", "skin_stripes", "white") # 1 500
-	g.pick("bull_bar", "acc_bull_bar") # 2 500
+	_pick_second(g) # livery 1 500 / trim 500
+	_pick_third(g) # bull bar 2 500 / window tint 300
 	g.pick("paint_rims", "paint_rims", "#e8bf1e") # 400
 	g.pick("int_seats", "int_seats", "brown_leather") # 900
 	g.pick("gearbox", "gb_12_overdrive") # 8 000
 	g.pick("retarder", "retarder") # 3 500
 	var tot := g.order.total()
-	check("total = sum of the catalogue prices (18 000)", tot == 18000, str(tot))
+	var spent := 14800 if mb else 18000
+	check("total = sum of the catalogue prices (%d)" % spent, tot == spent, str(tot))
 	g.open_confirm()
 	await _frames(2)
 	var lines := g._dialog_lines.get_child_count()
@@ -327,16 +382,16 @@ func test_purchase_once() -> void:
 	var writes := gs.save.writes
 	var old_order := g.order
 	var r := g.confirm_purchase()
-	check("CONFIRM: OK, charged exactly 18 000 once", r == PurchaseOrder.Result.OK and gs.economy.balance == bal - 18000 and gs.economy.ledger.size() == ledger + 1,
+	check("CONFIRM: OK, charged exactly %d once" % spent, r == PurchaseOrder.Result.OK and gs.economy.balance == bal - spent and gs.economy.ledger.size() == ledger + 1,
 		"%d" % gs.economy.balance)
 	check("saved right after the purchase", gs.save.writes == writes + 1)
-	check("the same order again: ALREADY_CLOSED, no second charge", old_order.confirm() == PurchaseOrder.Result.ALREADY_CLOSED and gs.economy.balance == bal - 18000)
-	check("pressing CONFIRM again does nothing (no changes left)", g.confirm_purchase() == PurchaseOrder.Result.NO_CHANGES and gs.economy.balance == bal - 18000)
-	check("the parts are owned and fitted", gs.ownership.owns(TruckCatalog.get_item("acc_bull_bar")) and gs.setup.variant("paint_cab") == "#b3121a" and gs.setup.item_id("retarder") == "retarder")
+	check("the same order again: ALREADY_CLOSED, no second charge", old_order.confirm() == PurchaseOrder.Result.ALREADY_CLOSED and gs.economy.balance == bal - spent)
+	check("pressing CONFIRM again does nothing (no changes left)", g.confirm_purchase() == PurchaseOrder.Result.NO_CHANGES and gs.economy.balance == bal - spent)
+	check("the parts are owned and fitted", (gs.ownership.owns(TruckCatalog.get_item("window_tint"), "dark") if mb else gs.ownership.owns(TruckCatalog.get_item("acc_bull_bar"))) and gs.setup.variant("paint_cab") == "#b3121a" and gs.setup.item_id("retarder") == "retarder")
 	await _frames(2)
-	var pc: Variant = _paint_param(_driving_mesh("Exterior_28"))
+	var pc: Variant = _paint_param(_driving_mesh(_cab_mesh()))
 	check("the driving truck now shows the red cab", pc is Color and (pc as Color).is_equal_approx(Color("#b3121a")), str(pc))
-	check("the driving truck has the bull bar, once", TruckAccessories.fitted(truck.model.root) == ["acc_bull_bar"], str(TruckAccessories.fitted(truck.model.root)))
+	check("the driving truck has the dark windows" if mb else "the driving truck has the bull bar, once", _third_on_truck(), str(TruckAccessories.fitted(truck.model.root)))
 	check("the driving truck has the 12-speed overdrive and the retarder", truck.drivetrain.gear_count() == 12 and truck.config.retarder_torque > 0.0 and is_equal_approx(truck.config.gear_ratios[0], 11.64))
 	check("the HUD shows the new balance at once", (wd.get("money_hud") as MoneyHud).label.text == MoneyHud.money(gs.economy.balance))
 	check("the workshop shows the new balance", g._balance_lbl.text.contains(MoneyHud.money(gs.economy.balance)))
@@ -348,15 +403,15 @@ func test_owned_free() -> void:
 	var g := _garage()
 	var bal := gs.economy.balance
 	g.pick("paint_cab", "paint_cab", "original")
-	g.pick("bull_bar", "")
+	_pick_third(g, false)
 	check("back to the original paint and the bull bar off: free", g.order.total() == 0 and g.order.has_changes())
 	check("BUY button says FIT (FREE)", g._buy_btn.text == GarageUi.t("FIT (FREE)"), g._buy_btn.text)
 	check("fitted for free", g.confirm_purchase() == PurchaseOrder.Result.OK and gs.economy.balance == bal)
-	check("the driving truck lost the bull bar and the red cab", TruckAccessories.fitted(truck.model.root).is_empty() and _paint_param(_driving_mesh("Exterior_28")) != Color("#b3121a"))
+	check("the driving truck lost the bull bar and the red cab", not _third_on_truck() and TruckAccessories.fitted(truck.model.root).is_empty() and _paint_param(_driving_mesh(_cab_mesh())) != Color("#b3121a"))
 	g.pick("paint_cab", "paint_cab", "#b3121a")
-	g.pick("bull_bar", "acc_bull_bar")
+	_pick_third(g)
 	check("the red paint and the bull bar again: owned, 0 to pay", g.order.total() == 0, str(g.order.total()))
-	var row_status := g.item_status(TruckCatalog.get_item("acc_bull_bar"))
+	var row_status := g.item_status(TruckCatalog.get_item("window_tint"), "dark") if mb else g.item_status(TruckCatalog.get_item("acc_bull_bar"))
 	check("its status reads SELECTED (owned)", row_status == "SELECTED", row_status)
 	check("fitted again without paying", g.confirm_purchase() == PurchaseOrder.Result.OK and gs.economy.balance == bal)
 	check("a new colour costs again (1 200)", g.pick("paint_cab", "paint_cab", "#1f50b5") == "" and g.order.total() == 1200)
@@ -367,7 +422,9 @@ func test_owned_free() -> void:
 # back navigation (Android back)
 func test_back_navigation() -> void:
 	var g := _garage()
-	g.pick("visor", "visor", "#111214")
+	var bslot := "paint_rims" if mb else "visor"
+	var bvar := gs.setup.variant(bslot)
+	g.pick(bslot, bslot, "#111214")
 	g.open_confirm()
 	g.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	driving.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
@@ -377,7 +434,7 @@ func test_back_navigation() -> void:
 	g.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	driving.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 	await _frames(5)
-	check("back again: workshop closed (cancelled), back to the truck", not g.visible and not (driving.get("menu") as UiMenu).visible and gs.economy.balance == bal and gs.setup.variant("visor") == CatalogItem.ORIGINAL)
+	check("back again: workshop closed (cancelled), back to the truck", not g.visible and not (driving.get("menu") as UiMenu).visible and gs.economy.balance == bal and gs.setup.variant(bslot) == bvar)
 	driving.call("close_menu")
 	await _frames(3)
 	check("driving again: not paused", not get_tree().paused)
@@ -385,7 +442,8 @@ func test_back_navigation() -> void:
 
 func test_hud_after() -> void:
 	var hud := wd.get("money_hud") as MoneyHud
-	check("HUD = balance after the workshop (32 000)", gs.economy.balance == 32000 and hud.label.text == "$ 32 000", hud.label.text)
+	var left := 35200 if mb else 32000
+	check("HUD = balance after the workshop (%d)" % left, gs.economy.balance == left and hud.label.text == MoneyHud.money(left), hud.label.text)
 	await _frames(20)
 	await _shot("21_conduccion_camion_nuevo")
 

@@ -50,8 +50,8 @@ func run(p_wd: Node, mode: String) -> void:
 		for _f in 3:
 			await get_tree().process_frame
 		check("phase D: HUD shows 48 400 after the purchase", hud != null and hud.label.text == MoneyHud.money(48400), hud.label.text if hud else "no HUD")
-		check("phase D: the driving truck shows the red cab and one beacon", _cab_color(truck) == Color("#c01010")
-			and TruckAccessories.fitted(truck.model.root) == ["acc_beacon"], str(TruckAccessories.fitted(truck.model.root)))
+		check("phase D: the driving truck shows the red cab and one beacon (Mercedes: no roof mount, the beacon is kept in the save only)", _cab_color(truck) == Color("#c01010")
+			and TruckAccessories.fitted(truck.model.root) == _beacons(truck), str(TruckAccessories.fitted(truck.model.root)))
 		# phase C: a stronger engine and the 16-speed, fitted to the driving truck at once
 		check("phase C: the stock truck drives with the stock engine and gearbox", truck.config.torque_nm == VehicleConfig.new().torque_nm and truck.drivetrain.gear_count() == 12)
 		order = gs.new_order()
@@ -87,8 +87,8 @@ func run(p_wd: Node, mode: String) -> void:
 		check("phase C: engine and gearbox restored and driving (L6 510, 16 gears, 2 500 N·m)",
 			gs.setup.item_id("engine") == "eng_l6_510" and gs.setup.item_id("gearbox") == "gb_16_overdrive"
 			and Array(truck.config.torque_nm).max() == 2500.0 and truck.drivetrain.gear_count() == 16 and truck.config.retarder_torque == 0.0)
-		check("phase D: the looks are back on the driving truck (red cab, one beacon)", _cab_color(truck) == Color("#c01010")
-			and TruckAccessories.fitted(truck.model.root) == ["acc_beacon"], str(TruckAccessories.fitted(truck.model.root)))
+		check("phase D: the looks are back on the driving truck (red cab, one beacon; Mercedes: no beacon)", _cab_color(truck) == Color("#c01010")
+			and TruckAccessories.fitted(truck.model.root) == _beacons(truck), str(TruckAccessories.fitted(truck.model.root)))
 		var hud := wd.get("money_hud") as MoneyHud
 		# process_frame fires before the nodes' _process: wait a few frames for the HUD refresh
 		for _f in 3:
@@ -117,8 +117,14 @@ func run(p_wd: Node, mode: String) -> void:
 		_finish()
 
 
+## The accessories the driving truck should show: the Mercedes has no accessory mounts (TruckLooks).
+func _beacons(truck: TruckVehicle) -> Array:
+	return [] if TruckLooks._is_mercedes(truck.model) else ["acc_beacon"]
+
+
 func _cab_color(truck: TruckVehicle) -> Variant:
-	var mi := truck.model.root.find_child("Exterior_28", true, false) as MeshInstance3D
+	var cab := TruckLooks.MB_PAINT if TruckLooks._is_mercedes(truck.model) else "Exterior_28"
+	var mi := truck.model.root.find_child(cab, true, false) as MeshInstance3D
 	var m := mi.get_surface_override_material(0) if mi else null
 	return (m as ShaderMaterial).get_shader_parameter("paint_color") if m is ShaderMaterial else null
 

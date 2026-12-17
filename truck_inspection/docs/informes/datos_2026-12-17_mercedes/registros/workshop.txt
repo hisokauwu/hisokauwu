@@ -1,0 +1,56 @@
+WORLD: tunnel on M_A7 s 463-1479 (1016 m)
+WORLD: tunnel on M_N2 s 1336-2860 (1524 m)
+WORLD: tunnel on M_N2 s 6882-7896 (1014 m)
+WORLD: tunnel on M_N2 s 13796-15632 (1836 m)
+SAVE: new game, balance 50000, map start
+WORLD: built alpes_suizos in 12611 ms (static), start sectors 11527 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 27.0 s after the start of the program
+WORKSHOPTEST: OK   access road built from the A1 to the yard  [M_TALLER]
+WORKSHOPTEST: OK   T-junction with the A1 (built like the map's others), no step at the edge  [main M_A1_S38_S29, step 0.00 m]
+WORKSHOPTEST: OK   access road: 464 m, grade at most 5.1 % (a truck climbs it)  []
+WORKSHOPTEST: OK   the road ends on the yard, at its level  [road end 583.72, yard 583.71, site (0.0, 0.01001, 55.0)]
+WORKSHOPTEST: info hall centre: master (19150.0, 6702.0), Godot (x -2034.0, y 583.71, z -12306.0); Lüen at master (19200.0, 6336.0), 369 m away; road from the A1 at master (19150.0, 7231.946)
+WORKSHOPTEST: OK   next to Lüen (industrial place of the map), under 700 m  [369 m]
+WORKSHOPTEST: info geometry: { "boxes": 2307, "shapes": 87, "triangles": 26026 }
+WORKSHOPTEST: OK   building scaled for the truck: hall 44 x 30 m, eaves 8 m; doors 5.0 x 5.5 m (truck 2.5 m wide, 4.08 m high)  []
+WORKSHOPTEST: OK   the workshop is on the full map and the minimap  []
+WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...
+WORKSHOPTEST: OK   far from the workshop (map start): no workshop button, no hint  [far]
+WORKSHOPTEST: OK   the button's action does nothing there (no workshop screen)  []
+WORKSHOPTEST: OK   driven in physically: A1 → access road → gate → yard → east door → pit lane (no teleport, no automatic movement)  [site (-0.717773, -0.00415, 6.938477)]
+WORKSHOPTEST: OK   through the door in line (lane centre ±1.0 m at the door)  [0.07 m]
+WORKSHOPTEST: OK   in the hall: wheels on the ground all the way, body level  [lost 0 wheel-ticks, tilt 0.3°]
+WORKSHOPTEST: info stopped: { "state": "lane", "ok_pose": true, "hint": "Stop the truck", "lane": "pit", "offset": -0.070068359375, "yaw": 0.47117315543832, "front": -1.67193603515625, "rear": 2.30474853515625, "kmh": 0.04800850711763, "contacts": 6 }
+WORKSHOPTEST: OK   just stopped over the pit: hint shown, no button yet (it needs 1.0 s standing still)  [lane: Detén el camión]
+WORKSHOP: truck in position (pit), offset -0.07 m, yaw 0.5°
+WORKSHOPTEST: OK   both axles over the open pit, square, centred between the kerbs  [offset -0.070 m, yaw 0.47°, front axle x -1.67, rear 2.31]
+WORKSHOPTEST: OK   parked: the OPEN WORKSHOP button is on screen  [ready / ABRIR TALLER]
+WORKSHOPTEST: OK   the button never showed while the truck moved  [0 ticks]
+WORKSHOPTEST: OK   OPEN WORKSHOP opens the Phase D workshop screen (game paused)  []
+WORKSHOPTEST: OK   the prompt is hidden under the workshop screen  []
+WORKSHOPTEST: OK   a purchase in the workshop: charged exactly once (400)  [50000 → 49600]
+WORKSHOPTEST: OK   saved: the balance and the part in the save file  []
+WORKSHOPTEST: OK   EXIT: back to the truck in the hall, driving (not paused, no pause menu)  []
+WORKSHOPTEST: OK   the truck stayed where it was parked  [0.00 m]
+WORKSHOPTEST: OK   money after closing = balance (HUD and save)  []
+WORKSHOPTEST: OK   the button is back (still parked)  []
+WORKSHOPTEST: OK   driven out through the west door and round the hall into the yard  [site (-35.54395, -0.006897, 36.5957)]
+WORKSHOPTEST: OK   outside the hall: no button (the yard hint instead)  [yard]
+WORKSHOP: truck in position (bay), offset 0.00 m, yaw 0.0°
+WORKSHOPTEST: OK   flat bay, centred and square: button  [{ "state": "lane", "ok_pose": true, "hint": "Stop the truck", "lane": "bay", "offset": 0.0, "yaw": 0.0, "front": -1.8206787109375, "rear": 2.15625, "kmh": 0.00011331061396, "contacts": 6, "state_now": "ready", "button": true, "hint_text": "Camión en posición" }]
+WORKSHOP: truck in position (bay), offset 0.30 m, yaw 0.0°
+WORKSHOPTEST: OK   flat bay, 0.30 m off the lane: still in position (bay tolerance 0.5 m)  [offset 0.30]
+WORKSHOPTEST: OK   flat bay, 0.80 m off: no button, hint to line up  [Alinea el camión en la bahía]
+WORKSHOPTEST: OK   flat bay, 6° askew: no button, hint to straighten  [yaw 6.0°: Endereza el camión]
+WORKSHOPTEST: OK   flat bay, past the lifts: no button, hint to back up  [Retrocede hasta la zona marcada]
+WORKSHOPTEST: OK   flat bay, short of the lifts: no button, hint to drive forward  [Avanza hasta la zona marcada]
+WORKSHOPTEST: OK   pit lane, short of the pit's marks: no button, hint to drive forward  [Avanza hasta la zona marcada]
+WORKSHOP: truck in position (pit), offset 0.00 m, yaw 0.0°
+WORKSHOPTEST: OK   pit lane, the other way round (reversed in): button  [Camión en posición]
+WORKSHOPTEST: OK   in the hall between the lanes: no button  [Alinea el camión en la bahía]
+WORKSHOPTEST: OK   rolling over the pit (about 2 km/h): no button  []
+WORKSHOPTEST: PASS (36 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

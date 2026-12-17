@@ -1,0 +1,4 @@
+Mercedes Truck
+
+Polys 272.208
+Verts 278.771

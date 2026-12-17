@@ -1,0 +1,12 @@
+suites/tris_scania.log:TRIS scania_interior chase_9m: truck visible tris 126336 draws 37 | shadow tris 59328 draws 31
+suites/tris_scania.log:TRIS scania_interior front34_12m: truck visible tris 130454 draws 37 | shadow tris 61614 draws 31
+suites/tris_scania.log:TRIS scania_interior cab: truck visible tris 41188 draws 21 | shadow tris 18562 draws 18
+suites/tris_scania.log:TRIS scania_interior far_40m: truck visible tris 114054 draws 37 | shadow tris 58914 draws 31
+suites/tris_mb.log:TRIS mercedes_actros chase_9m: truck visible tris 232295 draws 40 | shadow tris 232035 draws 36
+suites/tris_mb.log:TRIS mercedes_actros front34_12m: truck visible tris 231489 draws 40 | shadow tris 231229 draws 36
+suites/tris_mb.log:TRIS mercedes_actros cab: truck visible tris 352982 draws 22 | shadow tris 354268 draws 19
+suites/tris_mb.log:TRIS mercedes_actros far_40m: truck visible tris 222071 draws 40 | shadow tris 221811 draws 36
+tris_proxy.txt:TRIS mercedes_actros chase_9m: truck visible tris 196964 draws 49 | shadow tris 8064 draws 15
+tris_proxy.txt:TRIS mercedes_actros front34_12m: truck visible tris 198304 draws 49 | shadow tris 10030 draws 15
+tris_proxy.txt:TRIS mercedes_actros cab: truck visible tris 76561 draws 21 | shadow tris 10765 draws 6
+tris_proxy.txt:TRIS mercedes_actros far_40m: truck visible tris 179778 draws 49 | shadow tris 7038 draws 15

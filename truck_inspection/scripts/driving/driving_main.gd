@@ -17,6 +17,7 @@ extends Node3D
 const CREDIT := "Model: \"Tractor Unit\" by vinish.dev (vinish.dev/free-3d-models) - CC BY 4.0"
 const CREDIT_SCANIA := "Model: \"Scania S730 2-Axle 2016\" by Asadawut.Kaewma (Sketchfab) - CC BY 4.0"
 const CREDIT_INTERIOR := "Model: \"Scania Truck+Interior\" by jsa201077 (Sketchfab) - CC BY 4.0"
+const CREDIT_MERCEDES := "Model: \"Mercedes Truck\" (3dexport) - cab interior: \"Scania Truck+Interior\" by jsa201077 (Sketchfab) - CC BY 4.0"
 const INSPECTION_SCENE := "res://scenes/inspection.tscn"
 const DEFAULT_FPS_CAP := 30
 
@@ -116,6 +117,8 @@ func _build_ui() -> void:
 	truck.add_child(lights)
 	lights.setup(truck)
 	TruckPbr.lamps(lights) # HDR-bright lamps: what the bloom picks up (9 Dec 2026)
+	if truck.model is MercedesModel:
+		(truck.model as MercedesModel).fit_lights(lights) # the lamps onto the Mercedes' own lamps
 	controls = DrivingControls.new()
 	controls.name = "Controls"
 	ui_layer.add_child(controls)
@@ -139,6 +142,8 @@ func _build_ui() -> void:
 		credit.text = CREDIT_SCANIA
 	elif truck.model and truck.model.model == "scania_interior":
 		credit.text = CREDIT_INTERIOR
+	elif truck.model and truck.model.model == MercedesModel.MODEL_NAME:
+		credit.text = CREDIT_MERCEDES
 	credit.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	credit.offset_left = -280.0
 	credit.offset_right = 280.0
@@ -173,6 +178,12 @@ func _build_ui() -> void:
 
 
 func _process(delta: float) -> void:
+	# Mercedes: the parts behind the cab are not drawn while the camera is in the cab (none can be seen)
+	if truck.model is MercedesModel:
+		var mm := truck.model as MercedesModel
+		var in_cab := camera.mode == DrivingCamera.Mode.CABIN
+		if in_cab != mm.cab_view:
+			mm.set_cab_view(in_cab)
 	if _message_time > 0.0:
 		_message_time -= delta
 		if _message_time <= 0.0:

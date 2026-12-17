@@ -6,9 +6,13 @@ class_name VehicleConfig
 extends Resource
 
 @export_group("Body")
-@export var mass := 8200.0 ## unladen 4x2 tractor unit
-@export var center_of_mass := Vector3(0.0, 1.1, -0.49) ## gives ~60 % of the weight on the front axle
-@export var inertia := Vector3(29000.0, 30000.0, 9000.0) ## pitch (X), yaw (Y), roll (Z)
+## Mercedes 6x4 (17 Dec 2026): the second driven rear axle with its twin wheels, hubs and brakes adds
+## about 0.8 t (the 4x2 Scania: 8200 kg); the centre of mass keeps ~60 % of the weight on the front
+## axle (the Scania: z -0.49 with the 3.642 m wheelbase); the pitch / yaw inertia grow with the
+## longer frame (the Scania: 29000 / 30000 / 9000).
+@export var mass := 9000.0 ## unladen 6x4 tractor unit
+@export var center_of_mass := Vector3(0.0, 1.1, -0.62) ## ~60 % of the weight on the front axle
+@export var inertia := Vector3(36000.0, 37000.0, 9500.0) ## pitch (X), yaw (Y), roll (Z)
 @export var drag_area := 5.4 ## Cd · A (m²)
 @export var rolling_resistance := 0.007
 
@@ -17,15 +21,34 @@ extends Resource
 ## Values measured on the Scania S730 model scaled to the 0.52 m tyre radius (scale 1.2287):
 ## wheelbase 3.642 m, front track 2.049 m, rear track 1.794 m between the centres of the twin tyres.
 ## (The original tractor unit: wheelbase 3.60 m, track 2.19 m on both axles.)
+## Mercedes 6x4 (default since 17 Dec 2026): measured on the user's Mercedes truck model scaled to
+## the 0.52 m tyre radius (scale 0.963): front axle to the middle of the rear tandem 3.977 m, the two
+## rear axles 1.290 m apart, front track 2.109 m, rear track 1.795 m (twin tyre centres).
+## The Scania 4x2 values were: wheelbase 3.642, front track 2.049, rear track 1.794, one rear axle.
 @export var front_axle_z := 0.95 ## front axle, metres ahead of the truck origin
-@export var wheelbase := 3.642
-@export var front_track := 2.049
-@export var rear_track := 1.794
+## Front axle to the rear axle (4x2) or to the middle of the rear tandem (6x4): the steering
+## (Ackermann, turn radius) uses this, as for a real tandem.
+@export var wheelbase := 3.977
+@export var front_track := 2.109
+@export var rear_track := 1.795
+## Number of driven rear axles: 2 = 6x4 tandem (Mercedes), 1 = 4x2 (the Scania models).
+@export_range(1, 2) var rear_axles := 2
+@export var tandem_spacing := 1.290 ## distance between the two rear axles (6x4)
+## How much of the tandem's geometric scrub the rear tyres feel in a turn (0..1). A rigid tandem
+## (1.0) fights itself in every turn: at full lock (R 5.7 m) each axle sits at about 6° of slip, at
+## the grip peak of this tyre curve, and the rear slid out at walking pace. Real tandems give way
+## through tyre and suspension compliance; 0.3 keeps 30 % of the scrub (about 2° at full lock).
+@export_range(0.0, 1.0) var tandem_scrub := 0.3
+## The two rear axles share their load per side (load-equalising tandem suspension, see
+## TruckVehicle._equalise_tandem). false = each axle's springs alone (A/B tests).
+@export var tandem_equalise := true
 ## The physics geometry above is kept for every model (the visual model is fitted to it); the
 ## "scania_interior" model as modelled: wheelbase ~3.72 m, front track ~2.07 m, rear ~1.81 m.
 ## "scania_interior" (Scania Truck+Interior, with driver's cab, CC BY 4.0), "scania_s730" (Scania
 ## S730 2-Axle 2016, CC BY 4.0, backup) or "tractor_unit" (original model, backup).
-@export_enum("scania_interior", "scania_s730", "tractor_unit") var visual_model := "scania_interior"
+## "mercedes_actros" (default): the user's Mercedes 6x4 truck (3 axles) outside, with the Scania
+## cab's dashboard, live instruments, steering wheel and seats inside (MercedesModel).
+@export_enum("mercedes_actros", "scania_interior", "scania_s730", "tractor_unit") var visual_model := "mercedes_actros"
 ## Cab textures of the "scania_interior" model (visual only): "v2" = Scania Cabin Textures V2 (the
 ## darker interior atlas on the 11 INT_* parts only + instrument cluster, GPS screen and control panel
 ## on the dashboard); "original" = the model's own atlas, no panels (as in phase 2). The original
@@ -260,3 +283,36 @@ extends Resource
 ## goes; set 90 for a European truck's legal limiter.
 @export var speed_limit_kmh := 120.0
 @export var reverse_limit_kmh := 12.0
+
+
+## Number of axles (front + rear).
+func axle_count() -> int:
+	return 1 + rear_axles
+
+
+## Z (truck frame, metres) of axle `axle`: 0 = front, 1.. = rear axles from front to back.
+func axle_z(axle: int) -> float:
+	if axle == 0:
+		return front_axle_z
+	var mid := front_axle_z - wheelbase
+	if rear_axles < 2:
+		return mid
+	return mid + tandem_spacing * (0.5 - float(axle - 1))
+
+
+## Physical wheel centre (truck frame) of the wheel on `axle`, left or right.
+func wheel_centre(axle: int, left: bool) -> Vector3:
+	var track := front_track if axle == 0 else rear_track
+	return Vector3(track * 0.5 * (1.0 if left else -1.0), wheel_radius, axle_z(axle))
+
+
+## The 4x2 geometry of the Scania models (used when visual_model is one of them: their 3D models
+## have four wheels). The physics then is exactly the one tuned before the Mercedes.
+func use_scania_geometry() -> void:
+	wheelbase = 3.642
+	front_track = 2.049
+	rear_track = 1.794
+	rear_axles = 1
+	mass = 8200.0
+	center_of_mass = Vector3(0.0, 1.1, -0.49)
+	inertia = Vector3(29000.0, 30000.0, 9000.0)

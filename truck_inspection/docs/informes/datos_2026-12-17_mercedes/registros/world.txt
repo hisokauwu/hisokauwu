@@ -1,0 +1,243 @@
+WORLD: tunnel on M_A7 s 463-1479 (1016 m)
+WORLD: tunnel on M_N2 s 1336-2860 (1524 m)
+WORLD: tunnel on M_N2 s 6882-7896 (1014 m)
+WORLD: tunnel on M_N2 s 13796-15632 (1836 m)
+WORLD: built alpes_suizos in 14906 ms (static), start sectors 9916 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 28.1 s after the start of the program
+WORLDTEST: info static build 14906 ms { "materials/_step_materials": 43.558, "terrain/_step_overview": 633.501, "roads/_step_layout": 4886.285, "roads/_step_profiles": 5272.676, "roads/_step_junctions": 2280.026, "roads/_step_pieces": 731.64, "roads/_step_bridge_water": 128.914, "landmarks/_step_landmarks": 169.645 }, start sectors 9916 ms
+WORLDTEST: OK   map coordinates: 1324 x 1188 px at 32 m/px = 42.4 x 38.0 km, 31 places of IMAGE 3 (Samedan, Arosa, Thusis, Biasca, Andermatt, Zermatt ...) at their image positions  [zone [P: (0.0, 0.0), S: (42368.0, 38016.0)], origin (21184.0, 19008.0), places in zone: Arosa (21760, 6560), Samedan (8192, 10048), Thusis (36448, 8832), Biasca (24896, 32896), Lüen di Horgenstein (19200, 6336), Lugenker se Rut-e-vuda (19680, 8000), Cuntsers Corteso (22368, 8768), Geristein (27584, 7040), Leidico Tobon (8128, 11296), Vals (14752, 11392), Andermatt (26080, 13440), Tectica Toas (24704, 13600), Zemez (32736, 12224), Lis de Jeus (3360, 17024), Appermatt (10880, 18112), Rastihou (11200, 18560), Zernez (11520, 17792), Vale (4128, 22400), Cuez (7104, 21792), Gstaad (6880, 26624), Gstaad (8864, 29120), Grimsel (13728, 26336), Furke (16800, 23840), Oberalp (23104, 22592), Furka (27648, 25152), Oberalp (31520, 24640), Plueta (36864, 24480), Biascs (16288, 30656), Zermatt (11360, 36000), Biontis (23360, 35584),  (37728, 32096); local <-> master error 0.0000 m]
+WORLDTEST: info 3D roads: M_A1_S38_S29 = graph A1-1,A1-2,A1-3,A1-4,A1-5,A1-6,A1-7,A1-8,A1-9,A1-10,S38-1,S29-1: 53.04 km (max 6.7 m, mean 0.0 m); M_A7 = graph A7-1,A7-2: 13.55 km (max 0.4 m, mean 0.0 m); M_N2 = graph N2-1,N2-2: 15.96 km (max 0.4 m, mean 0.0 m); M_N1_S35_S02_S01 = graph N1-1,N1-2,S35-1,S02-1,S01-1: 22.45 km (max 6.2 m, mean 0.0 m); M_N3_S41_S31_a = graph N3-1,N3-2,N3-3,N3-4,N3-5,N3-6,N3-7,S41-1: 18.18 km (max 0.7 m, mean 0.0 m); M_N4_S44 = graph N4-1,N4-2,N4-3,S44-1: 19.90 km (max 3.3 m, mean 0.0 m); M_S03 = graph S03-1,S03-2,S03-3,S03-4,S03-5,S03-6,S03-7,S03-8,S03-9,S03-10,S03-11: 56.55 km (max 0.6 m, mean 0.0 m); M_S04 = graph S04-1,S04-2,S04-3,S04-4: 15.02 km (max 0.3 m, mean 0.0 m); M_S05 = graph S05-1,S05-2,S05-3,S05-4,S05-5,S05-6,S05-7: 28.94 km (max 0.5 m, mean 0.0 m); M_S06 = graph S06-1: 7.40 km (max 0.3 m, mean 0.0 m); M_S07_a = graph S07-1: 0.69 km (max 0.0 m, mean 0.0 m); M_S08_S46 = graph S08-1,S08-2,S08-3,S08-4,S08-5,S46-1: 23.42 km (max 0.4 m, mean 0.0 m); M_S09_a = graph S09-1: 0.83 km (max 0.2 m, mean 0.1 m); M_S10 = graph S10-1,S10-2: 9.69 km (max 0.2 m, mean 0.0 m); M_S11_S12_S43_S45_S14_a = graph S11-1,S12-1,S12-2,S12-3,S12-4,S12-5,S12-6,S43-2: 32.88 km (max 0.4 m, mean 0.0 m); M_S13 = graph S13-1,S13-2,S13-3,S13-4: 14.66 km (max 0.3 m, mean 0.0 m); M_S15_a = graph S15-1: 0.40 km (max 0.0 m, mean 0.0 m); M_S16 = graph S16-1,S16-2: 16.33 km (max 0.3 m, mean 0.0 m); M_S17_S40_S21_a_a = graph S17-1,S17-2,S17-3,S17-4,S40-1: 9.82 km (max 0.4 m, mean 0.0 m); M_S19_a = graph S19-1,S19-2: 14.10 km (max 0.3 m, mean 0.0 m); M_S20 = graph S20-1,S20-2,S20-3: 18.45 km (max 0.4 m, mean 0.0 m); M_S22_S18_S39 = graph S22-1,S18-1,S39-1: 14.69 km (max 8.6 m, mean 0.1 m); M_S23_S36_S24 = graph S23-1,S23-2,S23-3,S36-1,S24-1: 17.23 km (max 0.3 m, mean 0.0 m); M_S25_S37_S28_a_a = graph S25-1: 0.33 km (max 0.0 m, mean 0.0 m); M_S26 = graph S26-1,S26-2: 5.52 km (max 0.3 m, mean 0.0 m); M_S27 = graph S27-1,S27-2,S27-3: 15.66 km (max 0.3 m, mean 0.0 m); M_S30_S42_S32_a = graph S30-1,S42-1,S32-2: 15.27 km (max 2.4 m, mean 0.0 m); M_S33_a = graph S33-1: 2.97 km (max 0.1 m, mean 0.0 m); M_S19_b = graph S19-3: 0.93 km (max 0.0 m, mean 0.0 m); M_S30_S42_S32_b = graph S32-1: 0.39 km (max 0.0 m, mean 0.0 m); M_N3_S41_S31_b = graph S41-2,S31-1: 16.87 km (max 0.3 m, mean 0.0 m); M_S07_b = graph S07-2: 5.91 km (max 0.3 m, mean 0.0 m); M_S09_b = graph S09-2: 5.76 km (max 0.3 m, mean 0.0 m); M_S33_b = graph S33-2: 0.36 km (max 0.0 m, mean 0.0 m); M_S11_S12_S43_S45_S14_b_a = graph S43-1,S45-1,S14-1: 32.27 km (max 3.7 m, mean 0.0 m); M_S15_b = graph S15-2: 0.91 km (max 0.0 m, mean 0.0 m); M_S11_S12_S43_S45_S14_b_b = graph S14-2: 0.43 km (max 0.0 m, mean 0.0 m); M_S17_S40_S21_b = graph S40-3,S21-1: 12.21 km (max 0.4 m, mean 0.0 m); M_S17_S40_S21_a_b = graph S40-2: 5.30 km (max 0.3 m, mean 0.0 m); M_S25_S37_S28_b_a = graph S25-3,S25-4,S37-1,S28-1,S28-2: 29.61 km (max 0.7 m, mean 0.0 m); M_S25_S37_S28_a_b = graph S25-2: 0.57 km (max 0.0 m, mean 0.0 m); M_S25_S37_S28_b_b = graph S28-3: 0.52 km (max 0.0 m, mean 0.0 m)
+WORLDTEST: OK   roads follow the master graph: every 3D road lies on its graph road (max offset < 40 m outside the junction approaches, curves are fitted with radii)  [max 8.6 m at M_S22_S18_S39 s 10300; 43 roads, 576.0 km]
+WORLDTEST: OK   the only road not in the master graph is the workshop's short access road, straight from the A1 to the yard  [found, 464 m long, up to 0.0 m off its line]
+WORLDTEST: info graph inside the zone (edge strip of 120 m left out): highway 61.3, main 80.8, secondary 401.9, rural 32.5 = 576.5 km; built in 3D: highway 66.6, main 93.4, secondary 411.4, rural 5.1 = 576.4 km; not covered: {  }
+WORLDTEST: OK   graph coverage: the 3D roads cover the graph inside the zone (> 97 %), built length within 3 % of the graph's  [graph 576.5 km, built 576.4 km, not covered 0.00 km]
+WORLDTEST: info junctions: M_S23_S36_S24 -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S23_S36_S24 -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_a_a -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S26 -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_A7 -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_b_b -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S27 -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S19_b -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S20 -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S19_a -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S19_b -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_A1_S38_S29 -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_TALLER -> M_A1_S38_S29 (edge gap 0.00 m, dh 0.00 m); M_S05 -> M_A7 (edge gap 0.00 m, dh 0.00 m); M_S19_a -> M_A7 (edge gap 0.00 m, dh 0.00 m); M_S03 -> M_N2 (edge gap 0.00 m, dh 0.00 m); M_S16 -> M_N2 (edge gap 0.00 m, dh 0.00 m); M_N2 -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_N1_S35_S02_S01 -> M_N1_S35_S02_S01 (edge gap 0.00 m, dh 0.00 m); M_N3_S41_S31_a -> M_N4_S44 (edge gap 0.00 m, dh 0.00 m); M_S30_S42_S32_a -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_S30_S42_S32_b -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_S30_S42_S32_b -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_S30_S42_S32_a -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_S16 -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_N3_S41_S31_b -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_N3_S41_S31_a -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_N3_S41_S31_b -> M_N3_S41_S31_a (edge gap 0.00 m, dh 0.00 m); M_N4_S44 -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_N4_S44 -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S15_a -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S04 -> M_S03 (edge gap 0.00 m, dh 0.00 m); M_S05 -> M_S03 (edge gap 0.00 m, dh 0.00 m); M_S13 -> M_S03 (edge gap 0.00 m, dh 0.00 m); M_S07_b -> M_S03 (edge gap 0.00 m, dh 0.00 m); M_S08_S46 -> M_S03 (edge gap 0.00 m, dh 0.00 m); M_S10 -> M_S03 (edge gap 0.00 m, dh 0.00 m); M_S08_S46 -> M_S03 (edge gap 0.00 m, dh 0.00 m); M_S06 -> M_S04 (edge gap 0.00 m, dh 0.00 m); M_S04 -> M_S05 (edge gap 0.00 m, dh 0.00 m); M_S09_b -> M_S05 (edge gap 0.00 m, dh 0.00 m); M_S06 -> M_S05 (edge gap 0.00 m, dh 0.00 m); M_S07_a -> M_S05 (edge gap 0.00 m, dh 0.00 m); M_S07_b -> M_S05 (edge gap 0.00 m, dh 0.00 m); M_S07_a -> M_S05 (edge gap 0.00 m, dh 0.00 m); M_S33_a -> M_S05 (edge gap 0.00 m, dh 0.00 m); M_S09_a -> M_S08_S46 (edge gap 0.00 m, dh 0.00 m); M_S09_a -> M_S08_S46 (edge gap 0.00 m, dh 0.00 m); M_S09_b -> M_S08_S46 (edge gap 0.00 m, dh 0.00 m); M_S33_a -> M_S08_S46 (edge gap 0.00 m, dh 0.00 m); M_S33_b -> M_S08_S46 (edge gap 0.00 m, dh 0.00 m); M_S33_b -> M_S08_S46 (edge gap 0.00 m, dh 0.00 m); M_S11_S12_S43_S45_S14_a -> M_S10 (edge gap 0.00 m, dh 0.00 m); M_S10 -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S11_S12_S43_S45_S14_a -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S11_S12_S43_S45_S14_b_a -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S15_a -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S15_b -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S13 -> M_S11_S12_S43_S45_S14_a (edge gap 0.00 m, dh 0.00 m); M_S11_S12_S43_S45_S14_b_b -> M_S13 (edge gap 0.00 m, dh 0.00 m); M_S11_S12_S43_S45_S14_b_a -> M_S13 (edge gap 0.00 m, dh 0.00 m); M_S11_S12_S43_S45_S14_b_b -> M_S13 (edge gap 0.00 m, dh 0.00 m); M_S17_S40_S21_a_a -> M_S16 (edge gap 0.00 m, dh 0.00 m); M_S17_S40_S21_b -> M_S17_S40_S21_a_a (edge gap 0.00 m, dh 0.00 m); M_S17_S40_S21_a_b -> M_S17_S40_S21_a_a (edge gap 0.00 m, dh 0.00 m); M_S22_S18_S39 -> M_S17_S40_S21_a_a (edge gap 0.00 m, dh 0.00 m); M_S17_S40_S21_a_a -> M_S17_S40_S21_a_a (edge gap 0.00 m, dh 0.00 m); M_S17_S40_S21_a_b -> M_S17_S40_S21_a_a (edge gap 0.00 m, dh 0.00 m); M_S22_S18_S39 -> M_S20 (edge gap 0.00 m, dh 0.00 m); M_S17_S40_S21_b -> M_S20 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_b_a -> M_S23_S36_S24 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_a_b -> M_S23_S36_S24 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_a_a -> M_S23_S36_S24 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_a_b -> M_S23_S36_S24 (edge gap 0.00 m, dh 0.00 m); M_S26 -> M_S25_S37_S28_b_a (edge gap 0.00 m, dh 0.00 m); M_S27 -> M_S26 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_b_a -> M_S27 (edge gap 0.00 m, dh 0.00 m); M_S25_S37_S28_b_b -> M_S27 (edge gap 0.00 m, dh 0.00 m); M_S15_b -> M_S11_S12_S43_S45_S14_b_a (edge gap 0.00 m, dh 0.00 m)
+WORLDTEST: info graph node 32: joined
+WORLDTEST: info graph node 31: joined
+WORLDTEST: info graph node 0: joined
+WORLDTEST: info graph node 3: joined
+WORLDTEST: info graph node 2: joined
+WORLDTEST: info graph node 54: joined
+WORLDTEST: info graph node 56: joined
+WORLDTEST: info graph node 49: joined
+WORLDTEST: info graph node 60: joined
+WORLDTEST: info graph node 75: joined
+WORLDTEST: info graph node 64: joined
+WORLDTEST: info graph node 63: joined
+WORLDTEST: info graph node 69: joined
+WORLDTEST: info graph node 42: joined
+WORLDTEST: info graph node 35: joined
+WORLDTEST: info graph node 43: joined
+WORLDTEST: info graph node 34: joined
+WORLDTEST: info graph node 18: joined
+WORLDTEST: info graph node 16: joined
+WORLDTEST: info graph node 20: joined
+WORLDTEST: info graph node 28: joined
+WORLDTEST: info graph node 55: joined
+WORLDTEST: info graph node 57: joined
+WORLDTEST: info graph node 77: crossing: S19/a split
+WORLDTEST: info graph node 78: crossing: S30+S42+S32/a split
+WORLDTEST: info graph node 79: crossing: N3+S41+S31/a split
+WORLDTEST: info graph node 80: crossing: S07/a split
+WORLDTEST: info graph node 81: crossing: S09/a split
+WORLDTEST: info graph node 82: crossing: S33/a split
+WORLDTEST: info graph node 84: crossing: S11+S12+S43+S45+S14/a split
+WORLDTEST: info graph node 83: crossing: S15/a split
+WORLDTEST: info graph node 85: crossing: S11+S12+S43+S45+S14/b/a split
+WORLDTEST: info graph node 86: crossing: S17+S40+S21/a split
+WORLDTEST: info graph node 87: crossing: S17+S40+S21/a/a split
+WORLDTEST: info graph node 88: crossing: S25+S37+S28/a split
+WORLDTEST: info graph node 89: crossing: S25+S37+S28/a/a split
+WORLDTEST: info graph node 90: crossing: S25+S37+S28/b/a split
+WORLDTEST: info graph node 4: road ends meet (not built as a junction)
+WORLDTEST: info graph node 15: T S23+S36+S24
+WORLDTEST: info graph node 17: T S23+S36+S24, T S25+S37+S28/a/a
+WORLDTEST: info graph node 22: T S26
+WORLDTEST: info graph node 23: T A7
+WORLDTEST: info graph node 26: T S25+S37+S28/b/b
+WORLDTEST: info graph node 25: T S27, T S19/b
+WORLDTEST: info graph node 29: T S20
+WORLDTEST: info graph node 77: T S19/a, T S19/b
+WORLDTEST: info graph node 30: T A1+S38+S29
+WORLDTEST: info graph node 9000000: T TALLER
+WORLDTEST: info graph node 36: T S05, T S19/a
+WORLDTEST: info graph node 38: road ends meet (not built as a junction)
+WORLDTEST: info graph node 39: T S03, T S16
+WORLDTEST: info graph node 51: T N2
+WORLDTEST: info graph node 1: T N1+S35+S02+S01
+WORLDTEST: info graph node 50: T N3+S41+S31/a
+WORLDTEST: info graph node 78: T S30+S42+S32/a, T S30+S42+S32/b
+WORLDTEST: info graph node 58: T S30+S42+S32/b
+WORLDTEST: info graph node 52: T S30+S42+S32/a
+WORLDTEST: info graph node 53: T S16, T N3+S41+S31/b
+WORLDTEST: info graph node 79: T N3+S41+S31/a, T N3+S41+S31/b
+WORLDTEST: info graph node 49: T N4+S44
+WORLDTEST: info graph node 62: T N4+S44, T S15/a
+WORLDTEST: info graph node 5: T S04
+WORLDTEST: info graph node 72: T S05
+WORLDTEST: info graph node 67: T S13
+WORLDTEST: info graph node 71: T S07/b
+WORLDTEST: info graph node 70: T S08+S46
+WORLDTEST: info graph node 46: T S10
+WORLDTEST: info graph node 44: T S08+S46
+WORLDTEST: info graph node 7: T S06
+WORLDTEST: info graph node 10: T S04, T S09/b
+WORLDTEST: info graph node 13: T S06
+WORLDTEST: info graph node 80: T S07/a, T S07/b
+WORLDTEST: info graph node 14: T S07/a
+WORLDTEST: info graph node 12: T S33/a
+WORLDTEST: info graph node 47: T S09/a
+WORLDTEST: info graph node 81: T S09/a, T S09/b
+WORLDTEST: info graph node 82: T S33/a, T S33/b
+WORLDTEST: info graph node 74: T S33/b
+WORLDTEST: info graph node 73: T S11+S12+S43+S45+S14/a
+WORLDTEST: info graph node 48: T S10
+WORLDTEST: info graph node 84: T S11+S12+S43+S45+S14/a, T S11+S12+S43+S45+S14/b/a
+WORLDTEST: info graph node 83: T S15/a, T S15/b
+WORLDTEST: info graph node 61: T S13
+WORLDTEST: info graph node 65: T S11+S12+S43+S45+S14/b/b
+WORLDTEST: info graph node 85: T S11+S12+S43+S45+S14/b/a, T S11+S12+S43+S45+S14/b/b
+WORLDTEST: info graph node 40: T S17+S40+S21/a/a
+WORLDTEST: info graph node 86: T S17+S40+S21/b, T S17+S40+S21/a/b
+WORLDTEST: info graph node 41: T S22+S18+S39
+WORLDTEST: info graph node 87: T S17+S40+S21/a/a, T S17+S40+S21/a/b
+WORLDTEST: info graph node 33: T S22+S18+S39, T S17+S40+S21/b
+WORLDTEST: info graph node 88: T S25+S37+S28/b/a, T S25+S37+S28/a/b
+WORLDTEST: info graph node 89: T S25+S37+S28/a/a, T S25+S37+S28/a/b
+WORLDTEST: info graph node 19: T S26
+WORLDTEST: info graph node 21: T S27
+WORLDTEST: info graph node 90: T S25+S37+S28/b/a, T S25+S37+S28/b/b
+WORLDTEST: info graph node 63: T S15/b
+WORLDTEST: OK   junctions: 79 (one per T of the graph's nodes: 79), each branch ends on the main road's paved edge, at its height  [worst edge gap 0.00 m, worst height step 0.00 m]
+WORLDTEST: info zone edge: 
+WORLDTEST: OK   zone edges: every graph road that leaves the zone (none since the links joined them all) has a 3D road end (barrier) there  [0 graph crossings of the zone edge, 0 matched, 0 barriers (one inside the A4 tunnel: false)]
+WORLDTEST: OK   road pieces: every road is cut into per-sector pieces that share their end rows (continuous across sector borders)  [374 pieces over 234 sectors ]
+WORLDTEST: info tunnels: M_A7 464-1478 m (1014 m), M_N2 1336-2858 m (1522 m), M_N2 6884-7896 m (1012 m), M_N2 13796-15630 m (1834 m)
+WORLDTEST: info bridges: M_A1_S38_S29 3806-3972 m (166 m, deck 627.4 m, water 616.2 m), M_A1_S38_S29 4418-4632 m (214 m, deck 658.5 m, water 644.2 m), M_A1_S38_S29 5326-5860 m (534 m, deck 626.7 m, water 612.7 m), M_A1_S38_S29 31517-31707 m (190 m, deck 598.5 m, water 732.2 m), M_A1_S38_S29 31745-32003 m (258 m, deck 581.4 m, water 675.8 m), M_A1_S38_S29 33269-33343 m (74 m, deck 578.4 m, water 655.5 m), M_A1_S38_S29 34069-35571 m (1502 m, deck 560.6 m, water 496.2 m), M_A7 150-440 m (290 m, deck 608.8 m, water 591.8 m), M_A7 1506-2072 m (566 m, deck 661.0 m, water 598.5 m), M_A7 2354-2408 m (54 m, deck 657.9 m, water 626.7 m), M_A7 4453-4555 m (102 m, deck 727.9 m, water 702.2 m), M_A7 6469-6739 m (270 m, deck 810.3 m, water 795.3 m), M_N2 1098-1324 m (226 m, deck 1106.5 m, water 1078.2 m), M_N2 2998-4492 m (1494 m, deck 1153.5 m, water 1093.5 m), M_N2 7942-9076 m (1134 m, deck 1029.9 m, water 988.8 m), M_N2 9154-12620 m (3466 m, deck 875.3 m, water 850.0 m), M_N2 12766-13044 m (278 m, deck 744.1 m, water 714.5 m), M_S03 9106-9268 m (162 m, deck 856.8 m, water 846.3 m), M_S03 27878-28116 m (238 m, deck 1247.0 m, water 1103.0 m), M_S03 52510-56111 m (3602 m, deck 1297.9 m, water 1101.0 m), M_S03 56265-56411 m (146 m, deck 1125.6 m, water 1101.0 m), M_S05 8414-8876 m (462 m, deck 1049.7 m, water 933.5 m), M_S05 9162-9244 m (82 m, deck 1107.4 m, water 959.0 m), M_S05 9834-10080 m (246 m, deck 1118.7 m, water 1150.5 m), M_S05 26854-27616 m (762 m, deck 977.9 m, water 933.8 m), M_S06 2158-2648 m (490 m, deck 905.2 m, water 698.0 m), M_S07_a 449-555 m (106 m, deck 1089.7 m, water 933.5 m), M_S08_S46 12410-12524 m (114 m, deck 1192.7 m, water 1181.2 m), M_S08_S46 13341-13555 m (214 m, deck 1227.5 m, water 1217.0 m), M_S10 9402-9556 m (154 m, deck 1073.2 m, water 1347.2 m), M_S11_S12_S43_S45_S14_a 3278-6264 m (2986 m, deck 1135.0 m, water 427.2 m), M_S11_S12_S43_S45_S14_a 6506-12927 m (6422 m, deck 714.6 m, water 427.2 m), M_S11_S12_S43_S45_S14_a 15261-19871 m (4610 m, deck 743.5 m, water 427.2 m), M_S11_S12_S43_S45_S14_a 21537-23919 m (2382 m, deck 944.4 m, water 695.5 m), M_S13 1018-1204 m (186 m, deck 819.0 m, water 804.5 m), M_S13 1350-2288 m (938 m, deck 758.9 m, water 695.5 m), M_S13 4638-4788 m (150 m, deck 845.7 m, water 827.0 m), M_S16 3238-3304 m (66 m, deck 1140.0 m, water 1065.4 m), M_S16 8354-8464 m (110 m, deck 1077.2 m, water 749.2 m), M_S16 13574-13620 m (46 m, deck 721.7 m, water 704.5 m), M_S16 13786-13984 m (198 m, deck 704.8 m, water 692.2 m), M_S16 14646-15512 m (866 m, deck 626.9 m, water 520.8 m), M_S16 15902-16120 m (218 m, deck 547.6 m, water 515.8 m), M_S19_a 12982-13964 m (982 m, deck 620.4 m, water 655.5 m), M_S20 594-656 m (62 m, deck 1095.8 m, water 1078.2 m), M_S20 906-1328 m (422 m, deck 1101.2 m, water 1081.9 m), M_S20 5546-5592 m (46 m, deck 1005.1 m, water 908.8 m), M_S20 8974-9028 m (54 m, deck 897.0 m, water 882.0 m), M_S20 14233-14367 m (134 m, deck 693.1 m, water 680.8 m), M_S20 17385-17435 m (50 m, deck 582.2 m, water 573.2 m), M_S20 17761-18111 m (350 m, deck 587.6 m, water 655.5 m), M_S22_S18_S39 13925-14007 m (82 m, deck 1238.9 m, water 1114.2 m), M_S23_S36_S24 12457-12895 m (438 m, deck 934.0 m, water 730.8 m), M_S26 914-2000 m (1086 m, deck 735.2 m, water 682.5 m), M_S26 2666-3432 m (766 m, deck 630.4 m, water 631.3 m), M_S26 4066-4140 m (74 m, deck 600.7 m, water 591.8 m), M_S27 582-772 m (190 m, deck 617.3 m, water 591.8 m), M_S27 786-848 m (62 m, deck 605.4 m, water 593.3 m), M_S30_S42_S32_a 14833-14983 m (150 m, deck 495.5 m, water 484.3 m), M_S19_b 749-803 m (54 m, deck 599.8 m, water 754.0 m), M_S30_S42_S32_b 190-244 m (54 m, deck 467.1 m, water 454.7 m), M_N3_S41_S31_b 138-232 m (94 m, deck 393.5 m, water 383.3 m), M_N3_S41_S31_b 1094-1188 m (94 m, deck 406.3 m, water 397.2 m), M_N3_S41_S31_b 4198-4356 m (158 m, deck 494.5 m, water 466.7 m), M_N3_S41_S31_b 14461-14687 m (226 m, deck 526.2 m, water 516.0 m), M_S07_b 194-292 m (98 m, deck 1071.6 m, water 933.5 m), M_S07_b 2582-2628 m (46 m, deck 1158.4 m, water 1149.5 m), M_S07_b 2906-3208 m (302 m, deck 1162.8 m, water 1103.0 m), M_S09_b 2418-2620 m (202 m, deck 1276.5 m, water 1250.5 m), M_S11_S12_S43_S45_S14_b_a 22969-23123 m (154 m, deck 895.8 m, water 885.1 m), M_S11_S12_S43_S45_S14_b_a 28149-28239 m (90 m, deck 850.7 m, water 832.8 m), M_S11_S12_S43_S45_S14_b_b 137-295 m (157 m, deck 826.0 m, water 827.0 m), M_S17_S40_S21_b 138-396 m (258 m, deck 1169.3 m, water 1114.2 m), M_S17_S40_S21_b 6710-10291 m (3582 m, deck 953.3 m, water 794.5 m), M_S17_S40_S21_b 10557-10943 m (386 m, deck 769.9 m, water 721.2 m), M_S17_S40_S21_a_b 5024-5170 m (146 m, deck 1172.5 m, water 1161.5 m), M_S25_S37_S28_b_a 6090-6208 m (118 m, deck 692.2 m, water 573.2 m), M_S25_S37_S28_b_a 9434-9612 m (178 m, deck 800.8 m, water 790.2 m), M_S25_S37_S28_b_a 11738-11848 m (110 m, deck 850.7 m, water 790.2 m), M_S25_S37_S28_b_a 12526-12620 m (94 m, deck 862.9 m, water 790.2 m), M_S25_S37_S28_b_a 21849-21971 m (122 m, deck 965.2 m, water 938.8 m), M_S25_S37_S28_b_a 26077-27927 m (1850 m, deck 788.2 m, water 703.0 m), M_S25_S37_S28_b_a 28245-28947 m (702 m, deck 652.7 m, water 558.0 m), M_S25_S37_S28_a_b 341-443 m (102 m, deck 600.6 m, water 588.0 m)
+WORLDTEST: OK   tunnels: every tunnel of the map is built (portals, lining, lights)  [4 of 4: M_A7 464-1478 m (1014 m), M_N2 1336-2858 m (1522 m), M_N2 6884-7896 m (1012 m), M_N2 13796-15630 m (1834 m)]
+WORLDTEST: OK   bridges: every point where a 3D road crosses water of the terrain model is on a bridge (the rest are viaducts over valleys)  [84 bridges (11 over water, the rest over dry valleys); road rows over water 113, not bridged 0 ]
+WORLDTEST: info landmarks: { "dam": { "master": (22016.0, 19184.0), "crest_m": 1187.16191255358, "foot_m": 1137.16191255358, "length_m": 420.0, "height_m": 50.0 }, "road_ends": [] }
+WORLDTEST: OK   landmarks: the Altiga dam across the reservoir's outlet; barriers at the map's road ends  [dam 420 m long, 50 m high]
+WORLDTEST: info terrain model, whole map (500 m samples): heights 353..3327 m, classes { "forest": 2856, "rock": 1169, "snow": 312, "grass": 1565, "water": 147, "mountain": 377, "urban": 34 }
+WORLDTEST: OK   terrain model: valleys at 350-1200 m, peaks above 2 500 m, IMAGE 1's snowfields are high, the reservoir at its level, forests the largest class  [min 353 m, max 3327 m, snow cells high 235 / 235, reservoir 1181.2 m (data 1181.2 m)]
+WORLDTEST: OK   truck spawns in the rest area and settles  [wheels 6/6, v 0.001 m/s, pitch -0.20°, roll -0.00°, body above ground 0.000 m]
+WORLDTEST: OK   sector edges: neighbouring sectors share the same terrain heights along their edges  [11 edges, max difference 0.0000 m]
+WORLDTEST: OK   road surface: the collision lies on the road surface of every built piece (no holes, no terrain through it)  [9385 rays, 0 off by > 0.12 m, worst 0.00 m at ; 27 rays on another road's mouth (worst 0.00 m)]
+WORLDTEST: info terrain under roads: 24532 points; near mesh above the asphalt at 0 (worst 0.00 m at ); far mesh at 0 (worst 0.00 m at )
+WORLDTEST: OK   terrain: the rendered ground (near 8 m and far 40 m meshes) stays under the asphalt of every built road (no ground through the road)  [24532 points; near 0 over (worst 0.00 m), far 0 over (worst 0.00 m)]
+WORLDTEST: info highway M_A1_S38_S29 from the start (A1 east of Samedan): 6.0 km in 396 s (wall 59 s), max 83 km/h, sectors built 10, freed 11, stream() per frame p95 1.46 ms max 12.6 ms, turn max 0.02 m at (-11540, -8857), rms 0.02 m, hw max 0.35 m at (-9099, -10587), rms 0.06 m
+WORLDTEST: OK   drive: highway M_A1_S38_S29 from the start (A1 east of Samedan) — arrives, wheels on the ground, no fall through, sectors built ahead of the truck  [done true, lost-contact ticks 9 first at (-11581, -8857) 40 km/h, min gap -0.07 m, max roll 2.6°, frames over an unbuilt sector 0, body contacts 0 ]
+WORLDTEST: info M_S15_b to Zermatt: 0.5 km in 51 s (wall 5 s), max 52 km/h, sectors built 1, freed 15, stream() per frame p95 0.74 ms max 6.4 ms, turn max 0.31 m at (-9390, 16839), rms 0.08 m, sec max 0.14 m at (-9630, 16844), rms 0.04 m
+WORLDTEST: OK   drive: M_S15_b to Zermatt — arrives, wheels on the ground, no fall through, sectors built ahead of the truck  [done true, lost-contact ticks 9 first at (-9375, 16844) 35 km/h, min gap -0.07 m, max roll 1.1°, frames over an unbuilt sector 0, body contacts 0 ]
+WORLDTEST: OK   arrives at Zermatt: the road of the graph leads to the place  [truck stops 53 m from the place's master position]
+WORLDTEST: info buildings built in this run: 801 { "fuel": 3, "apartments": 77, "shop": 95, "chalet_big": 55, "restaurant": 61, "chalet": 380, "workshop": 26, "hotel": 33, "house": 63, "farm": 8 }; in the loaded sectors 65, 4 meshes (4 surfaces), 68 collision boxes, tallest body 17.0 m
+WORLDTEST: OK   alpine buildings: at least 6 kinds in the towns, one mesh and one material per sector, a collision box per body  [801 buildings built, 10 kinds; loaded 65 buildings, 68 boxes]
+WORLDTEST: OK   buildings at a real scale (a storey 2.8 m, bodies taller than the 4 m truck) and none standing on a road  [0 too low, 0 on a road]
+WORLDTEST: OK   the two old maps are removed (Valle Grande / Valle Alto regions, master map V2 test sector with its airport and port)  [still there: ]
+WORLDTEST: OK   town streets in the settlements and the access roads to the plots  [every sector built in this run: streets 20.0 km, access 8.7 km (465 plots joined, 336 not)]
+WORLDTEST: info M_S27 to Geristein: 3.5 km in 249 s (wall 29 s), max 72 km/h, sectors built 6, freed 17, stream() per frame p95 1.01 ms max 14.6 ms, turn max 0.17 m at (4697, -12346), rms 0.08 m, sec max 0.17 m at (4240, -12304), rms 0.06 m
+WORLDTEST: OK   drive: M_S27 to Geristein — arrives, wheels on the ground, no fall through, sectors built ahead of the truck  [done true, lost-contact ticks 9 first at (3150, -12425) 35 km/h, min gap -0.07 m, max roll 2.1°, frames over an unbuilt sector 0, body contacts 0 ]
+WORLDTEST: OK   arrives at Geristein: the road of the graph leads to the place  [truck stops 13 m from the place's master position]
+WORLDTEST: OK   sector edges: neighbouring sectors share the same terrain heights along their edges  [25 edges, max difference 0.0000 m]
+WORLDTEST: OK   road surface: the collision lies on the road surface of every built piece (no holes, no terrain through it)  [24090 rays, 0 off by > 0.12 m, worst 0.00 m at ; 107 rays on another road's mouth (worst 0.21 m)]
+WORLDTEST: info buildings built in this run: 1509 { "fuel": 5, "apartments": 146, "shop": 166, "chalet_big": 128, "restaurant": 93, "chalet": 731, "workshop": 44, "hotel": 71, "house": 110, "farm": 14, "barn": 1 }; in the loaded sectors 287, 6 meshes (6 surfaces), 303 collision boxes, tallest body 16.6 m
+WORLDTEST: OK   alpine buildings: at least 6 kinds in the towns, one mesh and one material per sector, a collision box per body  [1509 buildings built, 11 kinds; loaded 287 buildings, 303 boxes]
+WORLDTEST: OK   buildings at a real scale (a storey 2.8 m, bodies taller than the 4 m truck) and none standing on a road  [0 too low, 0 on a road]
+WORLDTEST: OK   the two old maps are removed (Valle Grande / Valle Alto regions, master map V2 test sector with its airport and port)  [still there: ]
+WORLDTEST: OK   town streets in the settlements and the access roads to the plots  [every sector built in this run: streets 39.9 km, access 16.2 km (902 plots joined, 606 not)]
+WORLDTEST: OK   map pictures: IMAGE 3 (1324 x 1188 px, its colours and legend) and IMAGE 1's landscape (terrain_color, under the minimap and the full map), over the world's exact frame (no stretch, no rotation)  [rect [P: (-21184.0, -19008.0), S: (42368.0, 38016.0)] (want [P: (-21184.0, -19008.0), S: (42368.0, 38016.0)])]
+WORLDTEST: OK   map and 3D share one coordinate system: every place of IMAGE 3 is drawn where it stands in 3D  [largest error 0.00 m]
+WORLDTEST: OK   GPS: a destination picked on the map gets a route along the road network  [32 routes, none for ]
+WORLDTEST: OK   routes map: opened from the pause menu, see-through (background alpha 0.32), roads only, road numbers along the roads (366 labels: A1, N1, S03, S11, S20, S07)  [menu items true, open true]
+WORLDTEST: OK   minimap: a tap on it opens the routes map  [mode routes]
+WORLDTEST: info teleport landed: sector (10, 3) in tiles true computed true ready true node true in tree true visible true bodies 37; jobs_for (-9999, -9999) (0 left), trash 3; ray M_S26~2_col_013:<StaticBody3D#9689093916181> at (611.0876, 603.0342, -12524.96); truck (611.0876, 603.3271, -12524.96) paused false
+WORLDTEST: OK   streaming (round 22): after the teleport the sectors left behind are freed at most 2 per frame (4 freed in 3 s, at most 2 in one frame) and the sector under the truck stays built  [sector under the truck built true]
+WORLDTEST: OK   teleport: pause menu -> map, a tap near Arosa moves the truck onto the nearest road's lane, upright and settled (85 m from the tapped point)  [mode true, map closed + progress panel + resumed true, 2.5 m from the lane centre, -0.01 m above the lane, up 1.00, ground built in 7587 ms]
+WORLDTEST: OK   reset after a teleport: back at the start, its ground loaded first, the truck settles there (0.0 m from the start, -1.20 m above it)  []
+WORLDTEST: OK   exterior camera closer (8 m, was 11) and lower (2.7, was 3.6); the cabin eye and the truck's scale unchanged  [chase 8.0 m / 2.7, cabin eye (0.592773, 2.659851, 1.28125) (before (0.592773, 2.659851, 1.28125)), truck scale (1.0, 1.0, 1.0)]
+WORLDTEST: OK   camera: the view the driver turns stays where it was left (no easing back behind the truck)  [after 5 s: yaw 0.800 (set 0.800), pitch -0.200 (set -0.200)]
+WORLDTEST: OK   roads: none ends in nothing (every end of the map's network is joined to another road)  [dead ends [], networks 1]
+WORLDTEST: OK   sun shadow: on, two splits out to the LOW distance (35 m), fading out over its last quarter (no shadow pops in)  [mode 1, 35 m, split 0.30, fade from 0.75]
+WORLDTEST: OK   shadows: the trees, bushes and plants cast through a shadow-only level (their lighter copy, out to the sun's shadow distance + 10 m); the levels drawn for the camera and the grass cast nothing  [camera levels casting 0; shadow levels 56 (14 species, 0 not shadow-only); reach 45 m for a shadow of 35 m]
+WORLDTEST: OK   wind: every plant material sways (trees, bushes, grass), the leaf cards also flutter  [swaying 84, still 0, fluttering 42]
+WORLDTEST: info junction overlaps: 64 road pairs
+WORLDTEST: OK   roads: where roads meet on the map, a 3D road runs through (no gap of grass between them)  [unjoined [], nodes with no road within 80 m []]
+WORLDTEST: OK   junctions: overlapping road surfaces never tie in depth (no flickering lines)  [ties []]
+WORLDTEST: info edge lines: 4 road materials, rows with the line highway 99.5 %, main 99.7 %, secondary 99.7 %, rural 100.0 %, 65 junction meshes, 1300 corner triangles with the line
+WORLDTEST: OK   roads: one continuous white edge line at each outer edge of the asphalt on every road class (all of it 0.03-0.3 m inside the edge, 0.15-0.3 m wide; no second line at the lane edge), over 90 % of each class (breaks only at junction mouths), and around the junction corners  [[]; highway 99.5 %, main 99.7 %, secondary 99.7 %, rural 100.0 %]
+WORLDTEST: OK   cloud shadows: drifting shade on the ground, the roads and the plants in daylight  [95 materials, 0 without clouds, shade 0.42]
+WORLDTEST: OK   cloud shadows: none at night  []
+WORLDTEST: OK   trees: natural greens (hue 95-125°, no yellow-green, no neon), deep pines, a richer lighter green on the broadleaf trees, a rounded crown (sunlit and shaded side)  [6 of 6 leaf materials: { "pine_a": "hue 115 sat 0.54 val 0.30", "pine_b": "hue 115 sat 0.54 val 0.30", "pine_c": "hue 115 sat 0.54 val 0.30", "elm_a": "hue 100 sat 0.55 val 0.34", "elm_b": "hue 100 sat 0.55 val 0.34", "elm_c": "hue 100 sat 0.55 val 0.34" }]
+WORLDTEST: OK   far trees: the plants take the scene's fog colour and depth curve, most of it (far forests blend into the haze, a little greener than the land)  [88 of 88 plant materials (of 88), fog (40.0, 14000.0, 0.36, 0.78)]
+WORLDTEST: info fog: clear: 60 m 0.010, 1 km 0.17, 3 km 0.36, 10 km 0.72, colour 1c2538, horizon trees to 3600 m, far end 10500 m; cloudy: 60 m 0.016, 1 km 0.22, 3 km 0.46, 10 km 0.85, colour 1c2538, horizon trees to 3200 m, far end 10500 m; rain: 60 m 0.019, 1 km 0.29, 3 km 0.67, 10 km 1.00, colour 1c2538, horizon trees to 2800 m, far end 7300 m; fog: 60 m 0.022, 1 km 0.69, 3 km 1.00, 10 km 1.00, colour 1c2538, horizon trees to 0 m, far end 2150 m; day_fog: light as clear true [0.64999997615814, 1.10000002384186, 1.0, 0.0], fog as fog true, sky clouds kept true (overcast 0, horizon haze, fog over the sky 0.12), the default true
+WORLDTEST: OK   fog: depth fog, clear near the truck (under 3 % at 60 m), growing with distance, mountains seen in clear and cloudy weather, thicker from clear to cloudy, rain and fog; plants, their shadows and the horizon on the same curve; the horizon trees, far pictures and the camera's far end cut only where the haze has taken them  [clear: 60 m 0.010, 1 km 0.17, 3 km 0.36, 10 km 0.72, colour 1c2538, horizon trees to 3600 m, far end 10500 m; cloudy: 60 m 0.016, 1 km 0.22, 3 km 0.46, 10 km 0.85, colour 1c2538, horizon trees to 3200 m, far end 10500 m; rain: 60 m 0.019, 1 km 0.29, 3 km 0.67, 10 km 1.00, colour 1c2538, horizon trees to 2800 m, far end 7300 m; fog: 60 m 0.022, 1 km 0.69, 3 km 1.00, 10 km 1.00, colour 1c2538, horizon trees to 0 m, far end 2150 m; day_fog: light as clear true [0.64999997615814, 1.10000002384186, 1.0, 0.0], fog as fog true, sky clouds kept true (overcast 0, horizon haze, fog over the sky 0.12), the default true]
+WORLDTEST: OK   picture: the world's grade as the chosen look sets it (by default REALISTIC: ACES tonemap, a little more contrast, a little less saturation)  [tonemap 3, contrast 1.05, saturation 0.93]
+WORLDTEST: OK   grass: the owner's PBR grass (Grass001 and wild meadow: colour, NormalGL, roughness, the meadow's AO) on the ground, every map in its slot and imported as what it is; the old grass and the water photo gone; no grass texture read on the far land  [wrong: ; still there: ; horizon without grass textures true]
+WORLDTEST: OK   dirt: the owner's Poly Haven dirt on the ground (colour + height, NormalGL as a normal map, roughness), VRAM compressed with mipmaps, height and roughness read by the shader; the old rocky dirt gone  [wrong: ; height and roughness read true; old dirt gone true]
+WORLDTEST: OK   picture: textures a little softer (mipmap bias), soft FSR sharpening on phones  [bias 0.25]
+WORLDTEST: OK   median barrier: none on any road (2 dual-carriageway roads keep painted lines only)  []
+WORLDTEST: OK   roads widened: national, secondary and rural roads wider than their base profile; the highway keeps its 2 x 2 lanes (highway 21.8 m (base 21.8 m), main 13.6 m (base 12.3 m), secondary 11.2 m (base 9.5 m), rural 9.6 m (base 8.0 m))  []
+WORLDTEST: OK   dusk: the light follows the clock every frame, in tiny steps (largest change in one frame: sun/moon 0.0016 at 17.79 h, ambient 0.0001; no jump when the moon takes over)  []
+WORLDTEST: OK   headlights: brighter and longer than the base truck's (range 85 m, angle 33 deg, energy 12.0; were 45 m, 24 deg, 6)  []
+WORLDTEST: info sunset/moon: noon sun (1.0, 0.98, 0.94, 1.0), sunset sun (1.0, 0.6296, 0.375, 1.0) energy 0.71 shadows true, fog sun haze 0.35, golden 1.00; night moon (0.62, 0.72, 1.0, 1.0) energy 0.65 shadows true, moon visible 1.00 (noon 0.00); worst one-minute change: light 0.0467, moon 0.0338
+WORLDTEST: OK   sunset: the sun turns golden-orange near the horizon (green/red < 0.7, blue/red < 0.45; white at noon), still casts long shadows, warm haze towards it, the sky's sunset tint on  []
+WORLDTEST: OK   moon: shown in the sky at night (none at noon), its disc where the moonlight comes from; the moonlight is cool blue, dim (0.15-0.7, Phase F 2nd correction round: 0.65) and casts soft shadows  [moon energy 0.65]
+WORLDTEST: OK   sunset, dusk, night and sunrise change gradually (largest change in one game minute, i.e. one second: light 0.0467, moon 0.0338)  []
+WORLDTEST: OK   vegetation: the user's models only (pinos.glb, the elm tree_elm.glb, plantas.glb; nothing of the old realistic_trees_collection.glb, no grama grass clumps), every species loaded with its lighter copy and far picture  [14 species by pack { "pinos.glb": 6, "tree_elm.glb": 6, "plantas.glb": 2 }; far pictures 12; problems ]
+WORLDTEST: info vegetation in every sector built in this run (63 sectors): trees 426391; by place { "park": 12389, "open": 10614, "roadside": 6295, "riparian": 9863, "leafy": 451558, "pine": 811280, "roadside_row": 22391 }; by species { "pine_a": 3702, "pine_b": 3694, "pine_c": 3578, "elm_a": 3783, "elm_b": 3774, "elm_c": 10287, "yellow_plant": 11827, "small_plant": 42946, "pine_a_f": 61516, "pine_b_f": 61770, "pine_c_f": 61798, "elm_a_f": 44530, "elm_b_f": 44769, "elm_c_f": 123190 }; 1 km regions { "pine": 35, "leafy": 76, "mixed": 30 }
+WORLDTEST: OK   vegetation: pine forests, leafy forests, riverside, parks, roadside hedges and open land, every tree and bush species used  [missing: ]
+WORLDTEST: OK   vegetation: zones of pines only (>= 90 %) and of leafy trees only (<= 10 % pines); mixed 1 km regions only where two zones meet (fewer than a third)  [{ "pine": 35, "leafy": 76, "mixed": 30 }]
+WORLDTEST: OK   vegetation: no tree within 7 m of a road, no bush within 4 m, nothing on water or a paved area (loaded sectors)  [27334 instances: 0 too close to a road (closest 4.0 m at (8131.111, 10252.53)), 0 on water, 0 on a paved area]
+WORLDTEST: OK   vegetation: the junctions keep their sight lines (no tree within 45 m of a junction's centre, every sector built in this run)  [closest tree 55 m from a junction (33 junction checks in the run; loaded now: 59 m)]
+WORLDTEST: OK   vegetation: tree trunks collide near the truck (pool of 160 cylinders on layer 2, only within 45 m)  [14 trunks at a forest spot, 0 too far]
+WORLDTEST: info vegetation cost: plan 1232 ms per sector (worker thread, max 3172), ring rebuild max 7.5 ms (728 rebuilds; on the worker thread max 18.5 ms, put in place max 6.6 ms), near models 10, middle 65, shadow level 12, trunks 0; 33 species meshes drawn, 16 far-picture nodes with 37920 trees
+WORLDTEST: OK   vegetation: streamed with the sectors in few nodes (per species and level one per quadrant around the truck, far pictures per 1 km chunk); ring rebuild after a jump under 25 ms on the main thread  [33 species meshes, 16 far nodes for 17 sectors, after a jump max 7.5 ms]
+WORLDTEST: OK   forest frame rate: the shadow level's leaves on the lean shadow shader, the camera's levels on the full leaf shader  [shadow leaves lean 14, on the full shader 0; camera levels on the shadow shader 0]
+WORLDTEST: OK   loading spikes: long bridges built in sections (one job each), the furniture one job per chunk  [84 bridges, the longest 3211 rows, the largest section 80 rows (at most 80), every bridge row in one section true, furniture jobs per chunk true]
+WORLDTEST: OK   phone performance test: in the pause menu (PERFORMANCE TEST…), its report reads the phone and sums the frames  [[menu true, 8 lines about the phone, temperature 'no disponible', a summary: 53.3 FPS · 1% bajo 40 FPS · fotograma p50 16.7 / p95 25.0 / p99 25.0 / peor 25.0 ms · >20 ms 30, >33 ms 0 · CPU juego 2.0 ms · CPU render 3.0 ms · GPU 9.4 ms (p]]
+WORLDTEST: OK   far landscape: its sectors planned again after 10 m, when a sector changed or work finished (not every frame)  [[after 5 m skipped true, after 15 m planned true, a sector changed: planned true]]
+WORLDTEST: OK   forest shadows: each ring of trees keeps a bounding box around its own trees (padding copies a tree, no box to the world's origin)  [[33 rings, largest box diagonal 242 m, padding copies the first tree true]]
+WORLDTEST: OK   forest shadows: the leaves' shadow is drawn only where it can be seen (ahead yes; far behind, far to the side, beyond the shadow no), each split its own depths  [[on true, ahead true, 60 m behind false, 70 m aside false, 140 m ahead false, split squares 10.1 / 31.1 m from 10.6 m, near tree in split 1 true, a 6 m tree 32 m ahead only in split 2 true]]
+WORLDTEST: info round 21 minimap: the route came back after 11 ms (worker thread)
+WORLDTEST: OK   minimap: off the route, the new route is found on a worker thread (the frame does not wait for it) and put in place  [[off the route by 4243 m, the check took 0.05 ms on the main thread, after: 6.8 m off the new route]]
+WORLDTEST: OK   phone test: slow frames listed with what the main thread did, and the round's shadow changes can be switched off one by one (A/B)  [[a 120 ms frame: 120 ms [prueba] · juego 3.0 ms · streaming 8.4 (liberar 0.0×0, trabajos 8.1 ["furniture 0.1", "furniture 0.0", "furniture 0.0", "furniture 0; round 21 off true, back on true]]
+WORLDTEST: OK   phone test: SHARE FULL REPORT next to COPY (kept) on the results, in the test's menu, sharing the newest saved TXT  [[saved and found again true, buttons ["COPIAR", "COMPARTIR INFORME COMPLETO", "CERRAR"], in the menu true, with no file: NO HAY INFORME GUARDADO]]
+WORLDTEST: info tree priority: 2585 trees beside the roads (full models), 26941 in the forests behind (light variants: 91 %)
+WORLDTEST: OK   tree priority: full models beside the road (within 26 m), the forests behind as light variants (lighter copy and picture sooner, same picture and size, pictures to the same distance)  [beside 2585, behind 26941, misplaced 0 (), bands true]
+WORLDTEST: OK   vegetation: nothing grows through or under a bridge (no plant within 9 m of a deck's edge; 17062 bridge points, 289 plants near bridges, closest 14.1 m)  [0 too close; 2 loaded sectors with a bridge]
+WORLDTEST: info bridge water: M_S03 s 9106: river 54 m wide, level 846.3, deck 10.5 m over it, patch 64 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_S08_S46 s 13341: river 93 m wide, level 1217.0, deck 10.5 m over it, patch 103 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_S16 s 13786: river 86 m wide, level 692.6, deck 12.2 m over it, patch 96 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_S30_S42_S32_a s 14833: river 84 m wide, level 485.0, deck 10.5 m over it, patch 94 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_N3_S41_S31_b s 138: river 86 m wide, level 383.0, deck 10.5 m over it, patch 96 x 174 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_N3_S41_S31_b s 14461: river 146 m wide, level 515.8, deck 10.4 m over it, patch 156 x 181 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_S11_S12_S43_S45_S14_b_a s 22969: river 66 m wide, level 885.2, deck 10.6 m over it, patch 76 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_S17_S40_S21_a_b s 5024: river 94 m wide, level 1161.3, deck 11.2 m over it, patch 104 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_S25_S37_S28_b_a s 9434: river 58 m wide, level 790.2, deck 10.5 m over it, patch 68 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: info bridge water: M_S25_S37_S28_b_a s 12526: river 800 m wide, level 790.2, deck 72.7 m over it, patch 810 x 171 m, 0 dry points, 0 gaps under the deck, 0 road rows, built true
+WORLDTEST: OK   water under the bridges: of the map's 84 bridges, the 10 that cross water each get the owner's wave model at the water's level, under the deck (>= 4 m), along the river, shaped to the river (over no dry ground, no gap under the deck), under no road, built by its sector  [level 0, deck 0, over land 0, gaps 0, over a road 0, built 10 of 10]
+WORLDTEST: info vegetation levels: pine_a: 0–90 m (fade 0/14), 90–200 m (fade 14/30), 200–2400 m (fade 30/300); elm_a: 0–40 m (fade 0/6), 40–110 m (fade 6/16), 110–2400 m (fade 16/300); yellow_plant: 0–45 m (fade 0/7), 45–120 m (fade 7/18)
+WORLDTEST: OK   vegetation levels: at every distance the levels of each species make exactly one tree (cross-fade, no gap, no double); the rings cover the fade zones  [worst sum error 0.0000; rings short: ]
+WORLDTEST: OK   vegetation at a corner of 4 sectors: the rings (4 quadrants) hold every instance of their band once  [corner (-11184.0, -9008.0), 29 instances, 0 missing, 0 twice]
+WORLDTEST: info vegetation while driving: 36 km/h: 44 rebuilds, rings at most 15.2 m behind; 90 km/h: 69 rebuilds, rings at most 10.4 m behind; 144 km/h: 56 rebuilds, rings at most 9.3 m behind; worker thread max 16.2 ms, main thread max 7.45 ms per rebuild
+WORLDTEST: FAIL vegetation while driving (36/90/144 km/h): rings cut out on the worker thread, never more than 24 m behind the truck, under 4 ms on the main thread  [36 km/h: 44 rebuilds, rings at most 15.2 m behind, 90 km/h: 69 rebuilds, rings at most 10.4 m behind, 144 km/h: 56 rebuilds, rings at most 9.3 m behind]
+WORLDTEST: OK   grass: no 3D grass clumps near the truck any more (the grama clumps were removed; the meadows are the ground's PBR textures)  [0 grass clump nodes]
+WORLDTEST: OK   vegetation: no plant or far tree is smoothed between physics ticks while driving (no plants drawn half-way between two places)  [tree smoothing true, 552 MultiMeshInstance3D, smoothed: ]
+WORLDTEST: info horizon caught up in 5924 ms: { "terrain_chunks": 292, "tree_chunks": 78, "trees": 758713, "terrain_ms_max": 12.659, "trees_ms_max": 2359.248, "make_terrain_ms_max": 0.515, "make_trees_ms_max": 1.098 }
+WORLDTEST: OK   horizon: the camera sees to 10 km  [far 10500 m]
+WORLDTEST: OK   horizon: ground in every sector within 10 km  [95 sectors, missing []]
+WORLDTEST: OK   horizon: drawn where the sectors' own ground ends (cut over loaded sectors)  [[]]
+WORLDTEST: OK   horizon: far trees drawn to the fog's end for them (3.6 km in clear weather)  [farthest 3750 m, horizon trees 88175]
+WORLDTEST: OK   horizon: far trees in the rings ahead beyond 2.6 km  [35250 (left [54, 484, 1250, 3941, 10651, 13698, 4401, 0, 0], right [359, 842, 1505, 4250, 11807, 13156, 3995, 0, 0])]
+WORLDTEST: OK   horizon: meadow shading and forest canopy to 8 km  [grass_far 8000, canopy from 2600, end 10000]
+WORLDTEST: OK   horizon: simulated tree shadows to 2 km  [band (26.25, 2000.0), drawn 24204]
+WORLDTEST: info horizon on the move: per frame median 0.64 ms, 95% 0.83 ms, worst 0.95 ms; { "terrain_chunks": 295, "tree_chunks": 78, "trees": 758713, "terrain_ms_max": 12.659, "trees_ms_max": 2359.248, "make_terrain_ms_max": 0.515, "make_trees_ms_max": 1.098 }
+WORLDTEST: OK   rows: 8 trees across each roadside along the road ahead, each at its level to 4.5 km+, the same size at every level  [792 row trees ahead; { "bins": [[60, 60, 60, 60], [79, 79, 79, 79], [136, 136, 136, 136], [88, 88, 88, 88], [120, 120, 120, 120], [83, 83, 83, 83], [12, 12, 12, 12], [62, 62, 62, 62], [112, 112, 112, 112], [40, 40, 40, 40], [0, 0, 0, 0]], "farthest": 4637.0, "rule_rejected": 632, "rejected_why": { "quarry": 360, "road, paved area, bridge or slope": 262, "junction": 10 }, "size_mismatch": 0, "missing_at_level": 0, "missing_examples": [] }]
+WORLDTEST: info performance: static build 14906 ms, start sectors 9916 ms, sectors loaded 17 (mean compute 828 ms on a worker thread), built 92, freed 117, largest main-thread job 7.3 ms, stream() max 24.5 ms, memory 827 MB (peak 1392 MB), nodes 4945, trees 652770
+WORLDTEST: OK   streaming: sectors are freed behind the truck (memory stays bounded)  [17 sectors held now, 117 freed so far]
+WORLDTEST: FAIL (96 checks, 1 failed)
+WORLDTEST: info sectors still computing at the end (waited for): 0
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

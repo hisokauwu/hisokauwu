@@ -160,6 +160,11 @@ func open(p_state: GameState, p_driving: Node, cfg: VehicleConfig) -> void:
 	preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	preview.setup(cfg)
 	visual_slots = TruckLooks.visual_slots(preview.model)
+	# a category with nothing this model can show is not offered (its button hidden)
+	for k: String in _cat_buttons:
+		(_cat_buttons[k] as Button).visible = k in category_ids()
+	if category not in category_ids():
+		category = category_ids()[0]
 	preview.show_setup(order.preview)
 	message = ""
 	_dialog.hide()
@@ -423,10 +428,12 @@ func _button(txt: String, size_px: int, min_size: Vector2, translate := true) ->
 
 # ------------------------------------------------------------------ categories and parts
 
+## The categories on offer: those with at least one part the game has and this model can show.
 func category_ids() -> PackedStringArray:
 	var out := PackedStringArray()
 	for c: Array in CATEGORIES:
-		out.append(c[0])
+		if not items_of(c[0]).is_empty():
+			out.append(c[0])
 	return out
 
 

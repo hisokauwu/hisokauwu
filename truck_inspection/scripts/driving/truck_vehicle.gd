@@ -1,7 +1,7 @@
-## Custom vehicle physics of the 4x2 tractor unit.
-## A RigidBody3D with four ray-cast wheels at the positions given by VehicleConfig (Geometry). The
-## 3D model under the child "Visual" is fitted to those wheels by TruckModel (Scania S730 by
-## default; the original tractor unit is kept as the backup); this script moves its wheel nodes.
+## Custom vehicle physics of the tractor unit: 6x4 (Mercedes, default) or 4x2 (Scania models).
+## A RigidBody3D with ray-cast wheels (six: front axle + driven rear tandem; or four) at the
+## positions given by VehicleConfig (Geometry). The 3D model under the child "Visual" is fitted to
+## those wheels by MercedesModel / TruckModel; this script moves its wheel nodes.
 ## Truck frame: +Z forward, +X left, +Y up. Origin at ground level under the model's origin.
 class_name TruckVehicle
 extends RigidBody3D
@@ -33,6 +33,7 @@ var wheelbase := 3.642 ## from VehicleConfig (set in _setup_wheels)
 var track := 2.049 ## front track, used for the Ackermann angles
 
 var wheels: Array[TruckWheel] = []
+var wheel_axle := PackedInt32Array() ## per wheel: its axle (0 = front, 1.. = rear axles, front to back)
 var visual: Node3D
 var model: TruckModel ## the 3D model in use and how it was fitted to the wheels
 var steering_wheel: Node3D
@@ -47,6 +48,8 @@ var _raw_compression := {} ## TruckWheel -> unclamped compression of the last ti
 func _ready() -> void:
 	if config == null:
 		config = VehicleConfig.new()
+	if config.visual_model != MercedesModel.MODEL_NAME:
+		config.use_scania_geometry() # the Scania / tractor models have four wheels (4x2)
 	mass = config.mass
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = config.center_of_mass
@@ -71,33 +74,44 @@ func _ready() -> void:
 func _setup_wheels() -> void:
 	var c := config
 	# physical wheels from the configuration; the 3D model is fitted to them
-	model = TruckModel.new()
+	model = MercedesModel.new()
 	if not model.build(visual, c, c.visual_model):
 		push_error("TruckVehicle: no usable 3D model; the truck has no visual wheels")
-	var order := [[true, true], [true, false], [false, true], [false, false]] # FL, FR, RL, RR
-	for fl in order:
-		var w := TruckWheel.new()
-		w.is_front = fl[0]
-		w.is_left = fl[1]
-		w.center = TruckModel.physical_centre(c, w.is_front, w.is_left)
-		for n in model.wheel_nodes:
-			if model.wheel_info[n] == fl:
-				w.name = n
-				w.node = model.wheel_nodes[n]
-				w.base = w.node.transform
-		w.driven = not w.is_front # 4x2: rear axle driven
-		w.radius = c.wheel_radius
-		w.inertia = c.front_wheel_inertia if w.is_front else c.rear_wheel_inertia
-		wheels.append(w)
+	# one wheel per axle and side, front to back, left before right (FL, FR, RL, RR[, RL2, RR2])
+	wheel_axle = PackedInt32Array()
+	for axle in c.axle_count():
+		for left in [true, false]:
+			var w := TruckWheel.new()
+			w.is_front = axle == 0
+			w.is_left = left
+			w.center = c.wheel_centre(axle, left)
+			for n in model.wheel_info:
+				var info: Array = model.wheel_info[n]
+				if MercedesModel.axle_of(info) == axle and bool(info[1]) == left:
+					w.name = n
+					w.node = model.wheel_nodes[n]
+					w.base = w.node.transform
+			if w.name == "":
+				w.name = "WHEEL_%d%s" % [axle, "L" if left else "R"]
+			w.driven = not w.is_front # 4x2: rear axle driven; 6x4: both rear axles
+			w.radius = c.wheel_radius
+			w.inertia = c.front_wheel_inertia if w.is_front else c.rear_wheel_inertia
+			wheels.append(w)
+			wheel_axle.append(axle)
+	var n_driven := 0
+	for w in wheels:
+		n_driven += 1 if w.driven else 0
+	drivetrain._n_driven = maxi(n_driven, 1)
 	var z_front := c.front_axle_z
-	var z_rear := c.front_axle_z - c.wheelbase
+	var z_rear := c.front_axle_z - c.wheelbase # middle of the rear tandem on a 6x4
 	track = c.front_track
 	# Static axle loads from the centre-of-mass position -> spring preload, rate and damping.
+	# A tandem shares the rear load equally between its two axles (equalising suspension).
 	wheelbase = c.wheelbase
 	var front_share := clampf((c.center_of_mass.z - z_rear) / maxf(z_front - z_rear, 0.1), 0.1, 0.9)
 	var g: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 	for w in wheels:
-		var share := front_share if w.is_front else 1.0 - front_share
+		var share := front_share if w.is_front else (1.0 - front_share) / float(c.rear_axles)
 		var corner_mass := c.mass * share * 0.5
 		var f := c.front_frequency if w.is_front else c.rear_frequency
 		w.preload_n = corner_mass * g
@@ -117,6 +131,7 @@ func _physics_process(delta: float) -> void:
 	for w in wheels:
 		_suspension(w, space, xf, up, delta)
 	_anti_roll(up)
+	_equalise_tandem()
 	_update_drive_and_brakes(delta)
 	for w in wheels:
 		if w.contact:
@@ -482,13 +497,21 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		var fwd := (heading - n * heading.dot(n)).normalized()
 		var lat := n.cross(fwd)
 		var rel := w.hit_point + n * c.force_height - com
+		# 6x4 tandem: the side force of a rear tyre acts as if the tyre stood tandem_scrub of the
+		# way from the middle of the tandem to its own axle (tyre and suspension compliance; 1 =
+		# rigid tandem, every turn scrubs both axles at the full geometric angle; 0 = one axle in
+		# the middle). The drive / brake force acts at the tyre itself.
+		var rel_y := rel
+		if not w.is_front and c.rear_axles > 1:
+			var z_mid := c.front_axle_z - c.wheelbase
+			rel_y = rel + xf.basis.z * ((z_mid - w.center.z) * (1.0 - c.tandem_scrub))
 		var rc_x := rel.cross(fwd)
-		var rc_y := rel.cross(lat)
+		var rc_y := rel_y.cross(lat)
 		var mx := 1.0 / (inv_m + rc_x.dot(inv_i * rc_x))
 		var my := 1.0 / (inv_m + rc_y.dot(inv_i * rc_y))
 		var v := v_lin + v_ang.cross(rel)
 		var vx := v.dot(fwd)
-		var vy := v.dot(lat)
+		var vy := (v_lin + v_ang.cross(rel_y)).dot(lat)
 		w.long_speed = vx
 		w.lat_speed = vy
 		var mu := c.grip * (1.0 if w.is_front else c.rear_grip_factor)
@@ -511,7 +534,7 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		# Keep the side force of the last tick (up to lateral_reserve of the grip) out of reach of
 		# the drive / brake force, so the rear axle cannot let go completely under power or braking.
 		var reserve := minf(minf(absf(w.force_lat) * dt, lat_cap), c.lateral_reserve * f_max * dt)
-		data.append([fwd, lat, rel, mx, my, inertia, f_max * dt, lat_cap, 0.0, 0.0, 0.0, brake_cap, 0.0, reserve])
+		data.append([fwd, lat, rel, mx, my, inertia, f_max * dt, lat_cap, 0.0, 0.0, 0.0, brake_cap, 0.0, reserve, rel_y])
 	for it in 6:
 		for i in active.size():
 			var w := active[i]
@@ -556,14 +579,15 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 			v_lin += fwd * (dp * inv_m)
 			v_ang += inv_i * rel.cross(fwd * dp)
 			# lateral
-			var vy := (v_lin + v_ang.cross(rel)).dot(lat)
+			var rel_y: Vector3 = d[14]
+			var vy := (v_lin + v_ang.cross(rel_y)).dot(lat)
 			var p_y: float = d[9]
 			var lat_lim := minf(float(d[7]), sqrt(maxf(limit * limit - new_px * new_px, 0.0)))
 			var new_py := clampf(p_y - vy * my, -lat_lim, lat_lim)
 			var dpy := new_py - p_y
 			d[9] = new_py
 			v_lin += lat * (dpy * inv_m)
-			v_ang += inv_i * rel.cross(lat * dpy)
+			v_ang += inv_i * rel_y.cross(lat * dpy)
 	for i in active.size():
 		var w := active[i]
 		var d: Array = data[i]
@@ -576,7 +600,8 @@ func _solve_tyres(xf: Transform3D, dt: float) -> void:
 		w.slip_ratio = (w.omega * w.radius - w.long_speed) / maxf(absf(w.long_speed), 1.0)
 		var used := Vector2(fx, fy).length() / maxf(f_max, 1.0)
 		w.skid = clampf(maxf(absf(w.slip_ratio) * 3.0, (used - 0.97) * 30.0) if absf(w.long_speed) + absf(w.lat_speed) > 0.5 else 0.0, 0.0, 1.0)
-		apply_force(d[0] * fx + d[1] * fy, d[2] + com - xf.origin)
+		apply_force(d[0] * fx, d[2] + com - xf.origin)
+		apply_force(d[1] * fy, d[14] + com - xf.origin)
 
 
 func _aero() -> void:
@@ -587,11 +612,13 @@ func _aero() -> void:
 
 
 func _anti_roll(up: Vector3) -> void:
-	for front in [true, false]:
+	for axle in config.axle_count():
+		var front := axle == 0
 		var l: TruckWheel
 		var r: TruckWheel
-		for w in wheels:
-			if w.is_front == front:
+		for i in wheels.size():
+			var w := wheels[i]
+			if wheel_axle[i] == axle:
 				if w.is_left:
 					l = w
 				else:
@@ -602,10 +629,30 @@ func _anti_roll(up: Vector3) -> void:
 		# it has nothing to push against (it would otherwise hold a tipping truck up)
 		if not (l.contact and r.contact):
 			continue
-		var k := config.anti_roll_front if front else config.anti_roll_rear
+		# the rear roll stiffness is shared by the axles of a tandem (same total as one rear axle)
+		var k := config.anti_roll_front if front else config.anti_roll_rear / float(config.rear_axles)
 		var f := k * (l.compression - r.compression)
 		l.load_n = maxf(l.load_n + f, 0.0)
 		r.load_n = maxf(r.load_n - f, 0.0)
+
+
+## 6x4: the two rear axles of a side share their load equally, as a real tandem's load-equalising
+## suspension does (walking beam, or linked air bags): the tandem carries the truck at its middle.
+## Without it each axle's springs worked alone and a pitching body (pulling away, braking, a bump)
+## put most of the rear load on one axle, leaving the other's tyres light and spinning.
+func _equalise_tandem() -> void:
+	if config.rear_axles < 2 or not config.tandem_equalise:
+		return
+	for left in [true, false]:
+		var pair: Array[TruckWheel] = []
+		for i in wheels.size():
+			if wheel_axle[i] > 0 and wheels[i].is_left == left and wheels[i].contact:
+				pair.append(wheels[i])
+		if pair.size() != 2:
+			continue # one tyre in the air: nothing to share through
+		var mean := (pair[0].load_n + pair[1].load_n) * 0.5
+		pair[0].load_n = mean
+		pair[1].load_n = mean
 
 
 ## Display only: how much the 3D front wheels exaggerate the physical steering angle at this speed.
@@ -626,6 +673,34 @@ func abs_active() -> bool:
 		if w.abs_factor < 0.95:
 			return true
 	return false
+
+
+## Slip angle of the rear axle(s) now (deg, the larger side; rear wheels on the ground and rolling
+## faster than min_speed m/s). A 6x4 tandem: the slip at the middle of the tandem (mean of its two
+## axles per side), the angle at which the rear of the truck slides. In every turn the two axles of
+## a tandem also scrub in opposite directions about that middle (pure geometry, both tyres still
+## gripping): that part is not the rear breaking away, see rear_axle_slips_deg for each axle.
+func rear_slip_deg(min_speed := 2.0) -> float:
+	var sum := {true: 0.0, false: 0.0}
+	var n := {true: 0, false: 0}
+	for w in wheels:
+		if not w.is_front and w.contact and absf(w.long_speed) > min_speed:
+			sum[w.is_left] += rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))
+			n[w.is_left] += 1
+	var out := 0.0
+	for side in [true, false]:
+		if n[side] > 0:
+			out = maxf(out, absf(sum[side] / float(n[side])))
+	return out
+
+
+## Slip angle of each rear wheel (deg, signed), as "name: value" (tests, reports).
+func rear_axle_slips_deg() -> Dictionary:
+	var out := {}
+	for w in wheels:
+		if not w.is_front and w.contact and absf(w.long_speed) > 0.5:
+			out[w.name] = rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))
+	return out
 
 
 func speed_kmh() -> float:

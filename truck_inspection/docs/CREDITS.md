@@ -1,6 +1,30 @@
 # Credits and licence status
 
-## 3D model of the driving truck (with the driver's cab) – licence known
+## 3D model of the driving truck since 2026-12-17 (Mercedes 6x4) – licence NOT verified
+
+**"Mercedes Truck"**, supplied by the project owner as `3dexport_mercedes_truck_1777815780.7z`
+(SHA-256 `6aef97ff…ee06126b4`), so it comes from **3dexport.com**. The archive holds only the model
+(`Mercedes Truck.glb`) and `Polys Verts.txt` (272 208 polygons, 278 771 vertices): **no author, no
+licence text and no product page**. The licence could not be checked: before any public release,
+check the 3dexport licence of this purchase/download (3dexport's standard licences allow use in a
+game but not redistribution of the model files themselves; an APK contains them).
+
+* Original file, unmodified: `source_originals/mercedes_truck/Mercedes Truck.glb`
+  (SHA-256 `d26b1970…54986ec2`, not exported to the APK).
+* Game copy: `assets/models/mercedes_actros/` (`scene.gltf`, `scene.bin`, `textures/`), made by
+  `tools/mercedes/build_mercedes.py`: the original 534 644 triangles simplified to 360 246 (2 mm
+  maximum error, tyre tread 6 mm; the original vertices, normals and UVs are kept, only triangles
+  are dropped), the same 7 images; the parts behind the cab split off (`*_rear`); coarse
+  shadow-only copies added (`SHADOW_body*`, `<wheel>_shadow`, 14 744 triangles); the stray node
+  transform dropped; the 6 wheels as separate nodes; the cab inside split into shell /
+  dashboard / steering wheel / seats; the window glass made transparent (it was opaque black), the
+  chrome made metallic, the tyre material renamed "tire".
+* In the game the Mercedes' own dashboard, steering wheel and seats are hidden: the cab interior is
+  the Scania one below (dashboard, live instrument cluster, GPS, steering wheel, seats), so the
+  CC BY credit of "Scania Truck+Interior" still applies and is shown on screen.
+* Trademark note: "Mercedes-Benz" names and the star logo are trademarks of Mercedes-Benz Group AG.
+
+## 3D model of the cab interior (and of the driving truck until 2026-12-17) – licence known
 
 This work is based on **"Scania Truck+Interior"**
 (https://sketchfab.com/3d-models/scania-truckinterior-61fb8e301ea34f92a0b7e8bfc38ed7b4) by

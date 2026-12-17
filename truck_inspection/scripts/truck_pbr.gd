@@ -20,6 +20,12 @@ const FIX := {
 	"Chrome": {"roughness": 0.16, "metallic": 1.0},
 	"HL_Glass": {"roughness": 0.06},
 	"5___Default": {"roughness": 0.05},
+	# the Mercedes (17 Dec 2026): glossy red paint (was 0.43); chrome, glass and mirror glass are
+	# already fixed in its game copy (tools/mercedes/build_mercedes.py), the same values here
+	"Carpaint_Simple_Wine_Red #0.001": {"roughness": 0.3, "metallic": 0.0},
+	"Chrome_Fingerprints_15cm #0.006": {"roughness": 0.22, "metallic": 1.0},
+	"Glass_Thin_Clear_001 #0.004": {"roughness": 0.05},
+	"14-glass_black": {"roughness": 0.1},
 }
 
 static var changed := {} ## material name -> [before, after] (tests, report)

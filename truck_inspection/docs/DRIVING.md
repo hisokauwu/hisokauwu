@@ -255,6 +255,38 @@ prints the same numbers and never fails). Before → after:
   too fast for that bend). Lane change ±22 % at 80 km/h: 3.65 → 5.0 m sideways, still settles.
   Braking: 90 → 0 km/h 49.9 → 49.1 m (load along the road instead of the diving body).
 
+### Mercedes 6x4 tractor (17 Dec 2026)
+
+The driving truck is now the Mercedes 6x4 tractor supplied by the project owner (`MercedesModel`,
+`scripts/driving/mercedes_model.gd`, model in `assets/models/mercedes_actros/`, built by
+`tools/mercedes/build_mercedes.py`). The Scania models stay in the project (VehicleConfig
+`visual_model`: `scania_interior`, `scania_s730`) and give exactly the old 4x2 truck
+(`VehicleConfig.use_scania_geometry()`).
+
+* Outside the Mercedes body, inside the Scania cab interior (dashboard, live instrument cluster, GPS,
+  steering wheel, seats) fitted in the Mercedes cab; the Mercedes' own dashboard, steering wheel and
+  seats are hidden. Headlamp spots and lamp faces moved onto the Mercedes lamps.
+* Physics with three axles (order FL, FR, RL, RR, RL2, RR2): wheelbase 3.977 m to the middle of the
+  tandem, tandem spacing 1.290 m, tracks 2.109 / 1.795 m, mass 9 000 kg (61 % on the front axle),
+  both rear axles driven (6x4), rear load and rear anti-roll split over the rear axles.
+* Tandem: a rigid tandem scrubs in a tight turn (the two axles point along different radii). Two
+  measured effects: `tandem_scrub` 0.3 (the side force acts at a point 70 % of the way toward the
+  tandem middle: tyre and suspension compliance) and `tandem_equalise` (per side the two rear axles
+  share their load equally, as a walking-beam / leaf-spring tandem does).
+* Tests: rear slip is measured at the tandem middle (`rear_slip_deg`), per-axle slip reported;
+  a 6x4 steering reference table; the ASR check ignores wheels on the curved face of a speed bump.
+* Workshop: the Mercedes offers only what it can show: cab paint (the carpaint body), rim colour
+  (chrome parts of the wheels), window tint, headlamp tone and the interior (dashboard, seats, trim
+  = the Mercedes inner cab shell, steering wheel, screens, cab light). No livery, accessories, chassis
+  paint, grille or visor (those parts exist only on the Scania); empty categories are hidden.
+* Drawing cost (the original has 534 644 triangles, the Scania 4x2 about 126 000 in view): the
+  build tool simplifies the mesh (2 mm error, 360 246 triangles) and merges the pieces of one
+  material per node; the parts behind the cab (`*_rear`, the 4 rear wheels) are not drawn in the
+  cab camera (`MercedesModel.set_cab_view`, from `driving_main`); the shadow is drawn from coarse
+  shadow-only copies (14 744 triangles), the detailed meshes cast none. Measured on the PC
+  (triangles of the truck per frame, picture / shadow): chase 232k/232k → 197k/8k, cab
+  353k/354k → 77k/11k. Not measured on the phone.
+
 ## Performance (target: stable 30 FPS on the Infinix GT30 Pro)
 
 * Frame rate capped at 30 FPS by default (the menu switches to 60); physics stays at 60 Hz with

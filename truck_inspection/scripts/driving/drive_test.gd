@@ -7,6 +7,7 @@ var main: Node3D
 var truck: TruckVehicle
 var fails := 0
 var checks := 0
+var last_axle_slip := 0.0 ## largest slip of a single rear axle in the last grip_run (6x4: includes the tandem's scrub)
 
 
 func run(p_main: Node3D) -> void:
@@ -304,6 +305,7 @@ func grip_run(speed_kmh: float, inputs: Array, duration: float, drive := false) 
 	var dt := 1.0 / Engine.physics_ticks_per_second
 	var max_beta := 0.0
 	var max_rear := 0.0
+	var max_axle := 0.0
 	while t < duration:
 		for s in inputs:
 			if t >= s[0]:
@@ -313,9 +315,12 @@ func grip_run(speed_kmh: float, inputs: Array, duration: float, drive := false) 
 		await get_tree().physics_frame
 		t += dt
 		max_beta = maxf(max_beta, absf(side_slip_deg()))
-		for w in truck.wheels:
-			if not w.is_front and w.contact and absf(w.long_speed) > 2.0:
-				max_rear = maxf(max_rear, absf(rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))))
+		# rear slip: at the middle of a 6x4 tandem (the tandem's own scrub is geometry, see
+		# TruckVehicle.rear_slip_deg); per axle as info
+		max_rear = maxf(max_rear, truck.rear_slip_deg())
+		for v: float in truck.rear_axle_slips_deg().values():
+			max_axle = maxf(max_axle, absf(v))
+	last_axle_slip = max_axle
 	var res := [max_beta, max_rear, truck.angular_velocity.y, truck.speed_kmh()]
 	truck.steer_input = 0.0
 	truck.throttle_input = 0.0
@@ -327,7 +332,7 @@ func grip_run(speed_kmh: float, inputs: Array, duration: float, drive := false) 
 ## while braking or accelerating in a turn (combined grip + ABS + ASR).
 func test_grip() -> void:
 	var r: Array = await grip_run(40.0, [[0.0, 1.0, 0.0, 0.0]], 5.0)
-	check("40 km/h full steer: rear tyres grip", r[1] < 4.0, "rear slip angle %.2f°, side slip %.2f°, %.1f km/h" % [r[1], r[0], r[3]])
+	check("40 km/h full steer: rear tyres grip", r[1] < 4.0, "rear slip angle %.2f° (each rear axle up to %.2f° with the tandem's scrub), side slip %.2f°, %.1f km/h" % [r[1], last_axle_slip, r[0], r[3]])
 	# Phase F correction round (approved by the owner: "do not artificially lock the steering angle at
 	# high speeds"): the last 30 % of the touch wheel now goes past the old 0.66 g stability limit, up
 	# to 8° more (steer_overlimit_deg), so full input reaches the tyres' grip peak instead of stopping
@@ -380,10 +385,9 @@ func steer_run(speed_kmh: float, steer: float, duration := 5.0) -> Dictionary:
 					var gain := w.visual_steer / w.steer
 					max_gain = maxf(max_gain, gain)
 					max_gain_err = maxf(max_gain_err, absf(gain - truck.visual_steer_gain(absf(truck.speed_kmh()))))
-			elif w.contact and absf(w.long_speed) > 2.0:
-				max_rear = maxf(max_rear, absf(rad_to_deg(atan2(w.lat_speed, absf(w.long_speed)))))
 			if t > 0.5:
 				min_load = minf(min_load, w.load_n if w.contact else 0.0)
+		max_rear = maxf(max_rear, truck.rear_slip_deg()) # 6x4: at the middle of the tandem
 	var v := truck.linear_velocity.length()
 	var r := truck.angular_velocity.y
 	var res := {
@@ -441,8 +445,16 @@ func test_steering_speeds() -> void:
 	# 50_0.20 1.206 / 0.0733, 70_1.00 15.808 / 0.5665, 90_1.00 12.469 / 0.4228, 90_0.20 0.599 / 0.0597,
 	# 90_0.05 0.149 / 0.0169 (20_0.20 unchanged). Full input now turns harder with less wheel angle
 	# (the front tyres stay at their grip peak instead of passing it).
+	# Mercedes 6x4 (17 Dec 2026, approved: "física de 3 ejes"): front axle to the middle of the tandem
+	# 3.977 m (was 3.642), 9000 kg, tandem with compliance (tandem_scrub 0.3) and load equalising.
+	# New references from the same deterministic run; the Scania references above stay for the
+	# Scania models (visual_model = "scania_interior": 4x2 geometry, exactly the physics before).
+	var reference_6x4 := {"20_1.00": [35.00, 0.6991], "20_0.20": [3.640, 0.0837], "50_1.00": [25.084, 0.8245], "50_0.20": [1.651, 0.0921],
+		"70_1.00": [13.408, 0.5641], "90_1.00": [9.771, 0.4297], "90_0.20": [0.875, 0.0807], "90_0.05": [0.218, 0.0185]}
 	var reference := {"20_1.00": [35.00, 0.7772], "20_0.20": [3.640, 0.0895], "50_1.00": [23.759, 0.8416], "50_0.20": [1.533, 0.0932],
 		"70_1.00": [12.924, 0.5744], "90_1.00": [9.491, 0.4363], "90_0.20": [0.827, 0.0825], "90_0.05": [0.206, 0.0187]}
+	if truck.config.rear_axles > 1:
+		reference = reference_6x4
 	var res := {}
 	for c in cases:
 		var r: Dictionary = await steer_run(c[0], c[1])
@@ -737,7 +749,11 @@ func test_acceleration_and_limiter() -> void:
 		max_rpm = maxf(max_rpm, d.rpm)
 		var spin_now := 0.0
 		for w in truck.wheels:
-			if w.driven:
+			# (17 Dec 2026) on flat ground only: this run crosses the speed bump at z 175 at about
+			# 118 km/h, and for the one tick a tyre stands on the bump's curved face its ground
+			# speed along that face reads up to 4 m/s lower (the 6x4's second rear axle hit it so):
+			# a contact-geometry reading, not wheelspin
+			if w.driven and w.hit_normal.y > 0.98:
 				spin_now = maxf(spin_now, absf(w.omega * w.radius) - absf(w.long_speed))
 		max_spin = maxf(max_spin, spin_now)
 		if spin_now > 1.0:
@@ -2498,7 +2514,9 @@ func test_cab_live() -> void:
 ## materials and textures present, the previous models kept as backups.
 func test_scania_model() -> void:
 	var m := truck.model
-	if m != null and m.model == "scania_interior":
+	if m != null and m.model == MercedesModel.MODEL_NAME:
+		await _mercedes_model_checks(m as MercedesModel)
+	elif m != null and m.model == "scania_interior":
 		await _interior_model_checks(m)
 	else:
 		_s730_model_checks(m)
@@ -2506,6 +2524,7 @@ func test_scania_model() -> void:
 	# the interior model's own wheelbase is 7.5 cm longer and its tracks ~1.5 cm wider than the
 	# physics (the S730's numbers): its rear wheels are moved 7.5 cm forward, the tyres keep their
 	# modelled sideways place in the wheel arches (up to 3 cm off the physical track).
+	# the Mercedes: the physics geometry was measured on it (17 Dec 2026), its wheels need < 1 cm
 	var interior := m != null and m.model == "scania_interior"
 	var max_dx := 0.03 if interior else 0.01
 	var max_move := 0.08 if interior else 0.03
@@ -2646,6 +2665,153 @@ func test_steering_progressive() -> void:
 	truck.brake_input = 0.0
 
 
+## The Mercedes 6x4 (visual_model = "mercedes_actros", default since 17 Dec 2026): the user's model
+## outside, the Scania cab's dashboard, instruments, steering wheel and seats inside its cab.
+func _mercedes_model_checks(m: MercedesModel) -> void:
+	var tractor := truck.visual.get_node_or_null(TruckModel.TRACTOR_NODE) as Node3D
+	check("Mercedes 6x4 model in use (3 axles, 6 wheel nodes), original tractor unit kept (hidden) as backup",
+		m.root != null and m.root.visible and m.mb_root != null and m.wheel_nodes.size() == 6 and truck.wheels.size() == 6
+		and tractor != null and not tractor.visible, "model %s, %d wheel nodes, %d physical wheels" % [m.model, m.wheel_nodes.size(), truck.wheels.size()])
+	var missing := []
+	for f in ["scene.gltf", "scene.bin", "textures/14-radiator.jpg", "textures/14-grid.png", "textures/14-logo.jpg",
+			"textures/14-fog_light.jpg", "textures/14-lower.jpg", "textures/14-orange.jpg", "textures/14-plate.jpg"]:
+		if not FileAccess.file_exists("res://assets/models/mercedes_actros/" + f):
+			missing.append(f)
+	check("Mercedes files in place: scene.gltf, scene.bin, the 7 textures of the original", missing.is_empty(), "missing %s" % [missing])
+	# the game copy: 360 246 drawn triangles (the original 534 644 simplified to 2 mm by the build tool),
+	# every surface has its material; the shadow comes from coarse shadow-only proxies
+	var meshes: Array = m.mb_root.find_children("*", "MeshInstance3D", true, false)
+	for n in m.wheel_nodes:
+		meshes.append_array((m.wheel_nodes[n] as Node).find_children("*", "MeshInstance3D", true, false))
+		if m.wheel_nodes[n] is MeshInstance3D:
+			meshes.append(m.wheel_nodes[n])
+	var tris := 0
+	var no_mat := 0
+	var names := {}
+	var proxies := 0
+	var proxy_tris := 0
+	var shadow_bad := []
+	for mi: MeshInstance3D in meshes:
+		if MercedesModel._is_shadow_proxy(mi):
+			proxies += 1
+			proxy_tris += (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				shadow_bad.append(mi.name)
+			continue
+		if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			shadow_bad.append(mi.name)
+		for k in mi.mesh.get_surface_count():
+			tris += (mi.mesh.surface_get_arrays(k)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			var mat := mi.get_active_material(k)
+			if mat == null:
+				no_mat += 1
+			else:
+				names[mat.resource_name] = true
+	check("Mercedes game copy: 360 246 drawn triangles (original 534 644 simplified to 2 mm), every surface has its material (22)",
+		tris == 360246 and no_mat == 0 and names.size() == 22, "%d triangles, %d materials, %d surfaces without material" % [tris, names.size(), no_mat])
+	check("Mercedes shadow: 8 shadow-only proxies (body, body behind the cab, 6 wheels; under 20 000 triangles), the detailed meshes cast none",
+		proxies == 8 and proxy_tris < 20000 and shadow_bad.is_empty() and m.shadow_proxies.size() == 8,
+		"%d proxies, %d triangles, wrong shadow mode on %s" % [proxies, proxy_tris, shadow_bad])
+	# cab camera: what is behind the cab (body *_rear parts, the 4 rear wheels) is not drawn
+	var rear_nodes := m.mb_root.find_children("*_rear", "Node3D", true, false)
+	m.set_cab_view(true)
+	var hid := m.behind_cab.all(func(n: Node3D) -> bool: return not n.visible)
+	var front_shown := (m.mb_root.find_child("SHADOW_body", true, false) as Node3D).visible \
+		and (m.wheel_nodes["WHEEL_LF"] as Node3D).visible and m.cab_root.visible
+	m.set_cab_view(false)
+	var shown := m.behind_cab.all(func(n: Node3D) -> bool: return n.visible)
+	check("cab camera hides the parts behind the cab (%d nodes: body *_rear and the 4 rear wheels), other views show them" % m.behind_cab.size(),
+		rear_nodes.size() >= 3 and m.behind_cab.size() == rear_nodes.size() + 4 and hid and front_shown and shown,
+		"%d _rear nodes, %d hidden in cab view, hidden %s, front shown %s, back shown %s" % [rear_nodes.size(), m.behind_cab.size(), hid, front_shown, shown])
+	# glass made transparent (opaque black in the original), tyres found by their material
+	var glass := m.mb_root.find_child("Body_21_Glass_Thin_Clear_001", true, false) as MeshInstance3D
+	var gm := glass.get_active_material(0) as BaseMaterial3D if glass else null
+	check("windscreen and windows are transparent glass (opaque black in the original file)",
+		gm != null and gm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and gm.albedo_color.a < 0.5,
+		"alpha %.2f" % (gm.albedo_color.a if gm else -1.0))
+	# the Mercedes' own dashboard, steering wheel and seats hidden; its cab shell shown
+	var hidden_ok := true
+	for n in MercedesModel.MB_HIDDEN:
+		var h := m.mb_root.find_child(n, true, false) as Node3D
+		hidden_ok = hidden_ok and h != null and not h.visible
+	var shell := m.mb_root.find_child("MB_cabina", true, false) as MeshInstance3D
+	check("Mercedes cab: its own dashboard, steering wheel and seats hidden (kept in the scene), its cab shell shown",
+		hidden_ok and shell != null and shell.visible, "shell %s" % shell)
+	# the Scania interior: only the kept parts, nothing of its exterior or wheels
+	var extra := []
+	for c in m.cab_root.find_children("*", "Node3D", true, false):
+		var nm := str(c.name)
+		if nm.begins_with("Exterior_") or nm.begins_with("WHEEL_") or nm.begins_with("INT_") and not (nm in MercedesModel.INTERIOR_KEEP):
+			extra.append(nm)
+	var kept_ok := true
+	for p in ["salpicadero", "cuadro_instrumentos", "consola_central", "asiento_conductor", "asiento_acompanante"]:
+		var mi := m.interior_part(p)
+		var mat := mi.get_active_material(0) as BaseMaterial3D if mi else null
+		kept_ok = kept_ok and mi != null and mi.visible and mat != null and mat.albedo_texture != null \
+			and mat.albedo_texture.resource_path.ends_with("scania_interior_atlas_materials_2048.png")
+	check("Scania cab parts in the Mercedes: dashboard, instrument binnacle, console, both seats (V2 interior atlas); no Scania exterior, wheels, doors or roof",
+		kept_ok and extra.is_empty(), "extra %s" % [extra])
+	# they fit inside the Mercedes cab shell (3 cm tolerance), above its floor
+	var inv := truck.global_transform.affine_inverse()
+	var cab := inv * TruckModel.mesh_aabb(shell)
+	var inside := true
+	var itxt := ""
+	for p in ["salpicadero", "cuadro_instrumentos", "consola_central", "asiento_conductor", "asiento_acompanante"]:
+		var bb := inv * TruckModel.mesh_aabb(m.interior_part(p))
+		var ok := bb.position.x > cab.position.x - 0.03 and bb.end.x < cab.end.x + 0.03 and bb.end.y < cab.end.y \
+			and bb.position.z > cab.position.z - 0.03 and bb.end.z < cab.end.z + 0.03
+		inside = inside and ok
+		itxt += "%s x %.2f…%.2f y …%.2f z %.2f…%.2f; " % [p, bb.position.x, bb.end.x, bb.end.y, bb.position.z, bb.end.z]
+	check("the Scania cab parts fit inside the Mercedes cab (sides, roof, rear wall, windscreen; ±3 cm)", inside,
+		"cab x %.2f…%.2f y %.2f…%.2f z %.2f…%.2f; %s" % [cab.position.x, cab.end.x, cab.position.y, cab.end.y, cab.position.z, cab.end.z, itxt])
+	# size of the fitted model (truck frame), measured on the file at the fitted scale 0.9625
+	var bb2 := TruckModel.mesh_aabb(m.mb_root)
+	for n in m.wheel_nodes:
+		bb2 = bb2.merge(TruckModel.mesh_aabb(m.wheel_nodes[n]))
+	bb2 = inv * bb2
+	check("model size at the fitted scale (%.4f): length 6.85 m, height 3.75 m, front 1.375 m ahead of the front axle" % m.scale,
+		absf(bb2.size.z - 6.85) < 0.03 and absf(bb2.end.y - 3.75) < 0.03 and absf(bb2.end.z - (truck.config.front_axle_z + 1.375)) < 0.03,
+		"length %.3f, height %.3f, width %.3f m (mirrors), front at z %.3f, rear at z %.3f" % [bb2.size.z, bb2.end.y, bb2.size.x, bb2.end.z, bb2.position.z])
+	# lamps moved onto the Mercedes' own lamps (front and rear)
+	var lt: TruckLights = main.lights
+	var tail_z := INF
+	for f: MeshInstance3D in lt._tail_faces:
+		tail_z = minf(tail_z, (inv * f.global_position).z)
+	check("tail lamps and indicators on the Mercedes' own rear lamps (behind the second rear axle)",
+		absf(tail_z - bb2.position.z) < 0.05, "tail lamps at z %.3f, model rear %.3f" % [tail_z, bb2.position.z])
+	# steering wheel, eye, cab light as for the Scania cab
+	var sw := m.steering_wheel
+	var seat := inv * TruckModel.mesh_aabb(m.interior_part("asiento_conductor"))
+	var dash := inv * TruckModel.mesh_aabb(m.interior_part("salpicadero"))
+	var swp := inv * sw.global_position if sw else Vector3.ZERO
+	check("steering wheel node in front of the driver's seat, behind the dashboard, on the driver's side",
+		sw != null and swp.z > seat.end.z - 0.1 and swp.z < dash.end.z and swp.x > seat.position.x and swp.x < seat.end.x,
+		"wheel (%.2f, %.2f, %.2f); seat x %.2f…%.2f z …%.2f; dashboard z …%.2f" % [swp.x, swp.y, swp.z, seat.position.x, seat.end.x, seat.end.z, dash.end.z])
+	var eye := m.cabin_eye
+	check("driver's eye over the driver's seat, on the steering column, under the Mercedes roof",
+		m.has_cabin_eye and eye.x > seat.position.x and eye.x < seat.end.x and eye.y < cab.end.y - 0.2 and absf(eye.x - swp.x) < 0.01
+		and eye.z > seat.position.z and eye.z < swp.z,
+		"eye (%.2f, %.2f, %.2f); cab roof y %.2f" % [eye.x, eye.y, eye.z, cab.end.y])
+	check("cabin camera uses the model's driver's eye", main.camera.cabin_eye.is_equal_approx(eye) and is_equal_approx(main.camera.cabin_pitch, m.cabin_pitch),
+		"camera eye %s pitch %.2f" % [main.camera.cabin_eye, main.camera.cabin_pitch])
+	check("cab fill light inside the cab, lighting only the cab layer (Mercedes shell included), following the sun",
+		m.cab_light != null and m.cab_light.light_cull_mask == CabFillLight.LAYER and not m.cab_light.shadow_enabled
+		and m.cab_light.light_energy > 0.0 and (inv * m.cab_light.global_position).y < cab.end.y and (shell.layers & CabFillLight.LAYER) != 0,
+		"energy %.2f" % (m.cab_light.light_energy if m.cab_light else -1.0))
+	await _steering_wheel_geometry_checks(m, eye)
+	await _panel_checks(m, eye)
+	# the earlier models still load and fit (scratch nodes, then freed)
+	for name in ["scania_interior", "scania_s730"]:
+		var scratch := Node3D.new()
+		truck.add_child(scratch)
+		var backup := TruckModel.new()
+		var ok := backup.build(scratch, truck.config, name)
+		check("backup model %s still loads and fits its 4 wheels" % name, ok and backup.model == name and backup.wheel_nodes.size() == 4,
+			"model %s, %d wheels" % [backup.model, backup.wheel_nodes.size()])
+		scratch.queue_free()
+		await _ticks(2)
+
+
 ## The S730 backup model (visual_model = "scania_s730"): the checks of its integration.
 func _s730_model_checks(m: TruckModel) -> void:
 	check("Scania S730 model in use, original tractor unit kept (hidden) as backup",
@@ -2731,7 +2897,7 @@ func _steering_wheel_geometry_checks(m: TruckModel, eye: Vector3) -> void:
 		rmax = maxf(rmax, Vector2(p.x, p.y).length())
 		zmin = minf(zmin, p.z)
 		zmax = maxf(zmax, p.z)
-	var s := m.scale
+	var s: float = (m as MercedesModel).cab_scale if m is MercedesModel else m.scale
 	var off := (lo + hi) * 0.5 * s
 	# tilt of the rim plane: mean z of the right/left and top/bottom quarters of the rim
 	var zq := [0.0, 0.0, 0.0, 0.0]

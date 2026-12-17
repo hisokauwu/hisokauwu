@@ -1106,11 +1106,17 @@ func _luma(r: Rect2) -> float:
 	return sum / maxf(n, 1.0)
 
 
+## The truck has the "Scania Truck+Interior" cab interior: the Scania itself, or the Mercedes 6x4
+## (MercedesModel) with the Scania interior inside its cab.
+func _has_scania_cab(m: TruckModel) -> bool:
+	return m.model == "scania_interior" or (m is MercedesModel and m.model == MercedesModel.MODEL_NAME)
+
+
 ## The "Scania Truck+Interior" cab: exterior, cockpit, dashboard, steering wheel (straight and turned),
 ## driver's seat, mirrors and the interior materials, with the UI hidden (and the cockpit once with it).
 func test_cab_views() -> void:
 	var m: TruckModel = truck.model
-	if m == null or m.model != "scania_interior":
+	if m == null or not _has_scania_cab(m):
 		return
 	var inv := truck.global_transform.affine_inverse()
 	truck.handbrake = true
@@ -1160,10 +1166,11 @@ func test_cab_views() -> void:
 	cam.look_yaw = 0.0
 	# steering wheel turned left by ~90° (road wheels ~5°): the rim turns anticlockwise for the driver
 	var sw := m.steering_wheel
-	var top0 := inv * (sw.global_transform * Vector3(0.0, 0.3 / m.scale, 0.0))
+	var s := (m as MercedesModel).cab_scale if m is MercedesModel and m.model == MercedesModel.MODEL_NAME else m.scale
+	var top0 := inv * (sw.global_transform * Vector3(0.0, 0.3 / s, 0.0))
 	truck.steer_input = 0.28
 	await _seconds(2.0)
-	var top1 := truck.global_transform.affine_inverse() * (sw.global_transform * Vector3(0.0, 0.3 / m.scale, 0.0))
+	var top1 := truck.global_transform.affine_inverse() * (sw.global_transform * Vector3(0.0, 0.3 / s, 0.0))
 	check("steering left turns the steering wheel anticlockwise (top of the rim moves to the driver's left, +X)", top1.x > top0.x + 0.1,
 		"road wheels %.1f°, steering wheel %.0f°; top of rim x %.2f -> %.2f m" % [rad_to_deg(truck.steer_angle), rad_to_deg(truck.steer_angle) * truck.config.steering_ratio, top0.x, top1.x])
 	var c2 := _doc_cam(eye + Vector3(-0.05, 0.0, 0.05), swp, 45.0)
@@ -1197,7 +1204,7 @@ func _needle_pixels(img: Image) -> int:
 ## original and the V2 atlas from the same camera.
 func test_cab_v2_views() -> void:
 	var m: TruckModel = truck.model
-	if m == null or m.model != "scania_interior" or m.cabin_textures != "v2":
+	if m == null or not _has_scania_cab(m) or m.cabin_textures != "v2":
 		return
 	main.ui_layer.visible = false
 	# driving at ~50 km/h in D, engine running
