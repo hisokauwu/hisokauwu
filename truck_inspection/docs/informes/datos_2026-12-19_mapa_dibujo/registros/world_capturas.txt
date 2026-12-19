@@ -1,0 +1,63 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+Vulkan 1.4.318 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_card_inum returned error: No such file or directory
+ALSA lib confmisc.c:422:(snd_func_concat) error evaluating strings
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_concat returned error: No such file or directory
+ALSA lib confmisc.c:1342:(snd_func_refer) error evaluating name
+ALSA lib conf.c:5208:(_snd_config_evaluate) function snd_func_refer returned error: No such file or directory
+ALSA lib conf.c:5731:(snd_config_expand) Evaluate error: No such file or directory
+ALSA lib pcm.c:2721:(snd_pcm_open_noupdate) Unknown PCM default
+ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
+   at: init_output_device (drivers/alsa/audio_driver_alsa.cpp:90)
+WARNING: All audio drivers failed, falling back to the dummy driver.
+     at: initialize (servers/audio_server.cpp:244)
+
+WORLD: built mapa_alpino in 17856 ms (static), start sectors 6582 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 28.0 s after the start of the program
+WORLDTEST: info static build 17856 ms { "materials/_step_materials": 91.742, "terrain/_step_overview": 1621.958, "roads/_step_layout": 3996.392, "roads/_step_profiles": 6398.977, "roads/_step_junctions": 2076.5, "roads/_step_pieces": 882.432, "roads/_step_bridge_water": 107.236, "landmarks/_step_landmarks": 1412.461 }, start sectors 6582 ms
+WORLDTEST: shot s01_salida_A1_exterior.jpg  draws 496  objects 85996  primitives 1571102
+WORLDTEST: shot s02_cabina.jpg  draws 520  objects 86000  primitives 1513473
+WORLDTEST: shot s03_seeberg.jpg  draws 400  objects 85880  primitives 1121821
+WORLDTEST: shot s04_rothenbach.jpg  draws 370  objects 85850  primitives 965895
+WORLDTEST: shot s05_bergtal.jpg  draws 390  objects 85870  primitives 988719
+WORLDTEST: shot s06_alpingen.jpg  draws 409  objects 85889  primitives 1052839
+WORLDTEST: shot s07_edelbach.jpg  draws 423  objects 85903  primitives 1325509
+WORLDTEST: shot s08_matterfeld.jpg  draws 411  objects 85890  primitives 983283
+WORLDTEST: shot s10_presa_0.jpg  draws 411  objects 85891  primitives 1008935
+WORLDTEST: shot s10_presa_1.jpg  draws 436  objects 85916  primitives 963299
+WORLDTEST: shot s10_cz_nw.jpg  draws 359  objects 85839  primitives 778811
+WORLDTEST: shot s10_taller.jpg  draws 470  objects 85950  primitives 1115781
+WORLDTEST: shot s11_cruce.jpg  draws 446  objects 85925  primitives 1313111
+WORLDTEST: shot s11b_paso_elevado.jpg  draws 475  objects 85954  primitives 1425861
+WORLDTEST: shot s11c_camino_tierra.jpg  draws 428  objects 85908  primitives 1213117
+WORLDTEST: shot s14_puente_0.jpg  draws 409  objects 85889  primitives 961767
+WORLDTEST: shot s14_puente_1.jpg  draws 473  objects 85952  primitives 1484937
+WORLDTEST: shot s15_vista_aerea_edelbach.jpg  draws 3239  objects 88718  primitives 8080020
+WORLDTEST: shot s16_vista_aerea_matterfeld.jpg  draws 2042  objects 87521  primitives 4863868
+WORLDTEST: shot s17_cenital_seeberg.jpg  draws 1210  objects 86689  primitives 3114720
+WORLDTEST: shot s18_cenital_edelbach.jpg  draws 743  objects 86222  primitives 2085306
+WORLDTEST: shot s19_minimapa.jpg  draws 507  objects 85987  primitives 1547762
+WORLDTEST: shot s20_mapa_completo.jpg  draws 823  objects 86612  primitives 2068791
+WORLDTEST: shot s21_mapa_rutas.jpg  draws 781  objects 86502  primitives 2067288
+WORLDTEST: OK   routes map: opened from the pause menu, see-through (background alpha 0.32), roads only, road numbers along the roads (417 labels: A1, A4, A9, M3, M4, M11)  [menu items true, open true]
+WORLDTEST: OK   minimap: a tap on it opens the routes map  [mode routes]
+WORLDTEST: shot s20b_mapa_grande.jpg  draws 823  objects 86612  primitives 2068791
+WORLDTEST: shot s22_teletransporte.jpg  draws 825  objects 86637  primitives 2068841
+WORLDTEST: shot s22b_teletransportando.jpg  draws 309  objects 85813  primitives 958512
+WORLDTEST: info teleport landed: sector (11, 9) in tiles true computed true ready true node true in tree true visible true bodies 19; jobs_for (10, 8) (15 left), trash 69; ray M_M11_M20_M15~8_col_002:<StaticBody3D#864563513006> at (-11910.94, 604.7579, -11889.94); truck (-11910.94, 605.0171, -11889.94) paused false
+WORLDTEST: OK   streaming (round 22): after the teleport the sectors left behind are freed at most 2 per frame (6 freed in 3 s, at most 2 in one frame) and the sector under the truck stays built  [sector under the truck built true]
+WORLDTEST: OK   teleport: pause menu -> map, a tap near Rothenbach moves the truck onto the nearest road's lane, upright and settled (1819 m from the tapped point)  [mode true, map closed + progress panel + resumed true, 2.6 m from the lane centre, 0.12 m above the lane, up 1.00, ground built in 4530 ms]
+WORLDTEST: OK   reset after a teleport: back at the start, its ground loaded first, the truck settles there (0.0 m from the start, -1.20 m above it)  []
+WORLDTEST: shot s23_noche_1836.jpg  draws 515  objects 86037  primitives 1556512
+WORLDTEST: shot s23_noche_1918.jpg  draws 508  objects 85988  primitives 1566435
+WORLDTEST: shot s23_noche_2130.jpg  draws 525  objects 86047  primitives 1570154
+WORLDTEST: PASS (5 checks, 0 failed)
+WORLDTEST: info sectors still computing at the end (waited for): 0
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE
+   at: ~PagedAllocator (./core/templates/paged_allocator.h:169)

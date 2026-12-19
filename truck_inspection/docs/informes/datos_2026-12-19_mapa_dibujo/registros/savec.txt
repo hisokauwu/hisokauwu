@@ -1,0 +1,28 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+SAVE: loaded, balance 24400, saved place
+WORLD: built mapa_alpino in 13545 ms (static), start sectors 12274 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 28.6 s after the start of the program
+WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...
+     at: CreateJob (modules/jolt_physics/spaces/jolt_job_system.cpp:125)
+SAVETEST: OK   expectations of the first run  []
+SAVETEST: OK   save loaded (not new): status LOADED  [status 1]
+SAVETEST: OK   balance kept after the restart (not reset to 50 000)  [24400 vs 24400]
+SAVETEST: OK   bought parts still owned  []
+SAVETEST: OK   fitted setup restored  []
+SAVETEST: OK   phase C: engine and gearbox restored and driving (L6 510, 16 gears, 2 500 N·m)  []
+SAVETEST: OK   phase D: the looks are back on the driving truck (red cab, one beacon; Mercedes: no beacon)  [[]]
+SAVETEST: OK   phase D: HUD shows the saved balance after the restart  [$ 24 400]
+SAVETEST: OK   phase C: limiter restored at 100 km/h  []
+SAVETEST: OK   truck back at its saved place (< 2 m)  [0.00 m]
+SAVETEST: OK   truck standing on the ground  []
+SAVETEST: OK   same heading (< 5°)  [0.0°]
+SAVETEST: OK   phase C: the restored truck pulls away in D (16-speed)  [28.0 km/h in gear 6]
+SAVETEST: PASS (13 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE
+   at: ~PagedAllocator (./core/templates/paged_allocator.h:169)

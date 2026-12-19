@@ -1,0 +1,75 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+PHYSF: setup: mass 9000 kg, CoM (0.0, 1.1, -0.62), inertia (36000.0, 37000.0, 9500.0); axle loads front 5447 kg / rear 3553 kg (61 % front)
+PHYSF: suspension: front 1.60 Hz / rear 1.50 Hz, damping ratio 0.38, springs 275253 / 78899 N/m per wheel, dampers 20809 / 6362 N·s/m, anti-roll 30000 / 20000 N/m, travel +0.12 / -0.16 m
+PHYSF: tyres: grip 0.90, rear factor 1.15, lateral B 14.0 C 1.35, lateral reserve 0.60
+PHYSF: brakes: front 10500 / rear 5000 N·m per wheel, lag 0.18 s, ABS true
+PHYSF: steering: max 35°, max lateral 0.80 g, rate 30 → 10 °/s, visual gain 1.00
+PHYSF: steer: 30 km/h, input 50 %: road wheels 8.23° (inner 8.55°), 3D wheel shows 8.55°, lateral 0.26 g, yaw 17.2 °/s, R 28 m, roll 1.00°, body slip 4.10°, speed 30
+PHYSF: steer: 30 km/h, input 100 %: road wheels 30.44° (inner 34.85°), 3D wheel shows 34.85°, lateral 0.75 g, yaw 52.0 °/s, R 9 m, roll 2.94°, body slip 12.18°, speed 29
+PHYSF: steer: 50 km/h, input 50 %: road wheels 4.21° (inner 4.30°), 3D wheel shows 4.30°, lateral 0.34 g, yaw 13.9 °/s, R 57 m, roll 1.35°, body slip 1.38°, speed 50
+PHYSF: steer: 50 km/h, input 100 %: road wheels 14.81° (inner 15.87°), 3D wheel shows 15.87°, lateral 0.83 g, yaw 34.3 °/s, R 23 m, roll 3.23°, body slip 2.98°, speed 49
+PHYSF: steer: 70 km/h, input 50 %: road wheels 2.88° (inner 2.92°), 3D wheel shows 2.92°, lateral 0.43 g, yaw 12.5 °/s, R 89 m, roll 1.69°, body slip 0.24°, speed 70
+PHYSF: steer: 70 km/h, input 100 %: road wheels 10.14° (inner 10.63°), 3D wheel shows 10.63°, lateral 0.84 g, yaw 25.0 °/s, R 43 m, roll 3.29°, body slip 0.04°, speed 68
+PHYSF: steer: 80 km/h, input 50 %: road wheels 2.42° (inner 2.45°), 3D wheel shows 2.45°, lateral 0.45 g, yaw 11.5 °/s, R 109 m, roll 1.77°, body slip -0.13°, speed 79
+PHYSF: steer: 80 km/h, input 100 %: road wheels 8.96° (inner 9.35°), 3D wheel shows 9.35°, lateral 0.84 g, yaw 22.0 °/s, R 57 m, roll 3.30°, body slip -0.70°, speed 78
+PHYSF: steer: 90 km/h, input 50 %: road wheels 2.04° (inner 2.06°), 3D wheel shows 2.06°, lateral 0.46 g, yaw 10.5 °/s, R 135 m, roll 1.81°, body slip -0.41°, speed 89
+PHYSF: steer: 90 km/h, input 100 %: road wheels 8.20° (inner 8.52°), 3D wheel shows 8.52°, lateral 0.85 g, yaw 19.6 °/s, R 71 m, roll 3.30°, body slip -1.21°, speed 87
+PHYSF: OK   the 3D front wheels show the physics steering angle at every speed (no display exaggeration)  [largest difference 0.00°]
+PHYSF: OK   steering angle falls progressively with speed (full input: 30 km/h > 50 > 70 > 80 > 90)  [30.4° / 14.8° / 10.1° / 9.0° / 8.2°]
+PHYSF: OK   full steering at 90 km/h turns the truck hard, up to the grip peak (0.45 g – grip 0.90), no spin (body slip < 3°)  [0.85 g, body slip -1.21°]
+PHYSF: steer response: 30 % step at 80 km/h: yaw rate 7.11 °/s, 90 % after 0.32 s, overshoot 0 %
+PHYSF: OK   steering response at 80 km/h: 90 % of the yaw rate within 0.6 s, overshoot under 15 % (no sudden or oscillating turn)  [0.32 s, 0 %]
+PHYSF: lane change: 80 km/h, input ±22 % over 4 s: moved 5.00 m sideways, heading -0.06° after, lateral up to 0.20 g, roll up to 0.81°, body slip up to 0.10°, yaw rate 2–4 s later up to 0.00 °/s
+PHYSF: OK   lane change at 80 km/h: stable (body slip < 1.5°, settles: yaw rate < 0.5 °/s 2 s after)  [slip 0.10°, yaw 0.00 °/s, 5.00 m]
+PHYSF: lane change: 90 km/h, input ±22 % over 4 s: moved 5.08 m sideways, heading -0.10° after, lateral up to 0.21 g, roll up to 0.83°, body slip up to 0.16°, yaw rate 2–4 s later up to 0.00 °/s
+PHYSF: OK   lane change at 90 km/h: stable (body slip < 1.5°, settles: yaw rate < 0.5 °/s 2 s after)  [slip 0.16°, yaw 0.00 °/s, 5.08 m]
+PHYSF: cornering: 70 km/h, 45 % input: lateral 0.39 g, yaw rate 11.30…11.30 °/s over the last 4 s, roll 1.52° (3.9 °/g), body slip up to 0.26°
+PHYSF: OK   steady curve at 70 km/h: the truck holds the curve (yaw rate spread < 0.3 °/s), leans outward  [spread 0.00 °/s, roll 1.52°]
+PHYSF: braking: full brake 50 → 0 km/h: 17.1 m, 2.32 s, mean 6.00 m/s² (0.61 g), peak 7.12 m/s², ABS active 0.00 s, wheel slip up to 21 %, locked wheel-ticks 0, drift 0.00 m, yaw -0.00°, nose dive -0.87°, pitch swing after the stop 1.11°, retarder up to 100 %
+PHYSF: OK   full brake from 50 km/h: straight (drift < 0.3 m, yaw < 1°), 0.55–0.80 g mean, within the UN R13 limit (27 m), no wheel locked  [17.1 m, 0.61 g, drift 0.00 m, yaw -0.00°, locked 0]
+PHYSF: OK   the nose dips while braking from 50 km/h (0.4–3°) and settles after the stop (swing < 1.5°)  [dive -0.87°, swing 1.11°]
+PHYSF: braking: full brake 80 → 0 km/h: 41.2 m, 3.58 s, mean 6.20 m/s² (0.63 g), peak 7.14 m/s², ABS active 0.00 s, wheel slip up to 31 %, locked wheel-ticks 0, drift 0.00 m, yaw -0.00°, nose dive -0.87°, pitch swing after the stop 1.12°, retarder up to 100 %
+PHYSF: OK   full brake from 80 km/h: straight (drift < 0.3 m, yaw < 1°), 0.55–0.80 g mean, within the UN R13 limit (61 m), no wheel locked  [41.2 m, 0.63 g, drift 0.00 m, yaw -0.00°, locked 0]
+PHYSF: OK   the nose dips while braking from 80 km/h (0.4–3°) and settles after the stop (swing < 1.5°)  [dive -0.87°, swing 1.12°]
+PHYSF: braking: full brake 90 → 0 km/h: 51.6 m, 4.02 s, mean 6.22 m/s² (0.64 g), peak 7.13 m/s², ABS active 0.00 s, wheel slip up to 19 %, locked wheel-ticks 0, drift 0.00 m, yaw -0.00°, nose dive -0.87°, pitch swing after the stop 1.11°, retarder up to 100 %
+PHYSF: OK   full brake from 90 km/h: straight (drift < 0.3 m, yaw < 1°), 0.55–0.80 g mean, within the UN R13 limit (76 m), no wheel locked  [51.6 m, 0.64 g, drift 0.00 m, yaw -0.00°, locked 0]
+PHYSF: OK   the nose dips while braking from 90 km/h (0.4–3°) and settles after the stop (swing < 1.5°)  [dive -0.87°, swing 1.11°]
+PHYSF: brake pedal: from 80 km/h, mean over 2 s: 15 % → 1.48 m/s² (retarder 50 %), 30 % → 2.26 m/s² (retarder 100 %), 60 % → 3.82 m/s² (retarder 100 %)
+PHYSF: OK   progressive brake pedal: more pedal, more braking (15 % < 30 % < 60 %)  [15 % → 1.48 m/s² (retarder 50 %), 30 % → 2.26 m/s² (retarder 100 %), 60 % → 3.82 m/s² (retarder 100 %)]
+PHYSF: emergency: full brake at 90 km/h + 25 % steering after 0.5 s: stopped in 50.4 m (along the start line), 3.98 s, heading turned 15.2°, body slip above 15 km/h up to 1.40°, ABS 0.00 s, locked wheel-ticks 0
+PHYSF: OK   emergency braking with a swerve at 90 km/h: steerable (heading turns > 3°) and no spin (body slip < 5°)  [yaw 15.2°, slip 1.40°]
+PHYSF: brake + steer: 90 km/h, brake 50 %, steering input 0.5: road wheels 70 km/h 2.9° (not braking 2.9°), 50 km/h 4.1° (not braking 4.2°), 30 km/h 4.9° (not braking 8.3°); heading turned 80° (a tight turn as the truck slows, not a spin), body slip above 15 km/h up to 5.43° (at the centre of mass: grows with a tight turn by itself), rear tyres' slip angle up to 1.63°
+PHYSF: brake + steer: 90 km/h, brake 50 %, steering input 1.0: road wheels 70 km/h 9.9° (not braking 9.9°), 50 km/h 14.3° (not braking 14.3°), 30 km/h 29.3° (not braking 29.3°); heading turned -174° (a tight turn as the truck slows, not a spin), body slip above 15 km/h up to 21.63° (at the centre of mass: grows with a tight turn by itself), rear tyres' slip angle up to 3.81°
+PHYSF: OK   full steering while braking from 90 km/h: the wheels reach (≥ 80 %%) the angle full input gives at that speed without braking, and the rear axle holds (rear tyres' slip angle < 5°: no spin)  [70 km/h 9.9° (not braking 9.9°), 50 km/h 14.3° (not braking 14.3°), 30 km/h 29.3° (not braking 29.3°), rear slip angle 3.81°]
+PHYSF: no ABS: full brake at 90 km/h + 25 % steering after 0.5 s, ABS off: 40.5 m, 2.43 s, heading turned 96.6°, wheel slip up to 100 %, locked wheel-ticks 459
+PHYSF: OK   without ABS the wheels lock and the truck slews out of control (heading > 30°); with ABS it stays controllable (body slip < 5°)  [ABS 51.6 m / heading 15.2° / slip 1.40°, locked 40.5 m / heading 96.6°]
+PHYSF: engine braking: in gear (D), 80 km/h, pedals released 6 s: 72.9 km/h, mean 0.312 m/s², gear 12, engine up to 1158 rpm
+PHYSF: engine braking: neutral (rolling and air only), 80 km/h, pedals released 6 s: 74.9 km/h, mean 0.220 m/s², gear N, engine up to 1150 rpm
+PHYSF: OK   engine braking slows the truck more than rolling in neutral  [0.312 vs 0.220 m/s²]
+PHYSF: retarder: 7 % downhill from 85 km/h, pedals released, retarder 2500 N·m: up to 91.0 km/h, retarder up to 19 %
+PHYSF: retarder: 7 % downhill from 85 km/h, pedals released, no retarder: up to 108.3 km/h, retarder up to 0 %
+PHYSF: OK   downhill, pedals released: the retarder holds the speed near its setting (≤ 93 km/h); without it the truck runs away faster  [91.0 vs 108.3 km/h]
+PHYSF: retarder + brake: 80 km/h on the flat, 20 % brake pedal 2 s: retarder up to 67 %
+PHYSF: OK   the retarder works together with the brake pedal (comes in with a light brake)  [67 %]
+PHYSF: smooth road: 80 km/h on a flat slab for 5 s: vertical acceleration RMS 0.0054 m/s², pitch rate up to 1.068 °/s
+PHYSF: OK   no artificial vibration on a perfectly smooth road (vertical RMS < 0.05 m/s²)  [0.0054 m/s²]
+PHYSF: drop: dropped 0.25 m at rest: wheel compression up to 0.062 m (bump stop at 0.12), body 0.060 m below ride height at the lowest, rebound 0.016 m above, settled (±3 mm) after 1.12 s
+PHYSF: OK   suspension compresses and rebounds without bouncing on (settled within 2.5 s, rebound < 4 cm)  [1.12 s, 0.016 m]
+PHYSF: hump: 30 km/h over a 6 cm hump: wheel travel +0.053 / -0.053 m, body vertical acceleration up to 4.95 m/s², pitch up to 0.91°, still moving 0.72 s after the rear axle left it
+PHYSF: OK   over a 6 cm hump at 30 km/h the body moves and calms down within 1.5 s, without hitting the bump stops  [settle 0.72 s, travel 0.053 m]
+PHYSF: hump: 60 km/h over a 6 cm hump: wheel travel +0.052 / -0.044 m, body vertical acceleration up to 6.07 m/s², pitch up to 0.63°, still moving 0.52 s after the rear axle left it
+PHYSF: OK   over a 6 cm hump at 60 km/h the body moves and calms down within 1.5 s, without hitting the bump stops  [settle 0.52 s, travel 0.052 m]
+PHYSF: squat: full throttle from rest, first 4 s: nose up to 0.70° (20 km/h after 4 s)
+PHYSF: OK   pulling away hard the nose lifts a little (0.15–1.5°)  [0.70°]
+PHYSF: grip limit: 40 km/h, full lock: lateral 0.81 g (tyre grip 0.90), rear tyres' slip angle up to 3.32°
+PHYSF: OK   the tyres cannot turn the truck harder than their grip allows (lateral ≤ grip), no spin (rear slip angle < 8°)  [0.81 g, rear slip angle 3.32°]
+PHYSF: traction: full throttle from rest on low grip (μ 0.32): traction control active 1.1 s, wheel spin up to 1.1 m/s, 16 km/h after 5 s
+PHYSF: OK   traction control limits wheel spin on a slippery surface (spin < 3 m/s, the truck moves)  [spin 1.1 m/s, 16 km/h]
+PHYSF: SUMMARY {"asr_s":1.13,"asr_spin":1.12,"brake_50_dive":-0.87,"brake_50_g":0.61,"brake_50_locked":0,"brake_50_m":17.1,"brake_50_slip_pct":21.3,"brake_80_dive":-0.87,"brake_80_g":0.63,"brake_80_locked":0,"brake_80_m":41.2,"brake_80_slip_pct":30.9,"brake_90_dive":-0.87,"brake_90_g":0.64,"brake_90_locked":0,"brake_90_m":51.6,"brake_90_slip_pct":19.2,"brake_pedal_15":1.48,"brake_pedal_30":2.26,"brake_pedal_60":3.82,"brakesteer_100_30":29.3,"brakesteer_100_50":14.34,"brakesteer_100_70":9.86,"brakesteer_100_beta":21.63,"brakesteer_100_rear":3.81,"brakesteer_50_30":4.91,"brakesteer_50_50":4.07,"brakesteer_50_70":2.85,"brakesteer_50_beta":5.43,"brakesteer_50_rear":1.63,"coast_neutral_dec":0.22,"corner_g":0.39,"corner_roll":1.52,"corner_yaw_spread":0.0,"downhill_max_noret":108.3,"downhill_max_ret":91.0,"drop_compression":0.062,"drop_rebound":0.016,"drop_settle_s":1.12,"emergency_beta":1.4,"emergency_yaw":15.2,"engine_brake_dec":0.312,"front_share":0.605230071720299,"hump_30_settle_s":0.72,"hump_30_travel":0.053,"hump_30_vert":4.95,"hump_60_settle_s":0.52,"hump_60_travel":0.052,"hump_60_vert":6.07,"lane_80_beta":0.1,"lane_80_late_yaw":0.0,"lane_80_offset":5.0,"lane_80_roll":0.81,"lane_90_beta":0.16,"lane_90_late_yaw":0.0,"lane_90_offset":5.08,"lane_90_roll":0.83,"limit_40_beta":3.32,"limit_40_g":0.81,"mass":9000.0,"noabs_m":40.5,"noabs_yaw":96.6,"resp_overshoot_pct":0.1,"resp_t90":0.32,"retarder_with_brake":0.67,"roll_gradient_deg_per_g":3.9,"smooth_vert_rms":0.0054,"squat_deg":0.7,"steer_30_100_deg":30.44,"steer_30_100_g":0.75,"steer_30_100_roll":2.94,"steer_30_100_shown_deg":34.85,"steer_30_100_slip":12.18,"steer_30_50_deg":8.23,"steer_30_50_g":0.26,"steer_30_50_roll":1.0,"steer_30_50_shown_deg":8.55,"steer_30_50_slip":4.1,"steer_50_100_deg":14.81,"steer_50_100_g":0.83,"steer_50_100_roll":3.23,"steer_50_100_shown_deg":15.87,"steer_50_100_slip":2.98,"steer_50_50_deg":4.21,"steer_50_50_g":0.34,"steer_50_50_roll":1.35,"steer_50_50_shown_deg":4.3,"steer_50_50_slip":1.38,"steer_70_100_deg":10.14,"steer_70_100_g":0.84,"steer_70_100_roll":3.29,"steer_70_100_shown_deg":10.63,"steer_70_100_slip":0.04,"steer_70_50_deg":2.88,"steer_70_50_g":0.43,"steer_70_50_roll":1.69,"steer_70_50_shown_deg":2.92,"steer_70_50_slip":0.24,"steer_80_100_deg":8.96,"steer_80_100_g":0.84,"steer_80_100_roll":3.3,"steer_80_100_shown_deg":9.35,"steer_80_100_slip":-0.7,"steer_80_50_deg":2.42,"steer_80_50_g":0.45,"steer_80_50_roll":1.77,"steer_80_50_shown_deg":2.45,"steer_80_50_slip":-0.13,"steer_90_100_deg":8.2,"steer_90_100_g":0.85,"steer_90_100_roll":3.3,"steer_90_100_shown_deg":8.52,"steer_90_100_slip":-1.21,"steer_90_50_deg":2.04,"steer_90_50_g":0.46,"steer_90_50_roll":1.81,"steer_90_50_shown_deg":2.06,"steer_90_50_slip":-0.41,"steer_sync_worst_deg":0.0}
+PHYSF: PASS (27 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)
