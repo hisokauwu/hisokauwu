@@ -42,15 +42,28 @@ working workshop at every garage symbol.
 - `docs/alpine_map/trazado_carreteras.jpg` (the traced roads over the picture), `alturas.jpg`,
   `cobertura.png` (land cover).
 
-Roads: hand-placed junctions and via points (original picture pixels) on the painted roads; a path
-search between them over a cost map of the picture (the highways' wide grey bands and the painted
-road lines cheap, meadows fair, forest dearer, rock dear, water very dear; highways kept within a
-narrow corridor); the old map's joining, separating and crossing rules. 35 roads, about 750 km:
-highways A1–A5 (and the lake-shore and dam roads that continue them), main and secondary roads.
-Tunnels: the Nordtunnel (a through tunnel), the Osttunnel (A5 → the east dam road) and two
-tunnels at the map's west rim whose road ends at the map's limit (a barrier inside). Dams: the
-two dams of the picture carry a road over their crest. Construction zones: a secondary road ends
-in each pit.
+Roads (since 19 Dec 2026): from the owner's three marked copies of the picture
+(`source_originals/alpine_map/marcas_carreteras.jpg`, `marcas_agua.jpg`, `marcas_puentes.jpg`; red =
+paved road, green = dirt road, blue = water, yellow = bridges and elevated roads). Their words:
+"solo identifica y créalo, no lo hagas exacto a como te lo marqué porque está irregular, guíate con
+el mapa original". `tools/alpine_map/drawing.py` takes each colour as the difference between the
+marked copy and the original, thins the strokes to centre lines, closes the small gaps of the hand
+drawing, builds a graph (junctions, ends, short stubs dropped) and sorts the roads: a red road
+mostly on the picture's wide grey bands is a highway, a long red road a main road, a short one a
+secondary road, a green road a dirt road (new road type: 3.5 m lanes, no shoulder, gravel colour,
+40 km/h). The builder then follows the picture's painted road near each drawn line (12 px
+corridor), so the roads are smooth and sit where the picture paints them. 66 roads, about 666 km
+(highway 256, main 341, secondary 11, dirt 58).
+Crossings: inside a yellow mark, and wherever a highway crosses another road, the roads do not
+meet: one passes over the other on a raised deck (8 m clear, `overpasses` in the data, 3);
+elsewhere crossing roads meet at a junction. Forks that leave a junction crossing each other are
+untangled. A node placed off the real meeting point (two of its roads leave it side by side,
+one inside the other, for 64-224 m, then part: 17 nodes) moves to where they part and the shared
+stubs go (`relocate_tips`); where that is not enough, the lesser road is detached and meets the
+other one in a T-junction where it leaves it (`detach_parallel`, 3 places). Water: the blue outlines decide which of the picture's water is real water (lakes and
+rivers), narrow blue strokes add a river line; bridges stand where a road crosses that water or a
+yellow mark. No tunnel is drawn, so there are none now; the two dams keep the drawn road that
+crosses them on their crest. Sites farther than 2.6 km from a drawn road are left out (fuel_01, fuel_02).
 
 Heights: node heights relaxed until every road meets its grade (highway 4.5 %, main 6 %,
 secondary 7 %); valley floors from the roads; the land rises from the meadows, fields, towns and
@@ -74,7 +87,7 @@ about 3 000 m; the forested rim of the map is hill country.
   boxy excavators and dump trucks, and a board at the gate. Scenery only: there is no earth-moving
   job in the game.
 - Dams (`MasterLandmarks`): a concrete wall under each crest road.
-- The truck starts on the A2 east of Seeberg, eastbound. The save keeps the truck's place under
+- The truck starts on the highway next to the fuel station east of Seeberg, on a straight, level stretch. The save keeps the truck's place under
   the scene id "alpine_map": a place saved on the old map is not used (the truck starts at the map
   start), money and owned items are kept.
 

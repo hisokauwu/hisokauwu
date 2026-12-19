@@ -3,6 +3,24 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-19 – Road network, water and bridges from the owner's drawings
+* Three marked copies of the map picture (`source_originals/alpine_map/marcas_*.jpg`) read by
+  `tools/alpine_map/drawing.py`: red = paved roads, green = dirt roads, blue = water, yellow =
+  bridges and elevated roads. 66 roads, about 666 km. See `ALPINE_MAP.md`.
+* New road type "dirt" (profile, `materials/world/dirt_road.gdshader`, minimap and full-map colour).
+* Raised crossings (`overpasses`): in the yellow zones and wherever a highway crosses a road;
+  `world_region.gd` lifts the upper road 8 m above the ground there.
+* No tunnels now (none drawn); fuel_01 and fuel_02 left out (no drawn road near them).
+* Junction nodes placed off the drawing's meeting point moved to where the roads part
+  (`relocate_tips`, 17 nodes; `detach_parallel` for 3 more): no road runs inside another, no
+  highway U-turn at a node.
+* Workshops: a drivable strip under each door threshold (a wheel ray on the seam of the yard's and
+  the floor's boxes lost the ground for a tick).
+* Curve test: the rear-wheel slip is not counted once the truck has overturned off the road.
+* Workshop access junctions kept 250 m from map junctions; spawn on a straight, level highway.
+* Tests: world test adapted (dirt roads, dead ends only at construction zones, bridges over water,
+  drive tests to Edelbach and Matterfeld).
+
 ## 2026-12-17 b – Swiss Alpine Map replaces the Swiss Alps map
 * New world from the owner's picture "Swiss Alpine Map – Truck Simulator"
   (`source_originals/alpine_map/`): 70 × 60 km, built by `tools/alpine_map/build_alpine_map.py` into

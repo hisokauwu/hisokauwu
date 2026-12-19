@@ -134,6 +134,9 @@ Foliage001 (ambientCG, also supplied on 2026-12-10: loose grass blades with an o
   `source_originals/alpine_map/mapa_alpino_suizo.png` (not exported). No author, source or licence
   came with it. The game ships a stretched copy (`data/alpine_map/map_big.png`, the full map) and
   data derived from it (`data/alpine_map/`). Check its origin and licence before publishing.
+* The owner's three marked copies of that picture (2026-12-19, `source_originals/alpine_map/marcas_carreteras.jpg`,
+  `marcas_agua.jpg`, `marcas_puentes.jpg`, not exported): read by the builder for the roads, water
+  and bridges.
 * The town names, the symbols and the legend are the picture's.
 
 ## Textures – licence NOT supplied

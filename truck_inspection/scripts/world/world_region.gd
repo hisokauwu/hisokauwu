@@ -22,6 +22,7 @@ var crossovers: Array[Dictionary] = [] ## {"road", "s"}: designated U-turn openi
 var tunnels: Array[Dictionary] = [] ## {"road", "s0", "s1"} as requested; the built span is trimmed to real rock cover
 const TUNNEL_COVER := 9.0 ## a portal sits where at least this much ground lies above the road
 const RIVER_CLEARANCE := 10.5 ## road surface above the water where a road crosses a river
+const OVERPASS_CLEARANCE := 8.0 ## road surface above the natural ground where it passes over another road
 var structures: StructureBuilder
 var road_builder: RoadBuilder
 var vegetation := VegetationBuilder.new()
@@ -505,8 +506,10 @@ func _profile(r: RoadPath) -> void:
 	for j in junctions:
 		if j["branch"] == r:
 			var main: RoadPath = j["main"]
-			var h := _main_height(main, j["s"])
-			if main.has_meta("profiled"):
+			var h := _main_height(main, j["s"]) if main != r else _interp(auto, float(j["s"]))
+			if main.has_meta("profiled") and main != r:
+				# (a road that ends on its own middle, a lasso: its own profile is not made yet,
+				# its height there is its own ground key above)
 				# the main road's surface at the edge the branch meets (its cross fall), not its crown
 				h = main.surface_height(j["s"], int(j["side"]) * main.profile.paved_half_width())
 			var e := 0.0 if j["at_start"] else r.length
@@ -550,6 +553,14 @@ func _profile(r: RoadPath) -> void:
 		for d: float in [-half, 0.0, half]:
 			fixed.append(Vector2(sc + d, h))
 		clear.append(Vector2(sc - half - 60.0, sc + half + 60.0))
+	# (Swiss Alpine Map) flyovers: where the map says this road passes over another one, it rises
+	# on a bridge over it (the other road stays at the ground)
+	if def.has_method("overpass_crossings"):
+		for c: Vector3 in def.call("overpass_crossings", r):
+			var h := maxf(_interp(auto, c.x), c.z + OVERPASS_CLEARANCE)
+			for d: float in [-c.y, 0.0, c.y]:
+				fixed.append(Vector2(c.x + d, h))
+			clear.append(Vector2(c.x - c.y - 120.0, c.x + c.y + 120.0))
 	var keys: Array[Vector2] = []
 	var is_fixed: Array[bool] = []
 	for a in auto:

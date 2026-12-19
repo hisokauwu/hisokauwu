@@ -90,94 +90,21 @@ CONSTRUCTION = [("cz_nw", (322, 200), 70), ("cz_centre", (520, 452), 75), ("cz_n
 DAMS = [("Staumauer Mitte", (950, 492), 130), ("Staumauer Ost", (1478, 463), 170)]
 
 # ------------------------------------------------------------------ road network (original px)
-NODES = {
-    # west: Seeberg and the western highway
-    "SEE_S": (112, 736), "SEE_W": (116, 626), "SEEBERG": (240, 622), "IC": (690, 616),
-    "SEE_N": (262, 560), "LAKE_SE": (520, 760),
-    # Rothenbach and the north-west
-    "ROT_S": (452, 368), "ROT_E": (561, 351), "ROTH": (565, 300), "ROT_W": (550, 258), "ROT_N": (552, 218), "N_GAS": (462, 142),
-    "TN1": (208, 156), "TN2": (220, 326), "W_LOOP": (150, 243), "W_J": (300, 272),
-    "CZ1_J": (412, 250), "TN2_J": (300, 405),
-    # centre north: Bergtal, the lake, Edelbach
-    "BERGTAL": (745, 188), "BERG_E": (828, 166), "BERG_N": (700, 118), "GAS_C": (952, 296),
-    "LAKE_N": (1000, 132), "N_TUN_S": (980, 98), "N_TUN_N": (958, 64), "LS_W": (860, 212),
-    "EDEL": (1094, 351), "EDEL_E": (1172, 393), "ALPINGEN": (1250, 192), "ALP_W": (1150, 182),
-    "ALP_S": (1398, 288), "ALP_NE": (1392, 136), "NE_END": (1452, 40), "ALP_GAR": (1190, 262),
-    # east and south-east
-    "DAM_J": (1245, 463), "DAM_E": (1590, 458), "TN5": (1643, 618), "MATT": (1330, 662),
-    "MATT_N": (1318, 606), "MATT_W": (1262, 690), "MATT_SE": (1405, 705), "MATT_S": (1345, 760),
-    "CZ3_J": (1450, 320), "CZ_C_J": (640, 560), "CZ4_J": (932, 768), "CANYON": (1410, 880),
-    "CDAM_W": (860, 488), "CDAM_E": (1045, 490), "A3_CZ4": (880, 710), "A2_CD": (780, 586),
-    # the construction zones' gates and the tunnels' far ends (inside the mountain, off the map)
-    "CZ1": (335, 207), "CZ2": (530, 458), "CZ3": (1522, 324), "CZ5_J": (1440, 762), "CZ5": (1486, 782),
-    "TN1_IN": (172, 132), "TN2_IN": (186, 312),
-}
-# (id, name, category, nodes and via points (original px))
-ROADS = [
-    # highways ("Autopista")
-    ("A1", "A1", "highway", ["SEE_S", (90, 690), "SEE_W", (94, 575), (104, 525), (150, 478), (230, 440), (300, 405),
-                             "TN2_J", (370, 390), "ROT_S", (500, 362), "ROT_E", (650, 337), (730, 323), (800, 313), (880, 298),
-                             "GAS_C", (1020, 322), "EDEL", (1151, 376), "EDEL_E", (1205, 422), "DAM_J", (1270, 500),
-                             (1295, 550), "MATT_N", "MATT"]),
-    ("A2", "A2", "highway", ["SEE_W", (150, 622), "SEEBERG", (330, 620), (450, 620), (580, 619), "IC", (745, 600), "A2_CD",
-                             (870, 574), (960, 576), (1050, 592), (1130, 605), (1230, 607), "MATT_N"]),
-    ("A3", "A3", "highway", ["IC", (720, 660), (790, 683), "A3_CZ4", (950, 712), (1050, 716), (1150, 705), (1210, 696), "MATT_W", "MATT"]),
-    ("A4", "A4", "highway", ["EDEL_E", (1230, 358), (1300, 322), (1360, 300), "ALP_S", (1412, 250), (1400, 205), (1378, 170), "ALP_NE", (1430, 110), "NE_END"]),
-    ("A5", "A5", "highway", ["MATT", (1438, 687), (1505, 677), (1600, 652), "TN5"]),
-    # main roads
-    ("M1", "", "main", ["BERG_E", (870, 145), (930, 136), "LAKE_N", (1070, 150), "ALP_W", "ALPINGEN", (1300, 168), (1350, 140), "ALP_NE"]),
-    ("M2", "", "main", ["BERG_E", "LS_W", (950, 240), (1050, 255), "ALP_GAR", (1270, 272), (1340, 290), "ALP_S"]),
-    ("M3", "", "highway", ["DAM_J", (1320, 458), (1400, 466), (1480, 463), (1560, 460), "DAM_E"]),
-    ("M4", "", "highway", ["SEE_S", (200, 752), (300, 768), (400, 778), "LAKE_SE", (600, 735), (650, 700), "IC"]),
-    ("M5", "", "main", ["ROT_E", "ROTH", (588, 286), (612, 274), (640, 268), (680, 262), (720, 240), "BERGTAL", "BERG_E"]),
-    ("M6", "", "main", ["BERGTAL", (790, 205), (830, 222), (850, 250), (900, 272), "GAS_C"]),
-    # secondary roads
-    ("S01", "", "secondary", ["ROT_W", "ROT_N", (515, 175), "N_GAS", (400, 135), (330, 150), (260, 148), "TN1"]),
-    ("S02", "", "secondary", ["TN1", (212, 195), (235, 235), "W_J", (380, 276), (440, 288), "ROT_S"]),
-    ("S03", "", "secondary", ["TN2", (200, 290), "W_LOOP", (190, 250), "W_J"]),
-    ("S04", "", "secondary", ["TN2", (250, 360), "TN2_J"]),
-    ("S05", "", "secondary", ["W_J", (330, 248), "CZ1_J", (440, 262), (500, 262), "ROT_W"]),
-    ("S06", "", "secondary", ["ROT_N", (600, 160), "BERG_N", (760, 130), "BERG_E"]),
-    ("S07", "", "secondary", ["N_GAS", (530, 105), (560, 70), (620, 95), "BERG_N"]),
-    ("S08", "", "secondary", ["LAKE_N", "N_TUN_S", "N_TUN_N", (900, 50), (800, 75), "BERG_N"]),
-    ("S09", "", "secondary", ["SEE_N", (330, 540), (420, 520), (470, 495), (560, 505), "CZ_C_J", (660, 590), "IC"]),
-    ("S10", "", "secondary", ["SEEBERG", "SEE_N", (230, 520), (250, 470), "TN2_J"]),
-    ("S11", "", "secondary", ["CZ4_J", "A3_CZ4"]),
-    ("S12", "", "secondary", ["MATT", "MATT_SE", "CZ3_J"]),
-    ("S13", "", "secondary", ["MATT_W", (1300, 720), "MATT_S", (1350, 810), (1330, 860), "CANYON", (1450, 820), "CZ5_J", "MATT_SE"]),
-    ("S14", "", "secondary", ["ALP_S", (1430, 300), "CZ3_J"]),
-    ("S15", "", "highway", ["DAM_E", (1620, 520), "TN5"]),
-    ("S16", "", "secondary", ["CDAM_W", (900, 490), (950, 490), (1000, 490), "CDAM_E", (1150, 460), "DAM_J"]),
-    ("S17", "", "secondary", ["CDAM_W", (800, 540), "A2_CD"]),
-    ("S18", "", "secondary", ["EDEL", (1120, 300), "ALP_GAR"]),
-    # into the tunnels at the map's rim (the road ends inside, at the map's limit)
-    ("S19", "", "secondary", ["TN1", "TN1_IN"]),
-    ("S20", "", "secondary", ["TN2", "TN2_IN"]),
-    # into the construction zones (earth transport)
-    ("S21", "", "secondary", ["CZ1_J", (390, 232), "CZ1"]),
-    ("S22", "", "secondary", ["CZ_C_J", (600, 515), "CZ2"]),
-    ("S23", "", "secondary", ["CZ3_J", "CZ3"]),
-    ("S24", "", "secondary", ["CZ5_J", "CZ5"]),
-]
-# tunnels: road, the two portals (original px); a portal at the end of a road is the road's end
-TUNNELS = [
-    ("S19", "Westtunnel", (208, 156), (172, 132)),
-    ("S20", "Felsentunnel", (220, 326), (186, 312)),
-    ("S08", "Nordtunnel", (980, 98), (958, 64)),
-    ("S15", "Osttunnel", (1643, 618), (1633, 582)),
-]
-# wanted heights at the nodes (m); relaxed until every road is within its grade
-NODE_H = {
-    "SEE_S": 560, "SEE_W": 570, "SEEBERG": 560, "IC": 600, "SEE_N": 620, "LAKE_SE": 590,
-    "ROT_S": 700, "ROT_E": 705, "ROTH": 720, "ROT_W": 760, "ROT_N": 820, "N_GAS": 900, "TN1": 1000, "TN2": 900, "W_LOOP": 950,
-    "W_J": 850, "CZ1_J": 820, "TN2_J": 760, "BERGTAL": 780, "BERG_E": 760, "BERG_N": 900, "GAS_C": 760,
-    "LAKE_N": 770, "N_TUN_S": 850, "N_TUN_N": 950, "LS_W": 760, "EDEL": 720, "EDEL_E": 690,
-    "ALPINGEN": 790, "ALP_W": 770, "ALP_S": 720, "ALP_NE": 850, "NE_END": 1000, "ALP_GAR": 765, "DAM_J": 640,
-    "DAM_E": 700, "TN5": 560, "MATT": 520, "MATT_N": 540, "MATT_W": 525, "MATT_SE": 540, "MATT_S": 500,
-    "CZ3_J": 720, "CZ_C_J": 640, "CZ4_J": 600, "CANYON": 480, "CDAM_W": 700, "CDAM_E": 700, "A3_CZ4": 600, "A2_CD": 620,
-    "CZ1": 830, "CZ2": 650, "CZ3": 730, "CZ5_J": 520, "CZ5": 530, "TN1_IN": 1000, "TN2_IN": 900,
-}
-GRADE = {"highway": 0.045, "main": 0.06, "secondary": 0.07, "rural": 0.08}
+# (19 Dec 2026) the network is the owner's drawing (tools/alpine_map/drawing.py): set by
+# load_network() before anything is traced. Known tunnel portals of the picture: a road of the
+# drawing that ends next to one goes into the mountain there (to the map's limit).
+NODES = {}
+ROADS = []
+TUNNELS = []
+NODE_H = {}
+FLYOVERS = []  # crossings in the yellow zones: one road passes over the other (top-view px)
+DEAD_ENDS = []
+WIDE_ORIG = None  # the highways' wide grey bands (original px), set by load_picture
+CROSS_FLY = []  # crossings in the yellow zones left as flyovers (metres)
+PORTALS = [(208, 156), (220, 326), (958, 64), (980, 98), (1643, 618)]
+SITE_MAX_ROAD_M = 2600.0  # a fuel or garage symbol farther from every road of the drawing is left out
+TUNNEL_STUB_PX = 16.0  # original px (about 670 m) into the mountain
+GRADE = {"highway": 0.045, "main": 0.06, "secondary": 0.07, "rural": 0.08, "dirt": 0.09}
 LINKS = []
 LABELS = [("Bergsee", "lake", (1050, 205)), ("Seeberger See", "lake", (330, 690)),
           ("Staumauer Mitte", "dam", (950, 492)), ("Staumauer Ost", "dam", (1478, 463)),
@@ -186,14 +113,50 @@ LABELS = [("Bergsee", "lake", (1050, 205)), ("Seeberger See", "lake", (330, 690)
 
 
 def _conv():
-    """Every hand-placed point to top-view px (in place)."""
-    global NODES, ROADS, TUNNELS
+    """Every point of the network to top-view px (in place)."""
+    global NODES, ROADS, TUNNELS, FLYOVERS
     NODES = {k: rp(v) for k, v in NODES.items()}
     ROADS = [(a, b, c, [s if isinstance(s, str) else rp(s) for s in seq]) for a, b, c, seq in ROADS]
     TUNNELS = [(r, n, rp(a), rp(b)) for r, n, a, b in TUNNELS]
+    FLYOVERS = [rp(f) for f in FLYOVERS]
 
 
-_conv()
+def load_network(src, wide_orig, high_orig):
+    """The owner's drawing as the road network; tunnel stubs where a road ends at a portal; the
+    wanted node heights from the land around (valleys low, near the peaks higher)."""
+    global NODES, ROADS, TUNNELS, NODE_H, FLYOVERS, DEAD_ENDS
+    import drawing
+    NODES, ROADS, FLYOVERS, DEAD_ENDS = drawing.network(src, wide_orig)
+    TUNNELS = []
+    stubs = []
+    for e in list(DEAD_ENDS):
+        x, y = NODES[e]
+        pt = min(PORTALS, key=lambda q: math.hypot(q[0] - x, q[1] - y))
+        if math.hypot(pt[0] - x, pt[1] - y) > 25.0:
+            continue
+        # the way into the mountain: on from the road's last stretch
+        road = next(r for r in ROADS if r[3][0] == e or r[3][-1] == e)
+        seq = road[3]
+        prev = seq[1] if seq[0] == e else seq[-2]
+        prev = NODES[prev] if isinstance(prev, str) else prev
+        d = np.array([x - prev[0], y - prev[1]], float)
+        d /= max(np.hypot(*d), 1e-9)
+        inside = (x + d[0] * TUNNEL_STUB_PX, y + d[1] * TUNNEL_STUB_PX)
+        name = "TUN%d" % (len(stubs) + 1)
+        NODES[name] = inside
+        rid = "T%d" % (len(stubs) + 1)
+        stubs.append((rid, "", road[2] if road[2] != "dirt" else "secondary", [e, name]))
+        TUNNELS.append((rid, "Tunnel %d" % (len(stubs)), (x, y), inside))
+        DEAD_ENDS.remove(e)
+        DEAD_ENDS.append(name)
+    ROADS.extend(stubs)
+    # wanted heights: 560 m in the open valleys, up to ~1 200 m by the peaks and the map's rim
+    for k, (x, y) in NODES.items():
+        hv = float(high_orig[min(max(int(y), 0), high_orig.shape[0] - 1), min(max(int(x), 0), high_orig.shape[1] - 1)])
+        NODE_H[k] = 560.0 + 650.0 * hv
+    print("network of the drawing: %d nodes, %d roads (%s), %d flyovers, dead ends %s" % (
+        len(NODES), len(ROADS), {c: sum(1 for r in ROADS if r[2] == c) for c in ("highway", "main", "secondary", "dirt")}, len(FLYOVERS), DEAD_ENDS))
+    _conv()
 
 
 def px_to_m(p):
@@ -308,7 +271,7 @@ def _poly_dist(p, m):
     return float(np.min(np.hypot(*(p - c).T)))
 
 
-FAIR_R = {"highway": 170.0, "main": 120.0, "secondary": 80.0, "rural": 60.0}
+FAIR_R = {"highway": 170.0, "main": 120.0, "secondary": 80.0, "rural": 60.0, "dirt": 50.0}
 
 
 def unzig(m):
@@ -335,7 +298,7 @@ def unzig(m):
     return m
 
 
-HALF_W = {"highway": 12.0, "main": 6.5, "secondary": 5.0, "rural": 4.0}
+HALF_W = {"highway": 12.0, "main": 6.5, "secondary": 5.0, "rural": 4.0, "dirt": 3.5}
 
 
 def separate_roads(lines, node_xy):
@@ -344,7 +307,7 @@ def separate_roads(lines, node_xy):
     the other's paved width plus its own and a 26 m gap (verges and a bank between) (away from the nodes they share), its line is
     pushed out sideways to that distance, on the side where it mostly runs. Real crossings (the
     road changes sides) are reported: they stay crossings."""
-    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0}
+    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0, "dirt": -1}
     ids = sorted(lines, key=lambda k: (-rank[lines[k]["cat"]], k))
     pos = {}
     for sid, ln in lines.items():
@@ -427,6 +390,248 @@ def _seg_inter(p1, p2, p3, p4):
     return None
 
 
+def untangle(lines, max_d=450.0):
+    """Two roads that leave one node side by side (a highway fork drawn along one painted band)
+    can cross each other just after it. There their first stretches are swapped: each keeps its
+    own far end, they touch at the crossing point and part again, no crossing."""
+    fixed = 0
+    seen = set()
+    for _ in range(40):
+        done = True
+        ids = list(lines)
+        for i, s1 in enumerate(ids):
+            for s2 in ids[i + 1:]:
+                l1, l2 = lines[s1], lines[s2]
+                for n in {l1["a"], l1["b"]} & {l2["a"], l2["b"]}:
+                    if (s1, s2, n) in seen:
+                        continue
+                    A = l1["m"] if l1["a"] == n else l1["m"][::-1]
+                    B = l2["m"] if l2["a"] == n else l2["m"][::-1]
+                    cA, cB = _cum(A), _cum(B)
+                    hit = None
+                    for k in range(1, len(A) - 1):
+                        if cA[k] > max_d:
+                            break
+                        if cA[k] < 30.0:
+                            continue
+                        for j in range(1, len(B) - 1):
+                            if cB[j] > max_d:
+                                break
+                            r = _seg_inter(A[k], A[k + 1], B[j], B[j + 1])
+                            if r is not None:
+                                hit = (k, j, A[k] + (A[k + 1] - A[k]) * r[0])
+                                break
+                        if hit:
+                            break
+                    if not hit:
+                        continue
+                    k, j, x = hit
+                    nA = np.vstack([B[:j + 1], x[None, :], A[k + 1:]])
+                    nB = np.vstack([A[:k + 1], x[None, :], B[j + 1:]])
+                    nA, _ = resample(nA, 8.0)
+                    nB, _ = resample(nB, 8.0)
+                    l1["m"] = nA if l1["a"] == n else nA[::-1]
+                    l2["m"] = nB if l2["a"] == n else nB[::-1]
+                    fixed += 1
+                    seen.add((s1, s2, n))
+                    done = False
+                    break
+        if done:
+            break
+    print("untangled: %d crossings next to a shared node" % fixed)
+
+
+def relocate_tips(lines, node_xy):
+    """A node placed off the real meeting point (the owner's strokes overlap there): two of its
+    roads leave it side by side for 60 m or more, then part. The node moves to where they part,
+    their shared stubs go; a road leaving the same way is cut to where it leaves the shared
+    stretch, a road leaving the other way is carried along the stretch to the new place."""
+    S = 14.0
+    moved = 0
+    done_nodes = set()
+    for _ in range(40):
+        ends = {}
+        for sid, ln in lines.items():
+            ends.setdefault(ln["a"], []).append(sid)
+            ends.setdefault(ln["b"], []).append(sid)
+        best = None
+        for n, sids in ends.items():
+            if len(sids) < 2 or len(set(sids)) < len(sids) or n in done_nodes:
+                continue
+            others = [lines[x]["b"] if lines[x]["a"] == n else lines[x]["a"] for x in sids]
+            if len(set(others)) < len(others):
+                continue  # two roads between the same two nodes (a loop): left as drawn
+            found_p = []
+            outs = {sid: (lines[sid]["m"] if lines[sid]["a"] == n else lines[sid]["m"][::-1]) for sid in sids}
+            for i, s1 in enumerate(sids):
+                for s2 in sids[i + 1:]:
+                    A, B = outs[s1], outs[s2]
+                    cA = _cum(A)
+                    if cA[-1] < 400.0 or _cum(B)[-1] < 400.0:
+                        continue
+                    k = 1
+                    while k < len(A) - 1 and cA[k] < 400.0 and _poly_dist(A[k], B[:max(int(np.searchsorted(_cum(B), 600.0)), 2)]) < S:
+                        k += 1
+                    if cA[k] < 60.0 or cA[k] >= 400.0:
+                        continue
+                    found_p.append((float(cA[k]), s1, s2, A[min(k, len(A) - 1)] - A[0]))
+            if not found_p:
+                continue
+            found_p.sort(key=lambda t: -t[0])
+            top = found_p[0]
+            # pairs leaving the other way too: a crossing of two forks, left to detach
+            if any(float(np.dot(t[3], top[3])) < 0.0 for t in found_p[1:]):
+                continue
+            if best is None or top[0] > best[3]:
+                best = (n, top[1], top[2], top[0])
+        if best is None:
+            break
+        n, s1, s2, o = best
+        done_nodes.add(n)
+        sids = ends[n]
+        outs = {sid: (lines[sid]["m"] if lines[sid]["a"] == n else lines[sid]["m"][::-1]) for sid in sids}
+        A, B = outs[s1], outs[s2]
+        rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0, "dirt": -1}
+        if rank[lines[s2]["cat"]] > rank[lines[s1]["cat"]]:
+            s1, s2 = s2, s1
+            A, B = B, A
+        # the new place: on the higher road's own line (it stays straight, the other one meets it)
+        Q = _point_at(A, o)
+        shared = A[_cum(A) <= o]
+        shared = np.vstack([shared, Q[None, :]])
+        d_sh = shared[-1] - shared[0]
+        for sid in sids:
+            m = outs[sid]
+            c = _cum(m)
+            if sid in (s1, s2):
+                new = np.vstack([Q[None, :], m[c > o + 8.0]])
+            else:
+                k = int(np.searchsorted(c, 40.0))
+                d = m[min(k, len(m) - 1)] - m[0]
+                if float(np.dot(d, d_sh)) > 0.5 * np.hypot(*d) * np.hypot(*d_sh):
+                    # leaves the same way: from Q, out of the shared stretch's band
+                    j = 1
+                    while j < len(m) - 2 and c[j] < 400.0 and _poly_dist(m[j], shared) < S:
+                        j += 1
+                    new = np.vstack([Q[None, :], m[j:]])
+                else:
+                    # leaves the other way: carried along the stretch to Q
+                    new = np.vstack([Q[None, :], shared[::-1][1:], m[1:]])
+            new = resample(new, 8.0)[0]
+            ln = lines[sid]
+            ln["m"] = new if ln["a"] == n else new[::-1]
+        node_xy[n] = Q
+        moved += 1
+        print("node %s moved %.0f m to where %s and %s part" % (n, o, lines[s1]["road"], lines[s2]["road"]))
+    print("relocated nodes: %d" % moved)
+
+
+def detach_parallel(order, lines, node_xy, roads):
+    """Two roads drawn from one node in the same direction (the owner's stroke of a lesser road
+    starting on a highway's stroke) both follow the same painted band out of it: the lesser one
+    then lay inside the other's carriageway for 100 m or more (its collision 0.4 m under the
+    highway's). Its join moves to where it leaves the other road: a T-junction there (a new node
+    splitting the other road), a short slanted link out of it, then its own line."""
+    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0, "dirt": -1}
+    # centre to centre where the two are apart (both carriageways and a strip of ground between)
+    sep = {"highway": 30.0, "main": 20.0, "secondary": 16.0, "rural": 14.0, "dirt": 14.0}
+    new_nodes = {}
+    done = set()
+    for _ in range(60):
+        found = None
+        for s_lo, lo in lines.items():
+            for s_hi, hi in lines.items():
+                if s_lo == s_hi or lo["road"] == hi["road"]:
+                    continue
+                if (rank[lo["cat"]], 0) >= (rank[hi["cat"]], 0) and not (lo["cat"] == hi["cat"] and _cum(lo["m"])[-1] < _cum(hi["m"])[-1]):
+                    continue
+                for n in {lo["a"], lo["b"]} & {hi["a"], hi["b"]}:
+                    if (s_lo, s_hi, n) in done:
+                        continue
+                    A = lo["m"] if lo["a"] == n else lo["m"][::-1]
+                    B = hi["m"] if hi["a"] == n else hi["m"][::-1]
+                    cA, cB = _cum(A), _cum(B)
+                    if cA[-1] < 300.0 or cB[-1] < 300.0:
+                        continue
+                    Bn = B[cB < 900.0]
+                    if len(Bn) < 2:
+                        continue
+                    k60 = int(np.searchsorted(cA, 60.0))
+                    if _poly_dist(A[k60], Bn) > 10.0:
+                        continue  # they part at once: an ordinary fork
+                    S = sep[hi["cat"]]
+                    k = k60
+                    while k < len(A) - 1 and cA[k] < 700.0 and _poly_dist(A[k], Bn) < S:
+                        k += 1
+                    if cA[k] >= 700.0 or k >= len(A) - 2:
+                        continue
+                    found = (s_lo, s_hi, n, A, B, cA, cB, k)
+                    break
+                if found:
+                    break
+            if found:
+                break
+        if not found:
+            break
+        s_lo, s_hi, n, A, B, cA, cB, k = found
+        k0 = k
+        done.add((s_lo, s_hi, n))
+        lo, hi = lines[s_lo], lines[s_hi]
+        # where A[k] is along B, less a slant: the junction, far enough from the node's own
+        # junction that their mouths and flat spans stay apart; the lesser road then leaves from
+        # further along its line (never back towards the node: no hook)
+        min_from = {"highway": 160.0, "main": 110.0}.get(hi["cat"], 80.0)
+        j = int(np.argmin(np.hypot(*(B - A[k]).T)))
+        sj = max(cB[j] - 1.5 * sep[hi["cat"]], min_from)
+        Bn = B[cB < 1200.0]
+        cBn = cB[:len(Bn)]
+        while k < len(A) - 3 and cA[k] < 700.0 and cBn[int(np.argmin(np.hypot(*(Bn - A[k]).T)))] < sj + 1.5 * sep[hi["cat"]]:
+            k += 1
+        if cA[k] >= 700.0 or k >= len(A) - 3:
+            # no room for a T-junction away from the node (the two part at a wide angle soon after
+            # it): a fork at the node instead, the lesser road straight from the node to where it
+            # has left the other road (the game builds the fork's mouth there, as at every node)
+            k = k0
+            fan = resample(np.vstack([A[:1], A[k:]]), 8.0)[0]
+            if lo["a"] == n:
+                lo["m"] = fan
+            else:
+                lo["m"] = fan[::-1]
+            print("fork at node %s: %s straight out of %s for %.0f m" % (n, lo["road"], hi["road"], cA[k]))
+            continue
+        jx = _point_at(B, sj)
+        idx = int(np.searchsorted(cB, sj)) - 1
+        name = "P%d" % (len(new_nodes) + 1)
+        rp = np.array(roads[hi["road"]]["px"], np.float64) * M_PER_PX
+        h = float(roads[hi["road"]]["h"][int(np.argmin(np.hypot(*(rp - jx).T)))])
+        new_nodes[name] = (jx, h)
+        node_xy[name] = jx
+        # the other road: split at the junction (its own direction kept)
+        first = np.vstack([B[:idx + 1], jx[None, :]])
+        second = np.vstack([jx[None, :], B[idx + 1:]])
+        if hi["a"] != n:
+            first, second = second[::-1], first[::-1]
+            seg_a, seg_b = (hi["a"], name), (name, hi["b"])
+        else:
+            seg_a, seg_b = (hi["a"], name), (name, hi["b"])
+        rid = hi["road"]
+        pos = order[rid].index(s_hi)
+        na, nb = s_hi + "a", s_hi + "b"
+        lines[na] = {"road": rid, "cat": hi["cat"], "a": seg_a[0], "b": seg_a[1], "m": resample(first, 8.0)[0]}
+        lines[nb] = {"road": rid, "cat": hi["cat"], "a": seg_b[0], "b": seg_b[1], "m": resample(second, 8.0)[0]}
+        del lines[s_hi]
+        order[rid][pos:pos + 1] = [na, nb]
+        # the lesser road: from the junction, slanting out to its own line
+        newA = np.vstack([jx[None, :], A[k:]])
+        newA = resample(newA, 8.0)[0]
+        if lo["a"] == n:
+            lo["a"], lo["m"] = name, newA
+        else:
+            lo["b"], lo["m"] = name, newA[::-1]
+        print("detached %s from %s at node %s: it ran %.0f m inside it; now a junction %.0f m along it" % (lo["road"], rid, n, cA[k], sj))
+    return new_nodes
+
+
 def split_crossings(order, lines, node_xy, roads):
     """Where two roads still cross away from a node (IMAGE 2 draws them crossing), the crossing
     becomes a node of both: the game builds it as a crossroads (two T-junctions), never as two
@@ -475,6 +680,14 @@ def split_crossings(order, lines, node_xy, roads):
                             continue
                         if in_tunnel(s1, x) or in_tunnel(s2, x):
                             continue
+                        if (BRIDGE_ZONE is not None and BRIDGE_ZONE[min(int(x[1] / M_PER_PX), H_PX - 1), min(int(x[0] / M_PER_PX), W_PX - 1)]) \
+                                or "highway" in (l1["cat"], l2["cat"]):
+                            # the owner's yellow zones, and every crossing of a highway: the roads
+                            # pass over each other (a highway never has a level crossing)
+                            # the owner's yellow zone: the roads pass over each other, no junction
+                            if not any(np.hypot(*(np.array(c) - x)) < 30.0 for c in CROSS_FLY):
+                                CROSS_FLY.append((float(x[0]), float(x[1])))
+                            continue
                         hit = (k, j, x)
                         break
                     if hit:
@@ -484,7 +697,7 @@ def split_crossings(order, lines, node_xy, roads):
                 k, j, x = hit
                 name = "X%d" % (len(new_nodes) + 1)
                 # the node's height: the road of higher rank's height there (the traced profile)
-                rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0}
+                rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0, "dirt": -1}
                 top = l1 if rank[l1["cat"]] >= rank[l2["cat"]] else l2
                 rp = np.array(roads[top["road"]]["px"], np.float64) * M_PER_PX
                 h = float(roads[top["road"]]["h"][int(np.argmin(np.hypot(*(rp - x).T)))])
@@ -552,7 +765,7 @@ def fair_nodes(lines):
     for sid, ln in lines.items():
         ends.setdefault(ln["a"], []).append((sid, "a"))
         ends.setdefault(ln["b"], []).append((sid, "b"))
-    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0}
+    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0, "dirt": -1}
     node_xy = {}
     through_of = {}
     for node, lst in ends.items():
@@ -611,7 +824,7 @@ def fair_nodes(lines):
             L = c[-1]
             k = 1
             if thr is not None:
-                band = {"highway": 40.0, "main": 30.0, "secondary": 26.0, "rural": 24.0}[lines[sid]["cat"]]
+                band = {"highway": 40.0, "main": 30.0, "secondary": 26.0, "rural": 24.0, "dirt": 22.0}[lines[sid]["cat"]]
                 while k < len(m) - 2 and c[k] < min(0.45 * L, 240.0) and (c[k] < 48.0 or _poly_dist(m[k], thr) < band):
                     k += 1
                 if c[k] >= 239.0:
@@ -641,7 +854,7 @@ def trace_roads(cost, band):
             im = Image.new("L", (W, H), 0)
             ImageDraw.Draw(im).line([a, b], fill=255, width=1)
             dist = ndi.distance_transform_edt(np.asarray(im) == 0)
-            corr = dist < (14.0 if cat == "highway" else max(30.0, 0.35 * math.hypot(a[0] - b[0], a[1] - b[1])))
+            corr = dist < 12.0  # the drawing's stroke, every 22 px: the road is found within 480 m of it
             seg = astar(cost, a, b, corr)
             if isinstance(seq[i], str) and seq[i] not in idx:
                 idx[seq[i]] = len(pts) if not pts else len(pts) - 1
@@ -935,6 +1148,8 @@ def load_picture(src):
     grey = ndi.binary_closing((osat < 0.16) & (olum > 80) & (olum < 235), structure=np.ones((3, 3)))
     wide = ndi.binary_opening(grey, structure=np.ones((5, 5)))
     wide &= ndi.uniform_filter(((osat < 0.25) & (olum > 60)).astype(np.float32), 31) < 0.5
+    global WIDE_ORIG
+    WIDE_ORIG = ndi.binary_dilation(wide, iterations=3)
     wide = np.asarray(Image.fromarray((wide * 255).astype(np.uint8)).resize((W_PX, H_PX), Image.NEAREST)) > 0
     hw |= wide
     return orig, top, im, over, lines, hw
@@ -952,10 +1167,7 @@ def classify(im, over, roads_paint):
     mx = clean.max(-1)
     sat = (mx - clean.min(-1)) / (mx + 1)
     water = (B > G - 5) & (B > R + 30) & (G > R + 10) & (lum > 35)
-    zone = np.zeros(water.shape, bool)
-    for x0, y0, x1, y1 in WATER_ZONES:
-        a, b = rp((x0, y0)), rp((x1, y1))
-        zone[int(a[1]):int(b[1]) + 1, int(a[0]):int(b[0]) + 1] = True
+    zone = WATER_ZONE  # the owner's blue outlines (drawing.water_zones), top-view px
     water &= zone
     lab, n = ndi.label(water)
     if n:
@@ -963,6 +1175,14 @@ def classify(im, over, roads_paint):
         water = np.isin(lab, 1 + np.nonzero(sizes >= 25)[0])
     white_water = (lum > 150) & (sat < 0.2) & ndi.binary_dilation(water, iterations=3) & zone
     water = ndi.binary_closing(water | white_water, iterations=2) & zone
+    # the owner's river outlines (narrow ones): the river runs on along their middle, where the
+    # picture's water is hidden under bridges, rapids, shade or a road
+    from skimage.morphology import skeletonize
+    lab, n = ndi.label(WATER_FILLED)
+    for k in range(1, n + 1):
+        comp = lab == k
+        if ndi.distance_transform_edt(comp).max() < 9.0:
+            water |= ndi.binary_dilation(skeletonize(comp), iterations=1)
     green = (G > R + 6) & (G > B + 4)
     snow = (lum > 185) & (sat < 0.18) & ~water
     rock = (~green) & (sat < 0.3) & (lum > 60) & (lum <= 185) & ~water
@@ -976,6 +1196,14 @@ def classify(im, over, roads_paint):
 
 CLASSES = ["sea", "lake_river", "snow", "urban", "rock", "beach", "mountain", "forest", "grassland", "fields", "no_data"]
 PEAK_HIGH = None
+WATER_ZONE = None  # top-view mask of the owner's water outlines
+WATER_FILLED = None  # the outlines themselves, filled (no margin)
+BRIDGE_ZONE = None  # top-view mask of the owner's yellow bridge / flyover zones
+
+
+def to_top(mask_orig):
+    """An original-picture mask as a top-view mask."""
+    return np.asarray(Image.fromarray((mask_orig * 255).astype(np.uint8)).resize((W_PX, H_PX), Image.NEAREST)) > 0
 
 
 def peak_high():
@@ -1015,8 +1243,17 @@ def main():
     src, out_dir, docs = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(docs, exist_ok=True)
+    global WATER_ZONE, WATER_FILLED, BRIDGE_ZONE
+    import drawing
     orig, top, im, over, lines, hw = load_picture(src)
     H, W = H_PX, W_PX
+    wz, wf, _blue = drawing.water_zones(src)
+    WATER_ZONE, WATER_FILLED = to_top(wz), to_top(wf)
+    BRIDGE_ZONE = to_top(drawing.bridge_zones(src))
+    # the owner's drawing is the road network; the heights wanted at its junctions from the land
+    # (the picture's peaks: rock and snow around)
+    hv = np.asarray(Image.fromarray((peak_high() * 255).astype(np.uint8)).resize((SRC_W, SRC_H), Image.BILINEAR)).astype(np.float32) / 255.0
+    load_network(src, WIDE_ORIG, np.clip(ndi.gaussian_filter(hv, 45.0) * 2.5, 0.0, 1.0))
     yy, xx = np.ogrid[:H, :W]
     # construction zones (their flat earth) and towns, as masks
     cz = np.zeros((H, W), bool)
@@ -1127,7 +1364,7 @@ def main():
         nodes_out.append({"id": len(nodes_out), "name": name, "x": round(x, 1), "z": round(z, 1), "h": round(nh[name], 1), "degree": 0})
     segments = []
     roads_out = []
-    km = {"highway": 0.0, "main": 0.0, "secondary": 0.0, "rural": 0.0}
+    km = {"highway": 0.0, "main": 0.0, "secondary": 0.0, "rural": 0.0, "dirt": 0.0}
     tunnels_out = []
     lines_m = {}
     order = {}
@@ -1146,8 +1383,13 @@ def main():
             order.setdefault(rid, []).append("%s-%d" % (rid, q + 1))
     node_xy = fair_nodes(lines_m)
     separate_roads(lines_m, node_xy)
+    relocate_tips(lines_m, node_xy)
+    untangle(lines_m)
     for ln in lines_m.values():
         ln["m"] = unzig(ln["m"])
+    for name, (xy, h) in detach_parallel(order, lines_m, node_xy, roads).items():
+        node_ids[name] = len(nodes_out)
+        nodes_out.append({"id": len(nodes_out), "name": name, "x": round(float(xy[0]), 1), "z": round(float(xy[1]), 1), "h": round(h, 1), "degree": 0})
     for name, (xy, h) in split_crossings(order, lines_m, node_xy, roads).items():
         node_ids[name] = len(nodes_out)
         nodes_out.append({"id": len(nodes_out), "name": name, "x": round(float(xy[0]), 1), "z": round(float(xy[1]), 1), "h": round(h, 1), "degree": 0})
@@ -1174,7 +1416,7 @@ def main():
                 if min(np.min(np.hypot(*(m - ma).T)), np.min(np.hypot(*(m - mb).T))) < 260 and abs(db - da) > 50:
                     tl.append({"from_m": round(float(min(da, db)), 1), "to_m": round(float(max(da, db)), 1), "name": tname})
                     tunnels_out.append({"segment": sid, "name": tname, "length_m": round(float(abs(db - da)), 1)})
-            spec = {"highway": (100, 80, 2), "main": (80, 70, 1), "secondary": (60, 50, 1), "rural": (40, 40, 1)}[cat]
+            spec = {"highway": (100, 80, 2), "main": (80, 70, 1), "secondary": (60, 50, 1), "rural": (40, 40, 1), "dirt": (40, 30, 1)}[cat]
             segments.append({"id": sid, "road": rid, "category": cat, "a": node_ids[na], "b": node_ids[nb],
                              "length_m": round(L, 1), "speed_kmh": spec[0], "truck_speed_kmh": spec[1],
                              "lanes_per_direction": spec[2], "direction": "both", "connects": [node_ids[na], node_ids[nb]],
@@ -1229,10 +1471,22 @@ def main():
                       "road_dir": [round(float(d[0]), 4), round(float(d[1]), 4)], "road_distance_m": round(bd, 1),
                       "radius_m": round(radius, 1)})
 
+    def reach(p):
+        x, z = px_to_m(rp(p))
+        return nearest_road(x, z, ["highway", "main", "secondary"])[0]
+
+    dropped = []
     for k, p in enumerate(FUEL):
+        if reach(p) > SITE_MAX_ROAD_M:
+            dropped.append("fuel_%02d" % (k + 1))
+            continue
         site("fuel_%02d" % (k + 1), "fuel", "Gasolinera", p)
     for gid, p in GARAGES:
+        if reach(p) > SITE_MAX_ROAD_M:
+            dropped.append("garage_" + gid)
+            continue
         site("garage_" + gid, "garage", "Taller", p)
+    print("symbols with no road of the drawing within %.0f m (left out): %s" % (SITE_MAX_ROAD_M, dropped))
     for cid, p, r in CONSTRUCTION:
         site(cid, "construction", "Zona de construcción", p, r * MAP_W_M / SRC_W * 0.4)
         x, z = px_to_m(rp(p))
@@ -1270,6 +1524,32 @@ def main():
         across = np.abs((xx2 - gx) * up[0] + (yy2 - gz) * up[1])
         notch = (dd < L2 * 0.8) & (across < 3)
         land = np.where(notch, np.minimum(land, dams[-1]["foot_m"]), land)
+    # ---------------------------------------------------------------- flyovers (the yellow zones)
+    # at each crossing there, the road of higher rank passes over the other on a bridge
+    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0, "dirt": -1}
+    overpasses = []
+    for fx, fz in [(f[0] * M_PER_PX, f[1] * M_PER_PX) for f in FLYOVERS] + CROSS_FLY:
+        near = []
+        for sg in segments:
+            pts = np.array(sg["points"])
+            dd = float(np.min(np.hypot(pts[:, 0] - fx, pts[:, 1] - fz)))
+            if dd < 90.0:
+                near.append((dd, sg))
+        roads_near = {}
+        for dd, sg in sorted(near, key=lambda t: t[0]):
+            roads_near.setdefault(sg["road"], (dd, sg))
+        if len(roads_near) < 2:
+            continue
+        two = sorted(roads_near.values(), key=lambda t: t[0])[:2]
+        up = max(two, key=lambda t: (rank[t[1]["category"]], t[1]["length_m"]))
+        low = two[0] if up is two[1] else two[1]
+        pts = np.array(up[1]["points"])
+        k = int(np.argmin(np.hypot(pts[:, 0] - fx, pts[:, 1] - fz)))
+        if any(o["road"] == up[1]["road"] and o["under"] == low[1]["road"] and math.hypot(o["x"] - pts[k][0], o["z"] - pts[k][1]) < 150.0 for o in overpasses):
+            continue
+        overpasses.append({"x": round(float(pts[k][0]), 1), "z": round(float(pts[k][1]), 1), "road": up[1]["road"],
+                           "segment": up[1]["id"], "under": low[1]["road"], "clear_m": 7.5})
+    print("flyovers: %d %s" % (len(overpasses), [(o["road"], o["under"]) for o in overpasses]))
     # ---------------------------------------------------------------- land cover
     lc = np.full((H, W), CLASSES.index("grassland"), np.uint8)
     lc[cls["forest"]] = CLASSES.index("forest")
@@ -1298,10 +1578,11 @@ def main():
         "categories": {"highway": {"speed": 100, "truck_speed": 80, "lanes": 2, "lane_w": 3.75, "surface": "asphalt", "divided": True},
                        "main": {"speed": 80, "truck_speed": 70, "lanes": 1, "lane_w": 3.5, "surface": "asphalt", "divided": False},
                        "secondary": {"speed": 60, "truck_speed": 50, "lanes": 1, "lane_w": 3.25, "surface": "asphalt", "divided": False},
-                       "rural": {"speed": 40, "truck_speed": 40, "lanes": 1, "lane_w": 3.0, "surface": "asphalt", "divided": False}},
+                       "rural": {"speed": 40, "truck_speed": 40, "lanes": 1, "lane_w": 3.0, "surface": "asphalt", "divided": False},
+                       "dirt": {"speed": 40, "truck_speed": 30, "lanes": 1, "lane_w": 3.0, "surface": "dirt", "divided": False}},
         "traced_km": {k: round(v, 2) for k, v in km.items()}, "traced_km_total": round(sum(km.values()), 2),
         "places": places_out, "sites": sites, "labels": labels_out, "nodes": nodes_out, "roads": roads_out, "segments": segments,
-        "tunnels": tunnels_out, "dams": dams, "crossings": [], "components": 1,
+        "tunnels": tunnels_out, "dams": dams, "overpasses": overpasses, "dead_ends": DEAD_ENDS, "crossings": [], "components": 1,
         "lakes": [{k: v for k, v in L.items() if k != "mask"} | {"centre": [L["centre_px"][0] * M_PER_PX, L["centre_px"][1] * M_PER_PX]} for L in lks],
         "land_cover": {"cell_m": M_PER_PX, "size": [W, H], "classes": CLASSES, "cells_per_class": counts, "rows_rle": rle_rows(lc)},
     }
@@ -1351,7 +1632,7 @@ def main():
     top.save(os.path.join(out_dir, "map_big.png"))
     ov = top.copy()
     d = ImageDraw.Draw(ov)
-    ccol = {"highway": (255, 40, 40), "main": (255, 220, 0), "secondary": (0, 230, 255), "rural": (255, 0, 255)}
+    ccol = {"highway": (255, 40, 40), "main": (255, 220, 0), "secondary": (0, 230, 255), "rural": (255, 0, 255), "dirt": (60, 255, 60)}
     for s in segments:
         d.line([(x / M_PER_PX, z / M_PER_PX) for x, z in s["points"]], fill=ccol[s["category"]], width=3)
     for nd in nodes_out:

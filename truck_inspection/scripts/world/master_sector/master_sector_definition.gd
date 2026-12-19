@@ -12,9 +12,9 @@ extends RegionDefinition
 const ZONE := Rect2(0.0, 0.0, MasterWorld.WIDTH_M, MasterWorld.LENGTH_M)
 const ORIGIN := Vector2(MasterWorld.WIDTH_M * 0.5, MasterWorld.LENGTH_M * 0.5) ## world position of local (0, 0): the map's centre
 const EDGE_INSET := 120.0 ## roads stop this far inside the map's edge
-const RADII := {"highway": 450.0, "main": 220.0, "secondary": 120.0, "rural": 60.0}
+const RADII := {"highway": 450.0, "main": 220.0, "secondary": 120.0, "rural": 60.0, "dirt": 45.0}
 const HAIRPIN_RADIUS := 30.0
-const RANK := {"highway": 4, "main": 3, "secondary": 2, "rural": 1}
+const RANK := {"highway": 4, "main": 3, "secondary": 2, "rural": 1, "dirt": 0}
 
 var world: MasterWorld
 var model: MasterTerrainModel
@@ -84,6 +84,16 @@ static func profile_for(category: String) -> RoadProfile:
 			p = RoadProfile.secondary()
 			p.lane_width = 5.0
 			p.shoulder = 0.6 # 11.2 m paved (was 9.5)
+		"dirt":
+			# (19 Dec 2026) the owner's green roads: one dirt track 7 m wide, no markings, no posts
+			p = RoadProfile.rural()
+			p.name = "dirt"
+			p.lane_width = 3.5
+			p.shoulder = 0.0
+			p.speed_limit = 40
+			p.design_speed = 50.0
+			p.delineator_spacing = 0.0
+			p.guardrail_fill = 6.0
 		_:
 			p = RoadProfile.rural()
 			p.lane_width = 4.4
@@ -608,6 +618,26 @@ func _reverse(c: Dictionary) -> void:
 		sg["d0"] = d0
 
 
+## Where road r passes over another road (the map's flyovers, the owner's yellow zones):
+## Vector3(s along r, half length kept high, natural ground height there).
+func overpass_crossings(r: RoadPath) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var segs := {}
+	for info in road_info:
+		if info["road"] == r:
+			for sg in info["segments"]:
+				segs[str(sg["id"])] = true
+	for o in world.data.get("overpasses", []):
+		if not segs.has(str(o["segment"])):
+			continue
+		var q := to_local(Vector2(float(o["x"]), float(o["z"])))
+		var ns := r.nearest(Vector3(q.x, 0.0, q.y))
+		if absf(ns.y) > 40.0 or ns.x < 30.0 or ns.x > r.length - 30.0:
+			continue
+		out.append(Vector3(ns.x, 22.0, natural_height(q.x, q.y)))
+	return out
+
+
 func _node_local(k: int) -> Vector2:
 	var vp: Variant = WorkshopSite.vnode_point(k)
 	if vp != null:
@@ -697,8 +727,8 @@ func map_places(r: WorldRegion) -> Array:
 	return out
 
 
-## The truck starts on the A2 east of Seeberg, eastbound (towards Matterfeld) in the outer lane.
-const SPAWN_MASTER := Vector2(13800.0, 39520.0)
+## The truck starts on the highway south of Edelbach, towards Matterfeld, in the outer lane.
+const SPAWN_MASTER := Vector2(51960.0, 32320.0)
 
 
 func spawn(r: WorldRegion) -> Transform3D:
@@ -706,7 +736,7 @@ func spawn(r: WorldRegion) -> Transform3D:
 	var best: RoadPath = null
 	var bd := INF
 	for rd in r.roads:
-		if str(rd.id).begins_with("M_A2"):
+		if str(rd.id).begins_with("M_A") and rd.profile.name == "highway":
 			var fr := rd.frame_at(r.s_near(rd, start))
 			var d := Vector2(fr.origin.x, fr.origin.z).distance_to(start)
 			if d < bd:
@@ -714,8 +744,24 @@ func spawn(r: WorldRegion) -> Transform3D:
 				best = rd
 	if best:
 		var s := r.s_near(best, start)
-		var lane := best.profile.lane_offset(best.profile.lanes_per_side - 1, 1)
-		var xf := best.frame_at(minf(s, best.length - 50.0), lane)
+		# on a straight, level stretch near there (the truck stands square on the road)
+		var best_s := s
+		var best_v := INF
+		var q := maxf(s - 1500.0, 60.0)
+		while q < minf(s + 1500.0, best.length - 60.0):
+			var i := clampi(best.row_s.bsearch(q), 0, best.rows() - 1)
+			var v := absf(best.row_curv[i]) * 2000.0 + absf(best.row_bank[i]) * 50.0 + absf(best.height_at(q + 20.0) - best.height_at(q - 20.0)) / 40.0 * 50.0 + absf(q - s) / 3000.0
+			if v < best_v:
+				best_v = v
+				best_s = q
+			q += 25.0
+		s = best_s
+		# facing the way with more of the road ahead
+		var fwd := best.length - s >= s
+		var lane := best.profile.lane_offset(best.profile.lanes_per_side - 1, 1 if fwd else -1)
+		var xf := best.frame_at(clampf(s, 50.0, best.length - 50.0), lane)
+		if not fwd:
+			xf.basis = xf.basis.rotated(Vector3.UP, PI)
 		xf.origin.y += 1.2
 		return xf
 	return Transform3D(Basis(), Vector3(0, natural_height(0, 0) + 3.0, 0))

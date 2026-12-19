@@ -231,6 +231,7 @@ func _run_corner(rd: RoadPath, c: Dictionary, kmh: float, brake_in := false) -> 
 	var arc0 := sc - ln * 0.5
 	var arc1 := sc + ln * 0.5
 	var min_kmh := INF
+	var overturned := false
 	var lat_f := 0.0
 	var max_t := (s1 - s0) / maxf(v, 3.0) + 25.0
 	while t < max_t:
@@ -256,6 +257,12 @@ func _run_corner(rd: RoadPath, c: Dictionary, kmh: float, brake_in := false) -> 
 			if s > arc0 and s < arc1:
 				res["dev_arc"] = maxf(res["dev_arc"], dev)
 				min_kmh = minf(min_kmh, truck.speed_kmh())
+			# a truck that went off the road and rolled onto its side can slide back near the lane:
+			# its wheels then move sideways, which is not a skid on the road
+			if absf(truck.global_transform.basis.get_euler().z) > deg_to_rad(30.0) or absf(truck.global_transform.basis.get_euler().x) > deg_to_rad(30.0):
+				if not overturned:
+					res["overturned_at_s"] = snappedf(s, 1.0)
+				overturned = true
 			var u := absf(truck.steer_input)
 			res["u_max"] = maxf(res["u_max"], u)
 			if u > 0.999:
@@ -264,7 +271,7 @@ func _run_corner(rd: RoadPath, c: Dictionary, kmh: float, brake_in := false) -> 
 			for w in truck.wheels:
 				if w.is_front:
 					res["vis_deg"] = maxf(res["vis_deg"], rad_to_deg(absf(w.visual_steer)))
-				elif absf(w.long_speed) > 2.0 and dev < 3.5: # skid while still on the road (not after a crash)
+				elif absf(w.long_speed) > 2.0 and dev < 3.5 and not overturned: # skid while still on the road (not after a crash)
 					res["rear_slip"] = maxf(res["rear_slip"], rad_to_deg(atan2(absf(w.lat_speed), absf(w.long_speed))))
 			var fwd := truck.linear_velocity.length()
 			# yaw rate x speed, smoothed over ~0.25 s (single frames spike when a wheel hits a kerb)
@@ -285,6 +292,8 @@ func _run_corner(rd: RoadPath, c: Dictionary, kmh: float, brake_in := false) -> 
 		res["result"] = "ran wide into the next lane"
 	else:
 		res["result"] = "LEFT THE ROAD"
+	if overturned:
+		res["result"] += " (overturned off the road)"
 	for key in ["dev", "dev_arc", "u_max", "sat_s", "steer_deg", "vis_deg", "lat_g", "rear_slip", "kmh", "need_g", "geo_deg"]:
 		res[key] = snappedf(res[key], 0.01)
 	res.erase("road")

@@ -8,7 +8,7 @@
 class_name MasterRoadGraph
 extends RefCounted
 
-const CATEGORIES := ["highway", "main", "secondary", "rural"]
+const CATEGORIES := ["highway", "main", "secondary", "rural", "dirt"]
 
 var node_pos: PackedVector2Array
 var seg_id: PackedStringArray

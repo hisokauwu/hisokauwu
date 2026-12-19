@@ -232,6 +232,7 @@ func _follow(speed_at: Callable, stop: Callable, max_s: float, label: String) ->
 			for w: TruckWheel in truck.wheels:
 				if not w.contact:
 					_lost_contact += 1
+					print("WORKSHOPTEST: info wheel off the ground at site (%.2f, %.2f, %.2f), wheel %s, %.1f km/h" % [sp.x, sp.y, sp.z, w.name, truck.speed_kmh()])
 			_max_tilt = maxf(_max_tilt, rad_to_deg(acos(clampf(truck.global_basis.y.dot(Vector3.UP), -1.0, 1.0))))
 		if absf(sp.x - WorkshopSite.HALL_SIZE.x * 0.5) < 0.5 and absf(sp.z - WorkshopSite.PIT_LANE_Z) < 3.0:
 			_door_err = absf(sp.z - WorkshopSite.PIT_LANE_Z)

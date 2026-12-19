@@ -60,9 +60,11 @@ static func setup(world: MasterWorld, model: MasterTerrainModel = null) -> void:
 		var away := nrm * side # from the road towards the hall
 		if model != null:
 			var found := false
-			for shift: float in [0.0, 200.0, -200.0, 400.0, -400.0]:
+			for shift: float in [0.0, 200.0, -200.0, 400.0, -400.0, 650.0, -650.0]:
 				for sd: float in [side, -side]:
 					var q := rp + rd * shift
+					if _near_junction(world, q):
+						continue
 					if _fits(model, q + nrm * sd * SETBACK, -nrm * sd):
 						road_p = q
 						away = nrm * sd
@@ -74,6 +76,15 @@ static func setup(world: MasterWorld, model: MasterTerrainModel = null) -> void:
 				push_warning("WorkshopSite: no dry, clear place by the road for %s" % st["id"])
 		sites.append({"id": str(st["id"]), "town": str(st["id"]).trim_prefix("garage_"), "master": road_p + away * SETBACK,
 			"dir": -away, "road_master": road_p, "road_point": Vector2.ZERO, "injected": false, "height": NAN})
+
+
+## The access road's junction keeps 250 m from the map's own junctions (two junctions close
+## together make a knot of kerbs and rails).
+static func _near_junction(world: MasterWorld, q: Vector2) -> bool:
+	for n in world.data["nodes"]:
+		if int(n["degree"]) >= 2 and q.distance_to(Vector2(float(n["x"]), float(n["z"]))) < 250.0:
+			return true
+	return false
 
 
 ## A hall at master c with +z along dir: its yard (and 20 m around) dry, and no road of the map

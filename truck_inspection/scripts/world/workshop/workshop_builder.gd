@@ -172,6 +172,10 @@ static func _hall(kit: WorkshopKit, m: WorkshopMaterials) -> void:
 			kit.box("shell", m.lamp, Vector3(0.35, 0.12, 0.9), Vector3(x + side * 0.3, WorkshopSite.DOOR_H + 0.75, dz), Color.WHITE)
 			# a threshold drain across the doorway
 			kit.box("detail", m.steel, Vector3(0.25, 0.01, WorkshopSite.DOOR_W), Vector3(x, 0.004, dz), Color(0.2, 0.2, 0.21))
+			# under it, one drivable box across the seam of the yard's and the floor's boxes, its top
+			# 2 mm up (under the drain's 4 mm): a wheel ray exactly on that shared edge met the boxes'
+			# side faces there and the wheel lost the ground for a tick; now it meets this top first
+			kit.collider(1, Vector3(0.6, 0.6, WorkshopSite.DOOR_W + 0.4), Vector3(x, -0.298, dz))
 	# the roof: two slopes, the ridge along x; underside drawn (seen from inside)
 	var span := hw.y + 0.5
 	var rise := WorkshopSite.RIDGE - WorkshopSite.EAVE

@@ -171,6 +171,14 @@ func _asphalt_textures(m: ShaderMaterial) -> void:
 func road(p: RoadProfile) -> ShaderMaterial:
 	if p.name in road_materials:
 		return road_materials[p.name]
+	if p.name == "dirt":
+		# (19 Dec 2026) the dirt roads: the terrain's dirt, no markings
+		var dm := _shader("dirt_road.gdshader")
+		dm.set_shader_parameter("dirt_tex", load(MasterSectorRegion.DIRT_COL))
+		dm.set_shader_parameter("dirt_nrm", load(MasterSectorRegion.DIRT_NRM))
+		dm.set_shader_parameter("half_width", p.paved_half_width())
+		road_materials[p.name] = dm
+		return dm
 	var m := _shader("road.gdshader")
 	_asphalt_textures(m)
 	m.set_shader_parameter("half_width", p.paved_half_width())

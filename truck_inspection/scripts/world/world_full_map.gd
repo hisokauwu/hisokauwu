@@ -488,6 +488,7 @@ class _Marks extends Control:
 			rows.append(["line", I18n.t("Roads"), WorldMinimap.C_IMG_ROAD["highway"]])
 			rows.append(["line", I18n.t("Main road"), WorldMinimap.C_IMG_ROAD["main"]])
 			rows.append(["line", I18n.t("Secondary road"), WorldMinimap.C_IMG_ROAD["secondary"]])
+			rows.append(["line", I18n.t("Dirt road"), WorldMinimap.C_IMG_ROAD["dirt"]])
 			for k: String in ["fuel", "workshop", "construction"]:
 				rows.append([k, I18n.t(str(KINDS[k][0])), KINDS[k][1]])
 		else:

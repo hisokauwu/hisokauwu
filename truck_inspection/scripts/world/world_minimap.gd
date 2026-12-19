@@ -48,7 +48,7 @@ const C_LOT := Color(0.42, 0.43, 0.45)
 const C_WATER := Color(0.25, 0.47, 0.72)
 const C_ROUTE := Color(0.93, 0.13, 0.12)
 ## road colours of IMAGE 3 (used over a region's own map pictures)
-const C_IMG_ROAD := {"highway": Color(0.98, 0.5, 0.08), "main": Color(1.0, 0.76, 0.12), "secondary": Color(0.97, 0.97, 0.95), "rural": Color(0.9, 0.88, 0.82)}
+const C_IMG_ROAD := {"highway": Color(0.98, 0.5, 0.08), "main": Color(1.0, 0.76, 0.12), "secondary": Color(0.97, 0.97, 0.95), "rural": Color(0.9, 0.88, 0.82), "dirt": Color(0.72, 0.56, 0.36)}
 
 var region: WorldRegion
 var controls: DrivingControls
@@ -99,6 +99,7 @@ const ES := {
 	"Truck stop": "Parador de camiones",
 	"Fuel": "Gasolinera",
 	"Truck workshop": "Taller de camiones",
+	"Dirt road": "Camino de tierra",
 	"Construction zone": "Zona de construcción",
 	"Zona de construcción": "Zona de construcción",
 	"Route": "Ruta",
