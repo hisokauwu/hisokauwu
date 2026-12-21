@@ -1,0 +1,328 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="2610" viewBox="0 0 1800 2610" font-family="DejaVu Sans, Arial, sans-serif">
+<defs><pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0 L0 0 0 22" fill="none" stroke="#e3e8ee" stroke-width="1"/></pattern><pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#7b8794" stroke-width="2"/></pattern><pattern id="checker" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#cfd5db"/><path d="M0 12 L6 6 M6 12 L12 6" stroke="#aab4be" stroke-width="2"/></pattern></defs>
+<rect x="0.0" y="0.0" width="1800.0" height="2610.0" rx="0" fill="url(#grid)" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="0.0" y="0.0" width="1800.0" height="2610.0" rx="0" fill="none" stroke="#1f2933" stroke-width="3" opacity="1"/>
+<rect x="20.0" y="20.0" width="1760.0" height="118.0" rx="0" fill="#ffffff" stroke="#1f2933" stroke-width="3" opacity="1"/>
+<text x="900.0" y="66.0" font-size="38" text-anchor="middle" font-weight="bold" fill="#1f2933">PLANO CORREGIDO: REMOLQUE DE COMIDA RÁPIDA · 1 OPERADOR</text>
+<text x="900.0" y="108.0" font-size="23" text-anchor="middle" font-weight="normal" fill="#1f2933">Caja exterior 2.00 × 1.25 × 1.90 m · Interior útil 1.93 × 1.18 × 1.80 m · Largo total 2.80 m · Alto total 2.25 m · Monoeje</text>
+<rect x="30.0" y="160.0" width="1160.0" height="880.0" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5" opacity="1"/>
+<rect x="30.0" y="160.0" width="1160.0" height="44.0" rx="8" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="1" opacity="1"/>
+<rect x="30.0" y="190.0" width="1160.0" height="14.0" rx="0" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="0" opacity="1"/>
+<text x="48.0" y="190.0" font-size="22" text-anchor="start" font-weight="bold" fill="#ffffff">1 · VISTA LATERAL (LADO DE ATENCIÓN) · escala real</text>
+<line x1="60.0" y1="935.0" x2="1160.0" y2="935.0" stroke="#52606d" stroke-width="2"/>
+<rect x="60" y="935" width="1100" height="14" fill="url(#hatch)" opacity="0.5"/>
+<line x1="225.6" y1="823.0" x2="444.0" y2="823.0" stroke="#8a949e" stroke-width="9"/>
+<circle cx="228.4" cy="823.0" r="13" fill="#8a949e" stroke="#1f2933" stroke-width="2"/>
+<line x1="270.4" y1="823.0" x2="270.4" y2="907.0" stroke="#52606d" stroke-width="6"/>
+<circle cx="270.4" cy="918.2" r="16" fill="#3e4c59"/>
+<rect x="292.8" y="694.2" width="100.8" height="117.6" rx="0" fill="#e9edf1" stroke="#1f2933" stroke-width="2" opacity="1"/>
+<line x1="304.0" y1="711.0" x2="323.6" y2="711.0" stroke="#52606d" stroke-width="2"/>
+<line x1="304.0" y1="719.0" x2="323.6" y2="719.0" stroke="#52606d" stroke-width="2"/>
+<line x1="304.0" y1="727.0" x2="323.6" y2="727.0" stroke="#52606d" stroke-width="2"/>
+<line x1="304.0" y1="735.0" x2="323.6" y2="735.0" stroke="#52606d" stroke-width="2"/>
+<line x1="343.2" y1="711.0" x2="66.0" y2="501.0" stroke="#52606d" stroke-width="1.3"/>
+<circle cx="343.2" cy="711.0" r="3.5" fill="#52606d"/>
+<text x="72.0" y="507.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">Caja de gas ventilada</text>
+<text x="72.0" y="526.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">sobre la lanza</text>
+<text x="72.0" y="545.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">(cilindro 5 kg AFUERA)</text>
+<line x1="228.4" y1="823.0" x2="66.0" y2="677.4" stroke="#52606d" stroke-width="1.3"/>
+<circle cx="228.4" cy="823.0" r="3.5" fill="#52606d"/>
+<text x="72.0" y="683.4" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">Enganche con</text>
+<text x="72.0" y="702.4" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">rótula 360°</text>
+<rect x="444.0" y="305.0" width="560.0" height="532.0" rx="0" fill="#c62828" stroke="#8e1b1b" stroke-width="3" opacity="1"/>
+<rect x="444.0" y="747.4" width="560.0" height="89.6" rx="0" fill="url(#checker)" stroke="#8e1b1b" stroke-width="2" opacity="1"/>
+<rect x="486.0" y="347.0" width="392.0" height="210.0" rx="0" fill="#dbe9f6" stroke="#1f2933" stroke-width="3" opacity="1"/>
+<line x1="486.0" y1="343.0" x2="878.0" y2="343.0" stroke="#1f2933" stroke-width="3"/>
+<path d="M476.0,341.0000000000001 L888.0,341.0000000000001 L858.0,301.0000000000001 L506.0,301.0000000000001 z" fill="#b71c1c" stroke="#1f2933" stroke-width="2"/>
+<rect x="486.0" y="567.0" width="392.0" height="10.0" rx="0" fill="#c5ccd3" stroke="#1f2933" stroke-width="2" opacity="1"/>
+<line x1="486.0" y1="571.0" x2="878.0" y2="571.0" stroke="#52606d" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M687.6,837.0 A92.4,92.4 0 0 1 872.4,837.0 z" fill="#3e4c59" stroke="#1f2933" stroke-width="2"/>
+<circle cx="780.0" cy="855.2" r="79.8" fill="#2d3741" stroke="#111" stroke-width="3"/>
+<circle cx="780.0" cy="855.2" r="43.89" fill="#c5ccd3" stroke="#52606d" stroke-width="2"/>
+<line x1="780.0" y1="745.4" x2="780.0" y2="955.0" stroke="#0b5394" stroke-width="1.2" stroke-dasharray="8 5"/>
+<rect x="454.6" y="835.0" width="18.0" height="89.6" rx="0" fill="#52606d" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<rect x="441.6" y="925.0" width="44.0" height="10.0" rx="0" fill="#3e4c59" stroke="#1f2933" stroke-width="1" opacity="1"/>
+<rect x="975.4" y="835.0" width="18.0" height="89.6" rx="0" fill="#52606d" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<rect x="962.4" y="925.0" width="44.0" height="10.0" rx="0" fill="#3e4c59" stroke="#1f2933" stroke-width="1" opacity="1"/>
+<line x1="220.0" y1="997.0" x2="1004.0" y2="997.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M220.0,997 l10,-5 l0,10 z M1004.0,997 l-10,-5 l0,10 z" fill="#0b5394"/>
+<line x1="220.0" y1="940.0" x2="220.0" y2="1003.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="1004.0" y1="940.0" x2="1004.0" y2="1003.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="612.0" y="990.0" font-size="19" text-anchor="middle" font-weight="bold" fill="#0b5394">2.80 m largo total</text>
+<line x1="220.0" y1="969.0" x2="444.0" y2="969.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M220.0,969 l10,-5 l0,10 z M444.0,969 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="332.0" y="962.0" font-size="19" text-anchor="middle" font-weight="bold" fill="#0b5394">0.80 m lanza</text>
+<line x1="444.0" y1="969.0" x2="780.0" y2="969.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M444.0,969.0 l10,-5 l0,10 z M780.0,969.0 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="612.0" y="962.0" font-size="19" text-anchor="middle" font-weight="bold" fill="#0b5394"></text>
+<text x="672.0" y="963.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#0b5394">1.20 m (60 %)</text>
+<line x1="444.0" y1="275.0" x2="1004.0" y2="275.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M444.0,275.0 l10,-5 l0,10 z M1004.0,275.0 l-10,-5 l0,10 z" fill="#0b5394"/>
+<line x1="444.0" y1="300.0" x2="444.0" y2="281.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="1004.0" y1="300.0" x2="1004.0" y2="281.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="724.0" y="268.0" font-size="19" text-anchor="middle" font-weight="bold" fill="#0b5394">2.00 m caja</text>
+<line x1="486.0" y1="535.0" x2="878.0" y2="535.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M486.0,535.0 l10,-5 l0,10 z M878.0,535.0 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="682.0" y="528.0" font-size="19" text-anchor="middle" font-weight="bold" fill="#0b5394">Ventana 1.40 m</text>
+<line x1="1044.0" y1="305.0" x2="1044.0" y2="837.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1044.0,305.0 l-5,10 l10,0 z M1044.0,837.0 l-5,-10 l10,0 z" fill="#0b5394"/>
+<line x1="1006.0" y1="305.0" x2="1038.0" y2="305.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="1006.0" y1="837.0" x2="1038.0" y2="837.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1053.0" y="571.0" font-size="19" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 1053.0 571.0)">1.90 caja</text>
+<line x1="1099.0" y1="305.0" x2="1099.0" y2="935.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1099.0,305.0 l-5,10 l10,0 z M1099.0,935 l-5,-10 l10,0 z" fill="#0b5394"/>
+<line x1="1006.0" y1="305.0" x2="1093.0" y2="305.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="1006.0" y1="935.0" x2="1093.0" y2="935.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1108.0" y="620.0" font-size="19" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 1108.0 620.0)">2.25 m total</text>
+<line x1="1044.0" y1="837.0" x2="1044.0" y2="935.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1044.0,837.0 l-5,10 l10,0 z M1044.0,935 l-5,-10 l10,0 z" fill="#0b5394"/>
+<text x="1053.0" y="886.0" font-size="16" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 1053.0 886.0)">0.35</text>
+<line x1="918.0" y1="347.0" x2="918.0" y2="557.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M918.0,347.0000000000001 l-5,10 l10,0 z M918.0,557.0 l-5,-10 l10,0 z" fill="#0b5394"/>
+<text x="927.0" y="452.0" font-size="17" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 927.0 452.0)">0.75</text>
+<line x1="422.0" y1="557.0" x2="422.0" y2="823.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M422.0,557.0 l-5,10 l10,0 z M422.0,823.0 l-5,-10 l10,0 z" fill="#0b5394"/>
+<text x="413.0" y="690.0" font-size="15" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 413.0 690.0)">0.95 alféizar</text>
+<text x="682.0" y="605.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">Repisa plegable exterior 0.30 m (a 0.90 m)</text>
+<text x="682.0" y="291.0" font-size="15" text-anchor="middle" font-weight="normal" fill="#52606d" font-style="italic">Tapa con pistones · dintel 0.15 m</text>
+<text x="54.0" y="1031.0" font-size="16" text-anchor="start" font-weight="normal" fill="#52606d" font-style="italic">Eje de torsión ≥ 500 kg, aro 13" · 4 estabilizadores · piso interior a 0.40 m del suelo</text>
+<rect x="1210.0" y="160.0" width="560.0" height="880.0" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5" opacity="1"/>
+<rect x="1210.0" y="160.0" width="560.0" height="44.0" rx="8" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="1" opacity="1"/>
+<rect x="1210.0" y="190.0" width="560.0" height="14.0" rx="0" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="0" opacity="1"/>
+<text x="1228.0" y="190.0" font-size="22" text-anchor="start" font-weight="bold" fill="#ffffff">2 · CORTE TRANSVERSAL</text>
+<line x1="1230.0" y1="935.0" x2="1750.0" y2="935.0" stroke="#52606d" stroke-width="2"/>
+<rect x="1315.0" y="305.0" width="350.0" height="532.0" rx="0" fill="#f6d6d6" stroke="#8e1b1b" stroke-width="3" opacity="1"/>
+<rect x="1324.8" y="319.0" width="330.4" height="504.0" rx="0" fill="#ffffff" stroke="#52606d" stroke-width="1.5" opacity="1"/>
+<rect x="1312.0" y="347.0" width="15.8" height="210.0" rx="0" fill="#dbe9f6" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<rect x="1324.8" y="571.0" width="126.0" height="252.0" rx="0" fill="#e0e6eb" stroke="#1f2933" stroke-width="2" opacity="1"/>
+<rect x="1324.8" y="565.0" width="126.0" height="6.0" rx="0" fill="#9aa5b1" stroke="#1f2933" stroke-width="1" opacity="1"/>
+<text x="1387.8" y="683.0" font-size="16" text-anchor="middle" font-weight="bold" fill="#1f2933">Mesón</text>
+<text x="1387.8" y="703.0" font-size="16" text-anchor="middle" font-weight="normal" fill="#1f2933">0.45</text>
+<rect x="1599.2" y="529.0" width="56.0" height="8.0" rx="0" fill="#9aa5b1" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<rect x="1599.2" y="417.0" width="56.0" height="8.0" rx="0" fill="#9aa5b1" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1627.2" y="555.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933">Repisa</text>
+<text x="1627.2" y="573.0" font-size="15" text-anchor="middle" font-weight="normal" fill="#1f2933">mural 0.20</text>
+<circle cx="1525.0" cy="369.4" r="20" fill="#f5c58a" stroke="#1f2933" stroke-width="2"/>
+<rect x="1499.0" y="403.0" width="52.0" height="173.6" rx="10" fill="#3f6fa8" stroke="#1f2933" stroke-width="2" opacity="1"/>
+<rect x="1505.0" y="576.6" width="16.0" height="240.8" rx="0" fill="#2d3741" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="1529.0" y="576.6" width="16.0" height="240.8" rx="0" fill="#2d3741" stroke="none" stroke-width="0" opacity="1"/>
+<rect x="1337.4" y="775.4" width="44.8" height="159.6" rx="10" fill="#2d3741" stroke="#111" stroke-width="2" opacity="1"/>
+<rect x="1331.8" y="767.0" width="56.0" height="70.0" rx="0" fill="url(#hatch)" stroke="#52606d" stroke-width="1.5" opacity="1"/>
+<rect x="1597.8" y="775.4" width="44.8" height="159.6" rx="10" fill="#2d3741" stroke="#111" stroke-width="2" opacity="1"/>
+<rect x="1592.2" y="767.0" width="56.0" height="70.0" rx="0" fill="url(#hatch)" stroke="#52606d" stroke-width="1.5" opacity="1"/>
+<line x1="1324.8" y1="275.0" x2="1450.8" y2="275.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1324.8,275.0 l10,-5 l0,10 z M1450.8,275.0 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="1387.8" y="268.0" font-size="16" text-anchor="middle" font-weight="bold" fill="#0b5394">0.45</text>
+<line x1="1450.8" y1="275.0" x2="1599.2" y2="275.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1450.8,275.0 l10,-5 l0,10 z M1599.2,275.0 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="1525.0" y="268.0" font-size="16" text-anchor="middle" font-weight="bold" fill="#0b5394">0.53</text>
+<line x1="1599.2" y1="275.0" x2="1655.2" y2="275.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1599.2,275.0 l10,-5 l0,10 z M1655.2,275.0 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="1627.2" y="268.0" font-size="16" text-anchor="middle" font-weight="bold" fill="#0b5394">0.20</text>
+<line x1="1324.8" y1="239.0" x2="1655.2" y2="239.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1324.8,239.0 l10,-5 l0,10 z M1655.2,239.0 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="1490.0" y="232.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#0b5394">1.18 interior</text>
+<line x1="1315.0" y1="965.0" x2="1665.0" y2="965.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1315.0,965 l10,-5 l0,10 z M1665.0,965 l-10,-5 l0,10 z" fill="#0b5394"/>
+<line x1="1315.0" y1="939.0" x2="1315.0" y2="971.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="1665.0" y1="939.0" x2="1665.0" y2="971.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1490.0" y="958.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#0b5394">1.25 exterior</text>
+<line x1="1705.0" y1="319.0" x2="1705.0" y2="823.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1705.0,319.0 l-5,10 l10,0 z M1705.0,823.0 l-5,-10 l10,0 z" fill="#0b5394"/>
+<text x="1714.0" y="571.0" font-size="17" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 1714.0 571.0)">1.80 interior</text>
+<line x1="1275.0" y1="571.0" x2="1275.0" y2="823.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1275.0,571.0 l-5,10 l10,0 z M1275.0,823.0 l-5,-10 l10,0 z" fill="#0b5394"/>
+<text x="1266.0" y="697.0" font-size="16" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 1266.0 697.0)">0.90</text>
+<text x="1490.0" y="1004.0" font-size="16" text-anchor="middle" font-weight="bold" fill="#2e7d32">Pasillo libre 0.53 m (0.73 m a nivel de piso)</text>
+<text x="1295.0" y="446.0" font-size="14" text-anchor="end" font-weight="normal" fill="#52606d">Vent.</text>
+<text x="1490.0" y="1028.0" font-size="15" text-anchor="middle" font-weight="normal" fill="#52606d" font-style="italic">Lado de atención ← · → pared posterior</text>
+<rect x="30.0" y="1060.0" width="1160.0" height="650.0" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5" opacity="1"/>
+<rect x="30.0" y="1060.0" width="1160.0" height="44.0" rx="8" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="1" opacity="1"/>
+<rect x="30.0" y="1090.0" width="1160.0" height="14.0" rx="0" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="0" opacity="1"/>
+<text x="48.0" y="1090.0" font-size="22" text-anchor="start" font-weight="bold" fill="#ffffff">3 · PLANTA / DISTRIBUCIÓN INTERIOR (1 operador)</text>
+<line x1="205.6" y1="1375.0" x2="424.0" y2="1499.6" stroke="#8a949e" stroke-width="9"/>
+<line x1="205.6" y1="1375.0" x2="424.0" y2="1250.4" stroke="#8a949e" stroke-width="9"/>
+<circle cx="208.4" cy="1375.0" r="13" fill="#8a949e" stroke="#1f2933" stroke-width="2"/>
+<rect x="300.8" y="1321.8" width="106.4" height="106.4" rx="0" fill="#e9edf1" stroke="#1f2933" stroke-width="2" opacity="1"/>
+<circle cx="354.0" cy="1375.0" r="36.4" fill="#ffd54f" stroke="#1f2933" stroke-width="2"/>
+<text x="354.0" y="1381.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933">Gas</text>
+<text x="354.0" y="1311.8" font-size="14" text-anchor="middle" font-weight="normal" fill="#52606d">Caja ventilada</text>
+<rect x="424.0" y="1200.0" width="560.0" height="350.0" rx="0" fill="#e7c3c3" stroke="#8e1b1b" stroke-width="3" opacity="1"/>
+<rect x="433.8" y="1209.8" width="540.4" height="330.4" rx="0" fill="#ffffff" stroke="#52606d" stroke-width="1.5" opacity="1"/>
+<line x1="466.0" y1="1550.0" x2="858.0" y2="1550.0" stroke="#1565c0" stroke-width="8"/>
+<text x="662.0" y="1580.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#1565c0">Ventana de atención 1.40 × 0.75 m</text>
+<rect x="670.4" y="1484.2" width="179.2" height="56.0" rx="0" fill="url(#hatch)" stroke="#52606d" stroke-width="1.2" opacity="1"/>
+<rect x="670.4" y="1209.8" width="179.2" height="56.0" rx="0" fill="url(#hatch)" stroke="#52606d" stroke-width="1.2" opacity="1"/>
+<line x1="760.0" y1="1175.0" x2="760.0" y2="1600.0" stroke="#0b5394" stroke-width="1.2" stroke-dasharray="8 5"/>
+<text x="766.0" y="1170.0" font-size="15" text-anchor="start" font-weight="bold" fill="#0b5394">Eje</text>
+<rect x="433.8" y="1414.2" width="540.4" height="126.0" rx="0" fill="#e0e6eb" stroke="#1f2933" stroke-width="2" opacity="0.85"/>
+<rect x="545.8" y="1414.2" width="131.6" height="120.4" rx="0" fill="none" stroke="#2e7d32" stroke-width="2.5" stroke-dasharray="7 4" opacity="1"/>
+<text x="611.6" y="1506.6" font-size="15" text-anchor="middle" font-weight="bold" fill="#2e7d32">Frigobar</text>
+<text x="611.6" y="1524.6" font-size="13" text-anchor="middle" font-weight="normal" fill="#2e7d32">(bajo mesón)</text>
+<text x="741.8" y="1470.2" font-size="17" text-anchor="middle" font-weight="bold" fill="#1f2933">Despacho y ensamble</text>
+<text x="741.8" y="1490.2" font-size="15" text-anchor="middle" font-weight="normal" fill="#1f2933">1.35 × 0.45 m</text>
+<rect x="867.8" y="1414.2" width="106.4" height="126.0" rx="0" fill="#d7ecfb" stroke="#1f2933" stroke-width="2" opacity="1"/>
+<rect x="879.0" y="1436.6" width="84.0" height="70.0" rx="6" fill="#ffffff" stroke="#1565c0" stroke-width="2" opacity="1"/>
+<text x="921.0" y="1526.2" font-size="14" text-anchor="middle" font-weight="bold" fill="#1565c0">Lavamanos</text>
+<rect x="433.8" y="1209.8" width="140.0" height="204.4" rx="0" fill="#fde2c8" stroke="#1f2933" stroke-width="2" opacity="1"/>
+<rect x="442.2" y="1215.4" width="123.2" height="117.6" rx="0" fill="#c5ccd3" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="503.8" y="1265.8" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933">Plancha</text>
+<rect x="442.2" y="1338.6" width="123.2" height="70.0" rx="0" fill="#ffe082" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="503.8" y="1377.8" font-size="15" text-anchor="middle" font-weight="bold" fill="#1f2933">Freidora</text>
+<rect x="437.8" y="1213.8" width="132.0" height="196.4" rx="0" fill="none" stroke="#e65100" stroke-width="2" stroke-dasharray="10 6" opacity="1"/>
+<line x1="450.6" y1="1226.6" x2="205.6" y2="1174.0" stroke="#52606d" stroke-width="1.3"/>
+<circle cx="450.6" cy="1226.6" r="3.5" fill="#52606d"/>
+<text x="211.6" y="1180.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">Campana con extractor</text>
+<text x="211.6" y="1199.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">sobre la cocción (0.50 m)</text>
+<rect x="573.8" y="1209.8" width="366.8" height="56.0" rx="0" fill="none" stroke="#52606d" stroke-width="2" stroke-dasharray="7 4" opacity="1"/>
+<text x="590.6" y="1246.2" font-size="15" text-anchor="start" font-weight="normal" fill="#52606d">Repisa mural 0.20 m (sobre 1.00 m)</text>
+<circle cx="713.8" cy="1340.0" r="24" fill="#3f6fa8" stroke="#1f2933" stroke-width="2"/>
+<text x="713.8" y="1346.0" font-size="14" text-anchor="middle" font-weight="bold" fill="#ffffff">Op.</text>
+<text x="859.4" y="1346.0" font-size="17" text-anchor="middle" font-weight="bold" fill="#2e7d32">Pasillo 0.53 m</text>
+<line x1="979.2" y1="1405.8" x2="979.2" y2="1223.8" stroke="#ffffff" stroke-width="12"/>
+<path d="M979.2,1223.8000000000002 L1161.2,1223.8000000000002 A182.0,182.0 0 0 1 979.2,1405.8" fill="none" stroke="#1f2933" stroke-width="2" stroke-dasharray="6 4"/>
+<line x1="979.2" y1="1223.8" x2="1161.2" y2="1223.8" stroke="#1f2933" stroke-width="4"/>
+<text x="1069.4" y="1453.8" font-size="16" text-anchor="middle" font-weight="bold" fill="#1f2933">Puerta trasera</text>
+<text x="1069.4" y="1473.8" font-size="15" text-anchor="middle" font-weight="normal" fill="#1f2933">0.65 × 1.75 m</text>
+<circle cx="946.2" cy="1232.2" r="11" fill="#d32f2f" stroke="#1f2933" stroke-width="2"/>
+<line x1="946.2" y1="1232.2" x2="996.2" y2="1158.0" stroke="#52606d" stroke-width="1.3"/>
+<circle cx="946.2" cy="1232.2" r="3.5" fill="#52606d"/>
+<text x="1002.2" y="1164.0" font-size="15" text-anchor="start" font-weight="normal" fill="#1f2933">Extintor</text>
+<line x1="424.0" y1="1620.0" x2="984.0" y2="1620.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M424.0,1620 l10,-5 l0,10 z M984.0,1620 l-10,-5 l0,10 z" fill="#0b5394"/>
+<line x1="424.0" y1="1554.0" x2="424.0" y2="1626.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="984.0" y1="1554.0" x2="984.0" y2="1626.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="704.0" y="1613.0" font-size="19" text-anchor="middle" font-weight="bold" fill="#0b5394">2.00 m exterior (1.93 interior)</text>
+<line x1="424.0" y1="1662.0" x2="760.0" y2="1662.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M424.0,1662 l10,-5 l0,10 z M760.0,1662 l-10,-5 l0,10 z" fill="#0b5394"/>
+<text x="592.0" y="1655.0" font-size="16" text-anchor="middle" font-weight="bold" fill="#0b5394">1.20 m al eje</text>
+<line x1="1134.0" y1="1200.0" x2="1134.0" y2="1550.0" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M1134.0,1200.0 l-5,10 l10,0 z M1134.0,1550.0 l-5,-10 l10,0 z" fill="#0b5394"/>
+<line x1="989.0" y1="1200.0" x2="1128.0" y2="1200.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="989.0" y1="1550.0" x2="1128.0" y2="1550.0" stroke="#0b5394" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="1143.0" y="1375.0" font-size="19" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 1143.0 1375.0)">1.25 m</text>
+<line x1="489.8" y1="1414.2" x2="489.8" y2="1540.2" stroke="#0b5394" stroke-width="1.6"/>
+<path d="M489.8,1414.2 l-5,10 l10,0 z M489.8,1540.2 l-5,-10 l10,0 z" fill="#0b5394"/>
+<text x="480.8" y="1477.2" font-size="15" font-weight="bold" fill="#0b5394" text-anchor="middle" transform="rotate(-90 480.8 1477.2)">0.45</text>
+<rect x="1210.0" y="1060.0" width="560.0" height="650.0" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5" opacity="1"/>
+<rect x="1210.0" y="1060.0" width="560.0" height="44.0" rx="8" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="1" opacity="1"/>
+<rect x="1210.0" y="1090.0" width="560.0" height="14.0" rx="0" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="0" opacity="1"/>
+<text x="1228.0" y="1090.0" font-size="22" text-anchor="start" font-weight="bold" fill="#ffffff">UBICACIÓN: POR QUÉ ASÍ</text>
+<rect x="1232.0" y="1135.0" width="22.0" height="22.0" rx="0" fill="#fde2c8" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1266.0" y="1152.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">Cocción al frente, bajo campana:</text>
+<text x="1266.0" y="1176.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">lejos de la puerta y del cliente;</text>
+<text x="1266.0" y="1210.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">el calor no sale por la ventana.</text>
+<rect x="1232.0" y="1227.0" width="22.0" height="22.0" rx="0" fill="#ffd54f" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1266.0" y="1244.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">Gas afuera, en la lanza:</text>
+<text x="1266.0" y="1268.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">línea corta a la plancha y peso</text>
+<text x="1266.0" y="1302.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">adelante (ayuda al peso en lanza).</text>
+<rect x="1232.0" y="1319.0" width="22.0" height="22.0" rx="0" fill="#e0e6eb" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1266.0" y="1336.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">Mesón bajo la ventana:</text>
+<text x="1266.0" y="1360.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">despacho y armado de cara al cliente.</text>
+<rect x="1232.0" y="1377.0" width="22.0" height="22.0" rx="0" fill="#d7ecfb" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1266.0" y="1394.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">Lavamanos junto a la puerta:</text>
+<text x="1266.0" y="1418.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">lejos de la freidora (agua + aceite).</text>
+<text x="1266.0" y="1452.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">Bidones 2 × 20 L limpia/gris debajo.</text>
+<rect x="1232.0" y="1469.0" width="22.0" height="22.0" rx="0" fill="#ffffff" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1266.0" y="1486.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">Frigobar delante del eje:</text>
+<text x="1266.0" y="1510.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">no choca con el paso de rueda.</text>
+<rect x="1232.0" y="1527.0" width="22.0" height="22.0" rx="0" fill="#ffffff" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1266.0" y="1544.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">Pared posterior libre abajo:</text>
+<text x="1266.0" y="1568.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">solo repisa mural → pasillo 0.53 m.</text>
+<rect x="1232.0" y="1585.0" width="22.0" height="22.0" rx="0" fill="#d32f2f" stroke="#1f2933" stroke-width="1.5" opacity="1"/>
+<text x="1266.0" y="1602.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">Extintor junto a la salida:</text>
+<text x="1266.0" y="1626.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">PQS 2 kg + manta ignífuga.</text>
+<text x="1232.0" y="1686.0" font-size="15" text-anchor="start" font-weight="normal" fill="#52606d" font-style="italic">Centro del eje a 1.20 m del frente (60 % del largo).</text>
+<rect x="30.0" y="1730.0" width="880.0" height="855.0" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5" opacity="1"/>
+<rect x="30.0" y="1730.0" width="880.0" height="44.0" rx="8" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="1" opacity="1"/>
+<rect x="30.0" y="1760.0" width="880.0" height="14.0" rx="0" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="0" opacity="1"/>
+<text x="48.0" y="1760.0" font-size="22" text-anchor="start" font-weight="bold" fill="#ffffff">4 · QUÉ ESTABA MAL EN EL PLANO ORIGINAL</text>
+<circle cx="64" cy="1810" r="13" fill="#c62828"/>
+<text x="64.0" y="1816.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">1</text>
+<text x="88.0" y="1816.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">El ancho interior no alcanza:</text>
+<text x="88.0" y="1839.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">0.40 cocción + 0.45 pasillo + 0.45 mesón = 1.30 m,</text>
+<text x="88.0" y="1860.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">más que la caja (1.25 m). Interior real ≈ 1.18 m.</text>
+<circle cx="64" cy="1888" r="13" fill="#c62828"/>
+<text x="64.0" y="1894.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">2</text>
+<text x="88.0" y="1894.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">Pasillo de 0.45 m:</text>
+<text x="88.0" y="1917.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">muy angosto para trabajar. Mínimo 0.50–0.60 m.</text>
+<circle cx="64" cy="1944" r="13" fill="#c62828"/>
+<text x="64.0" y="1950.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">3</text>
+<text x="88.0" y="1950.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">Mesón "2.00 × 0.45 m":</text>
+<text x="88.0" y="1973.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">2.00 m es el largo EXTERIOR; adentro dice 1.00 m.</text>
+<text x="88.0" y="1994.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">Se contradice y no cabe.</text>
+<circle cx="64" cy="2022" r="13" fill="#c62828"/>
+<text x="64.0" y="2028.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">4</text>
+<text x="88.0" y="2028.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">Puerta "trasera":</text>
+<text x="88.0" y="2051.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">en la vista 3D está adelante, junto a la lanza.</text>
+<text x="88.0" y="2072.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">Va atrás, lejos de la moto/vehículo.</text>
+<circle cx="64" cy="2100" r="13" fill="#c62828"/>
+<text x="64.0" y="2106.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">5</text>
+<text x="88.0" y="2106.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">"Altura interior 1.90 m":</text>
+<text x="88.0" y="2129.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">1.90 es la caja exterior. Interior ≈ 1.80 m.</text>
+<circle cx="64" cy="2156" r="13" fill="#c62828"/>
+<text x="64.0" y="2162.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">6</text>
+<text x="88.0" y="2162.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">Ventana:</text>
+<text x="88.0" y="2185.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">la cota vertical dice 1.40 m (es 0.85). Con alféizar a</text>
+<text x="88.0" y="2206.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">0.98 + 0.85 queda pegada al techo → 0.75 m.</text>
+<circle cx="64" cy="2234" r="13" fill="#c62828"/>
+<text x="64.0" y="2240.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">7</text>
+<text x="88.0" y="2240.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">Gas dentro de la cabina, en el piso:</text>
+<text x="88.0" y="2263.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">el gas licuado es más pesado que el aire y se</text>
+<text x="88.0" y="2284.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">acumula abajo. Va afuera, en caja ventilada.</text>
+<circle cx="64" cy="2312" r="13" fill="#c62828"/>
+<text x="64.0" y="2318.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">8</text>
+<text x="88.0" y="2318.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">Faltan:</text>
+<text x="88.0" y="2341.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">campana/extractor, extintor, pasos de rueda,</text>
+<text x="88.0" y="2362.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">separación entre freidora y lavamanos.</text>
+<circle cx="64" cy="2390" r="13" fill="#c62828"/>
+<text x="64.0" y="2396.0" font-size="15" text-anchor="middle" font-weight="bold" fill="#ffffff">9</text>
+<text x="88.0" y="2396.0" font-size="18" text-anchor="start" font-weight="bold" fill="#1f2933">Peso "145 kg vacío":</text>
+<text x="88.0" y="2419.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">irreal en acero. Estimado ≈ 205 kg vacío</text>
+<text x="88.0" y="2440.0" font-size="16" text-anchor="start" font-weight="normal" fill="#3e4c59">y ≈ 370 kg cargado (ver tabla).</text>
+<rect x="930.0" y="1730.0" width="840.0" height="855.0" rx="8" fill="#ffffff" stroke="#9aa5b1" stroke-width="1.5" opacity="1"/>
+<rect x="930.0" y="1730.0" width="840.0" height="44.0" rx="8" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="1" opacity="1"/>
+<rect x="930.0" y="1760.0" width="840.0" height="14.0" rx="0" fill="#1f3a5f" stroke="#1f3a5f" stroke-width="0" opacity="1"/>
+<text x="948.0" y="1760.0" font-size="22" text-anchor="start" font-weight="bold" fill="#ffffff">5 · PESO ESTIMADO Y ESTRUCTURA</text>
+<text x="964.0" y="1814.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Chasis + lanza (50×30×1.5, ~12 m)</text>
+<text x="1736.0" y="1814.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">22 kg</text>
+<text x="964.0" y="1848.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Jaula 25×25×1.2 (~38 m)</text>
+<text x="1736.0" y="1848.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">33 kg</text>
+<text x="964.0" y="1882.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Paneles ACM 3 mm (~12 m²)</text>
+<text x="1736.0" y="1882.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">55 kg</text>
+<text x="964.0" y="1916.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Piso terciado + plancha aluminio</text>
+<text x="1736.0" y="1916.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">30 kg</text>
+<text x="964.0" y="1950.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Eje de torsión + 2 ruedas 13"</text>
+<text x="1736.0" y="1950.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">30 kg</text>
+<text x="964.0" y="1984.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Forro interior, aislación, ventana</text>
+<text x="1736.0" y="1984.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">15 kg</text>
+<text x="964.0" y="2018.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Estabilizadores, rueda jockey, enganche</text>
+<text x="1736.0" y="2018.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">20 kg</text>
+<rect x="950.0" y="2030.0" width="800.0" height="32.0" rx="0" fill="#fff3cd" stroke="#e0a800" stroke-width="1.5" opacity="1"/>
+<text x="964.0" y="2052.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">VACÍO (acero)</text>
+<text x="1736.0" y="2052.0" font-size="17" text-anchor="end" font-weight="bold" fill="#1f2933">≈ 205 kg</text>
+<text x="964.0" y="2086.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Plancha + freidora + campana</text>
+<text x="1736.0" y="2086.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">35 kg</text>
+<text x="964.0" y="2120.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Frigobar</text>
+<text x="1736.0" y="2120.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">20 kg</text>
+<text x="964.0" y="2154.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Agua 2 × 20 L + lavamanos</text>
+<text x="1736.0" y="2154.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">48 kg</text>
+<text x="964.0" y="2188.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Gas 5 kg lleno + caja</text>
+<text x="1736.0" y="2188.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">15 kg</text>
+<text x="964.0" y="2222.0" font-size="17" text-anchor="start" font-weight="normal" fill="#1f2933">Mesones, menaje, insumos</text>
+<text x="1736.0" y="2222.0" font-size="17" text-anchor="end" font-weight="normal" fill="#1f2933">45 kg</text>
+<rect x="950.0" y="2234.0" width="800.0" height="32.0" rx="0" fill="#fff3cd" stroke="#e0a800" stroke-width="1.5" opacity="1"/>
+<text x="964.0" y="2256.0" font-size="17" text-anchor="start" font-weight="bold" fill="#1f2933">CARGADO</text>
+<text x="1736.0" y="2256.0" font-size="17" text-anchor="end" font-weight="bold" fill="#1f2933">≈ 370 kg</text>
+<text x="960.0" y="2300.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">• Eje con capacidad ≥ 500 kg (margen sobre 370 kg).</text>
+<text x="960.0" y="2326.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">• Largueros 50×30×2.0 mm; lanza 60×40×2.0 mm.</text>
+<text x="960.0" y="2352.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">• Travesaños cada 0.50 m como máximo (apoyo del piso).</text>
+<text x="960.0" y="2378.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">• Peso en la lanza: 7–10 % del total. Agua y frigobar</text>
+<text x="960.0" y="2404.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">   cerca del eje; gas y cocina adelante.</text>
+<text x="960.0" y="2430.0" font-size="16" text-anchor="start" font-weight="normal" fill="#1f2933">• Jaula en aluminio 25×25×1.5: ahorra ≈ 15–20 kg.</text>
+<rect x="950.0" y="2450.0" width="800.0" height="104.0" rx="6" fill="#fdecea" stroke="#c62828" stroke-width="2" opacity="1"/>
+<text x="964.0" y="2476.0" font-size="18" text-anchor="start" font-weight="bold" fill="#c62828">⚠ OJO CON LA MOTO</text>
+<text x="964.0" y="2500.0" font-size="15" text-anchor="start" font-weight="normal" fill="#1f2933">≈ 370 kg y 2.25 m de alto es demasiado para la mayoría de las motos.</text>
+<text x="964.0" y="2522.0" font-size="15" text-anchor="start" font-weight="normal" fill="#1f2933">Revisa el manual de tu moto y la ley de tránsito de tu país;</text>
+<text x="964.0" y="2544.0" font-size="15" text-anchor="start" font-weight="normal" fill="#1f2933">si no lo permiten, remólcalo con auto o cuatrimoto.</text>
+</svg>
