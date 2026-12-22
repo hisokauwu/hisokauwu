@@ -1,0 +1,27 @@
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 87467-91540 (4073 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 128722-133380 (4658 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 145475-147324 (1849 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 152733-162161 (9428 m)
+WORLD: tunnel on M_M8 s 919-15003 (14084 m)
+SAVE: new game, balance 50000, map start
+WORLD: built mapa_alpino in 12926 ms (static), start sectors 8886 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 24.5 s after the start of the program
+WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...
+SAVETEST: OK   new save: status NEW and exactly 50 000  [status 0, balance 50000]
+SAVETEST: OK   select cab paint  []
+SAVETEST: OK   select beacon  []
+SAVETEST: OK   total 1 600  [1600]
+SAVETEST: OK   confirm OK  []
+SAVETEST: OK   saved after the purchase  []
+SAVETEST: OK   balance 48 400  [48400]
+SAVETEST: OK   phase D: HUD shows 48 400 after the purchase  [$ 48 400]
+SAVETEST: OK   phase D: the driving truck shows the red cab and one beacon (Mercedes: no roof mount, the beacon is kept in the save only)  [[]]
+SAVETEST: OK   phase C: the stock truck drives with the stock engine and gearbox  []
+SAVETEST: OK   phase C: L6 510 + 16-speed bought (24 000)  [24400 left]
+SAVETEST: OK   phase C: the truck has them at once (2 500 N·m, 16 gears)  []
+SAVETEST: OK   phase C: limiter set to 100 km/h in the pause menu (page shown, truck limited, saved)  [100 km/h]
+SAVETEST: PASS (13 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

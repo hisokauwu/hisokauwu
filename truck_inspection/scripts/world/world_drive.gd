@@ -589,8 +589,10 @@ func open_garage() -> void:
 
 
 var game_state: GameState ## the saved game (null in the automated tests, which never touch it)
-## (17 Dec 2026) the Swiss Alpine Map: a place saved on the old map ("world_drive") is not used
-const SAVE_SCENE_ID := "alpine_map"
+## (17 Dec 2026) the Swiss Alpine Map: a place saved on the old map ("world_drive") is not used;
+## (21 Dec 2026) nor one saved on its first version ("alpine_map"): the roads of the second picture
+## run elsewhere (the truck starts at the map start, money and owned items are kept)
+const SAVE_SCENE_ID := "alpine_map_v2"
 
 
 ## Loads (or creates) the saved game. The automated tests run without it unless they name their

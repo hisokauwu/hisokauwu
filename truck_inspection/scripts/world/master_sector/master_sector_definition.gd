@@ -727,7 +727,8 @@ func map_places(r: WorldRegion) -> Array:
 	return out
 
 
-## The truck starts on the highway south of Edelbach, towards Matterfeld, in the outer lane.
+## The truck starts on the A1 south of Edelbach, by its fuel station, towards Matterfeld, in the
+## outer lane.
 const SPAWN_MASTER := Vector2(51960.0, 32320.0)
 
 

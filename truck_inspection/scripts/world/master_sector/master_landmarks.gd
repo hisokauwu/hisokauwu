@@ -52,8 +52,13 @@ static func _pad(region: MasterSectorRegion, parent: Node3D, c: Vector3, dir: Ve
 	return poly
 
 
-## Concrete gravity dam across the outlet of the Altiga reservoir (position, crest and foot from the
-## terrain data): crest at the reservoir level + 6 m, foot at the river level below.
+## Concrete gravity dam of the picture, built under its crest road (21 Dec 2026): the wall follows
+## the road the map runs over the dam, section by section, its top just under the road's deck, so
+## the road always runs on its crest whatever its line and grade (a straight, level wall left the
+## climbing road running through it). The upstream face is vertical under the deck's upstream edge,
+## the wall grows downstream (a gravity dam's batter) down to the valley floor. Where the valley is
+## shallower than 3 m (the flanks) no section is built. Each section's box is kept in the report so
+## the tests can check that no road runs inside the wall.
 static func _dam(region: MasterSectorRegion, d: Dictionary) -> void:
 	if d.is_empty():
 		return
@@ -61,31 +66,76 @@ static func _dam(region: MasterSectorRegion, d: Dictionary) -> void:
 	if not MasterSectorDefinition.ZONE.has_point(dm):
 		return
 	var dir := Vector2(float(d["dir"][0]), float(d["dir"][1])).normalized() # river -> reservoir
-	var crest := float(d["crest_m"])
-	var foot := float(d["foot_m"]) - 4.0
-	var length := float(d["length_m"]) + 120.0 # 60 m into each flank
-	var hgt := crest - foot
-	var c := _local3(region, dm, foot)
-	var up := Vector3(dir.x, 0, dir.y) # towards the reservoir
-	var basis := Basis(up.cross(Vector3.UP).normalized(), Vector3.UP, -up)
-	var s := region.structures
+	var to_res := Vector3(dir.x, 0.0, dir.y)
+	var q := MasterSectorDefinition.to_local(dm)
+	var c3 := Vector3(q.x, 0.0, q.y)
+	# the crest road: the road passing nearest the dam's point
+	var road: RoadPath = null
+	var bd := INF
+	for rd: RoadPath in region.roads:
+		var o := rd.frame_at(rd.nearest(c3).x).origin
+		var dd := Vector2(o.x - c3.x, o.z - c3.z).length()
+		if dd < bd:
+			bd = dd
+			road = rd
+	if road == null or bd > 80.0:
+		return
+	var s0 := road.nearest(c3).x
+	var half := float(d["length_m"]) * 0.5
+	var hw := road.profile.paved_half_width() + 1.2 # under the deck's guard rails
 	var cl := "dam_" + str(d.get("name", "dam")).to_lower().replace(" ", "_")
-	var base_t := hgt * 0.75 # downstream batter of a gravity dam
-	var layers := 6
-	for k in layers:
-		var t0 := float(k) / layers
-		var thick := lerpf(base_t, 8.0, t0)
-		var y := hgt * t0
-		var lh := hgt / layers
-		# the upstream face is vertical: the block grows downstream
-		s.add_part(cl, region.mats.concrete, _box(Vector3(length, lh + 0.05, thick), Vector3(0, y + lh * 0.5, thick * 0.5 - 4.0)), Transform3D(basis, c))
-		s.add_box_collider(cl, Vector3(length, lh, thick), Transform3D(basis, c + basis * Vector3(0, y + lh * 0.5, thick * 0.5 - 4.0)))
-	# crest parapets (not where the map's road runs over the crest: its own guard rails)
-	if bool(d.get("parapets", true)):
-		for side in [-4.3, 3.6]:
-			s.add_part(cl, region.mats.concrete, _box(Vector3(length, 1.1, 0.4), Vector3(0, hgt + 0.55, side)), Transform3D(basis, c))
-	s.set_range(cl, 6000.0)
-	report["dam"] = {"name": str(d.get("name", "")), "master": dm, "crest_m": crest, "foot_m": foot, "length_m": length, "height_m": hgt}
+	var st := region.structures
+	var step := 12.0
+	var boxes := []
+	var top_max := -INF
+	var foot_min := INF
+	var hmax := 0.0
+	var built := 0.0
+	var sa := maxf(s0 - half, 0.0)
+	while sa < minf(s0 + half, road.length) - 1.0:
+		var sb := minf(sa + step, road.length)
+		var pa := road.frame_at(sa).origin
+		var pb := road.frame_at(sb).origin
+		var t := Vector3(pb.x - pa.x, 0.0, pb.z - pa.z)
+		if t.length() < 0.5:
+			sa = sb
+			continue
+		t = t.normalized()
+		var dn := Vector3(-t.z, 0.0, t.x) # across the road, towards the river (downstream)
+		if dn.dot(to_res) > 0.0:
+			dn = -dn
+		var m := (pa + pb) * 0.5
+		var top := minf(pa.y, pb.y) - 0.6
+		var foot := INF
+		for k: float in [-1.0, 0.0, 1.0, 2.0, 3.0]:
+			var g: Vector3 = m + dn * (hw * k)
+			foot = minf(foot, region.ground(g.x, g.z))
+		foot -= 4.0
+		var hgt := top - foot
+		if hgt >= 3.0:
+			var basis := Basis(Vector3.UP.cross(dn), Vector3.UP, dn)
+			var origin := Vector3(m.x, foot, m.z)
+			var layers := 4
+			for k in layers:
+				var t0 := float(k) / layers
+				var lh := hgt / layers
+				var thick := lerpf(maxf(hgt * 0.75, hw * 2.0), hw * 2.0, t0)
+				var size := Vector3(step + 0.6, lh + 0.05, thick)
+				var centre := Vector3(0.0, hgt * t0 + lh * 0.5, thick * 0.5 - hw)
+				st.add_part(cl, region.mats.concrete, _box(size, centre), Transform3D(basis, origin))
+				var bxf := Transform3D(basis, origin + basis * centre)
+				st.add_box_collider(cl, Vector3(size.x, lh, thick), bxf)
+				boxes.append({"xf": bxf, "size": Vector3(size.x, lh, thick)})
+			top_max = maxf(top_max, top)
+			foot_min = minf(foot_min, foot)
+			hmax = maxf(hmax, hgt)
+			built += sb - sa
+		sa = sb
+	if boxes.is_empty():
+		return
+	st.set_range(cl, 6000.0)
+	report["dam"] = {"name": str(d.get("name", "")), "master": dm, "road": road.id, "crest_m": top_max, "foot_m": foot_min,
+		"length_m": built, "height_m": hmax, "boxes": boxes}
 
 
 ## A barrier across every road end at the edge of the map (and any road end inside a tunnel),

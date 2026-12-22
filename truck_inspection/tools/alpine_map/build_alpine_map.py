@@ -44,7 +44,6 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
 
-SRC_NAME = "mapa_alpino_suizo.png"
 SRC_W, SRC_H = 1672, 941
 MAP_W_M, MAP_H_M = 70000.0, 60000.0
 M_PER_PX = 40.0
@@ -56,60 +55,21 @@ def rp(p):
     return (p[0] * W_PX / SRC_W, p[1] * H_PX / SRC_H)
 
 
-# ------------------------------------------------------------------ painted overlays (original px)
-# the title, legend, scale bar and north arrow (boxes), the town name labels
-OVERLAYS = [(8, 8, 318, 76), (12, 78, 230, 132), (1443, 12, 1662, 265), (15, 862, 395, 922), (22, 795, 72, 872)]
-# painted clouds over the map's rim (taken as the forest around them)
-CLOUDS = [(0, 165, 75, 245), (1598, 845, 1672, 941), (0, 0, 1672, 22)]
-# where the picture paints water (lakes and rivers); blue elsewhere is haze, sky or shade
-WATER_ZONES = [(835, 140, 1305, 280), (105, 625, 505, 745), (1262, 240, 1372, 440), (1395, 470, 1645, 645),
-               (895, 488, 1425, 915), (1085, 335, 1245, 470), (800, 555, 860, 600)]
-# the peaks of the picture (original px: centre, radius along x, share of rock and snow 0..1)
-PEAKS = [(452, 45, 70, 1.0), (700, 35, 80, 1.0), (835, 60, 65, 0.9), (1060, 35, 55, 0.8), (1245, 60, 65, 0.9),
-         (1380, 95, 40, 0.6), (860, 375, 115, 1.0), (1095, 480, 85, 0.9), (965, 625, 95, 0.9), (530, 800, 95, 0.8),
-         (660, 830, 80, 0.7), (790, 830, 60, 0.6), (95, 300, 95, 0.8), (1615, 490, 70, 0.7), (1560, 850, 60, 0.5),
-         (1215, 790, 50, 0.4), (300, 120, 50, 0.4)]
-LABEL_BOXES = [(718, 125, 802, 155), (1212, 152, 1308, 184), (492, 267, 612, 298), (1055, 302, 1158, 334),
-               (182, 586, 276, 618), (1275, 657, 1386, 690)]
-
-# ------------------------------------------------------------------ towns (original px)
-TOWNS = [
-    ("bergtal", "Bergtal", (760, 178)), ("alpingen", "Alpingen", (1250, 200)),
-    ("rothenbach", "Rothenbach", (560, 312)), ("edelbach", "Edelbach", (1095, 330)),
-    ("seeberg", "Seeberg", (240, 630)), ("matterfeld", "Matterfeld", (1330, 700)),
-]
-# the picture's symbols (original px, the symbol's centre)
-FUEL = [(458, 130), (427, 242), (356, 400), (392, 606), (666, 716), (912, 128), (952, 285),
-        (1131, 354), (1352, 210), (1241, 507), (1078, 728), (1383, 648), (1528, 690)]
-GARAGES = [("bergtal", (749, 218)), ("rothenbach", (655, 308)), ("seeberg_w", (95, 515)),
-           ("cz_centre", (590, 507)), ("seeberg", (170, 658)), ("alpingen", (1190, 255)),
-           ("edelbach", (1169, 354)), ("matterfeld", (1415, 690))]
-CONSTRUCTION = [("cz_nw", (322, 200), 70), ("cz_centre", (520, 452), 75), ("cz_ne", (1530, 322), 80),
-                ("cz_south", (935, 770), 85), ("cz_se", (1490, 785), 75)]  # centre, radius (orig px along x)
-# the two dams of the picture: centre (original px), direction across the valley (x, z) in the top view
-DAMS = [("Staumauer Mitte", (950, 492), 130), ("Staumauer Ost", (1478, 463), 170)]
-
-# ------------------------------------------------------------------ road network (original px)
-# (19 Dec 2026) the network is the owner's drawing (tools/alpine_map/drawing.py): set by
-# load_network() before anything is traced. Known tunnel portals of the picture: a road of the
-# drawing that ends next to one goes into the mountain there (to the map's limit).
-NODES = {}
-ROADS = []
-TUNNELS = []
+# ------------------------------------------------------------------ the picture (21 Dec 2026)
+# The owner's second picture: its overlays, water, peaks, places, symbols and the road network,
+# traced by hand on it (tools/alpine_map/picture_v2.py, original picture px).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from picture_v2 import (SRC_NAME, OVERLAYS, CLOUDS, LABEL_BOXES, WATER_ZONES, PEAKS, TOWNS, FUEL, GARAGES,  # noqa: E402
+                        CONSTRUCTION, DAMS, NODES, ROADS, TUNNELS, LABELS)
 NODE_H = {}
-FLYOVERS = []  # crossings in the yellow zones: one road passes over the other (top-view px)
+FLYOVERS = []  # crossings where one road passes over the other (top-view px)
 DEAD_ENDS = []
 WIDE_ORIG = None  # the highways' wide grey bands (original px), set by load_picture
-CROSS_FLY = []  # crossings in the yellow zones left as flyovers (metres)
-PORTALS = [(208, 156), (220, 326), (958, 64), (980, 98), (1643, 618)]
-SITE_MAX_ROAD_M = 2600.0  # a fuel or garage symbol farther from every road of the drawing is left out
-TUNNEL_STUB_PX = 16.0  # original px (about 670 m) into the mountain
+ASPHALT_ORIG = None  # the picture's asphalt (original px), set by load_picture
+CROSS_FLY = []  # crossings left as flyovers (metres)
+SITE_MAX_ROAD_M = 2600.0  # a fuel or garage symbol farther from every road is left out
 GRADE = {"highway": 0.045, "main": 0.06, "secondary": 0.07, "rural": 0.08, "dirt": 0.09}
 LINKS = []
-LABELS = [("Bergsee", "lake", (1050, 205)), ("Seeberger See", "lake", (330, 690)),
-          ("Staumauer Mitte", "dam", (950, 492)), ("Staumauer Ost", "dam", (1478, 463)),
-          ("A1", "road", (300, 405)), ("A2", "road", (500, 616)), ("A3", "road", (900, 708)),
-          ("A4", "road", (1405, 230)), ("A5", "road", (1520, 655))]
 
 
 def _conv():
@@ -121,41 +81,31 @@ def _conv():
     FLYOVERS = [rp(f) for f in FLYOVERS]
 
 
-def load_network(src, wide_orig, high_orig):
-    """The owner's drawing as the road network; tunnel stubs where a road ends at a portal; the
-    wanted node heights from the land around (valleys low, near the peaks higher)."""
-    global NODES, ROADS, TUNNELS, NODE_H, FLYOVERS, DEAD_ENDS
-    import drawing
-    NODES, ROADS, FLYOVERS, DEAD_ENDS = drawing.network(src, wide_orig)
-    TUNNELS = []
-    stubs = []
-    for e in list(DEAD_ENDS):
-        x, y = NODES[e]
-        pt = min(PORTALS, key=lambda q: math.hypot(q[0] - x, q[1] - y))
-        if math.hypot(pt[0] - x, pt[1] - y) > 25.0:
-            continue
-        # the way into the mountain: on from the road's last stretch
-        road = next(r for r in ROADS if r[3][0] == e or r[3][-1] == e)
-        seq = road[3]
-        prev = seq[1] if seq[0] == e else seq[-2]
-        prev = NODES[prev] if isinstance(prev, str) else prev
-        d = np.array([x - prev[0], y - prev[1]], float)
-        d /= max(np.hypot(*d), 1e-9)
-        inside = (x + d[0] * TUNNEL_STUB_PX, y + d[1] * TUNNEL_STUB_PX)
-        name = "TUN%d" % (len(stubs) + 1)
-        NODES[name] = inside
-        rid = "T%d" % (len(stubs) + 1)
-        stubs.append((rid, "", road[2] if road[2] != "dirt" else "secondary", [e, name]))
-        TUNNELS.append((rid, "Tunnel %d" % (len(stubs)), (x, y), inside))
-        DEAD_ENDS.remove(e)
-        DEAD_ENDS.append(name)
-    ROADS.extend(stubs)
+def load_network(high_orig):
+    """The hand-traced network; the wanted node heights from the land around (valleys low, near
+    the peaks higher)."""
+    # each junction onto the centre line of the painted asphalt next to it (within 5 px)
+    if ASPHALT_ORIG is not None:
+        from skimage.morphology import skeletonize
+        sk = skeletonize(ASPHALT_ORIG)
+        ys, xs = np.nonzero(sk)
+        moved = []
+        for k, (x, y) in list(NODES.items()):
+            d2 = (xs - x) ** 2 + (ys - y) ** 2
+            i = int(np.argmin(d2))
+            if 0.5 < d2[i] <= 25.0:
+                NODES[k] = (float(xs[i]), float(ys[i]))
+                moved.append("%s %.1f" % (k, math.sqrt(d2[i])))
+        print("junctions onto the painted asphalt's centre: %s" % ", ".join(moved))
     # wanted heights: 560 m in the open valleys, up to ~1 200 m by the peaks and the map's rim
     for k, (x, y) in NODES.items():
         hv = float(high_orig[min(max(int(y), 0), high_orig.shape[0] - 1), min(max(int(x), 0), high_orig.shape[1] - 1)])
         NODE_H[k] = 560.0 + 650.0 * hv
-    print("network of the drawing: %d nodes, %d roads (%s), %d flyovers, dead ends %s" % (
-        len(NODES), len(ROADS), {c: sum(1 for r in ROADS if r[2] == c) for c in ("highway", "main", "secondary", "dirt")}, len(FLYOVERS), DEAD_ENDS))
+    for rid, _n, _c, seq in ROADS:
+        for s in seq:
+            assert not isinstance(s, str) or s in NODES, (rid, s)
+    print("network of the picture: %d nodes, %d roads (%s), %d tunnels" % (
+        len(NODES), len(ROADS), {c: sum(1 for r in ROADS if r[2] == c) for c in ("highway", "main", "secondary", "dirt")}, len(TUNNELS)))
     _conv()
 
 
@@ -295,6 +245,31 @@ def unzig(m):
         b[1:-1] = 0.25 * m[:-2] + 0.5 * m[1:-1] + 0.25 * m[2:]
         m = b
     m, _ = resample(m, 8.0)
+    return m
+
+
+def defold(m, look=300.0):
+    """(21 Dec 2026) A line that comes back on itself within `look` metres of arc (a fold the passes
+    before left near a node: there the asphalt would lie over itself) loses the loop: from the
+    point before it straight to the point after it. A real hairpin bend (chord over a third of
+    its arc) is kept. The ends stay where they are."""
+    for _ in range(20):
+        c = _cum(m)
+        cut = None
+        for i in range(len(m) - 2):
+            j = i + 2
+            while j < len(m) and c[j] - c[i] <= look:
+                arc = c[j] - c[i]
+                if arc > 40.0 and np.hypot(*(m[j] - m[i])) < 0.33 * arc:
+                    cut = (i, j)
+                j += 1
+            if cut:
+                break
+        if not cut:
+            return m
+        i, j = cut
+        m = np.vstack([m[:i + 1], m[j:]])
+        m, _ = resample(m, 8.0)
     return m
 
 
@@ -632,6 +607,83 @@ def detach_parallel(order, lines, node_xy, roads):
     return new_nodes
 
 
+def cross_cut(order, lines, node_xy, roads, reach=800.0):
+    """(21 Dec 2026) A road that crosses another road within `reach` m (800) before the junction where it
+    ends on it (it comes in from the wrong side): its junction moves to the crossing point (the other
+    road is split there) and the stub beyond goes. Never a raised crossing next to a junction."""
+    rank = {"highway": 3, "main": 2, "secondary": 1, "rural": 0, "dirt": -1}
+    new_nodes = {}
+    for _ in range(40):
+        hit = None
+        for s_lo, lo in lines.items():
+            for end in ("a", "b"):
+                n = lo[end]
+                A = lo["m"] if end == "b" else lo["m"][::-1]  # A runs into n
+                cA = _cum(A)
+                L = cA[-1]
+                for s_hi, hi in lines.items():
+                    if s_hi == s_lo or hi["road"] == lo["road"] or n not in (hi["a"], hi["b"]):
+                        continue
+                    if rank[lo["cat"]] > rank[hi["cat"]]:
+                        continue
+                    # the other road's lines at n (the one ending there and the one going on)
+                    for s_h2, h2 in lines.items():
+                        if h2["road"] != hi["road"] or n not in (h2["a"], h2["b"]):
+                            continue
+                        B = h2["m"]
+                        for k in range(len(A) - 2, 0, -1):
+                            if L - cA[k] > reach:
+                                break
+                            for j in range(len(B) - 1):
+                                r = _seg_inter(A[k - 1], A[k], B[j], B[j + 1])
+                                if r is None:
+                                    continue
+                                x = A[k - 1] + (A[k] - A[k - 1]) * r[0]
+                                if np.hypot(*(x - A[-1])) < 12.0:
+                                    continue
+                                hit = (s_lo, end, k, x, s_h2, j)
+                                break
+                            if hit:
+                                break
+                        if hit:
+                            break
+                    if hit:
+                        break
+                if hit:
+                    break
+            if hit:
+                break
+        if not hit:
+            break
+        s_lo, end, k, x, s_h2, j = hit
+        lo, h2 = lines[s_lo], lines[s_h2]
+        name = "C%d" % (len(new_nodes) + 1)
+        rp_ = np.array(roads[h2["road"]]["px"], np.float64) * M_PER_PX
+        h = float(roads[h2["road"]]["h"][int(np.argmin(np.hypot(*(rp_ - x).T)))])
+        new_nodes[name] = (x, h)
+        node_xy[name] = x
+        # the lesser road: cut at the crossing, its end there
+        A = lo["m"] if end == "b" else lo["m"][::-1]
+        A = resample(np.vstack([A[:k], x[None, :]]), 8.0)[0]
+        if end == "b":
+            lo["b"], lo["m"] = name, A
+        else:
+            lo["a"], lo["m"] = name, A[::-1]
+        # the other road: split at the crossing
+        B = h2["m"]
+        first = np.vstack([B[:j + 1], x[None, :]])
+        second = np.vstack([x[None, :], B[j + 1:]])
+        rid = h2["road"]
+        pos = order[rid].index(s_h2)
+        na, nb = s_h2 + "a", s_h2 + "b"
+        lines[na] = {"road": rid, "cat": h2["cat"], "a": h2["a"], "b": name, "m": resample(first, 8.0)[0]}
+        lines[nb] = {"road": rid, "cat": h2["cat"], "a": name, "b": h2["b"], "m": resample(second, 8.0)[0]}
+        del lines[s_h2]
+        order[rid][pos:pos + 1] = [na, nb]
+        print("crossing before its junction: %s now meets %s at %s (%.0f m earlier)" % (lo["road"], rid, name, _cum(A)[-1] if False else 0.0))
+    return new_nodes
+
+
 def split_crossings(order, lines, node_xy, roads):
     """Where two roads still cross away from a node (IMAGE 2 draws them crossing), the crossing
     becomes a node of both: the game builds it as a crossroads (two T-junctions), never as two
@@ -854,7 +906,9 @@ def trace_roads(cost, band):
             im = Image.new("L", (W, H), 0)
             ImageDraw.Draw(im).line([a, b], fill=255, width=1)
             dist = ndi.distance_transform_edt(np.asarray(im) == 0)
-            corr = dist < 12.0  # the drawing's stroke, every 22 px: the road is found within 480 m of it
+            # the hand-placed points say which painted road to follow: it is found near their line
+            L = math.hypot(a[0] - b[0], a[1] - b[1])
+            corr = dist < (max(16.0, 0.22 * L) if cat == "highway" else max(22.0, 0.3 * L))
             seg = astar(cost, a, b, corr)
             if isinstance(seq[i], str) and seq[i] not in idx:
                 idx[seq[i]] = len(pts) if not pts else len(pts) - 1
@@ -1152,6 +1206,20 @@ def load_picture(src):
     WIDE_ORIG = ndi.binary_dilation(wide, iterations=3)
     wide = np.asarray(Image.fromarray((wide * 255).astype(np.uint8)).resize((W_PX, H_PX), Image.NEAREST)) > 0
     hw |= wide
+    # (21 Dec 2026) the second picture's asphalt: grey and unsaturated, in thin bands (not the large
+    # grey blobs of rock, snow, roofs); its centre lines are where the hand-placed junctions snap to
+    grey2 = (osat < 0.18) & (olum > 70) & (olum < 235)
+    dens = ndi.uniform_filter(grey2.astype(np.float32), 21)
+    asph = ndi.binary_closing(grey2 & (dens < 0.55), structure=np.ones((3, 3)))
+    lab, n = ndi.label(asph)
+    if n:
+        sizes = ndi.sum(asph, lab, range(1, n + 1))
+        asph = np.isin(lab, 1 + np.nonzero(sizes > 120)[0])
+    for x0, y0, x1, y1 in OVERLAYS + LABEL_BOXES:
+        asph[max(y0 - 3, 0):y1 + 3, max(x0 - 3, 0):x1 + 3] = False
+    global ASPHALT_ORIG
+    ASPHALT_ORIG = asph
+    lines |= np.asarray(Image.fromarray((asph * 255).astype(np.uint8)).resize((W_PX, H_PX), Image.NEAREST)) > 0
     return orig, top, im, over, lines, hw
 
 
@@ -1167,7 +1235,10 @@ def classify(im, over, roads_paint):
     mx = clean.max(-1)
     sat = (mx - clean.min(-1)) / (mx + 1)
     water = (B > G - 5) & (B > R + 30) & (G > R + 10) & (lum > 35)
-    zone = WATER_ZONE  # the owner's blue outlines (drawing.water_zones), top-view px
+    zone = np.zeros(water.shape, bool)
+    for x0, y0, x1, y1 in WATER_ZONES:
+        a, b = rp((x0, y0)), rp((x1, y1))
+        zone[int(a[1]):int(b[1]) + 1, int(a[0]):int(b[0]) + 1] = True
     water &= zone
     lab, n = ndi.label(water)
     if n:
@@ -1175,14 +1246,6 @@ def classify(im, over, roads_paint):
         water = np.isin(lab, 1 + np.nonzero(sizes >= 25)[0])
     white_water = (lum > 150) & (sat < 0.2) & ndi.binary_dilation(water, iterations=3) & zone
     water = ndi.binary_closing(water | white_water, iterations=2) & zone
-    # the owner's river outlines (narrow ones): the river runs on along their middle, where the
-    # picture's water is hidden under bridges, rapids, shade or a road
-    from skimage.morphology import skeletonize
-    lab, n = ndi.label(WATER_FILLED)
-    for k in range(1, n + 1):
-        comp = lab == k
-        if ndi.distance_transform_edt(comp).max() < 9.0:
-            water |= ndi.binary_dilation(skeletonize(comp), iterations=1)
     green = (G > R + 6) & (G > B + 4)
     snow = (lum > 185) & (sat < 0.18) & ~water
     rock = (~green) & (sat < 0.3) & (lum > 60) & (lum <= 185) & ~water
@@ -1243,17 +1306,12 @@ def main():
     src, out_dir, docs = sys.argv[1], sys.argv[2], sys.argv[3]
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(docs, exist_ok=True)
-    global WATER_ZONE, WATER_FILLED, BRIDGE_ZONE
-    import drawing
     orig, top, im, over, lines, hw = load_picture(src)
     H, W = H_PX, W_PX
-    wz, wf, _blue = drawing.water_zones(src)
-    WATER_ZONE, WATER_FILLED = to_top(wz), to_top(wf)
-    BRIDGE_ZONE = to_top(drawing.bridge_zones(src))
-    # the owner's drawing is the road network; the heights wanted at its junctions from the land
-    # (the picture's peaks: rock and snow around)
+    # the hand-traced network; the heights wanted at its junctions from the land (the picture's
+    # peaks: rock and snow around)
     hv = np.asarray(Image.fromarray((peak_high() * 255).astype(np.uint8)).resize((SRC_W, SRC_H), Image.BILINEAR)).astype(np.float32) / 255.0
-    load_network(src, WIDE_ORIG, np.clip(ndi.gaussian_filter(hv, 45.0) * 2.5, 0.0, 1.0))
+    load_network(np.clip(ndi.gaussian_filter(hv, 45.0) * 2.5, 0.0, 1.0))
     yy, xx = np.ogrid[:H, :W]
     # construction zones (their flat earth) and towns, as masks
     cz = np.zeros((H, W), bool)
@@ -1390,9 +1448,31 @@ def main():
     for name, (xy, h) in detach_parallel(order, lines_m, node_xy, roads).items():
         node_ids[name] = len(nodes_out)
         nodes_out.append({"id": len(nodes_out), "name": name, "x": round(float(xy[0]), 1), "z": round(float(xy[1]), 1), "h": round(h, 1), "degree": 0})
+    # (21 Dec 2026) again after the detaching: a road moved to its own junction can cross the
+    # road it left just after it (touching there instead)
+    untangle(lines_m)
+    for name, (xy, h) in cross_cut(order, lines_m, node_xy, roads).items():
+        node_ids[name] = len(nodes_out)
+        nodes_out.append({"id": len(nodes_out), "name": name, "x": round(float(xy[0]), 1), "z": round(float(xy[1]), 1), "h": round(h, 1), "degree": 0})
     for name, (xy, h) in split_crossings(order, lines_m, node_xy, roads).items():
         node_ids[name] = len(nodes_out)
         nodes_out.append({"id": len(nodes_out), "name": name, "x": round(float(xy[0]), 1), "z": round(float(xy[1]), 1), "h": round(h, 1), "degree": 0})
+    folds = 0
+    for ln in lines_m.values():
+        n0 = len(ln["m"])
+        ln["m"] = defold(ln["m"])
+        folds += int(len(ln["m"]) != n0)
+        # (21 Dec 2026) every bend rounded over ~50 m (the guide points and the picture's pixels
+        # left kinks a road's edge would fold at); ends kept, so the junctions stay where they are
+        m = ln["m"]
+        for _ in range(8):
+            if len(m) < 5:
+                break
+            b = m.copy()
+            b[1:-1] = 0.25 * m[:-2] + 0.5 * m[1:-1] + 0.25 * m[2:]
+            m = b
+        ln["m"], _ = resample(m, 8.0)
+    print("folds taken out: %d lines" % folds)
     for name in NODES:
         if name in node_xy:
             nodes_out[node_ids[name]]["x"] = round(float(node_xy[name][0]), 1)
@@ -1413,7 +1493,8 @@ def main():
                 dd = np.r_[0.0, np.cumsum(np.hypot(*np.diff(m, axis=0).T))]
                 da = dd[int(np.argmin(np.hypot(*(m - ma).T)))]
                 db = dd[int(np.argmin(np.hypot(*(m - mb).T)))]
-                if min(np.min(np.hypot(*(m - ma).T)), np.min(np.hypot(*(m - mb).T))) < 260 and abs(db - da) > 50:
+                # both portals on this stretch (a stretch next to a tunnel is not in it)
+                if max(np.min(np.hypot(*(m - ma).T)), np.min(np.hypot(*(m - mb).T))) < 260 and abs(db - da) > 50:
                     tl.append({"from_m": round(float(min(da, db)), 1), "to_m": round(float(max(da, db)), 1), "name": tname})
                     tunnels_out.append({"segment": sid, "name": tname, "length_m": round(float(abs(db - da)), 1)})
             spec = {"highway": (100, 80, 2), "main": (80, 70, 1), "secondary": (60, 50, 1), "rural": (40, 40, 1), "dirt": (40, 30, 1)}[cat]
@@ -1497,7 +1578,7 @@ def main():
     labels_out = [{"name": n, "kind": k, "x": round(px_to_m(rp(p))[0], 1), "z": round(px_to_m(rp(p))[1], 1), "image_px": list(p)} for n, k, p in LABELS]
     # ---------------------------------------------------------------- dams (the road runs on the crest)
     dams = []
-    for dname, p, length_px in DAMS:
+    for dname, p, length_m in DAMS:
         c = np.array(px_to_m(rp(p)))
         bd, bp = nearest_road(c[0], c[1])
         rpnt = np.array(bp[1])
@@ -1515,11 +1596,11 @@ def main():
         if up[1] > 0:
             up = -up  # into the "reservoir" side: north
         dams.append({"name": dname, "x": round(float(rpnt[0]), 1), "z": round(float(rpnt[1]), 1), "dir": [round(float(up[0]), 4), round(float(up[1]), 4)],
-                     "length_m": round(length_px * MAP_W_M / SRC_W, 1), "crest_m": round(hroad - 1.3, 1), "foot_m": round(min(foot, hroad - 25.0), 1),
+                     "length_m": round(length_m, 1), "crest_m": round(hroad - 1.3, 1), "foot_m": round(min(foot, hroad - 25.0), 1),
                      "road_segment": bp[0], "parapets": False, "about": "the picture's dam: the road runs over its crest (a bridge on the wall)"})
         # the valley under the crest road: deep enough for the wall (the bridge spans it)
         yy2, xx2 = np.ogrid[:H, :W]
-        L2 = length_px * W / SRC_W * 0.5
+        L2 = length_m / M_PER_PX * 0.5
         dd = np.abs((xx2 - gx) * rd[0] + (yy2 - gz) * rd[1])
         across = np.abs((xx2 - gx) * up[0] + (yy2 - gz) * up[1])
         notch = (dd < L2 * 0.8) & (across < 3)

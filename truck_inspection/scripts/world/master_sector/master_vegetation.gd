@@ -991,8 +991,9 @@ static func _put(t: MasterTileTerrain, v: VegSector, rows: Dictionary, far_rows:
 	var kq := _vertex(t, Vector2(px, pz))
 	if kq < 0 or (not t.blocked.is_empty() and t.blocked[kq] == 1):
 		return
-	# (a roadside row's tree: already checked by roadside_rows, but for the paved areas)
-	if (v.mask[kq] == 1) if row else (t.sdf[kq] < 3.0 or v.mask[kq] != 0):
+	# (a roadside row's tree: already checked by roadside_rows, but for the paved areas and, on the
+	# sector's own 8 m ground, the water's edge: the row rule reads the coarser 40 m model)
+	if (v.mask[kq] == 1 or t.sdf[kq] < 3.0) if row else (t.sdf[kq] < 3.0 or v.mask[kq] != 0):
 		return
 	# the forests behind the roadside: the light variant (the same tree, place and size)
 	if VegLibrary.FOREST_OF.has(id) and t.distance_to_road(px, pz) > ROADSIDE_FULL:

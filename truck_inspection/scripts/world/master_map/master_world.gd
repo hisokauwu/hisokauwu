@@ -2,7 +2,7 @@
 ## Swiss Alps map of three reference images and the test maps before it were removed).
 ##
 ## Built from the owner's picture "Swiss Alpine Map - Truck Simulator"
-## (source_originals/alpine_map/mapa_alpino_suizo.png) by tools/alpine_map/build_alpine_map.py into
+## (source_originals/alpine_map/mapa_alpino_v2.png, the owner's second picture of 21 Dec 2026) by tools/alpine_map/build_alpine_map.py into
 ## data/alpine_map/alpine_map.json: the towns, the picture's symbols (fuel stations, garages,
 ## construction zones), the road graph, the dams and the land cover. The 3D world, the big map and
 ## the minimap all use this one frame, so a place, a road or the truck is at the same spot on all.

@@ -1,0 +1,12 @@
+Roca sobre la carretera de cada túnel (modelo de terreno, cada 50 m; '+N' = metros de roca encima, cada km):
+tunnel M_A1_A5_A6_A7_M1 87468-91540 (4072 m): rock over the road at 50 m steps, 0 under 8 m, least 55.0 m at +4050 m; every km: 0:+86 1000:+137 2000:+123 3000:+117 4000:+94
+tunnel M_A1_A5_A6_A7_M1 128723-133379 (4656 m): rock over the road at 50 m steps, 0 under 8 m, least 16.7 m at +4650 m; every km: 0:+110 1000:+148 2000:+148 3000:+135 4000:+125
+tunnel M_A1_A5_A6_A7_M1 145475-147323 (1848 m): rock over the road at 50 m steps, 0 under 8 m, least 34.5 m at +0 m; every km: 0:+34 1000:+118
+tunnel M_A1_A5_A6_A7_M1 152733-162159 (9426 m): rock over the road at 50 m steps, 0 under 8 m, least 83.5 m at +750 m; every km: 0:+95 1000:+91 2000:+90 3000:+95 4000:+101 5000:+98 600
+tunnel M_M8 920-15003 (14083 m): rock over the road at 50 m steps, 0 under 8 m, least 60.8 m at +0 m; every km: 0:+61 1000:+95 2000:+94 3000:+93 4000:+94 5000:+94 6000:+93 7000:+93 800
+
+Prueba dentro de los túneles SIN el arreglo (un túnel = un solo trozo):
+FAIL tunnels: inside every tunnel (every km and both ends) the truck has road under it and walls beside it once its sectors load  [42 points; missing: M_A1_A5_A6_A7_M1 s 152763 (road false, walls 0), M_M8 s 950 (road false, walls 0), M_M8 s 1950 (road false, walls 0), M_M8 s 2950 (road false, walls 0), M_M8 s 3950 (road false, walls 0), M_M8 s 4950 (road false, walls 0)]
+
+Con el arreglo:
+OK   tunnels: inside every tunnel (every km and both ends) the truck has road under it and walls beside it once its sectors load  [42 points; missing: ]

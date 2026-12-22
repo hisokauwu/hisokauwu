@@ -3,6 +3,37 @@
 New, self-contained Godot 4 project in `truck_inspection/`. The game work-in-progress in the
 repository root (`scripts/`, `shaders/`) is untouched.
 
+## 2026-12-21 – The map rebuilt from the owner's second picture
+* New reference picture `source_originals/alpine_map/mapa_alpino_v2.png` (the first picture and the
+  marked copies are kept). Everything read from it by hand in `tools/alpine_map/picture_v2.py`:
+  overlays, water zones, peaks, 6 towns, 14 fuel stations, 4 garages, 6 quarries, 2 dams, about
+  70 junctions and 38 roads (A1–A8, main, secondary, rural ways), 5 tunnels.
+* Builder: the roads follow the picture's grey asphalt (colour mask), junctions snap onto it;
+  network clean-up passes `cross_cut` (a road crossing the main road just before its junction meets
+  it there) and `defold` (folds near nodes); tunnel extents only on the stretch holding both
+  portals; water zones along the rivers' course.
+* Tunnels through the mountains with road on both sides (Westtunnel 14.1 km, Bergtunnel 9.4 km,
+  Nordtunnel 2.0 km, Osttunnel 4.7 km, Kurventunnel 4.1 km); every quarry reached by a dirt road
+  that ends in its pit; no road ends anywhere else.
+* `tools/alpine_map/check_network.py`: the owner's road rules checked on the data.
+* Game: save scene id "alpine_map_v2" (an older saved place is not used); world test adapted
+  (12 places, 4 garages, 6 quarries, every big lake at its level) and new drives through a tunnel and
+  into a quarry; workshop test for 4 garages. The road-surface check tells a ray through an exact
+  corner of the collision mesh (four rays 3 cm around it meet the road) from a hole.
+* Long tunnels are cut into road pieces at the sector borders (bridges stay whole; portal blocks
+  only at the real portals): built as one piece, owned by the sector at its middle, the 14.1 km
+  Westtunnel had no road and no walls from its portals to km 5, so a truck entering it fell
+  (the Bergtunnel's entrance too). New world check inside every tunnel, every km and at both ends:
+  road under the truck and walls beside it once its sectors load (fails without the fix: 42/42 now).
+* Tunnel ceiling lamps in 400 m blocks (each drawn within 900 m of its centre): one block per piece
+  left the middle of a 2.5 km piece unlit.
+* Dams: built at a real size (data 420 / 520 m, not the picture's 5-6 km symbol width) and in the
+  game under the crest road itself, section by section, so the climbing road never runs through
+  the wall (a straight, level wall had M9 running up to 8.5 m under its crest). New world check
+  "no road runs inside a dam wall"; the landmarks check counts the wall's height above the ground.
+* Junction fillets search the main road near the branch only (`RoadPath.nearest_near`): 5.7 s to
+  0.1 s on PC. Roadside-row pines keep off the water's edge.
+
 ## 2026-12-19 – Road network, water and bridges from the owner's drawings
 * Three marked copies of the map picture (`source_originals/alpine_map/marcas_*.jpg`) read by
   `tools/alpine_map/drawing.py`: red = paved roads, green = dirt roads, blue = water, yellow =

@@ -1,0 +1,27 @@
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 87467-91540 (4073 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 128722-133380 (4658 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 145475-147324 (1849 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 152733-162161 (9428 m)
+WORLD: tunnel on M_M8 s 919-15003 (14084 m)
+SAVE: loaded, balance 24400, saved place
+WORLD: built mapa_alpino in 17779 ms (static), start sectors 7129 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 27.7 s after the start of the program
+WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...
+SAVETEST: OK   expectations of the first run  []
+SAVETEST: OK   save loaded (not new): status LOADED  [status 1]
+SAVETEST: OK   balance kept after the restart (not reset to 50 000)  [24400 vs 24400]
+SAVETEST: OK   bought parts still owned  []
+SAVETEST: OK   fitted setup restored  []
+SAVETEST: OK   phase C: engine and gearbox restored and driving (L6 510, 16 gears, 2 500 N·m)  []
+SAVETEST: OK   phase D: the looks are back on the driving truck (red cab, one beacon; Mercedes: no beacon)  [[]]
+SAVETEST: OK   phase D: HUD shows the saved balance after the restart  [$ 24 400]
+SAVETEST: OK   phase C: limiter restored at 100 km/h  []
+SAVETEST: OK   truck back at its saved place (< 2 m)  [0.00 m]
+SAVETEST: OK   truck standing on the ground  []
+SAVETEST: OK   same heading (< 5°)  [0.0°]
+SAVETEST: OK   phase C: the restored truck pulls away in D (16-speed)  [28.0 km/h in gear 6]
+SAVETEST: PASS (13 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

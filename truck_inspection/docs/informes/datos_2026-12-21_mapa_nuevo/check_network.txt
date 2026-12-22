@@ -1,0 +1,7 @@
+OK   all roads form one network (every place can be reached from every other)  [64 of 64 junctions reached]
+OK   no road leads nowhere: a road ends only inside a quarry  [6 road ends, all in quarries]
+OK   every quarry has a way into it (a truck reaches the earth)  [cz_centre<-CZC, cz_e<-CZE, cz_ne<-CZNE, cz_nw<-CZNW, cz_se<-CZSE, cz_south<-CZS]
+OK   every tunnel runs through its mountain with road going on at both portals  [Kurventunnel 4.1 km on A5-4, Osttunnel 4.7 km on A7-5, Nordtunnel 2.0 km on M1-2, Bergtunnel 9.4 km on M1-4, Westtunnel 14.1 km on M8-2]
+OK   every town lies on a road (within 400 m of its centre)
+OK   every fuel station and garage has its road (it is built at the road, its symbol within 2.6 km)  [24 sites]
+network: 64 junctions and ends, 82 stretches, 700 km, 5 tunnels, 2 dams, 0 raised crossings

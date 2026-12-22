@@ -211,6 +211,8 @@ func _step_overview() -> void:
 ## Vertical profiles, each main road before the roads that join it (a branch takes its main road's
 ## height at the junction).
 func _step_profiles() -> void:
+	var t_each := {}
+	var t_prev := Time.get_ticks_usec()
 	var done := {}
 	var left: Array = roads.duplicate()
 	while not left.is_empty():
@@ -221,14 +223,22 @@ func _step_profiles() -> void:
 				if j["branch"] == r and j["main"] != r and not done.has(j["main"]):
 					ready = false
 			if ready:
+				t_prev = Time.get_ticks_usec()
 				_profile(r)
+				t_each[r.id] = (Time.get_ticks_usec() - t_prev) / 1000.0
 				done[r] = true
 				left.erase(r)
 				progress = true
 		if not progress: # a loop of junctions: take them in order
 			for r: RoadPath in left:
+				t_prev = Time.get_ticks_usec()
 				_profile(r)
+				t_each[r.id] = (Time.get_ticks_usec() - t_prev) / 1000.0
 			left.clear()
+	if OS.get_environment("PROFILE_STEPS") != "":
+		var ids := t_each.keys()
+		ids.sort_custom(func(a1: String, b1: String) -> bool: return t_each[a1] > t_each[b1])
+		print("WORLD: slowest road profiles: %s" % ", ".join(ids.slice(0, 8).map(func(i: String) -> String: return "%s %.0f ms (%.1f km)" % [i, t_each[i], road_by_id[i].length / 1000.0])))
 
 
 func _step_junctions() -> void:
@@ -252,7 +262,10 @@ func _step_pieces() -> void:
 		var i := 1
 		while i < count:
 			var sec := _sector_of_row(road, i)
-			var inside := road.row_flags[i] & (RoadPath.BRIDGE | RoadPath.TUNNEL)
+			# (21 Dec 2026) a bridge stays whole, a tunnel is cut at the sector borders: the second
+			# picture's tunnels run up to 14 km, and as one piece (owned by the sector at its middle)
+			# a truck entering one drove on no road until it neared the middle
+			var inside := road.row_flags[i] & RoadPath.BRIDGE
 			if (sec != cur and not inside and i - start >= 10) or i == count - 1:
 				var piece := RoadPiece.cut(road, start, i, k)
 				var owner := _sector_of_row(road, (start + i) / 2)

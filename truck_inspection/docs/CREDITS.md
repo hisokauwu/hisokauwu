@@ -134,6 +134,10 @@ Foliage001 (ambientCG, also supplied on 2026-12-10: loose grass blades with an o
   `source_originals/alpine_map/mapa_alpino_suizo.png` (not exported). No author, source or licence
   came with it. The game ships a stretched copy (`data/alpine_map/map_big.png`, the full map) and
   data derived from it (`data/alpine_map/`). Check its origin and licence before publishing.
+* "Swiss Alpine Map – Truck Simulator", second version, supplied by the project owner in the chat on
+  2026-12-21: `source_originals/alpine_map/mapa_alpino_v2.png` (not exported), the source of the map
+  since then (the game ships a stretched copy as the full map and data derived from it). No author,
+  source or licence came with it either. Check its origin and licence before publishing.
 * The owner's three marked copies of that picture (2026-12-19, `source_originals/alpine_map/marcas_carreteras.jpg`,
   `marcas_agua.jpg`, `marcas_puentes.jpg`, not exported): read by the builder for the roads, water
   and bridges.

@@ -631,6 +631,44 @@ func nearest(p: Vector3) -> Vector2:
 	return Vector2(best_s, best_lat)
 
 
+## (21 Dec 2026, loading time) nearest() over the rows within `reach` m of s_hint only (the junction
+## builder asks about points beside a known spot of its main road: on a 170 km road nearest() went
+## through the whole road for each of them). The same answer wherever the nearest row lies within
+## the window; a closed road asks nearest().
+func nearest_near(p: Vector3, s_hint: float, reach := 400.0) -> Vector2:
+	if closed:
+		return nearest(p)
+	var count := row_s.size()
+	var i0 := clampi(row_s.bsearch(s_hint - reach) - 1, 0, count - 1)
+	var i1 := clampi(row_s.bsearch(s_hint + reach) + 1, 0, count - 1)
+	var best := INF
+	var bi := i0
+	for k in range(i0, i1 + 1):
+		var d := Vector2(row_pos[k].x - p.x, row_pos[k].z - p.z).length_squared()
+		if d < best:
+			best = d
+			bi = k
+	var best_s := row_s[bi]
+	var best_lat := 0.0
+	best = INF
+	for j: int in [bi - 1, bi]:
+		if j < 0 or j >= count - 1:
+			continue
+		var a := Vector2(row_pos[j].x, row_pos[j].z)
+		var b := Vector2(row_pos[j + 1].x, row_pos[j + 1].z)
+		var ab := b - a
+		var q := Vector2(p.x, p.z)
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-6), 0.0, 1.0)
+		var c := a + ab * t
+		var d := q.distance_squared_to(c)
+		if d < best:
+			best = d
+			best_s = lerpf(row_s[j], row_s[j + 1], t)
+			var right2 := Vector2(-ab.y, ab.x).normalized()
+			best_lat = (q - c).dot(right2)
+	return Vector2(best_s, best_lat)
+
+
 ## Points along a lane between s0 and s1 (either order), every `spacing` m, on the surface.
 func lane_points(s0: float, s1: float, lateral: float, spacing := 2.0) -> PackedVector3Array:
 	var pts := PackedVector3Array()

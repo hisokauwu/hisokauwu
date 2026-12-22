@@ -150,7 +150,7 @@ func test_location() -> void:
 		else:
 			bad.append(w["id"])
 	check("a workshop at every garage of the map (%d), each with its access road ending on its yard" % garages.size(),
-		garages.size() >= 8 and WorkshopSite.count() == garages.size() and built == garages.size(), "built %d, not %s" % [built, bad])
+		garages.size() >= 4 and WorkshopSite.count() == garages.size() and built == garages.size(), "built %d, not %s" % [built, bad])
 	var st: Dictionary = WorkshopBuilder.report.get("stats", {})
 	info("geometry: %s" % st)
 	check("building scaled for the truck: hall 44 x 30 m, eaves 8 m; doors 5.0 x 5.5 m (truck 2.5 m wide, 4.08 m high)",

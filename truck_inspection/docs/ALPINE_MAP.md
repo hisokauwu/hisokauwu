@@ -1,10 +1,14 @@
 # Swiss Alpine Map (the game's world since 17 Dec 2026)
 
-The game's only world is built from the owner's picture "Swiss Alpine Map – Truck Simulator"
-(`source_originals/alpine_map/mapa_alpino_suizo.png`, 1672 × 941 px, not exported). The owner's
-words: "borrar el mapa que está ahorita y hacer este nuevo, solo pon pinos, quítale los árboles y
-deja todo lo demás tal y como está"; their choices: the picture's own size (70 × 60 km) and a
-working workshop at every garage symbol.
+The game's only world is built from the owner's picture "Swiss Alpine Map – Truck Simulator".
+Since 21 Dec 2026 it is their second, cleaner version of it (`source_originals/alpine_map/mapa_alpino_v2.png`,
+1672 × 941 px, not exported; the first picture and the owner's marked copies of it stay beside it).
+The owner's words (21 Dec 2026): reproduce the picture faithfully — six small Swiss towns, snowy
+mountains and large forests, turquoise lakes and rivers, highways and secondary roads, tight bends
+and zigzag mountain roads, well-defined rural ways, fuel stations and workshops, quarries for earth
+transport, bridges and tunnels; no road that leads nowhere, every road connected, bridges and tunnels
+with a way in and out, accesses for trucks to every town, workshop, fuel station and quarry, no
+floating or cut roads.
 
 ## What was removed
 
@@ -32,9 +36,10 @@ working workshop at every garage symbol.
 (about 3 minutes; numpy, scipy, Pillow) writes:
 
 - `data/alpine_map/alpine_map.json`: nodes, roads and segments (polylines in metres), tunnels, dams,
-  places (the 6 towns: Bergtal, Alpingen, Rothenbach, Edelbach, Seeberg, Matterfeld; the 5
-  construction zones), sites (the picture's symbols: 13 fuel stations, 8 garages, 5 construction
-  zones; for each the nearest road point and direction), labels, lakes, land cover (40 m cells).
+  places (the 6 towns: Bergtal, Alpingen, Rothenbach, Edelbach, Seeberg, Matterfeld; the 6
+  construction zones), sites (the picture's symbols: 14 fuel stations, 4 garages (the two side by
+  side at Seeberg are one), 6 construction zones; for each the nearest road point and direction),
+  labels, lakes, land cover (40 m cells).
 - `data/alpine_map/alpine_terrain.json`: 40 m grids (land height, water level, signed distance to
   water, distance to the nearest road, rock/snow share), the two dams, the tunnel ridges.
 - `terrain_color.png` (the land's colour, roads, labels and symbols painted out) and `map_big.png`
@@ -42,28 +47,27 @@ working workshop at every garage symbol.
 - `docs/alpine_map/trazado_carreteras.jpg` (the traced roads over the picture), `alturas.jpg`,
   `cobertura.png` (land cover).
 
-Roads (since 19 Dec 2026): from the owner's three marked copies of the picture
-(`source_originals/alpine_map/marcas_carreteras.jpg`, `marcas_agua.jpg`, `marcas_puentes.jpg`; red =
-paved road, green = dirt road, blue = water, yellow = bridges and elevated roads). Their words:
-"solo identifica y créalo, no lo hagas exacto a como te lo marqué porque está irregular, guíate con
-el mapa original". `tools/alpine_map/drawing.py` takes each colour as the difference between the
-marked copy and the original, thins the strokes to centre lines, closes the small gaps of the hand
-drawing, builds a graph (junctions, ends, short stubs dropped) and sorts the roads: a red road
-mostly on the picture's wide grey bands is a highway, a long red road a main road, a short one a
-secondary road, a green road a dirt road (new road type: 3.5 m lanes, no shoulder, gravel colour,
-40 km/h). The builder then follows the picture's painted road near each drawn line (12 px
-corridor), so the roads are smooth and sit where the picture paints them. 66 roads, about 666 km
-(highway 256, main 341, secondary 11, dirt 58).
-Crossings: inside a yellow mark, and wherever a highway crosses another road, the roads do not
-meet: one passes over the other on a raised deck (8 m clear, `overpasses` in the data, 3);
-elsewhere crossing roads meet at a junction. Forks that leave a junction crossing each other are
-untangled. A node placed off the real meeting point (two of its roads leave it side by side,
-one inside the other, for 64-224 m, then part: 17 nodes) moves to where they part and the shared
-stubs go (`relocate_tips`); where that is not enough, the lesser road is detached and meets the
-other one in a T-junction where it leaves it (`detach_parallel`, 3 places). Water: the blue outlines decide which of the picture's water is real water (lakes and
-rivers), narrow blue strokes add a river line; bridges stand where a road crosses that water or a
-yellow mark. No tunnel is drawn, so there are none now; the two dams keep the drawn road that
-crosses them on their crest. Sites farther than 2.6 km from a drawn road are left out (fuel_01, fuel_02).
+Roads (since 21 Dec 2026): traced by hand on the second picture (`tools/alpine_map/picture_v2.py`,
+original picture px): about 70 junctions and 38 roads (8 highways A1–A8, 12 main roads, 12 secondary
+roads, 6 rural ways into the quarries), about 700 km. Between two junctions the hand-placed points
+only say which painted road to follow: a path search over the picture keeps every stretch on the
+picture's grey asphalt (found by colour: grey, unsaturated, in thin bands), and each junction snaps
+onto the centre of the asphalt next to it. Then the network is cleaned: junctions placed off the real
+meeting point move to where the roads part (`relocate_tips`), a lesser road running inside another
+one meets it in a T-junction where it leaves it (`detach_parallel`), a road crossing the main road
+just before its own junction meets it at the crossing (`cross_cut`), and folds (a line coming back
+on itself near a node) are taken out (`defold`). No raised crossings are needed now.
+Tunnels: the picture paints six portals; five tunnels run right through their mountains, with the
+road going on at both portals: Westtunnel (14.1 km, under the western peak, from the north-west
+quarry to the western highway), Bergtunnel (9.4 km, under the northern peak), Nordtunnel (2.0 km),
+Osttunnel (4.7 km, the A7 into the north-east valley) and Kurventunnel (4.1 km, the A5 through the
+eastern spur). Bridges: where a road crosses water (the builder's terrain model) or a valley; the
+arched bridge of the picture (Staumauer Mitte) and the big dam (Staumauer Ost) carry their road on
+the crest. Quarries: each of the six has a rural way that ends inside its pit. Water: the picture's
+blue inside hand-set zones (lakes, the central river along its course, the canyon lake).
+`tools/alpine_map/check_network.py data/alpine_map/alpine_map.json` checks the rules above on the
+data (one network, a road ends only inside a quarry, every quarry reached, every tunnel with road on
+both sides, every town on a road, every fuel station and garage by its road).
 
 Heights: node heights relaxed until every road meets its grade (highway 4.5 %, main 6 %,
 secondary 7 %); valley floors from the roads; the land rises from the meadows, fields, towns and
@@ -79,21 +83,29 @@ about 3 000 m; the forested rim of the map is hill country.
 - Towns: the 6 towns of the picture (procedural alpine buildings around their centres).
 - Fuel stations: one at each fuel symbol of the picture (`MasterTownPlanner`), none elsewhere.
 - Workshops: `WorkshopSite` / `WorkshopBuilder` build the same hall, inspection pit and service bay
-  at every garage symbol (8; the two symbols side by side at Seeberg are one), 175 m from its road,
+  at every garage symbol (4; the two symbols side by side at Seeberg are one), 175 m from its road,
   square to it, on dry ground clear of other roads, with an access road. `WorkshopBay` offers the
   OPEN WORKSHOP button in whichever hall the truck stands. On the maps and in the GPS as
   "Taller de camiones · <town>".
 - Construction zones (`ConstructionSites`): a level dirt pit with spoil heaps, gravel, site cabins,
   boxy excavators and dump trucks, and a board at the gate. Scenery only: there is no earth-moving
   job in the game.
-- Dams (`MasterLandmarks`): a concrete wall under each crest road.
-- The truck starts on the highway next to the fuel station east of Seeberg, on a straight, level stretch. The save keeps the truck's place under
-  the scene id "alpine_map": a place saved on the old map is not used (the truck starts at the map
-  start), money and owned items are kept.
+- Tunnels: their road, lining, lights and walls are built per sector like the open road (a long
+  tunnel is cut at the sector borders; the portal blocks only at the real portals), so each part
+  is there when the truck nears it.
+- Dams (`MasterLandmarks`): a concrete wall under each crest road, built at a real dam's size
+  (420 and 520 m of the data; the picture draws them 5-6 km wide). The wall follows the road
+  section by section (12 m), its top 0.6 m under the deck, down to the valley floor, so the road
+  always runs on its crest; no section where the valley is under 3 m deep. The world test checks
+  that no road point lies inside a section. The valley below is at the reservoir's level (the
+  builder gives a river near a lake its lake's level), so only a few metres of wall stand clear.
+- The truck starts on the A1 south of Edelbach, by its fuel station, on a straight, level stretch. The save keeps the truck's place under
+  the scene id "alpine_map_v2": a place saved on an older map (or on the first version of this one)
+  is not used (the truck starts at the map start), money and owned items are kept.
 
 ## Tests
 
 `godot --headless --path . --fixed-fps 60 res://scenes/world_drive.tscn -- --worldtest`
 (`SwissWorldTest`, `scripts/world/swiss_world_test.gd`, checks adapted to the new map);
 screenshots with `-- --worldshots=<dir>` (needs a display). The workshop test drives into the
-first workshop (Bergtal).
+first workshop (Seeberg). The world test also drives through a tunnel and into a quarry.

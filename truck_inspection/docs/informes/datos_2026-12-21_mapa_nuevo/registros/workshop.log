@@ -1,0 +1,63 @@
+ERROR: Attempting to initialize the wrong RID
+ERROR: Parameter "mem" is null.
+ERROR: Parameter "t" is null.
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 87467-91540 (4073 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 128722-133380 (4658 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 145475-147324 (1849 m)
+WORLD: tunnel on M_A1_A5_A6_A7_M1 s 152733-162161 (9428 m)
+WORLD: tunnel on M_M8 s 919-15003 (14084 m)
+SAVE: new game, balance 50000, map start
+WORLD: built mapa_alpino in 14229 ms (static), start sectors 9583 ms (4)
+DRIVING: truck LODs on 5 meshes (107584 triangles)
+WORLD: playable 26.1 s after the start of the program
+WORKSHOPTEST: OK   access road built from the map's road to the yard  [M_TALLER_0]
+WORKSHOPTEST: OK   T-junction with the map's road (built like the map's others), no step at the edge  [main M_S7_S8_S10_S12, step 0.00 m]
+WORKSHOPTEST: OK   access road: 114 m, grade at most 2.7 % (a truck climbs it)  []
+WORKSHOPTEST: OK   the road ends on the yard, at its level  [road end 592.43, yard 592.42, site (0.0, 0.01001, 55.0)]
+WORKSHOPTEST: info workshop 0 garage_seeberg: hall at master (6334.057, 42273.24), 175 m from its road; access road 114 m
+WORKSHOPTEST: info workshop 1 garage_cz_centre: hall at master (23338.02, 33598.96), 175 m from its road; access road 109 m
+WORKSHOPTEST: info workshop 2 garage_edelbach: hall at master (47819.32, 22937.27), 175 m from its road; access road 115 m
+WORKSHOPTEST: info workshop 3 garage_matterfeld: hall at master (59558.17, 42850.54), 175 m from its road; access road 109 m
+WORKSHOPTEST: OK   a workshop at every garage of the map (4), each with its access road ending on its yard  [built 4, not []]
+WORKSHOPTEST: info geometry: { "boxes": 2307, "shapes": 91, "triangles": 26026 }
+WORKSHOPTEST: OK   building scaled for the truck: hall 44 x 30 m, eaves 8 m; doors 5.0 x 5.5 m (truck 2.5 m wide, 4.08 m high)  []
+WORKSHOPTEST: OK   the workshops are on the full map and the minimap (GPS destinations)  [4 on the map]
+WARNING: Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...
+WORKSHOPTEST: OK   far from the workshop (map start): no workshop button, no hint  [far]
+WORKSHOPTEST: OK   the button's action does nothing there (no workshop screen)  []
+WORKSHOPTEST: OK   driven in physically: A1 → access road → gate → yard → east door → pit lane (no teleport, no automatic movement)  [site (-0.720703, -0.004272, 6.953125)]
+WORKSHOPTEST: OK   through the door in line (lane centre ±1.0 m at the door)  [0.07 m]
+WORKSHOPTEST: OK   in the hall: wheels on the ground all the way, body level  [lost 0 wheel-ticks, tilt 0.2°]
+WORKSHOPTEST: info stopped: { "state": "lane", "ok_pose": true, "hint": "Stop the truck", "site": &"TruckWorkshop_seeberg", "lane": "pit", "offset": -0.052978515625, "yaw": 0.37274397572688, "front": -1.6748046875, "rear": 2.30224609375, "kmh": 0.04787106737494, "contacts": 6 }
+WORKSHOPTEST: OK   just stopped over the pit: hint shown, no button yet (it needs 1.0 s standing still)  [lane: Detén el camión]
+WORKSHOP: truck in position (pit), offset -0.05 m, yaw 0.4°
+WORKSHOPTEST: OK   both axles over the open pit, square, centred between the kerbs  [offset -0.054 m, yaw 0.33°, front axle x -1.68, rear 2.30]
+WORKSHOPTEST: OK   parked: the OPEN WORKSHOP button is on screen  [ready / ABRIR TALLER]
+WORKSHOPTEST: OK   the button never showed while the truck moved  [0 ticks]
+WORKSHOPTEST: OK   OPEN WORKSHOP opens the Phase D workshop screen (game paused)  []
+WORKSHOPTEST: OK   the prompt is hidden under the workshop screen  []
+WORKSHOPTEST: OK   a purchase in the workshop: charged exactly once (400)  [50000 → 49600]
+WORKSHOPTEST: OK   saved: the balance and the part in the save file  []
+WORKSHOPTEST: OK   EXIT: back to the truck in the hall, driving (not paused, no pause menu)  []
+WORKSHOPTEST: OK   the truck stayed where it was parked  [0.00 m]
+WORKSHOPTEST: OK   money after closing = balance (HUD and save)  []
+WORKSHOPTEST: OK   the button is back (still parked)  []
+WORKSHOPTEST: OK   driven out through the west door and round the hall into the yard  [site (-35.54492, -0.006897, 36.59375)]
+WORKSHOPTEST: OK   outside the hall: no button (the yard hint instead)  [yard]
+WORKSHOP: truck in position (bay), offset 0.00 m, yaw 0.0°
+WORKSHOPTEST: OK   flat bay, centred and square: button  [{ "state": "lane", "ok_pose": true, "hint": "Stop the truck", "site": &"TruckWorkshop_seeberg", "lane": "bay", "offset": 0.00048828125, "yaw": 0.01983811667968, "front": -1.822265625, "rear": 2.1552734375, "kmh": 0.00000905013649, "contacts": 6, "state_now": "ready", "button": true, "hint_text": "Camión en posición" }]
+WORKSHOP: truck in position (bay), offset 0.30 m, yaw 0.0°
+WORKSHOPTEST: OK   flat bay, 0.30 m off the lane: still in position (bay tolerance 0.5 m)  [offset 0.30]
+WORKSHOPTEST: OK   flat bay, 0.80 m off: no button, hint to line up  [Alinea el camión en la bahía]
+WORKSHOPTEST: OK   flat bay, 6° askew: no button, hint to straighten  [yaw 6.0°: Endereza el camión]
+WORKSHOPTEST: OK   flat bay, past the lifts: no button, hint to back up  [Retrocede hasta la zona marcada]
+WORKSHOPTEST: OK   flat bay, short of the lifts: no button, hint to drive forward  [Avanza hasta la zona marcada]
+WORKSHOPTEST: OK   pit lane, short of the pit's marks: no button, hint to drive forward  [Avanza hasta la zona marcada]
+WORKSHOP: truck in position (pit), offset 0.00 m, yaw 0.0°
+WORKSHOPTEST: OK   pit lane, the other way round (reversed in): button  [Camión en posición]
+WORKSHOPTEST: OK   in the hall between the lanes: no button  [Alinea el camión con el foso]
+WORKSHOPTEST: OK   rolling over the pit (about 2 km/h): no button  []
+WORKSHOPTEST: PASS (36 checks, 0 failed)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+ERROR: 8 resources still in use at exit (run with --verbose for details).
+ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

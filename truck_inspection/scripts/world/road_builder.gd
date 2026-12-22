@@ -471,9 +471,11 @@ func build_tunnels(road: RoadPath, parent: Node3D) -> void:
 				var nrm := md.normals[a]
 				PropMeshes.tri_facing(md, a, a + 1, b + 1, nrm)
 				PropMeshes.tri_facing(md, a, b + 1, b, nrm)
-		# portal blocks
+		# portal blocks (not where a sector's piece of a long tunnel ends inside the mountain)
 		for end in 2:
 			var ri := rng.x if end == 0 else rng.y
+			if _cut_inside_tunnel(road, ri, end):
+				continue
 			var o := road.row_pos[ri]
 			var t := _horizontal(road.row_tan[ri]) * (1.0 if end == 0 else -1.0)
 			var rt := t.cross(Vector3.UP).normalized() * -1.0
@@ -495,23 +497,30 @@ func build_tunnels(road: RoadPath, parent: Node3D) -> void:
 		mi.visibility_range_end = ROAD_RANGE
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		parent.add_child(mi)
-		# lights: a strip every 12 m on both sides of the crown
-		var lights := MeshData.new()
+		# lights: a strip every 12 m on both sides of the crown, in 400 m blocks (21 Dec 2026: a
+		# block is shown within 900 m of its centre; one block for a 2.5 km piece of the second
+		# picture's long tunnels left the lamps off over most of it)
 		var lamp := PropMeshes.box(Vector3(0.35, 0.12, 1.6), Vector3.ZERO)
 		var s := road.row_s[rng.x] + 6.0
-		while s < road.row_s[rng.y] - 4.0:
-			var fr := road.frame_at(s)
-			for lx: float in [-x * 0.55, x * 0.55]:
-				var p := fr.origin + fr.basis.x * lx + Vector3(0, TUNNEL_HEIGHT - 0.55, 0)
-				lights.append(lamp, Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), p))
-			s += 12.0
-		if lights.verts.size() > 0:
-			var lm := MeshInstance3D.new()
-			lm.name = "%s_tunnel_lights_%d" % [road.id, stats_tunnels["tunnels"]]
-			lm.mesh = lights.to_mesh(mats.tunnel_light)
-			lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			lm.visibility_range_end = 900.0
-			parent.add_child(lm)
+		var s_end := road.row_s[rng.y] - 4.0
+		var block := 0
+		while s < s_end:
+			var lights := MeshData.new()
+			var b_end := minf(s + 400.0, s_end)
+			while s < b_end:
+				var fr := road.frame_at(s)
+				for lx: float in [-x * 0.55, x * 0.55]:
+					var p := fr.origin + fr.basis.x * lx + Vector3(0, TUNNEL_HEIGHT - 0.55, 0)
+					lights.append(lamp, Transform3D(Basis(Vector3.UP, atan2(fr.basis.z.x, fr.basis.z.z)), p))
+				s += 12.0
+			if lights.verts.size() > 0:
+				var lm := MeshInstance3D.new()
+				lm.name = "%s_tunnel_lights_%d_%d" % [road.id, stats_tunnels["tunnels"], block]
+				lm.mesh = lights.to_mesh(mats.tunnel_light)
+				lm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				lm.visibility_range_end = 900.0
+				parent.add_child(lm)
+				block += 1
 		# walls and portal sides: barrier layer (the body hits them, the wheel rays do not)
 		var body := StaticBody3D.new()
 		body.name = "%s_tunnel_walls_%d" % [road.id, stats_tunnels["tunnels"]]
@@ -522,6 +531,17 @@ func build_tunnels(road: RoadPath, parent: Node3D) -> void:
 		parent.add_child(body)
 		stats_tunnels["tunnels"] += 1
 		stats_tunnels["tunnel_m"] += road.row_s[rng.y] - road.row_s[rng.x]
+
+
+## True when row ri, the first (end 0) or last (end 1) row of a piece's tunnel range, is where the
+## piece was cut inside the tunnel (the parent road's next row out is tunnel too): no portal there.
+static func _cut_inside_tunnel(road: RoadPath, ri: int, end: int) -> bool:
+	var pc := road as RoadPiece
+	if pc == null or pc.parent_road == null:
+		return false
+	var pr := pc.parent_road
+	var g := pc.first_row + ri + (-1 if end == 0 else 1)
+	return g >= 0 and g < pr.rows() and (pr.row_flags[g] & RoadPath.TUNNEL) != 0
 
 
 ## Extrudes a cross-section profile (outward offset u from the paved edge, height v) along rows
@@ -958,7 +978,7 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 		var poly := PackedVector2Array([Vector2(corner.x, corner.z), Vector2(a.x, a.z), Vector2(b.x, b.z)])
 		var base := md.verts.size()
 		for q in pts:
-			var on_main := main.nearest(q)
+			var on_main := main.nearest_near(q, s_main)
 			var h := main.surface_height(on_main.x, clampf(on_main.y, -main.profile.paved_half_width(), main.profile.paved_half_width()))
 			var v := Vector3(q.x, h, q.z)
 			md.add_vertex(v, Vector3.UP, Vector2(0.0, 0.0), Color(0, 0, 0, 0))
@@ -1008,7 +1028,7 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 	var mid_e := main.frame_at(s_main + (p_lo + p_hi) * 0.5, side2 * wm2).origin
 	if Vector2(mid_e.x - bf.origin.x, mid_e.z - bf.origin.z).length() > 0.03:
 		var mb := md.verts.size()
-		var on0 := main.nearest(bf.origin)
+		var on0 := main.nearest_near(bf.origin, s_main)
 		md.add_vertex(Vector3(bf.origin.x, main.surface_height(on0.x, clampf(on0.y, -wm2, wm2)), bf.origin.z), Vector3.UP, Vector2.ZERO, Color(0, 0, 0, 0))
 		var lens: Array[Vector3] = [bf.origin + _horizontal(bf.basis.x) * -wb]
 		for k in 9:
@@ -1016,7 +1036,7 @@ func build_fillets(main: RoadPath, s_main: float, branch: RoadPath, at_start: bo
 			lens.append(main.frame_at(s_main + lerpf(p_lo - ext, p_hi + ext, k / 8.0), side2 * (wm2 - 0.3)).origin)
 		lens.append(bf.origin + _horizontal(bf.basis.x) * wb)
 		for q in lens:
-			var on_q := main.nearest(q)
+			var on_q := main.nearest_near(q, s_main)
 			md.add_vertex(Vector3(q.x, main.surface_height(on_q.x, clampf(on_q.y, -wm2, wm2)), q.z), Vector3.UP, Vector2.ZERO, Color(0, 0, 0, 0))
 		for k in lens.size() - 1:
 			PropMeshes.tri_facing(md, mb, mb + 1 + k, mb + 2 + k, Vector3.UP)

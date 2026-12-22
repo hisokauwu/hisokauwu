@@ -2,7 +2,8 @@
 ## r0..r1 (s re-based to start at 0), its profile and its spans. The road builders (asphalt and
 ## markings, collision, bridges, tunnels, guardrails, median barrier) only read rows, so a piece
 ## builds exactly the parent's surface; neighbouring pieces share their end row, so the road is
-## continuous across sector borders. Pieces never end inside a bridge or a tunnel.
+## continuous across sector borders. Pieces never end inside a bridge; a tunnel is cut at the
+## sector borders like the open road (its portal blocks only at the real portals).
 class_name RoadPiece
 extends RoadPath
 

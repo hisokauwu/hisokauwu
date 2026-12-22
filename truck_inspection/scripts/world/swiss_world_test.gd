@@ -42,10 +42,12 @@ func run(p: WorldDrive) -> void:
 		await median_shots(mshots)
 	elif bshots != "":
 		await veg_shots(bshots)
-	elif shots != "":
+	elif shots != "" and only == "":
 		shots_dir = shots
 		await master_shots(shots)
 	elif only != "":
+		# (a diagnosis may take its own pictures: --mtonly with --worldshots)
+		shots_dir = shots
 		for m in only.split(","):
 			await call(m)
 	else:
@@ -87,6 +89,10 @@ func checks_master() -> void:
 	await test_drive_to("Edelbach", "")
 	test_buildings()
 	await test_drive_to("Matterfeld", "")
+	# (21 Dec 2026, the owner's second picture) a tunnel driven through, a quarry driven into
+	await test_drive_tunnel()
+	await test_tunnels_inside()
+	await test_drive_quarry("D5", "cz_south")
 	test_sector_edges()
 	await test_surface_loaded()
 	test_buildings()
@@ -110,10 +116,12 @@ func checks_master() -> void:
 	await test_vegetation_lod()
 	await test_horizon()
 	await test_roadside_rows()
+	# (21 Dec 2026) the memory check before the bridges' water: that test loads the sectors at every
+	# bridge over water (six on the second picture) and stops the streaming, so they all stay held
+	test_performance()
 	# (Swiss Alpine Map) after the rows: it loads the sectors at the bridges (one is on the A2 ahead
 	# of the start) and stops the streaming, which would leave them loaded in the rows' view
 	test_bridge_water()
-	test_performance()
 
 
 # ------------------------------------------------------------------ data
@@ -121,10 +129,10 @@ func checks_master() -> void:
 func test_master_coordinates() -> void:
 	var w := sdef.world
 	# (17 Dec 2026) the Swiss Alpine Map: 70 x 60 km (the picture's own caption), its 6 towns and 5
-	# construction zones, 13 fuel stations and 8 garages
-	var ok := is_equal_approx(MasterWorld.WIDTH_M, 70000.0) and is_equal_approx(MasterWorld.LENGTH_M, 60000.0) and w.places.size() == 11 \
+	# construction zones, 14 fuel stations and 4 garages
+	var ok := is_equal_approx(MasterWorld.WIDTH_M, 70000.0) and is_equal_approx(MasterWorld.LENGTH_M, 60000.0) and w.places.size() == 12 \
 		and w.sites.filter(func(st: Dictionary) -> bool: return str(st["kind"]) == "fuel").size() >= 10 \
-		and w.sites.filter(func(st: Dictionary) -> bool: return str(st["kind"]) == "garage").size() == 8
+		and w.sites.filter(func(st: Dictionary) -> bool: return str(st["kind"]) == "garage").size() == 4
 	var inside := Rect2(0, 0, MasterWorld.WIDTH_M, MasterWorld.LENGTH_M).encloses(MasterSectorDefinition.ZONE)
 	var names := PackedStringArray()
 	for p in sdef.places_in_zone:
@@ -139,7 +147,7 @@ func test_master_coordinates() -> void:
 	var has_all := true
 	for n in want:
 		has_all = has_all and sdef.places_in_zone.any(func(p: Dictionary) -> bool: return str(p["name"]) == n)
-	check("map coordinates: the picture as a top view, 1750 x 1500 px at 40 m/px = 70 x 60 km; its 6 towns, 5 construction zones, the fuel stations (those by a road of the owner's drawing) and 8 garages",
+	check("map coordinates: the picture as a top view, 1750 x 1500 px at 40 m/px = 70 x 60 km; its 6 towns, 6 construction zones, the fuel stations and 4 garages (the two symbols side by side at Seeberg are one)",
 		ok and inside and has_all and round_trip < 0.01,
 		"zone %s, origin %s, places in zone: %s; local <-> master error %.4f m" % [MasterSectorDefinition.ZONE, MasterSectorDefinition.ORIGIN, ", ".join(names), round_trip])
 
@@ -945,6 +953,8 @@ func test_vegetation() -> void:
 				var k := MasterVegetation._vertex(ter, p)
 				if k >= 0 and (ter.sdf[k] < 2.0 or ter.hole[k]):
 					on_water += 1
+					if close_list.size() < 4:
+						close_list.append("%s on water at %s (sdf %.1f m)" % [kind, MasterSectorDefinition.to_master(_v3(p)), ter.sdf[k]])
 				if reg._in_areas(paved, p, 0.0):
 					on_paved += 1
 				if kind in ["pine", "leafy"]:
@@ -1290,6 +1300,294 @@ func _category(r: RoadPath) -> String:
 
 
 ## Ids of the graph segments a 3D road was built from.
+## (diagnosis) --mtonly=diag_surface_at with MT_AT="x,z" (master metres): the ground there is built,
+## the truck put on the nearest road, then the surface and vegetation checks of the loaded sectors.
+func diag_surface_at() -> void:
+	var xz := OS.get_environment("MT_AT").split(",")
+	var q := MasterSectorDefinition.to_local(Vector2(float(xz[0]), float(xz[1])))
+	var best: RoadPath = null
+	var bd := INF
+	for rd: RoadPath in reg.roads:
+		var o := rd.frame_at(rd.nearest(Vector3(q.x, 0.0, q.y)).x).origin
+		var dd := Vector2(o.x - q.x, o.z - q.y).length()
+		if dd < bd:
+			bd = dd
+			best = rd
+	var xf := best.frame_at(best.nearest(Vector3(q.x, 0.0, q.y)).x, best.profile.drive_lane(1), 1)
+	reg.stream_now(xf.origin)
+	place(xf)
+	await _seconds(3.0)
+	await test_surface_loaded()
+	test_vegetation()
+
+
+## (diagnosis) --mtonly=diag_rays_at with MT_AT="x,z": rays down across the nearest road, every
+## 2 m along and 1 m across within 30 m of the point: what they hit and how far from the surface.
+func diag_rays_at() -> void:
+	var xz := OS.get_environment("MT_AT").split(",")
+	var q := MasterSectorDefinition.to_local(Vector2(float(xz[0]), float(xz[1])))
+	var best: RoadPath = null
+	var bd := INF
+	for rd: RoadPath in reg.roads:
+		var o := rd.frame_at(rd.nearest(Vector3(q.x, 0.0, q.y)).x).origin
+		var dd := Vector2(o.x - q.x, o.z - q.y).length()
+		if dd < bd:
+			bd = dd
+			best = rd
+	var s0 := best.nearest(Vector3(q.x, 0.0, q.y)).x
+	reg.stream_now(best.frame_at(s0).origin)
+	place(best.frame_at(s0, best.profile.drive_lane(1), 1))
+	await _seconds(3.0)
+	var space := truck.get_world_3d().direct_space_state
+	var s := s0 - 30.0
+	while s <= s0 + 30.0:
+		var line := ""
+		var lat := -5.0
+		while lat <= 5.0:
+			var p := best.frame_at(s, lat).origin
+			var hit := _ray_down(space, p, 3.0, 6.0)
+			var d: float = (hit["position"].y - p.y) if hit else 9.0
+			line += " %+.2f%s" % [d, "T" if hit and str(hit["collider"].name) == "TerrainCollision" else ""]
+			lat += 1.0
+		info("rays s %.0f (ground %.2f, road %.2f):%s" % [s, reg.ground(best.frame_at(s).origin.x, best.frame_at(s).origin.z), best.frame_at(s).origin.y, line])
+		s += 2.0
+
+
+## (diagnosis) --mtonly=diag_dams with --worldshots=<dir>: the dam check, then each dam from
+## downstream and from the air.
+func diag_dams() -> void:
+	test_landmarks()
+	if shots_dir == "":
+		return
+	for di in reg.model.dams.size():
+		var dd: Dictionary = reg.model.dams[di]
+		var dam := Vector2(float(dd["x"]), float(dd["z"]))
+		var ddir := Vector2(float(dd["dir"][0]), float(dd["dir"][1])).normalized()
+		await _view(shots_dir, "s10_presa_%d.jpg" % di, dam - ddir * 140.0 + ddir.orthogonal() * 60.0, 22.0, dam, 2.0)
+		await _view(shots_dir, "s10_presa_%d_aire.jpg" % di, dam - ddir * 420.0, 260.0, dam, 0.0)
+
+
+## (diagnosis) --mtonly=diag_dam_road: the crest road's rows along each dam, in the wall's frame.
+func diag_dam_road() -> void:
+	for d: Dictionary in reg.model.dams:
+		var dm := Vector2(float(d["x"]), float(d["z"]))
+		var dir := Vector2(float(d["dir"][0]), float(d["dir"][1])).normalized()
+		var foot := float(d["foot_m"]) - 4.0
+		var hgt := float(d["crest_m"]) - foot
+		var up := Vector3(dir.x, 0, dir.y)
+		var bx := up.cross(Vector3.UP).normalized()
+		var q0 := MasterSectorDefinition.to_local(dm)
+		var c := Vector3(q0.x, foot, q0.y)
+		var best: RoadPath = null
+		var bd := INF
+		for rd: RoadPath in reg.roads:
+			var o := rd.frame_at(rd.nearest(c).x).origin
+			if Vector2(o.x - c.x, o.z - c.z).length() < bd:
+				bd = Vector2(o.x - c.x, o.z - c.z).length()
+				best = rd
+		var s0 := best.nearest(c).x
+		info("%s: road %s at s %.0f (%.1f m off), crest %.1f, length %.0f" % [d["name"], best.id, s0, bd, float(d["crest_m"]), float(d["length_m"])])
+		var i0 := best.row_at(maxf(s0 - 500.0, 0.0))
+		var i1 := best.row_at(minf(s0 + 500.0, best.length))
+		for i in range(i0, i1, 6):
+			var r := best.row_pos[i] - c
+			info("  s %.0f along %+.0f across %+.1f road %.1f (crest %+.1f) ground %.1f flags %d" % [best.row_s[i], r.dot(bx), r.dot(-up), best.row_pos[i].y, best.row_pos[i].y - float(d["crest_m"]), reg.model.height(dm.x + 0, dm.y + 0), best.row_flags[i]])
+
+
+## (diagnosis) --mtonly=diag_tunnels (with --worldshots=<dir> also pictures inside): along each
+## tunnel, the ground of the terrain model over the road, and where the tunnel lies under no rock.
+func diag_tunnels() -> void:
+	for rd: RoadPath in reg.roads:
+		for tr: Vector2i in RoadBuilder.tunnel_ranges(rd):
+			var s0 := rd.row_s[tr.x]
+			var s1 := rd.row_s[tr.y]
+			var thin := 0
+			var worst := INF
+			var at := 0.0
+			var line := ""
+			var s := s0
+			while s <= s1:
+				var o := rd.frame_at(s).origin
+				var g := reg.def.natural_height(o.x, o.z)
+				var cover := g - o.y
+				if cover < 8.0:
+					thin += 1
+				if cover < worst:
+					worst = cover
+					at = s
+				if int(s - s0) % 1000 < 50:
+					line += " %.0f:%+.0f" % [s - s0, cover]
+				s += 50.0
+			info("tunnel %s %.0f-%.0f (%.0f m): rock over the road at 50 m steps, %d under 8 m, least %.1f m at +%.0f m; every km:%s" % [rd.id, s0, s1, s1 - s0, thin, worst, at - s0, line])
+			if shots_dir != "":
+				for k in 3:
+					var sk := s0 + (s1 - s0) * (k + 1) / 4.0
+					reg.stream_now(rd.frame_at(sk).origin)
+					place(rd.frame_at(sk, rd.profile.lane_offset(rd.profile.lanes_per_side - 1, 1)))
+					await _seconds(3.0)
+					await shot(shots_dir, "tunel_%s_%d.jpg" % [rd.id, k])
+
+
+## (report) --mtonly=report_shots with --worldshots=<dir>: the dams, and the longest tunnel from
+## before its portal and inside it at 0.3, 1/4, 1/2 and 3/4 of its length.
+func report_shots() -> void:
+	await diag_dams()
+	var best: RoadPath = null
+	var tr := Vector2i.ZERO
+	for rd: RoadPath in reg.roads:
+		for t: Vector2i in RoadBuilder.tunnel_ranges(rd):
+			if best == null or rd.row_s[t.y] - rd.row_s[t.x] > best.row_s[tr.y] - best.row_s[tr.x]:
+				best = rd
+				tr = t
+	if best == null or shots_dir == "":
+		return
+	var lw := best.profile.lane_offset(best.profile.lanes_per_side - 1, 1)
+	var s0 := best.row_s[tr.x]
+	var L := best.row_s[tr.y] - s0
+	var spots := [["s12_tunel_largo_boca.jpg", s0 - 160.0], ["s13_tunel_largo_300m.jpg", s0 + 300.0],
+		["s13_tunel_largo_cuarto.jpg", s0 + L * 0.25], ["s13_tunel_largo_mitad.jpg", s0 + L * 0.5], ["s13_tunel_largo_tres_cuartos.jpg", s0 + L * 0.75]]
+	for sp in spots:
+		reg.stream_now(best.frame_at(sp[1]).origin)
+		place(best.frame_at(sp[1], lw))
+		await _seconds(2.0)
+		await shot(shots_dir, sp[0])
+
+
+## (diagnosis) --mtonly=diag_piece_rows with MT_PIECE=<piece id> and MT_ROW=<row>: rays at the
+## piece's own row points around that row, exactly on the row and a little off it.
+func diag_piece_rows() -> void:
+	var xz := OS.get_environment("MT_AT").split(",")
+	var q := MasterSectorDefinition.to_local(Vector2(float(xz[0]), float(xz[1])))
+	var best: RoadPath = null
+	var bd := INF
+	for rd: RoadPath in reg.roads:
+		var o := rd.frame_at(rd.nearest(Vector3(q.x, 0.0, q.y)).x).origin
+		var dd := Vector2(o.x - q.x, o.z - q.y).length()
+		if dd < bd:
+			bd = dd
+			best = rd
+	var xf := best.frame_at(best.nearest(Vector3(q.x, 0.0, q.y)).x, best.profile.drive_lane(1), 1)
+	reg.stream_now(xf.origin)
+	place(xf)
+	await _seconds(3.0)
+	var space := truck.get_world_3d().direct_space_state
+	var want := OS.get_environment("MT_PIECE")
+	var row := int(OS.get_environment("MT_ROW"))
+	var ids := []
+	for s2: Vector2i in reg.tiles:
+		for pc: RoadPiece in reg.pieces.get(s2, []):
+			if pc.id.begins_with(want.get_slice("~", 0)):
+				ids.append(pc.id)
+	info("pieces loaded on that road: %s" % [ids])
+	for s: Vector2i in reg.tiles:
+		for pc: RoadPiece in reg.pieces.get(s, []):
+			if pc.id != want:
+				continue
+			info("piece %s in sector %s, %d rows, ready %s" % [pc.id, s, pc.rows(), reg.tiles[s]["ready"]])
+			for i in range(maxi(row - 4, 0), mini(row + 5, pc.rows())):
+				var line := ""
+				for lat in [-3.0, -1.0, 0.0, 0.03, 0.3, 1.0, 3.0]:
+					var p := pc.row_point(i, lat)
+					var hit := _ray_down(space, p, 3.0, 6.0)
+					var d: float = (hit["position"].y - p.y) if hit else 9.0
+					line += " %+.2f%s" % [d, "T" if hit and str(hit["collider"].name) == "TerrainCollision" else ""]
+				var mid := (pc.row_point(i, 0.0) + pc.row_point(mini(i + 1, pc.rows() - 1), 0.0)) * 0.5
+				var hm := _ray_down(space, mid, 3.0, 6.0)
+				line += " | mid %+.2f%s" % [(hm["position"].y - mid.y) if hm else 9.0, "T" if hm and str(hm["collider"].name) == "TerrainCollision" else ""]
+				info("row %d s %.1f flags %d pos %s:%s" % [i, pc.row_s[i] + pc.s_offset, pc.row_flags[i], pc.row_point(i, 0.0), line])
+
+
+## (21 Dec 2026) Through a tunnel of the map: from 400 m before one portal to 400 m after the
+## other, in the lane, at 60 km/h: the road goes on inside the mountain and comes out again.
+func test_drive_tunnel() -> void:
+	var pick: RoadPath = null
+	var rng := Vector2i.ZERO
+	var best := INF
+	for rd: RoadPath in reg.roads:
+		for t: Vector2i in RoadBuilder.tunnel_ranges(rd):
+			var L := rd.row_s[t.y] - rd.row_s[t.x]
+			if L > 800.0 and L < best and rd.row_s[t.x] > 450.0 and rd.row_s[t.y] < rd.length - 450.0:
+				best = L
+				pick = rd
+				rng = t
+	if pick == null:
+		check("drive through a tunnel", false, "no tunnel of 0.8 km or more with road on both sides")
+		return
+	var s0 := pick.row_s[rng.x] - 400.0
+	var s1 := pick.row_s[rng.y] + 400.0
+	var lat := pick.profile.lane_offset(pick.profile.lanes_per_side - 1, 1)
+	await _drive_run("%s through its %.1f km tunnel (in at one portal, out at the other)" % [pick.id, best / 1000.0], pick, s0, s1, lat, 60.0 / 3.6, "tun", 900.0)
+
+
+## (21 Dec 2026) Inside every tunnel, every kilometre and at both ends: once the sectors around the
+## truck are loaded (as the streaming does when it drives there), the truck has a road surface
+## under it and the tunnel's walls beside it. The tunnels of the second picture run up to 14 km;
+## built as one piece each, the middle of the longest was the only part that had them.
+func test_tunnels_inside() -> void:
+	var space := truck.get_world_3d().direct_space_state
+	var pts := 0
+	var bad := []
+	for rd: RoadPath in reg.roads:
+		var lat := rd.profile.lane_offset(rd.profile.lanes_per_side - 1, 1)
+		var wall := rd.profile.paved_half_width() + RoadBuilder.TUNNEL_CLEAR + 0.15
+		for tr: Vector2i in RoadBuilder.tunnel_ranges(rd):
+			var s0 := rd.row_s[tr.x] + 30.0
+			var s1 := rd.row_s[tr.y] - 30.0
+			var ss: Array[float] = [s0]
+			var s := s0 + 1000.0
+			while s < s1:
+				ss.append(s)
+				s += 1000.0
+			ss.append(s1)
+			for sk in ss:
+				var f := rd.frame_at(sk)
+				reg.stream_now(f.origin)
+				place(rd.frame_at(sk, lat))
+				await _ticks(3)
+				pts += 1
+				var down := _ray_down(space, f.origin, 2.0, 4.0)
+				var road_ok: bool = down and absf(down["position"].y - f.origin.y) < 0.15
+				var walls := 0
+				for side: float in [-1.0, 1.0]:
+					var o := f.origin + Vector3(0, 2.0, 0)
+					var q := PhysicsRayQueryParameters3D.create(o, o + f.basis.x * side * (wall + 3.0), RoadBuilder.LAYER_BARRIER)
+					if space.intersect_ray(q):
+						walls += 1
+				if not road_ok or walls < 2:
+					bad.append("%s s %.0f (road %s, walls %d)" % [rd.id, sk, road_ok, walls])
+	check("tunnels: inside every tunnel (every km and both ends) the truck has road under it and walls beside it once its sectors load",
+		pts >= 10 and bad.is_empty(), "%d points; missing: %s" % [pts, ", ".join(bad.slice(0, 10))])
+
+
+## (21 Dec 2026) Into a quarry: the whole rural way from its junction to its end in the pit, which
+## must lie inside the construction zone (a truck reaches the earth to transport).
+func test_drive_quarry(graph_road: String, place_id: String) -> void:
+	var p: Dictionary = {}
+	for q in sdef.world.places:
+		if str(q.get("id", "")) == place_id:
+			p = q
+	var rd: RoadPath = null
+	for x in reg.roads:
+		for sid in _segments_of(x):
+			if sid.begins_with(graph_road + "-"):
+				rd = x
+	if p.is_empty() or rd == null:
+		check("drive into the quarry %s" % place_id, false, "no place or no road %s" % graph_road)
+		return
+	var c := MasterSectorDefinition.to_local(Vector2(float(p["x"]), float(p["z"])))
+	var a0 := rd.frame_at(15.0).origin
+	var a1 := rd.frame_at(rd.length - 15.0).origin
+	var to_end := Vector2(a1.x, a1.z).distance_to(c) < Vector2(a0.x, a0.z).distance_to(c)
+	var s0 := 20.0 if to_end else rd.length - 20.0
+	var s1 := rd.length - 20.0 if to_end else 20.0
+	var lat := rd.profile.lane_offset(rd.profile.lanes_per_side - 1, 1 if to_end else -1)
+	await _drive_run("%s into the quarry %s" % [rd.id, place_id], rd, s0, s1, lat, 35.0 / 3.6, "quarry", 600.0, 1 if to_end else -1)
+	var end := truck.global_position
+	var r := float(p.get("radius_m", 600.0))
+	check("arrives in the quarry %s: its way ends inside the construction zone" % place_id,
+		Vector2(end.x, end.z).distance_to(c) < r, "truck stops %.0f m from the zone's centre (zone radius %.0f m)" % [Vector2(end.x, end.z).distance_to(c), r])
+
+
 func _segments_of(r: RoadPath) -> PackedStringArray:
 	var out := PackedStringArray()
 	for ri in sdef.road_info:
@@ -1461,13 +1759,52 @@ func test_tunnel_and_bridges() -> void:
 func test_landmarks() -> void:
 	var rep := MasterLandmarks.report
 	var dams: Array = rep.get("dams", [])
-	info("landmarks: %s" % rep)
-	var tall := dams.filter(func(d: Dictionary) -> bool: return float(d.get("height_m", 0.0)) > 10.0).size()
+	info("landmarks: dams %s, road ends %s" % [dams.map(func(d: Dictionary) -> String: return "%s on %s crest %.1f foot %.1f" % [d["name"], d.get("road", "?"), d["crest_m"], d["foot_m"]]), rep.get("road_ends", [])])
+	# (21 Dec 2026) the walls are now built under their crest road down to a footing 4 m under the
+	# valley floor (the old straight wall's 28 m had some 20 m buried in the valley, raised to the
+	# reservoir's level beside it): at least 5 m from the footing to the road
+	var tall := dams.filter(func(d: Dictionary) -> bool: return float(d.get("height_m", 0.0)) > 5.0).size()
 	var cz: Dictionary = ConstructionSites.report
-	var cz_ok := cz.size() == 5 and cz.values().all(func(z: Dictionary) -> bool: return int(z["props"]) >= 20)
-	check("landmarks: the picture's two dams under their crest roads; the 5 construction zones with heaps, cabins and machines; barriers at the map's road ends",
+	var cz_ok := cz.size() == 6 and cz.values().all(func(z: Dictionary) -> bool: return int(z["props"]) >= 20)
+	check("landmarks: the picture's two dams under their crest roads; the 6 construction zones with heaps, cabins and machines; barriers at the map's road ends",
 		dams.size() == 2 and tall == 2 and cz_ok and (rep.get("road_ends", []) as Array).size() >= 0,
 		"dams %s; construction zones %s" % [dams.map(func(d: Dictionary) -> String: return "%s %.0f m long, %.0f m high" % [d["name"], d["length_m"], d["height_m"]]), cz.keys()])
+	# (21 Dec 2026) the second picture's dams are built under their crest road: no road point (on
+	# its edges and centre, and up to a truck's height over it) may lie inside a section of a wall,
+	# and the crest road runs over every section
+	var through := []
+	var n_inside := 0
+	var on_crest := 0
+	for dd: Dictionary in dams:
+		var bx: Array = dd.get("boxes", [])
+		var lo := Vector3(INF, INF, INF)
+		var hi := -lo
+		for b: Dictionary in bx:
+			var o: Vector3 = (b["xf"] as Transform3D).origin
+			var r := (b["size"] as Vector3).length()
+			lo = lo.min(o - Vector3(r, r, r))
+			hi = hi.max(o + Vector3(r, r, r))
+		for rd: RoadPath in reg.roads:
+			var hw := rd.profile.paved_half_width()
+			for i in rd.row_pos.size():
+				var p0 := rd.row_pos[i]
+				if p0.x < lo.x or p0.x > hi.x or p0.z < lo.z or p0.z > hi.z or p0.y < lo.y - 5.0 or p0.y > hi.y + 5.0:
+					continue
+				if rd.id == str(dd.get("road", "")):
+					on_crest += 1
+				for lat in [-hw, 0.0, hw]:
+					for up in [0.05, 2.0, 3.9]:
+						var pt := rd.row_point(i, lat) + Vector3(0, up, 0)
+						for b: Dictionary in bx:
+							var lp := (b["xf"] as Transform3D).affine_inverse() * pt
+							var hs := (b["size"] as Vector3) * 0.5
+							if absf(lp.x) < hs.x - 0.05 and absf(lp.y) < hs.y - 0.05 and absf(lp.z) < hs.z - 0.05:
+								n_inside += 1
+								if through.size() < 8:
+									through.append("%s s %.0f lat %.1f +%.1f m in %s" % [rd.id, rd.row_s[i], lat, up, dd["name"]])
+	check("dams: each wall is built under its crest road and no road runs inside a wall (sections of the wall at least 3 m deep)",
+		dams.size() == 2 and n_inside == 0 and on_crest > 0 and dams.all(func(d: Dictionary) -> bool: return (d.get("boxes", []) as Array).size() > 0),
+		"%s; crest road rows over the walls %d; points inside a wall %d %s" % [dams.map(func(d: Dictionary) -> String: return "%s on %s: %.0f m of wall, up to %.0f m high, %d boxes" % [d["name"], d.get("road", "?"), d["length_m"], d["height_m"], (d.get("boxes", []) as Array).size()]), on_crest, n_inside, ", ".join(through)])
 
 
 ## The terrain model over the whole map (500 m grid): heights from the valleys to the peaks, the
@@ -1503,16 +1840,19 @@ func test_terrain_model() -> void:
 		z += 500.0
 	# the picture's two lakes at one level each (their surface flat across)
 	var lakes_ok := 0
+	var big_lakes := 0
 	for L: Dictionary in m.data.get("lakes", []):
 		if float(L["area_km2"]) < 20.0:
 			continue
+		big_lakes += 1
 		var c: Array = L["centre"]
 		if absf(m.water_level(float(c[0]), float(c[1])) - float(L["level_m"])) < 1.0:
 			lakes_ok += 1
 	info("terrain model, whole map (500 m samples): heights %.0f..%.0f m, classes %s, dams %d" % [hmin, hmax, count_all, m.dams.size()])
-	check("terrain model: valleys at 350-1200 m, peaks above 2 500 m, the snowfields are high, the two big lakes at their level, the two dams, forests the largest class",
-		hmin > 250.0 and hmax > 2500.0 and snow_n > 0 and snow_ok >= snow_n * 0.9 and lakes_ok == 2 and m.dams.size() == 2 and int(count_all.get("forest", 0)) == (count_all.values().max() as int),
-		"min %.0f m, max %.0f m, snow cells high %d / %d, big lakes at their level %d, dams %d" % [hmin, hmax, snow_ok, snow_n, lakes_ok, m.dams.size()])
+	# (21 Dec 2026) the owner's second picture paints three big lakes (the canyon lake is new)
+	check("terrain model: valleys at 350-1200 m, peaks above 2 500 m, the snowfields are high, every big lake at its level, the two dams, forests the largest class",
+		hmin > 250.0 and hmax > 2500.0 and snow_n > 0 and snow_ok >= snow_n * 0.9 and big_lakes >= 2 and lakes_ok == big_lakes and m.dams.size() == 2 and int(count_all.get("forest", 0)) == (count_all.values().max() as int),
+		"min %.0f m, max %.0f m, snow cells high %d / %d, big lakes at their level %d of %d, dams %d" % [hmin, hmax, snow_ok, snow_n, lakes_ok, big_lakes, m.dams.size()])
 
 
 # ------------------------------------------------------------------ 3D, loaded sectors
@@ -1551,6 +1891,7 @@ func test_surface_loaded() -> void:
 	var at := ""
 	var overlaps := 0
 	var overlap_worst := 0.0
+	var pinholes := 0
 	for s: Vector2i in reg.tiles:
 		if not reg.tiles[s]["ready"]:
 			continue
@@ -1573,15 +1914,38 @@ func test_surface_loaded() -> void:
 						overlaps += 1
 						overlap_worst = maxf(overlap_worst, d)
 						continue
+					# (21 Dec 2026) a ray exactly through a corner of the road's collision mesh can slip
+					# past it by rounding (Jolt; seen once on the second picture's map, terrain 0.59 m
+					# below): when four rays 3 cm away all meet the road surface it is that, no hole
+					if d > 0.12 and _pinhole(space, pc, i, lat):
+						pinholes += 1
+						info("exact-corner ray at %s row %d lat %.1f (master %s): rays 3 cm around it meet the road" % [pc.id, i, lat, MasterSectorDefinition.to_master(p)])
+						continue
 					if d > 0.12:
 						bad += 1
 						if bad <= 8:
-							info("surface miss %s row %d (s %.0f) lat %.1f flags %d: %s" % [pc.id, i, pc.row_s[i] + pc.s_offset, lat, pc.row_flags[i], "no hit" if not hit else "hit %s at %.2f m" % [hit["collider"].name, d]])
+							info("surface miss %s row %d (s %.0f) lat %.1f flags %d at master %s: %s" % [pc.id, i, pc.row_s[i] + pc.s_offset, lat, pc.row_flags[i], MasterSectorDefinition.to_master(p), "no hit" if not hit else "hit %s at %.2f m" % [hit["collider"].name, d]])
 						if d > worst:
 							worst = d
 							at = "%s row %d lat %.1f" % [pc.id, i, lat]
 	check("road surface: the collision lies on the road surface of every built piece (no holes, no terrain through it)",
-		rays > 1000 and bad == 0, "%d rays, %d off by > 0.12 m, worst %.2f m at %s; %d rays on another road's mouth (worst %.2f m)" % [rays, bad, worst, at, overlaps, overlap_worst])
+		rays > 1000 and bad == 0 and pinholes <= 3, "%d rays, %d off by > 0.12 m, worst %.2f m at %s; %d rays on another road's mouth (worst %.2f m); %d through an exact mesh corner (the road 3 cm around)" % [rays, bad, worst, at, overlaps, overlap_worst, pinholes])
+
+
+## True when four rays 3 cm around a piece's row point (along and across) all meet that piece's
+## own surface within 0.12 m: a miss exactly there is the ray slipping through a mesh corner.
+func _pinhole(space: PhysicsDirectSpaceState3D, pc: RoadPiece, i: int, lat: float) -> bool:
+	var p := pc.row_point(i, lat)
+	var fwd := (pc.row_point(mini(i + 1, pc.rows() - 1), lat) - pc.row_point(maxi(i - 1, 0), lat)).normalized()
+	var right := pc.row_right[i]
+	for o: Vector3 in [right * 0.03, -right * 0.03, fwd * 0.03, -fwd * 0.03]:
+		var q := p + o
+		var hit := _ray_down(space, q, 3.0, 6.0)
+		if not hit or not str(hit["collider"].name).begins_with(pc.id.get_slice("~", 0)):
+			return false
+		if absf(hit["position"].y - q.y) > 0.12:
+			return false
+	return true
 
 
 ## Height of the rendered terrain mesh of a tile at local (x, z): the same two triangles per cell
@@ -1677,7 +2041,7 @@ func test_drive_highway() -> void:
 	var s0 := hw.nearest(r.origin).x
 	var lat := hw.profile.lane_offset(hw.profile.lanes_per_side - 1, 1)
 	var s1 := minf(s0 + float(OS.get_environment("MT_HW_M")) if OS.has_environment("MT_HW_M") else s0 + 6000.0, hw.length - 400.0)
-	await _drive_run("highway %s from the start (A2 east of Seeberg)" % hw.id, hw, s0, s1, lat, 80.0 / 3.6, OS.get_environment("MT_TAG") if OS.has_environment("MT_TAG") else "hw", 1100.0)
+	await _drive_run("highway %s from the start (A1 south of Edelbach)" % hw.id, hw, s0, s1, lat, 80.0 / 3.6, OS.get_environment("MT_TAG") if OS.has_environment("MT_TAG") else "hw", 1100.0)
 
 
 ## Along the road to a place (from its junction to its end at the place).
@@ -1902,7 +2266,10 @@ func master_shots(dir: String) -> void:
 	for di in reg.model.dams.size():
 		var dd: Dictionary = reg.model.dams[di]
 		var dam := Vector2(float(dd["x"]), float(dd["z"]))
-		await _view(dir, "s10_presa_%d.jpg" % di, dam + Vector2(0, 900), 120.0, dam + Vector2(0, -100), 0.0)
+		# (21 Dec 2026) from downstream, whichever way the dam faces, and from the air
+		var ddir := Vector2(float(dd["dir"][0]), float(dd["dir"][1])).normalized()
+		await _view(dir, "s10_presa_%d.jpg" % di, dam - ddir * 140.0 + ddir.orthogonal() * 60.0, 22.0, dam, 2.0)
+		await _view(dir, "s10_presa_%d_aire.jpg" % di, dam - ddir * 420.0, 260.0, dam, 0.0)
 	# the construction zones and a workshop
 	for zid in ConstructionSites.report:
 		var zc: Vector2 = ConstructionSites.report[zid]["master"]
@@ -1938,8 +2305,10 @@ func master_shots(dir: String) -> void:
 			place(tr_road.frame_at(s, lw))
 			await _seconds(2.0)
 			await shot(dir, "s12_tunel_%s.jpg" % rid)
+			# (21 Dec 2026) the sectors there loaded first, as when the truck drives in
+			reg.stream_now(tr_road.frame_at(tr_road.row_s[tr[0].x] + 300.0).origin)
 			place(tr_road.frame_at(tr_road.row_s[tr[0].x] + 300.0, lw))
-			await _seconds(1.5)
+			await _seconds(2.0)
 			await shot(dir, "s13_dentro_tunel_%s.jpg" % rid)
 	var nb := 0
 	for rd in reg.roads:
