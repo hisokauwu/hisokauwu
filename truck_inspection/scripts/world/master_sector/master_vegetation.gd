@@ -583,6 +583,7 @@ func _apply(res: Dictionary, timed_with_gather := false) -> void:
 	_place_trunks(res.get("trunks", []), MAX_TRUNKS if timed_with_gather else NEW_TRUNKS)
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	stats["rebuilds"] += 1
+	stats["apply_ms_last"] = ms
 	stats["near"] = near
 	stats["middle"] = mid
 	stats["shadow"] = shadow

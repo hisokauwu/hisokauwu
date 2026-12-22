@@ -412,10 +412,19 @@ func _trim_branches(r: WorldRegion, chains: Array, branches: Array, paths: Array
 		var pts0: PackedVector2Array = orig[b["chain"]][0] if orig.has(b["chain"]) else c["pts"]
 		var node_p := _node_local(int(b["node"]))
 		var sm := r.s_near(main_r, node_p)
-		var far := _at(pts0, 150.0) if b["at_start"] else _at(pts0, _plen(pts0) - 150.0)
 		var fr := main_r.frame_at(sm)
 		var right := -Vector2(fr.basis.x.x, fr.basis.x.z).normalized()
-		var side := 1 if (far - Vector2(fr.origin.x, fr.origin.z)).dot(right) > 0.0 else -1
+		# (22 Dec 2026) the side the branch leaves on: the first of its points at 30, 60, 100 and
+		# 150 m that lies clearly (8 m) to one side of the main road, else the one at 150 m. Only the
+		# 150 m point was read: the second picture's M10 leaves the A1 to the left and curves back,
+		# its 150 m point 1.2 m to the right, so it was joined on the right and crossed the A1's lanes
+		var side := 0
+		for d: float in [30.0, 60.0, 100.0, 150.0]:
+			var q := _at(pts0, d) if b["at_start"] else _at(pts0, _plen(pts0) - d)
+			var off := (q - Vector2(fr.origin.x, fr.origin.z)).dot(right)
+			if absf(off) > 8.0 or d == 150.0:
+				side = 1 if off > 0.0 else -1
+				break
 		b["side"] = side
 		b["s"] = sm
 		var hw := main_r.profile.paved_half_width()

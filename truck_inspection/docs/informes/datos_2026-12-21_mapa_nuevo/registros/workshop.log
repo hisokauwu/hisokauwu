@@ -1,5 +1,3 @@
-ERROR: Attempting to initialize the wrong RID
-ERROR: Parameter "mem" is null.
 ERROR: Parameter "t" is null.
 WORLD: tunnel on M_A1_A5_A6_A7_M1 s 87467-91540 (4073 m)
 WORLD: tunnel on M_A1_A5_A6_A7_M1 s 128722-133380 (4658 m)
@@ -7,9 +5,9 @@ WORLD: tunnel on M_A1_A5_A6_A7_M1 s 145475-147324 (1849 m)
 WORLD: tunnel on M_A1_A5_A6_A7_M1 s 152733-162161 (9428 m)
 WORLD: tunnel on M_M8 s 919-15003 (14084 m)
 SAVE: new game, balance 50000, map start
-WORLD: built mapa_alpino in 14229 ms (static), start sectors 9583 ms (4)
+WORLD: built mapa_alpino in 23382 ms (static), start sectors 10885 ms (4)
 DRIVING: truck LODs on 5 meshes (107584 triangles)
-WORLD: playable 26.1 s after the start of the program
+WORLD: playable 37.3 s after the start of the program
 WORKSHOPTEST: OK   access road built from the map's road to the yard  [M_TALLER_0]
 WORKSHOPTEST: OK   T-junction with the map's road (built like the map's others), no step at the edge  [main M_S7_S8_S10_S12, step 0.00 m]
 WORKSHOPTEST: OK   access road: 114 m, grade at most 2.7 % (a truck climbs it)  []
@@ -58,6 +56,7 @@ WORKSHOPTEST: OK   pit lane, the other way round (reversed in): button  [Camión
 WORKSHOPTEST: OK   in the hall between the lanes: no button  [Alinea el camión con el foso]
 WORKSHOPTEST: OK   rolling over the pit (about 2 km/h): no button  []
 WORKSHOPTEST: PASS (36 checks, 0 failed)
+ERROR: 1 RID allocations of type 'PN13RendererDummy14TextureStorage12DummyTextureE' were leaked at exit.
 WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
 ERROR: 8 resources still in use at exit (run with --verbose for details).
 ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE

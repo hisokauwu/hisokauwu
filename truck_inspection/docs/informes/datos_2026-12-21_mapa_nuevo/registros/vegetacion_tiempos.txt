@@ -1,0 +1,5 @@
+Comprobación «vegetación mientras conduces» (máximo en el hilo principal, límite 4 ms), máquina de pruebas tras el reinicio:
+código nuevo, prueba sola: 4.92 1.59 2.28 1.93 1.49 2.88 3.17 ms
+código nuevo, prueba del mundo completa: 4.14 6.31 4.92 1.40 ms
+código anterior (sin el arreglo del cruce), prueba sola: 1.56 2.48 1.28 1.37 ms
+código anterior, prueba del mundo completa: 1.33 ms

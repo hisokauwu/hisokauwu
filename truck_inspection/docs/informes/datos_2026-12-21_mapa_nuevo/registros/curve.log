@@ -4,13 +4,13 @@ WORLD: tunnel on M_A1_A5_A6_A7_M1 s 145475-147324 (1849 m)
 WORLD: tunnel on M_A1_A5_A6_A7_M1 s 152733-162161 (9428 m)
 WORLD: tunnel on M_M8 s 919-15003 (14084 m)
 SAVE: new game, balance 50000, map start
-WORLD: built mapa_alpino in 14954 ms (static), start sectors 9872 ms (4)
+WORLD: built mapa_alpino in 21008 ms (static), start sectors 11065 ms (4)
 DRIVING: truck LODs on 5 meshes (107584 triangles)
-WORLD: playable 27.7 s after the start of the program
-CURVE: 329 measured bends with a clean run-up
+WORLD: playable 35.3 s after the start of the program
+CURVE: 330 measured bends with a clean run-up
 CURVE: census highway (limit 90 km/h): 1746 curves, radius min 8 m, 10 % 131 m, median 358 m; at the limit 90 km/h the tightest needs 8.02 g; 212 curves need more than 0.45 g at the limit
-CURVE: census main (limit 90 km/h): 1158 curves, radius min 12 m, 10 % 97 m, median 224 m; at the limit 90 km/h the tightest needs 5.23 g; 192 curves need more than 0.45 g at the limit
-CURVE: census secondary (limit 60 km/h): 1428 curves, radius min 8 m, 10 % 118 m, median 262 m; at the limit 60 km/h the tightest needs 3.50 g; 60 curves need more than 0.45 g at the limit
+CURVE: census main (limit 90 km/h): 1161 curves, radius min 12 m, 10 % 99 m, median 223 m; at the limit 90 km/h the tightest needs 5.23 g; 193 curves need more than 0.45 g at the limit
+CURVE: census secondary (limit 60 km/h): 1425 curves, radius min 8 m, 10 % 118 m, median 260 m; at the limit 60 km/h the tightest needs 3.50 g; 60 curves need more than 0.45 g at the limit
 CURVE: census dirt (limit 40 km/h): 505 curves, radius min 18 m, 10 % 149 m, median 252 m; at the limit 40 km/h the tightest needs 0.70 g; 9 curves need more than 0.45 g at the limit
 CURVE: corner R 60 m (arc 20 m) on M_D3 (dirt, limit 40 km/h), turning right
 CURVE: run R 60 m at 30 km/h (needs 0.12 g): kept 30 km/h, max off the lane centre 0.19 m (in the arc 0.12 m), steering input up to 0.28, at full input 0.0 s, road wheels up to 4.16° (curve needs 3.82° + tyre slip), shown 4.24°, lateral up to 0.12 g, rear slip 0.6°, followed the lane

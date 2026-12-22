@@ -76,6 +76,7 @@ func checks_master() -> void:
 	test_roads_follow_graph()
 	test_graph_coverage()
 	test_junctions()
+	test_junction_overlaps()
 	test_zone_edges()
 	test_pieces_continuous()
 	test_tunnel_and_bridges()
@@ -1057,6 +1058,7 @@ func test_vegetation_lod() -> void:
 		worst < 0.001 and reach_bad.is_empty(), "worst sum error %.4f; rings short: %s" % [worst, ", ".join(reach_bad)])
 	# 2. a sector corner
 	var tp := Vector2(truck.global_position.x, truck.global_position.z)
+	info("vegetation test from master %s" % MasterSectorDefinition.to_master(truck.global_position))
 	var corner := Vector2.INF
 	var corner_n := -1 # (Swiss Alpine Map: the start is by a lake and a town) the corner with the most pines around
 	for s in vs.sectors:
@@ -1137,8 +1139,11 @@ func test_vegetation_lod() -> void:
 			var f0 := Time.get_ticks_usec()
 			d += v / 60.0
 			p = tp + dir * d
+			var rb0 := int(vs.stats["rebuilds"])
 			vs.update(Vector3(p.x, truck.global_position.y, p.y))
 			await get_tree().process_frame
+			if OS.has_environment("VEG_TRACE") and int(vs.stats["rebuilds"]) != rb0:
+				print("VEGTRACE %.0f km/h d %.0f apply %.2f ms near %d mid %d shadow %d" % [kmh, d, float(vs.stats.get("apply_ms_last", 0.0)), int(vs.stats["near"]), int(vs.stats["middle"]), int(vs.stats["shadow"])])
 			var spent := Time.get_ticks_usec() - f0
 			if spent < 16667:
 				OS.delay_usec(16667 - spent)
@@ -1632,6 +1637,79 @@ func test_junctions() -> void:
 		t_count += str(nr.get("kind", "")).count("T ")
 	check("junctions: %d (one per T of the graph's nodes: %d), each branch ends on the main road's paved edge, at its height" % [reg.junctions.size(), t_count],
 		reg.junctions.size() == t_count and t_count >= 8 and worst_gap < 1.0 and worst_h < 0.35, "worst edge gap %.2f m, worst height step %.2f m" % [worst_gap, worst_h])
+
+
+## (diagnosis) --mtonly=diag_m10: the A1/M10 junction's rows in master coordinates.
+func diag_m10() -> void:
+	for j in reg.junctions:
+		var br: RoadPath = j["branch"]
+		var main_r: RoadPath = j["main"]
+		if br.id != "M_M10" or not main_r.id.begins_with("M_A1"):
+			continue
+		info("junction s %.0f side %d at_start %s radius %.0f; main at s: %s" % [j["s"], j["side"], j["at_start"], j["radius"], MasterSectorDefinition.to_master(main_r.frame_at(j["s"]).origin)])
+		var s := 0.0
+		while s <= 200.0:
+			var bs := s if j["at_start"] else br.length - s
+			var o := br.frame_at(bs).origin
+			var ns := main_r.nearest(o)
+			info("  branch s %.0f at %s h %.2f; main nearest s %.0f at %s h %.2f, apart %.1f m" % [bs, MasterSectorDefinition.to_master(o), o.y, ns.x, MasterSectorDefinition.to_master(main_r.frame_at(ns.x).origin), main_r.frame_at(ns.x).origin.y, Vector2(o.x - main_r.frame_at(ns.x).origin.x, o.z - main_r.frame_at(ns.x).origin.z).length()])
+			s += 10.0
+
+
+## (22 Dec 2026) Every junction of the map, from the road rows (no sector needs to be loaded): where
+## the first 150 m of a branch lie over its main road's asphalt, the two surfaces may differ by no
+## more than the junction tolerance (0.35 m). The CI's surface check found the M10 at the A1 0.57 m
+## over the highway's lanes, in a sector this machine's run had not loaded.
+func test_junction_overlaps() -> void:
+	var worst := 0.0
+	var at := ""
+	var bad := 0
+	var under := 0
+	var n := 0
+	var where := PackedStringArray()
+	for j in reg.junctions:
+		var main_r: RoadPath = j["main"]
+		var br: RoadPath = j["branch"]
+		var hw := main_r.profile.paved_half_width()
+		var bw := br.profile.paved_half_width()
+		var js := float(j["s"])
+		var k0 := main_r.row_at(maxf(js - 250.0, 0.0))
+		var k1 := main_r.row_at(minf(js + 250.0, main_r.length))
+		var sb0 := 0.0 if j["at_start"] else maxf(br.length - 150.0, 0.0)
+		var sb1 := minf(150.0, br.length) if j["at_start"] else br.length
+		var i0 := br.row_at(sb0)
+		var i1 := br.row_at(sb1)
+		for i in range(i0, i1 + 1):
+			for lat: float in [-bw, -bw * 0.5, 0.0, bw * 0.5, bw]:
+				var p := br.row_point(i, lat)
+				var bk := -1
+				var bd := INF
+				for k in range(k0, k1 + 1):
+					var d := Vector2(main_r.row_pos[k].x - p.x, main_r.row_pos[k].z - p.z).length_squared()
+					if d < bd:
+						bd = d
+						bk = k
+				var off := p - main_r.row_pos[bk]
+				var ml := off.dot(main_r.row_right[bk])
+				if absf(ml) > hw - 0.3 or sqrt(bd) > hw + 2.0:
+					continue
+				n += 1
+				# a branch under the main road's asphalt is hidden (the wheels ride on the main road);
+				# one over it is a step across the lanes
+				var dh := p.y - main_r.row_point(bk, ml).y
+				if dh < -0.35:
+					under += 1
+				if dh > 0.35:
+					bad += 1
+					var tag := "%s over %s" % [br.id, main_r.id]
+					if tag not in where:
+						where.append(tag)
+					if dh > worst:
+						worst = dh
+						at = "%s over %s at branch s %.0f lat %.1f (main s %.0f lat %.1f, master %s)" % [br.id, main_r.id, br.row_s[i], lat, main_r.row_s[bk], ml, MasterSectorDefinition.to_master(p)]
+	info("junction overlaps: %d branch points over their main road's asphalt; %d more than 0.35 m above it (%s), worst %+.2f m at %s; %d more than 0.35 m under it (hidden)" % [n, bad, ", ".join(where), worst, at, under])
+	check("junctions: where a branch's mouth lies over its main road's asphalt it is never more than 0.35 m above it (every junction of the map, loaded or not)",
+		bad == 0, "%d points over the main road, %d more than 0.35 m above it, worst %+.2f m at %s" % [n, bad, worst, at])
 
 
 ## Median barrier over the whole network: only the highways (A) have one; national, secondary and

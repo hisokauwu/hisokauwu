@@ -25,6 +25,11 @@ repository root (`scripts/`, `shaders/`) is untouched.
   Westtunnel had no road and no walls from its portals to km 5, so a truck entering it fell
   (the Bergtunnel's entrance too). New world check inside every tunnel, every km and at both ends:
   road under the truck and walls beside it once its sectors load (fails without the fix: 42/42 now).
+* Junction side: read from the branch's first point at 30, 60, 100 or 150 m that lies over 8 m to
+  one side of the main road (only the 150 m point before: the M10 leaves the A1 to the left, curves
+  back and was joined on the right, crossing the A1's lanes 0.55 m above them; found by the CI's
+  surface check). New world check over every junction of the map, loaded or not: a branch's mouth
+  never lies more than 0.35 m above its main road's asphalt.
 * Tunnel ceiling lamps in 400 m blocks (each drawn within 900 m of its centre): one block per piece
   left the middle of a 2.5 km piece unlit.
 * Dams: built at a real size (data 420 / 520 m, not the picture's 5-6 km symbol width) and in the

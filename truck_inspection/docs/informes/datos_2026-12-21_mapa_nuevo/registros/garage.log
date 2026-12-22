@@ -6,9 +6,9 @@ WORLD: tunnel on M_A1_A5_A6_A7_M1 s 145475-147324 (1849 m)
 WORLD: tunnel on M_A1_A5_A6_A7_M1 s 152733-162161 (9428 m)
 WORLD: tunnel on M_M8 s 919-15003 (14084 m)
 SAVE: new game, balance 50000, map start
-WORLD: built mapa_alpino in 16646 ms (static), start sectors 8060 ms (4)
+WORLD: built mapa_alpino in 25213 ms (static), start sectors 12711 ms (4)
 DRIVING: truck LODs on 5 meshes (107584 triangles)
-WORLD: playable 28.0 s after the start of the program
+WORLD: playable 46.2 s after the start of the program
 GARAGETEST: model mercedes_actros
 GARAGETEST: OK   money HUD on screen  []
 GARAGETEST: OK   new game: exactly 50 000 (status NEW)  [balance 50000]

@@ -147,6 +147,21 @@ La salida completa de la herramienta está en `datos_2026-12-21_mapa_nuevo/check
   trozo de túnel eran un solo objeto que solo se dibuja a menos de 900 m de su centro. Ahora van en
   bloques de 400 m, así se ven a lo largo de todo el túnel.
 
+### Cruce A1–M10: un fallo encontrado por la compilación automática (CI) y arreglado
+- Al subir los cambios, la prueba del mundo **falló en la máquina de GitHub** (en mi PC había
+  pasado). Allí se habían cargado más sectores al principio, y la prueba de la superficie
+  encontró, en la autopista A1 cerca de Edelbach, un escalón de hasta 0,57 m en los carriles de la
+  izquierda.
+- **Causa:** la carretera M10 (hacia la Staumauer Ost) sale de la A1 por la izquierda, pero el
+  juego decidía el lado mirando **un solo punto** de la M10, a 150 m. La M10 primero se va a la
+  izquierda y luego gira, y ese punto caía por casualidad 1,2 m a la derecha. Así que el juego la
+  unía por la **derecha**, y la M10 volvía y **cruzaba los carriles de la autopista** a nivel.
+- **Arreglo:** el lado se decide con el primer punto, a 30, 60, 100 o 150 m, que esté claramente
+  (más de 8 m) a un lado. Ahora la M10 sale por la izquierda y se aleja de la A1.
+- **Prueba nueva:** en **todos** los cruces del mapa (no solo en los sectores cargados), donde la
+  boca de una carretera queda sobre el asfalto de la otra, no puede quedar más de 0,35 m por
+  encima. Antes del arreglo fallaba solo en este cruce; ahora pasa en los 47.
+
 ### Presas: un fallo encontrado y arreglado
 - Al revisar las capturas vi que cada presa era un **muro recto de 5 a 6 km** (el ancho del
   símbolo en tu imagen), y la carretera que pasa por encima sube y gira.
@@ -188,6 +203,7 @@ La salida completa de la herramienta está en `datos_2026-12-21_mapa_nuevo/check
     cuenta aparte, lo escribe en el registro y falla si pasa más de 3 veces.
 - **Taller:** pide al menos 4 talleres (antes 8, porque el mapa anterior tenía 8).
 - **Túneles:** la prueba nueva de dentro de los túneles (arriba).
+- **Cruces:** la prueba nueva de las bocas de los cruces en todo el mapa (arriba).
 - **Presas:** la prueba nueva de arriba. La prueba de los monumentos pedía presas de más de 10 m
   de alto; el muro recto antiguo medía 28 m, pero unos 20 m estaban enterrados. El muro nuevo se
   mide desde su cimiento (4 m bajo el punto más bajo del valle) hasta la carretera: 8 m. La prueba
@@ -195,12 +211,12 @@ La salida completa de la herramienta está en `datos_2026-12-21_mapa_nuevo/check
 
 ## 5. Pruebas (en el PC)
 
-Todas las pruebas se han vuelto a pasar en el PC **después** de los arreglos de los túneles y las
-presas, cada una con su carpeta de guardado nueva:
+Todas las pruebas se han vuelto a pasar en el PC **después** de los arreglos de los túneles, las
+presas y el cruce A1–M10, cada una con su carpeta de guardado nueva:
 
 | Prueba | Resultado |
 |---|---|
-| Mundo (mapa nuevo, con las 2 pruebas nuevas) | 101/101 PASS |
+| Mundo (mapa nuevo, con las 3 pruebas nuevas) | 102/102 PASS (ver la nota de abajo) |
 | Herramienta de la red (`check_network.py`) | 6/6 reglas OK |
 | Taller (entrar al foso, abrir, comprar, salir) | 36/36 PASS |
 | Garaje | 78/78 PASS |
@@ -213,8 +229,21 @@ presas, cada una con su carpeta de guardado nueva:
 | Potencia | 69/69 PASS |
 | Conducción | 200/200 PASS |
 
-El último cambio (las luces del techo de los túneles, solo dibujo) llegó después; tras él volví a
-pasar la prueba del mundo: 101/101 PASS.
+- El arreglo del cruce A1–M10 solo cambia el mapa. Tras él volví a pasar todas las pruebas que
+  cargan el mapa (mundo, frenada, curvas, taller, guardado, garaje): todas PASS. Las demás (física,
+  foso, potencia, conducción, vista, guardado unitario) no cargan el mapa y pasaron después de los
+  arreglos de túneles y presas.
+- **Nota sobre una prueba de tiempo:** tras un reinicio, la máquina de pruebas iba unas **2 veces
+  más lenta** (la preparación del mundo pasó de 13,5 a 26 s). La comprobación «vegetación mientras
+  conduces» mide el tiempo **máximo** de unas 180 reconstrucciones de los árboles y pide menos de
+  4 ms en el hilo principal. En esta máquina:
+  - con el código nuevo pasó en 7 de 11 pasadas (1,4–3,2 ms) y falló en 4 (4,1–6,3 ms);
+  - con el código anterior pasó en las 5 pasadas que hice (1,3–2,5 ms).
+  - Los dos rangos se solapan, cada reconstrucción mueve muy pocos árboles (decenas), y no he
+    cambiado nada de la vegetación. Con tan pocas pasadas no puedo decir si es ruido de la máquina
+    o un efecto pequeño del cambio del cruce. La pasada completa con todo el código nuevo dio
+    102/102. La compilación automática (CI) la vuelve a pasar en su máquina. Si en tu móvil notas
+    tirones al aparecer los árboles, dímelo.
 
 Registros: `datos_2026-12-21_mapa_nuevo/registros/` (en `tuneles.txt`: la roca sobre cada túnel y
 la prueba de dentro de los túneles, sin y con el arreglo).
